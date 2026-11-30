@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 // eslint-disable-next-line test/no-import-node-test -- This project uses the Node.js test runner.
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 import {
   isRanchSwitchDefaultOn,
   ranchUsesPreferredAnimal,
@@ -62,6 +62,12 @@ const backendSwitchKeys = Object.keys(backendDefaults).filter(key => typeof back
  */
 const LEGACY_KEYS = ['ranch_market_organic']
 const actionSwitchKeys = backendSwitchKeys.filter(key => !LEGACY_KEYS.includes(key))
+
+test('牧场设置卡使用存在的本地牧场图标资源', () => {
+  const iconPath = '../public/game-config/module_icons/ranch.png'
+  assert.ok(existsSync(new URL(iconPath, import.meta.url)), `${iconPath} 不存在`)
+  assert.match(settingsSource, /ranch:\s*\{[^\n]*image:\s*'\/game-config\/module_icons\/ranch\.png'/)
+})
 
 test('牧场开关清单与后端默认值逐 key、逐值一致', () => {
   assert.deepEqual(RANCH_AUTOMATION_SWITCHES.map(item => item.key).sort(), [...actionSwitchKeys].sort())

@@ -129,11 +129,11 @@ function giantText(animal: any) {
 
     <template v-else>
       <div class="flex flex-wrap items-center gap-2">
-        <div class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+        <div class="inline-flex max-w-full flex-wrap gap-0.5 border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
           <button
             v-for="row in TABS"
             :key="row.value"
-            class="min-w-24 rounded-md px-3 text-sm font-medium transition"
+            class="shrink-0 whitespace-nowrap rounded-md px-3 text-sm font-medium transition"
             :class="tab === row.value ? 'text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'"
             :style="tab === row.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
             @click="tab = row.value"
@@ -159,7 +159,7 @@ function giantText(animal: any) {
 
       <template v-if="tab === 'reward'">
         <div class="grid gap-3 lg:grid-cols-2">
-          <div class="border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+          <div class="flex h-full min-w-0 flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800">
             <div class="flex items-start justify-between gap-2">
               <div>
                 <p class="text-sm font-medium">
@@ -181,7 +181,7 @@ function giantText(animal: any) {
             </div>
           </div>
 
-          <div class="border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+          <div class="flex h-full min-w-0 flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800">
             <div class="flex items-start justify-between gap-2">
               <div>
                 <p class="text-sm font-medium">
@@ -223,11 +223,11 @@ function giantText(animal: any) {
         <div v-if="!giantEntries.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-8 text-center text-sm text-gray-500 dark:border-gray-700">
           服务端未下发巨大化产物条目。
         </div>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           <div
             v-for="entry in giantEntries"
             :key="entry.id"
-            class="border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+            class="flex h-full min-w-0 flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
             :class="entry.unlocked ? '' : 'opacity-60'"
           >
             <div class="flex items-start gap-2">
@@ -246,8 +246,8 @@ function giantText(animal: any) {
             <p class="mt-2 truncate text-[11px] text-gray-500 dark:text-gray-400">
               {{ entry.unlocked ? (entry.giant ? giantText(entry) : '已获得巨大化个体') : '未收录' }}
             </p>
-            <div v-if="entry.giant" class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">
+            <div class="mt-auto min-h-5 flex flex-wrap items-center gap-1.5 pt-1.5 text-[11px]">
+              <span v-if="entry.giant" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">
                 {{ entry.giant.unlocked ? `巨大化 ${entry.giant.tierName || `T${entry.giant.tier}`}` : '巨大化未解锁' }}
               </span>
             </div>
@@ -259,11 +259,11 @@ function giantText(animal: any) {
         <div v-if="!mutations.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-8 text-center text-sm text-gray-500 dark:border-gray-700">
           暂无变异规则配置。
         </div>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           <div
             v-for="row in mutations"
             :key="row.type"
-            class="border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+            class="flex h-full min-w-0 flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
           >
             <div class="flex items-center justify-between gap-2">
               <p class="truncate text-sm font-medium">
@@ -284,11 +284,11 @@ function giantText(animal: any) {
         <div v-if="!animals.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-8 text-center text-sm text-gray-500 dark:border-gray-700">
           图鉴列表为空。
         </div>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           <div
             v-for="animal in animals"
             :key="animal.id"
-            class="border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+            class="flex h-full min-w-0 flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
             :class="animal.unlocked ? '' : 'opacity-60'"
           >
             <div class="flex items-start gap-2">
@@ -307,8 +307,8 @@ function giantText(animal: any) {
             <p class="mt-2 truncate text-[11px] text-gray-500 dark:text-gray-400">
               {{ animal.unlocked ? (animal.giant ? giantText(animal) : '尚未获得巨大化个体') : '未收录' }}
             </p>
-            <div v-if="animal.giant" class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">
+            <div class="mt-auto min-h-5 flex flex-wrap items-center gap-1.5 pt-1.5 text-[11px]">
+              <span v-if="animal.giant" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">
                 {{ animal.giant.unlocked ? `巨大化 ${animal.giant.tierName || `T${animal.giant.tier}`}` : '巨大化未解锁' }}
               </span>
             </div>

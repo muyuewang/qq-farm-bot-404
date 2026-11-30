@@ -208,8 +208,9 @@ async function handleLogout() {
 
 <template>
   <aside
-    class="fixed inset-y-0 left-0 z-50 h-full w-72 flex flex-col border-r border-gray-200/60 p-3 transition-transform duration-300 lg:static lg:translate-x-0 dark:border-gray-700/60"
-    :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
+    id="app-sidebar"
+    class="fixed inset-y-0 left-0 z-50 h-full max-w-[calc(100%_-_2rem)] w-72 flex shrink-0 flex-col border-r border-gray-200/60 p-3 transition-transform duration-300 lg:static lg:visible lg:w-56 lg:translate-x-0 xl:w-64 dark:border-gray-700/60"
+    :class="sidebarOpen ? 'translate-x-0' : 'invisible -translate-x-full'"
     :style="{ background: 'color-mix(in srgb, var(--surface-1) 90%, transparent)', color: 'var(--theme-text)' }"
   >
     <!-- Brand -->

@@ -260,15 +260,15 @@ function unitPrice(item: any) {
         该分类下暂无物品。
       </div>
 
-      <div class="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         <div
           v-for="item in visible"
           :key="item.uid"
-          class="border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+          class="flex h-full flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
         >
           <div class="flex items-start gap-2">
-            <img v-if="item.image" :src="item.image" :alt="item.name" class="h-11 w-11 shrink-0 rounded object-contain">
-            <div v-else class="i-carbon-package h-11 w-11 shrink-0 text-2xl text-gray-300" />
+            <img v-if="item.image" :src="item.image" :alt="item.name" class="h-10 w-10 shrink-0 rounded object-contain">
+            <div v-else class="i-carbon-package h-10 w-10 shrink-0 text-2xl text-gray-300" />
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm font-medium">
                 {{ item.name }} ×{{ formatQuantity(item.count) }}
@@ -285,7 +285,7 @@ function unitPrice(item: any) {
             </div>
           </div>
 
-          <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div class="mt-2 flex min-h-5 flex-wrap items-center gap-1.5 text-[11px]">
             <span v-if="item.locked" class="rounded bg-gray-100 px-1.5 py-0.5 text-gray-500 dark:bg-gray-900/40">已锁定</span>
             <span
               v-if="item.husbandryType"
@@ -302,7 +302,7 @@ function unitPrice(item: any) {
           </div>
 
           <!-- 锁定独立于业务动作：已锁定的物品本来就没有其它动作，混在一个 v-if 里会互相挡住 -->
-          <div v-if="item.lockable" class="mt-3 flex flex-wrap items-center gap-2">
+          <div v-if="item.lockable" class="mt-2 flex flex-wrap items-center gap-2">
             <label v-if="batchLockMode" class="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
               <input
                 v-model="selectedUids"
@@ -318,32 +318,37 @@ function unitPrice(item: any) {
             </BaseButton>
           </div>
 
-          <div v-if="!batchLockMode && actionsFor(item).length" class="mt-3 flex flex-wrap items-end gap-2">
-            <BaseSelect
-              v-if="item.animalId"
-              v-model="ranchTargets[item.uid]"
-              :options="targetOptions(item)"
-              :placeholder="item.husbandryType ? `选择${item.husbandryType}` : '选择栏舍'"
-              class="min-w-36 flex-1"
-            />
-            <BaseInput
-              v-model="counts[item.uid]"
-              type="number"
-              :label="item.animalId ? '只数' : '个数'"
-              class="w-20"
-              :min="1"
-              :max="Number(item.count) || 1"
-            />
-            <BaseButton
-              v-for="row in actionsFor(item)"
-              :key="row.key"
-              size="sm"
-              :variant="row.primary ? 'primary' : 'secondary'"
-              :disabled="!!item.animalId && row.key === 'place' && !targetOptions(item).length"
-              @click="onAction(item, row.key)"
-            >
-              {{ row.label }}
-            </BaseButton>
+          <div v-if="!batchLockMode && actionsFor(item).length" class="mt-auto pt-3">
+            <div class="grid grid-cols-[minmax(0,1fr)_4.5rem] items-end gap-2">
+              <BaseSelect
+                v-if="item.animalId"
+                v-model="ranchTargets[item.uid]"
+                :options="targetOptions(item)"
+                :placeholder="item.husbandryType ? `选择${item.husbandryType}` : '选择栏舍'"
+              />
+              <BaseInput
+                v-model="counts[item.uid]"
+                type="number"
+                :label="item.animalId ? '只数' : '个数'"
+                class="w-full"
+                :class="item.animalId ? '' : 'col-span-2'"
+                :min="1"
+                :max="Number(item.count) || 1"
+              />
+            </div>
+            <div class="mt-2 grid gap-2" style="grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));">
+              <BaseButton
+                v-for="row in actionsFor(item)"
+                :key="row.key"
+                size="sm"
+                block
+                :variant="row.primary ? 'primary' : 'secondary'"
+                :disabled="!!item.animalId && row.key === 'place' && !targetOptions(item).length"
+                @click="onAction(item, row.key)"
+              >
+                {{ row.label }}
+              </BaseButton>
+            </div>
           </div>
         </div>
       </div>

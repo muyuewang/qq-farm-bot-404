@@ -181,11 +181,11 @@ onMounted(() => {
         </div>
 
         <div class="flex shrink-0 flex-wrap items-center gap-2">
-          <div class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+          <div class="inline-flex max-w-full flex-wrap gap-0.5 border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
             <button
               v-for="item in typeTabs"
               :key="item.value"
-              class="min-w-20 rounded-md px-3 text-sm font-medium transition"
+              class="shrink-0 whitespace-nowrap rounded-md px-3 text-sm font-medium transition"
               :class="segmentedButtonClasses(illustratedType === item.value)"
               :style="illustratedType === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
               @click="illustratedType = item.value"
@@ -193,11 +193,11 @@ onMounted(() => {
               {{ item.label }}
             </button>
           </div>
-          <div v-if="!isCollections" class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+          <div v-if="!isCollections" class="inline-flex max-w-full flex-wrap gap-0.5 border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
             <button
               v-for="item in filterTabs"
               :key="item.value"
-              class="min-w-16 rounded-md px-3 text-sm font-medium transition"
+              class="shrink-0 whitespace-nowrap rounded-md px-3 text-sm font-medium transition"
               :class="segmentedButtonClasses(filter === item.value)"
               :style="filter === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
               @click="filter = item.value"
@@ -207,7 +207,8 @@ onMounted(() => {
           </div>
           <BaseButton
             v-if="!isCollections"
-            class="w-32"
+            size="sm"
+            class="shrink-0 whitespace-nowrap"
             variant="primary"
             :loading="claiming"
             :disabled="!currentAccountId || !activeBook?.claimable"
@@ -217,7 +218,8 @@ onMounted(() => {
           </BaseButton>
           <BaseButton
             v-if="!isCollections"
-            class="w-28"
+            size="sm"
+            class="shrink-0 whitespace-nowrap"
             variant="secondary"
             :loading="clearing"
             :disabled="!currentAccountId || loading || !freshItems.length"
@@ -225,7 +227,7 @@ onMounted(() => {
           >
             全部已读{{ freshItems.length ? ` ${freshItems.length}` : '' }}
           </BaseButton>
-          <BaseButton v-if="!isCollections" class="w-24" variant="primary" :loading="loading" @click="refresh">
+          <BaseButton v-if="!isCollections" size="sm" class="shrink-0 whitespace-nowrap" variant="primary" :loading="loading" @click="refresh">
             刷新
           </BaseButton>
         </div>

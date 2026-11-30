@@ -53,9 +53,9 @@ function selectTab(value: string) {
 </script>
 
 <template>
-  <div class="h-full flex flex-col p-4">
-    <div class="mb-4 flex-none">
-      <div class="flex flex-wrap space-x-2">
+  <div class="min-w-0 space-y-4">
+    <div>
+      <nav aria-label="个人页面分区" class="flex flex-wrap gap-2">
         <button
           v-for="tab in tabs"
           :key="tab.value"
@@ -71,10 +71,10 @@ function selectTab(value: string) {
             <span>{{ tab.label }}</span>
           </div>
         </button>
-      </div>
+      </nav>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-hidden overflow-y-auto">
+    <div class="min-w-0">
       <Transition
         mode="out-in"
         enter-active-class="transition duration-200 ease-out"

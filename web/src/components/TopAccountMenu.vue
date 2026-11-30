@@ -258,7 +258,7 @@ async function handleAccountSaved() {
       :aria-expanded="showAccountDropdown"
       :aria-controls="dropdownId"
       aria-label="选择和管理账号"
-      class="max-w-[min(76vw,280px)] flex items-center gap-3 rounded-xl px-3 py-2 text-left transition hover:bg-gray-100/70 dark:hover:bg-gray-700/50"
+      class="min-h-11 max-w-[min(40vw,280px)] flex items-center gap-1 rounded-xl px-1.5 py-1 text-left transition sm:gap-3 sm:px-3 sm:py-2 hover:bg-gray-100/70 dark:hover:bg-gray-700/50"
       @keydown.escape="closeDropdown"
       @click="toggleDropdown"
     >

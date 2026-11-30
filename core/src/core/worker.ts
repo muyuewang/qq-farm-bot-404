@@ -50,6 +50,8 @@ interface WorkerRuntimeConfig {
 }
 
 const workerConfig = CONFIG as WorkerRuntimeConfig;
+const { WorkerSession } = require('./worker-session');
+const session = new WorkerSession();
 
 if (parentPort && workerData && workerData.accountId && !process.env.FARM_ACCOUNT_ID) {
     process.env.FARM_ACCOUNT_ID = String(workerData.accountId);
@@ -108,8 +110,6 @@ setRecordGoldExpHook((gold: number, exp: number) => {
     sendToMaster({ type: 'stat_update', data: { gold, exp } });
 });
 
-let isRunning: boolean = false;
-let loginReady: boolean = false;
 let appliedConfigRevision: number = 0;
 let unifiedSchedulerRunning: boolean = false;
 let unifiedTickGeneration: number | null = null;
@@ -128,8 +128,6 @@ let harvestSellRunning: boolean = false;
 let onWsError: ((payload: any) => void) | null = null;
 let onDisconnected: ((payload: any) => void) | null = null;
 let wsErrorHandledAt: number = 0;
-let shutdownStarted: boolean = false;
-let runtimeGeneration: number = 0;
 let lastDailyRunDate: string = '';
 let ranchRoutineQueued = false;
 let initialFarmCheckDone = false;
@@ -147,7 +145,7 @@ function ranchNextRunAt(): number {
 
 function wakeRanchMarketExchange({ id }: { id: 7002 | 1008 }): void {
     // 便便与松果拆成独立开关后按到账币种分别判断；旧总开关只作为兜底。
-    if (!loginReady) return;
+    if (!session.loginReady) return;
     const auto = getAutomation();
     if ((auto[RANCH_MARKET_SWITCH_BY_CURRENCY[id]] ?? auto.ranch_market_organic) !== true) return;
     ranchAutomation.requestMarketCheck();
@@ -155,27 +153,27 @@ function wakeRanchMarketExchange({ id }: { id: 7002 | 1008 }): void {
 }
 
 function onRanchMarketVisitChanged(rotation: any): void {
-    if (!loginReady || !isRanchMarketEnabled(getAutomation())) return;
+    if (!session.loginReady || !isRanchMarketEnabled(getAutomation())) return;
     if (ranchAutomation.noteMarketVisit(rotation)) scheduleUnifiedNextTick();
 }
 
 // 图鉴奖励红点：普通图鉴的可领状态变化时补排一次巡检。
 function onRanchBookReward(kind: 'normal' | 'giant', available: boolean): void {
-    if (ranchAutomation.noteBookReward(kind, available) && loginReady && getAutomation().ranch_illustrated) scheduleUnifiedNextTick();
+    if (ranchAutomation.noteBookReward(kind, available) && session.loginReady && getAutomation().ranch_illustrated) scheduleUnifiedNextTick();
 }
 
 // 设施变更通知：只有开启一级棚激活时才关心，未开启直接丢弃避免无谓唤醒。
 function onRanchFacilitiesChanged(facilities: any[]): void {
-    if (!loginReady || !getAutomation().ranch_activate_shed) return;
+    if (!session.loginReady || !getAutomation().ranch_activate_shed) return;
     if (ranchAutomation.noteRanchFacilities(facilities)) scheduleUnifiedNextTick();
 }
 
 function runRanchRoutine(detached = false): Promise<void> {
-    if (!loginReady || Date.now() < ranchNextRunAt()) return Promise.resolve();
-    const generation = runtimeGeneration;
+    if (!session.loginReady || Date.now() < ranchNextRunAt()) return Promise.resolve();
+    const generation = session.runtimeGeneration;
     ranchRoutineQueued = true;
     return runExclusiveAutomationTask('ranch_routine', async () => {
-        if (!loginReady || generation !== runtimeGeneration) return;
+        if (!session.loginReady || generation !== session.runtimeGeneration) return;
         // 排队期间农场可能已到期，拿到锁后重新判断，避免空切一次牧场。
         if (farmTaskRunning || friendTaskRunning || Date.now() >= Math.min(nextFarmRunAt, nextFriendRunAt)) return;
         const deferMs = nextBusinessTickDeferMs('ranch');
@@ -191,7 +189,7 @@ function runRanchRoutine(detached = false): Promise<void> {
         if (state.doneToday || Date.now() < state.nextCheckAt) return;
         await runWithRequestClass('friend', () => ranchAutomation.run({
             farmDeadline: () => Math.min(nextFarmRunAt, friendTaskRunning ? Date.now() : nextFriendRunAt),
-            canContinue: () => loginReady && generation === runtimeGeneration && isGatewayHealthyForBusiness(getGatewayLoad()),
+            canContinue: () => session.loginReady && generation === session.runtimeGeneration && isGatewayHealthyForBusiness(getGatewayLoad()),
         }));
     }, { detached }).finally(() => {
         ranchRoutineQueued = false;
@@ -204,19 +202,19 @@ let illustratedRoutineQueued = false;
 // 农场图鉴没有可靠的奖励推送：挂在 30 秒例程里按账号节流，每五分钟核对一次。
 function queueIllustratedRoutine(): void {
     if (illustratedRoutineQueued || !illustratedAutomation.isDue()) return;
-    const generation = runtimeGeneration;
+    const generation = session.runtimeGeneration;
     illustratedRoutineQueued = true;
     runExclusiveAutomationTask('illustrated_rewards', async () => {
-        if (!loginReady || generation !== runtimeGeneration || !isGatewayIdleForLowPriority(getGatewayLoad())) return;
+        if (!session.loginReady || generation !== session.runtimeGeneration || !isGatewayIdleForLowPriority(getGatewayLoad())) return;
         await runWithRequestClass('friend', () => illustratedAutomation.run({
-            canContinue: () => loginReady && generation === runtimeGeneration,
+            canContinue: () => session.loginReady && generation === session.runtimeGeneration,
         }));
     }).catch((cause: any) => logWarn('图鉴', `自动领奖检查失败：${cause.message}`))
         .finally(() => { illustratedRoutineQueued = false; });
 }
 
 async function runDailyRoutines(force: boolean = false): Promise<void> {
-    if (!loginReady) return;
+    if (!session.loginReady) return;
     try {
         await checkAndClaimEmails();
         await openCharitySettlementGiftPacksSilently();
@@ -239,7 +237,7 @@ function startDailyRoutineTimer(runImmediately: boolean = true): void {
     // 登录时检查日常任务，邮箱仍遵守配置的领取时间。
     if (runImmediately) runExclusiveAutomationTask('daily_routines', () => runDailyRoutines(true)).catch(() => null);
     workerScheduler.setIntervalTask('daily_routine_interval', 30 * 1000, () => {
-        if (!loginReady) return;
+        if (!session.loginReady) return;
         // 图鉴按自己的五分钟节流，不受「今天日常已跑过」影响。
         queueIllustratedRoutine();
         const today = getSystemDateKey();
@@ -247,7 +245,7 @@ function startDailyRoutineTimer(runImmediately: boolean = true): void {
             const email = getEmailDailyState();
             if (!email.doneToday && email.result !== 'running' && Date.now() >= email.nextCheckAt) {
                 runExclusiveAutomationTask('email_claim', async () => {
-                    if (loginReady) await checkAndClaimEmails();
+                    if (session.loginReady) await checkAndClaimEmails();
                 }).catch(() => null);
             }
             return;
@@ -389,7 +387,7 @@ async function runFarmTick(auto: any): Promise<void> {
 // ============ 好友统一任务：偷菜、帮助、放虫放草 ============
 async function runFriendTick(auto: any): Promise<void> {
     if (friendTaskRunning) return;
-    const generation = runtimeGeneration;
+    const generation = session.runtimeGeneration;
     const friendMs = randomIntervalMs(
         workerConfig.friendCheckIntervalMin || 12000,
         workerConfig.friendCheckIntervalMax || 15000
@@ -415,7 +413,7 @@ async function runFriendTick(auto: any): Promise<void> {
     } catch (e: any) {
         log('系统', `好友统一任务执行失败: ${e.message}`, { module: 'system', event: '好友统一任务', result: 'error' });
     } finally {
-        if (generation === runtimeGeneration) {
+        if (generation === session.runtimeGeneration) {
             nextFriendRunAt = Date.now() + friendMs;
             friendTaskRunning = false;
             initialFriendCheckDone = true;
@@ -425,8 +423,8 @@ async function runFriendTick(auto: any): Promise<void> {
 }
 
 async function runUnifiedTick(): Promise<void> {
-    if (!unifiedSchedulerRunning || !loginReady) return;
-    const generation = runtimeGeneration;
+    if (!unifiedSchedulerRunning || !session.loginReady) return;
+    const generation = session.runtimeGeneration;
     const now = Date.now();
     const dueFarm = now >= nextFarmRunAt;
     const dueFriend = now >= nextFriendRunAt;
@@ -435,7 +433,7 @@ async function runUnifiedTick(): Promise<void> {
     const auto = getAutomation();
     // 好友按单次访问持锁，等待间隔不阻塞后续农场巡查。
     if (dueFarm) await runExclusiveAutomationTask('farm_tick', () => runFarmTick(auto));
-    if (!unifiedSchedulerRunning || !loginReady || generation !== runtimeGeneration) return;
+    if (!unifiedSchedulerRunning || !session.loginReady || generation !== session.runtimeGeneration) return;
     if (dueFriend && !friendTaskRunning) void runFriendTick(auto);
     void runRanchRoutine(true).catch((error: any) => logWarn('牧场', `牧场例程失败：${error.message}`));
 }
@@ -443,9 +441,9 @@ async function runUnifiedTick(): Promise<void> {
 function scheduleUnifiedNextTick(): void {
     if (!unifiedSchedulerRunning) return;
     // 牧场离场可提前唤醒，但正在等待连接的农场巡查不能再排一轮。
-    if (unifiedTickGeneration === runtimeGeneration) return;
+    if (unifiedTickGeneration === session.runtimeGeneration) return;
     workerScheduler.clear('unified_next_tick');
-    if (!loginReady) return;
+    if (!session.loginReady) return;
 
     const now = Date.now();
     const nextAt = Math.min(
@@ -456,15 +454,15 @@ function scheduleUnifiedNextTick(): void {
     if (!Number.isFinite(nextAt)) return;
     const delayMs = Math.max(1000, nextAt - now); // 最低 1 秒
 
-    const generation = runtimeGeneration;
+    const generation = session.runtimeGeneration;
     workerScheduler.setTimeoutTask('unified_next_tick', delayMs, async () => {
-        if (generation !== runtimeGeneration || !unifiedSchedulerRunning || unifiedTickGeneration === generation) return;
+        if (generation !== session.runtimeGeneration || !unifiedSchedulerRunning || unifiedTickGeneration === generation) return;
         unifiedTickGeneration = generation;
         try {
             await runUnifiedTick();
         } finally {
             if (unifiedTickGeneration === generation) unifiedTickGeneration = null;
-            if (generation === runtimeGeneration) scheduleUnifiedNextTick();
+            if (generation === session.runtimeGeneration) scheduleUnifiedNextTick();
         }
     });
 }
@@ -502,18 +500,18 @@ function stopMysteryShopTimer(): void {
  * 现在改成登录动作一结束就**串行**跑完：串行意味着同一时刻只有一个业务请求在飞，
  * 既领得及时，也不会和心跳抢连接。
  */
-async function runStartupSequence(canContinue: () => boolean = () => loginReady): Promise<void> {
-    if (!loginReady || !canContinue()) return;
+async function runStartupSequence(canContinue: () => boolean = () => session.loginReady): Promise<void> {
+    if (!session.loginReady || !canContinue()) return;
 
     // 这个序列跑在登录初始化的 await 链上（心跳和 ACE 此时已经启动），
     // 抛出去会被 network.ts 当成「登录初始化失败」直接掐掉连接，所以整段自己兜住异常。
     try {
         // 登录期要领的东西按 farm 班次串行跑完：邮件 / 每日分享 / 月卡 / 免费礼包 / VIP → 任务。
         await runWithRequestClass('farm', async () => {
-            if (!loginReady || !canContinue()) return;
+            if (!session.loginReady || !canContinue()) return;
             await runExclusiveAutomationTask('daily_routines', () => runDailyRoutines(true));
 
-            if (!loginReady || !canContinue()) return;
+            if (!session.loginReady || !canContinue()) return;
             try {
                 await checkAndClaimTasks();
             } catch (e: any) {
@@ -521,21 +519,21 @@ async function runStartupSequence(canContinue: () => boolean = () => loginReady)
             }
         });
 
-        if (!loginReady || !canContinue()) return;
+        if (!session.loginReady || !canContinue()) return;
         // 登录串行部分跑完，才挂上主循环和后续周期性定时器，避免启动期任务叠跑。
         startFarmCheckLoop({ externalScheduler: true });
         startFriendCheckLoop({ externalScheduler: true });
         startUnifiedScheduler();
         startDailyRoutineTimer(false);
         startMysteryShopTimer();
-        startYishuTimer(workerScheduler, () => loginReady);
+        startYishuTimer(workerScheduler, () => session.loginReady);
     } catch (e: any) {
         log('系统', `登录启动序列执行失败: ${e.message}`, { module: 'system', event: '启动序列', result: 'error' });
     }
 }
 
 function runMysteryShopTick(): Promise<void> {
-    if (!loginReady) return Promise.resolve();
+    if (!session.loginReady) return Promise.resolve();
     const {
         isMysteryShopWatchEnabled,
         checkMysteryShopTick,
@@ -554,7 +552,7 @@ function startMysteryShopTimer(): void {
         AUTO_BUY_CHECK_INTERVAL_MS,
     } = require('../services/mystery-shop-auto');
     stopMysteryShopTimer();
-    if (!loginReady || !isMysteryShopWatchEnabled(getAutomation())) return;
+    if (!session.loginReady || !isMysteryShopWatchEnabled(getAutomation())) return;
     // runImmediately: 定时器默认要等满一个完整间隔(2h)才首次执行，
     // 且每次保存配置都会 stop+start 重置倒计时 —— 导致用户刚打开自动购买开关后，
     // 商人可能已过期后端都还没检查过一次。改为注册后立即检查一次。
@@ -576,16 +574,16 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {
     if (snapshot && snapshot.systemTimeZone !== undefined) {
         updateRuntimeConfig({ timeZone: snapshot.systemTimeZone });
     }
-    if (!loginReady && snapshot && snapshot.systemServerUrl !== undefined) {
+    if (!session.loginReady && snapshot && snapshot.systemServerUrl !== undefined) {
         updateRuntimeConfig({ serverUrl: String(snapshot.systemServerUrl || '') });
     }
-    if (!loginReady && snapshot?.systemDeviceInfo) {
+    if (!session.loginReady && snapshot?.systemDeviceInfo) {
         updateRuntimeConfig({ deviceInfo: snapshot.systemDeviceInfo });
     }
-    if (!loginReady && snapshot?.systemWxClientVersion !== undefined) {
+    if (!session.loginReady && snapshot?.systemWxClientVersion !== undefined) {
         updateRuntimeConfig({ wxClientVersion: String(snapshot.systemWxClientVersion || '') });
     }
-    if (!loginReady && snapshot && snapshot.systemClientVersion !== undefined) {
+    if (!session.loginReady && snapshot && snapshot.systemClientVersion !== undefined) {
         updateRuntimeConfig({ clientVersion: String(snapshot.systemClientVersion || '') });
     }
     const appliedSnapshot = applyConfigSnapshot(snapshot || {}, { persist: false, accountId });
@@ -605,7 +603,7 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {
         applyIntervalsToRuntime(incomingIntervals);
     }
 
-    if (loginReady) {
+    if (session.loginReady) {
         refreshFarmCheckLoop(200);
         refreshFriendCheckLoop(200);
         resetUnifiedSchedule();
@@ -620,7 +618,7 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {
             const fertilizerChanged = prevFertilizerMode !== nextFertilizerMode;
             if (fertilizerChanged && (nextFertilizerMode === 'both' || nextFertilizerMode === 'organic' || nextFertilizerMode === 'smart')) {
                 workerScheduler.setTimeoutTask('fertilizer_immediate_after_save', 600, async () => {
-                    if (!loginReady) return;
+                    if (!session.loginReady) return;
                     try {
                         await runExclusiveAutomationTask('fertilizer_immediate', () => runFertilizerByConfig([], { skipNormal: true }));
                     } catch (e: any) {
@@ -634,7 +632,7 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {
             }
 
             startMysteryShopTimer();
-            startYishuTimer(workerScheduler, () => loginReady);
+            startYishuTimer(workerScheduler, () => session.loginReady);
         }
     }
 
@@ -670,10 +668,8 @@ onMasterMessage(async (msg: any) => {
 });
 
 async function startBot(config: any): Promise<void> {
-    if (isRunning) return;
-    isRunning = true;
-    shutdownStarted = false;
-    runtimeGeneration += 1;
+    if (session.isRunning) return;
+    session.beginStart();
 
     const { code, platform, systemTimeZone, systemServerUrl, systemClientVersion, systemWxClientVersion, systemDeviceInfo } = config;
 
@@ -710,7 +706,7 @@ async function startBot(config: any): Promise<void> {
             code: 400,
             message: payload?.message || '',
         });
-        if (isRunning) {
+        if (session.isRunning) {
             handleTerminalDisconnect({
                 source: 'ws_error',
                 code: 400,
@@ -730,11 +726,11 @@ async function startBot(config: any): Promise<void> {
     networkEvents.on('disconnected', onDisconnected);
     networkEvents.on('kickout', onKickout);
 
-    const generation = runtimeGeneration;
-    const canContinueLogin = (): boolean => isRunning && !shutdownStarted && generation === runtimeGeneration;
+    const generation = session.runtimeGeneration;
+    const canContinueLogin = (): boolean => session.isRunning && !session.shutdownStarted && generation === session.runtimeGeneration;
     const onLoginSuccess = async (): Promise<void> => {
-        if (!canContinueLogin() || loginReady) return;
-        loginReady = true;
+        if (!canContinueLogin() || session.loginReady) return;
+        session.markLoginReady();
         // 每次登录都重新排队一次集市检查：轮次状态属于本次会话，不能沿用上次连接的判断。
         ranchAutomation.resetSchedule();
         if (onSellGain) {
@@ -778,7 +774,7 @@ async function startBot(config: any): Promise<void> {
         }
         onDogSkillGiftPending = (count: any) => {
             const pendingCount = Math.max(0, toNum(count));
-            if (pendingCount <= 0 || !loginReady) return;
+            if (pendingCount <= 0 || !session.loginReady) return;
             runExclusiveAutomationTask('dog_skill_gifts', () => checkAndClaimDogSkillGifts(pendingCount)).catch(() => null);
         };
         networkEvents.on('dogSkillGiftPending', onDogSkillGiftPending);
@@ -876,10 +872,7 @@ function detachRuntimeListeners(): void {
 }
 
 function quiesceBot(reason: string): void {
-    shutdownStarted = true;
-    runtimeGeneration += 1;
-    isRunning = false;
-    loginReady = false;
+    session.quiesce();
     stopUnifiedScheduler();
     stopFarmCheckLoop();
     stopFriendCheckLoop();
@@ -892,7 +885,7 @@ function quiesceBot(reason: string): void {
 }
 
 async function stopBot(): Promise<void> {
-    if (!shutdownStarted) {
+    if (!session.shutdownStarted) {
         saveStats();
         quiesceBot('主动停止');
     }
@@ -900,7 +893,7 @@ async function stopBot(): Promise<void> {
 }
 
 function handleTerminalDisconnect(payload: any): void {
-    if (shutdownStarted) return;
+    if (session.shutdownStarted) return;
     const source = String(payload?.source || 'ws_close');
     const code = Number(payload?.code) || 0;
     const reason = String(payload?.reason || '连接已断开');
@@ -924,7 +917,7 @@ function handleTerminalDisconnect(payload: any): void {
 }
 
 function onKickout(payload: any): void {
-    if (shutdownStarted) return;
+    if (session.shutdownStarted) return;
     const reason = payload && payload.reason ? payload.reason : '未知';
     const reasonCode = Number(payload?.reasonCode) || 0;
     const diagnostics = payload?.diagnostics || null;
@@ -935,417 +928,25 @@ function onKickout(payload: any): void {
     setTimeout(exitWorker, 300, 0);
 }
 
-// 处理来自 Admin 面板的直接调用请求 (如: 购买种子、开关设置等)
+// 处理来自 Admin 面板的直接调用请求，具体路由由 WorkerApiDispatcher 管理。
+const workerApiDispatcher = new (require('./worker-api').WorkerApiDispatcher)({
+    isReady: () => session.isApiReady(),
+    applyRuntimeConfig,
+    getAutomation,
+    runExclusiveAutomationTask,
+    sendToMaster,
+    getDailyGiftOverview,
+    getSchedulerRegistrySnapshot,
+    services: {
+        getLandsDetail, getFriendsList, getFriendsListCacheOnly, getFriendLandsDetail,
+        getInteractRecords, doFriendOperation, deleteFriend, getAvailableSeeds, purchaseSeed,
+        autoBuyFertilizer, checkAndBuyFertilizerBoth, runFarmOperation, fertilizeOwnLand,
+        getDailyGiftOverview,
+    },
+});
+
 async function handleApiCall(msg: any): Promise<void> {
-    const { id, method, args } = msg;
-    let result: any = null;
-    let error: { message: string; code?: string | number; errorMessage?: string; name?: string } | string | null = null;
-
-    try {
-        if (method === 'applyRuntimeConfigSnapshot') {
-            const appliedRevision = applyRuntimeConfig((args && args[0]) || {}, true);
-            result = { appliedRevision };
-        } else {
-            if (!isRunning || shutdownStarted || !loginReady) {
-                throw new Error('账号未连接');
-            }
-            await runExclusiveAutomationTask(`api:${method}`, async () => {
-                if (!loginReady || shutdownStarted) throw new Error('账号未连接');
-                switch (method) {
-                case 'getRanchState':
-                    // 打包版的 fork 使用 JSON IPC，会把缺省的好友 GID 编码成 null。
-                    result = await require('../services/ranch').getRanchState(args[0], args[1], args[2] ?? undefined);
-                    break;
-                case 'clearRanchIllustratedNew':
-                    result = await require('../services/ranch/book').clearGiantBookNew();
-                    break;
-                case 'prepareRanchAction':
-                    result = await require('../services/ranch').prepareRanchAction(args[0], args[1]);
-                    break;
-                case 'operateRanch':
-                    result = await require('../services/ranch').operateRanch(args[0], args[1]);
-                    break;
-                case 'getLands':
-                    result = await getLandsDetail(args[0] === true);
-                    break;
-                case 'getIllustratedSnapshot':
-                    result = await require('../services/illustrated').getIllustratedSnapshot();
-                    break;
-                case 'getCollectionsSnapshot':
-                    result = await require('../services/collections').getCollectionsSnapshot();
-                    break;
-                case 'operateCollections':
-                    result = await require('../services/collections').operateCollections(args[0], args[1]);
-                    break;
-                case 'claimIllustratedRewards':
-                    result = await require('../services/illustrated').claimIllustratedRewards(args[0]);
-                    break;
-                case 'clearIllustratedNew':
-                    result = await require('../services/illustrated').clearIllustratedNew(args[0]);
-                    break;
-                case 'getSolarCalendar':
-                    result = await require('../services/solar-calendar').getSolarCalendar();
-                    break;
-                case 'operateSolarCalendar':
-                    result = await require('../services/solar-calendar').operateSolarCalendar(args[0], args[1]);
-                    break;
-                case 'getFriends':
-                    result = await getFriendsList(args[0] === true, 'normal', args[1] === true);
-                    break;
-                case 'getFriendsCache':
-                    result = getFriendsListCacheOnly();
-                    break;
-                case 'clearFriendsCache':
-                    require('../services/friend').clearFriendsListCache();
-                    result = { ok: true };
-                    break;
-                case 'getInteractRecords':
-                    result = await getInteractRecords();
-                    break;
-                case 'getFriendLands':
-                    result = await getFriendLandsDetail(args[0], args[1] === true);
-                    break;
-                case 'getFriendInteractionItems':
-                    result = await require('../services/friend-interaction-items').getFriendInteractionItems(args[0] === true);
-                    break;
-                case 'useFriendInteractionItemBatch':
-                    result = await require('../services/friend-interaction-items').useFriendInteractionItemBatch(args[0], args[1], args[2], args[3] === true);
-                    break;
-                case 'useFriendFarmInteractionItem':
-                    result = await require('../services/friend-interaction-items').useFriendFarmInteractionItem(args[0], args[1], args[2] === true);
-                    break;
-                case 'getSelfInteractionItems':
-                    result = await require('../services/friend-interaction-items').getSelfInteractionItems(args[0] === true);
-                    break;
-                case 'useSelfInteractionItemBatch':
-                    result = await require('../services/friend-interaction-items').useSelfInteractionItemBatch(args[0], args[1], args[2] === true);
-                    break;
-                case 'doFriendOp':
-                    result = await doFriendOperation(args[0], args[1], args[2] === true);
-                    break;
-                case 'delFriend':
-                    result = await deleteFriend(args[0]);
-                    break;
-                case 'getSeeds':
-                    result = await getAvailableSeeds(args[0] === true);
-                    break;
-                case 'purchaseSeed':
-                    result = await purchaseSeed(args[0], args[1]);
-                    break;
-                case 'getBag':
-                    result = await require('../services/warehouse').getBagDetail();
-                    break;
-                case 'getBagSeeds':
-                    result = await require('../services/warehouse').getBagSeeds();
-                    break;
-                case 'getDiamondBalance':
-                    result = await require('../services/pay').getDiamondBalance();
-                    break;
-                case 'useItem': {
-                    const { useItem: _useItem } = require('../services/warehouse');
-                    const itemId = Number(args[0]) || 0;
-                    const count = Math.max(1, Number(args[1]) || 1);
-                    const uid = Number(args[2]) || 0;
-                    result = await _useItem(itemId, count, [], uid);
-                    break;
-                }
-                case 'sellItems': {
-                    const { sellItems: _sell } = require('../services/warehouse');
-                    const sellList = Array.isArray(args[0]) ? args[0] : [];
-                    result = await _sell(sellList.map((it: any) => ({
-                        id: it.id,
-                        count: it.count,
-                        uid: it.uid || 0,
-                        expire_time: it.expireTime ?? it.expire_time,
-                    })));
-                    break;
-                }
-                case 'setItemsLocked':
-                    result = await require('../services/warehouse').setItemsLocked(args[0], args[1] === true);
-                    break;
-                case 'getDogSkillGiftStatus': {
-                    const dogGifts = require('../services/dog-skill-gifts');
-                    const info = await dogGifts.getDogInfo();
-                    result = { pendingCount: dogGifts.getPendingGiftCount(info) };
-                    break;
-                }
-                case 'claimDogSkillGifts':
-                    result = await require('../services/dog-skill-gifts').checkAndClaimDogSkillGifts(undefined, true);
-                    break;
-                case 'getPetInfo':
-                    result = await require('../services/pets').getPetInfo();
-                    break;
-                case 'activateDog':
-                    result = await require('../services/pets').activateDog(args[0]);
-                    break;
-                case 'deployDog':
-                    result = await require('../services/pets').deployDog(args[0]);
-                    break;
-                case 'withdrawDog':
-                    result = await require('../services/pets').withdrawDog();
-                    break;
-                case 'useDogFood':
-                    result = await require('../services/pets').useDogFood(args[0], args[1], args[2]);
-                    break;
-                case 'getPetProtectLogs':
-                    result = await require('../services/pets').getProtectLogs();
-                    break;
-                case 'setAutomation': {
-                    const payload = args && args[0] ? args[0] : {};
-                    applyRuntimeConfig({ automation: { [payload.key]: payload.value } }, true);
-                    result = getAutomation();
-                    break;
-                }
-                case 'doFarmOp':
-                    result = await runFarmOperation(args[0], args[1], args[2] === true); // opType, optional targetLandId
-                    break;
-                case 'fertilizeOwnLand':
-                    result = await fertilizeOwnLand(args[0], args[1]);
-                    break;
-                case 'fertilizeAllOwnLands':
-                    result = await require('../services/farm').fertilizeAllOwnLands(args[0], args[1]);
-                    break;
-                case 'buyFertilizer': {
-                    const fertilizerType = args[0] || 'organic';
-                    const fertilizerCount = Number(args[1]) || 0;
-                    result = await autoBuyFertilizer(true, fertilizerType, fertilizerCount, args[2] === true);
-                    break;
-                }
-                case 'checkAndBuyFertilizer': {
-                    const options = args[0] || {};
-                    result = await checkAndBuyFertilizerBoth(options, args[1] === true);
-                    break;
-                }
-                case 'getAnalytics': {
-                    const { getPlantRankings } = require('../services/analytics');
-                    result = getPlantRankings(args[0]); // sortBy
-                    break;
-                }
-                case 'getDailyGiftOverview':
-                    result = await getDailyGiftOverview(args[0] === true);
-                    break;
-                case 'getRanchActivityDirectorySnapshot':
-                    result = await require('../services/activity-center').getRanchActivityDirectorySnapshot();
-                    break;
-                case 'getActivityDirectorySnapshot':
-                    result = await require('../services/activity-center').getActivityDirectorySnapshot();
-                    break;
-                case 'getActivityCenterSnapshot':
-                    result = await require('../services/activity-center').getActivityCenterSnapshot();
-                    break;
-                case 'getCurrentSeasonEvent':
-                    result = await require('../services/activity-center').getCurrentSeasonEvent();
-                    break;
-                case 'getCurrentStellarActivity':
-                    result = await require('../services/activity-center').getCurrentStellarActivity();
-                    break;
-                case 'getCurrentStarSandShop':
-                    result = await require('../services/activity-center').getCurrentStarSandShop();
-                    break;
-                case 'getCurrentSolarTerms':
-                    result = await require('../services/activity-center').getCurrentSolarTerms();
-                    break;
-                case 'getCurrentQixiActivity':
-                    result = await require('../services/activity-center').getCurrentQixiActivity();
-                    break;
-                case 'getCurrentCharityRedFlowerActivity':
-                    result = await require('../services/activity-center').getCurrentCharityRedFlowerActivity();
-                    break;
-                case 'getPetDiary':
-                    result = await require('../services/activity-center').getPetDiary();
-                    break;
-                case 'operatePetDiary':
-                    result = await require('../services/activity-center').operatePetDiary(args[0], args[1]);
-                    break;
-                case 'getPetDiaryRecords':
-                    result = await require('../services/activity-center').getPetDiaryRecords(args[0]);
-                    break;
-                case 'getPetDiaryFriend':
-                    result = await require('../services/activity-center').getPetDiaryFriend(args[0]);
-                    break;
-                case 'claimCharityRedFlowerSeeds':
-                    result = await require('../services/activity-center').claimCharityRedFlowerSeeds();
-                    break;
-                case 'donateCharityRedFlowerLove':
-                    result = await require('../services/activity-center').donateCharityRedFlowerLove();
-                    break;
-                case 'claimCharityRedFlowerDailyGift':
-                    result = await require('../services/activity-center').claimCharityRedFlowerDailyGift();
-                    break;
-                case 'claimCharityRedFlowerProgressReward':
-                    result = await require('../services/activity-center').claimCharityRedFlowerProgressReward(args[0]);
-                    break;
-                case 'getCurrentWeatherActivity':
-                    result = await require('../services/activity-center').getCurrentWeatherActivity();
-                    break;
-                case 'buyWeatherBottle':
-                    result = await require('../services/activity-center').buyWeatherBottle(args[0]);
-                    break;
-                case 'collectWeatherBottle':
-                    result = await require('../services/activity-center').collectWeatherBottle(args[0]);
-                    break;
-                case 'lightWeatherResearch':
-                    result = await require('../services/activity-center').lightWeatherResearch(args[0]);
-                    break;
-                case 'summonWeatherRain':
-                    result = await require('../services/activity-center').summonWeatherRain();
-                    break;
-                case 'claimBattlePassRewards':
-                    result = await require('../services/activity-center').claimBattlePassRewards();
-                    break;
-                case 'exchangeStarSandGoods':
-                    result = await require('../services/activity-center').exchangeStarSandGoods(args[0], args[1]);
-                    break;
-                case 'lightConstellation':
-                    result = await require('../services/activity-center').lightConstellation();
-                    break;
-                case 'claimSolarTerm':
-                    result = await require('../services/activity-center').claimSolarTerm(String(args[0] || ''));
-                    break;
-                case 'getCurrentQingMeiActivity':
-                    result = await require('../services/activity-center').getCurrentQingMeiActivity();
-                    break;
-                case 'claimQingMeiDailySeed':
-                    result = await require('../services/activity-center').claimQingMeiDailySeed();
-                    break;
-                case 'startQingMeiBrew':
-                    result = await require('../services/activity-center').startQingMeiBrew(args[0]);
-                    break;
-                case 'continueQingMeiBrew':
-                    result = await require('../services/activity-center').continueQingMeiBrew();
-                    break;
-                case 'settleQingMeiBrew':
-                    result = await require('../services/activity-center').settleQingMeiBrew();
-                    break;
-                case 'claimQixiBridgeRewards':
-                    result = await require('../services/activity-center').claimQixiBridgeRewards();
-                    break;
-                case 'giftQixiSachet':
-                    result = await require('../services/activity-center').giftQixiSachet(args[0], args[1]);
-                    break;
-                case 'exchangeWeatherCollectorBottle':
-                    result = await require('../services/activity-center').exchangeWeatherCollectorBottle();
-                    break;
-                case 'getWeatherFriends':
-                    result = await require('../services/activity-center').getWeatherFriends();
-                    break;
-                case 'scanWeatherFriends':
-                    result = await require('../services/activity-center').scanWeatherFriends(args[0]);
-                    break;
-                case 'useWeatherCollectorBottle':
-                    result = await require('../services/activity-center').useWeatherCollectorBottle(args[0]);
-                    break;
-                case 'useWeatherSummonBottle':
-                    result = await require('../services/activity-center').useWeatherSummonBottle();
-                    break;
-                case 'useWeatherFrogBottle':
-                    result = await require('../services/activity-center').useWeatherFrogBottle(args[0]);
-                    break;
-                case 'useWeatherCloudBottle':
-                    result = await require('../services/activity-center').useWeatherCloudBottle(args[0], args[1]);
-                    break;
-                case 'advanceWeatherResearch':
-                    result = await require('../services/activity-center').advanceWeatherResearch(args[0]);
-                    break;
-                case 'getAutumnActivity':
-                    result = await require('../services/autumn-activities').getAutumnActivity(args[0]);
-                    break;
-                case 'getMugeActivity':
-                    result = await require('../services/muge-activity').getMugeActivity();
-                    break;
-                case 'operateMugeActivity':
-                    result = await require('../services/muge-activity').operateMugeActivity(args[0], args[1]);
-                    break;
-                case 'getMilkTeaActivity':
-                    result = await require('../services/milk-tea').getMilkTeaActivity(args[0], args[1]);
-                    break;
-                case 'operateMilkTeaActivity':
-                    result = await require('../services/milk-tea').operateMilkTeaActivity(args[0], args[1]);
-                    break;
-                case 'getShareRewardActivity':
-                    result = await require('../services/share-reward-activity').getShareRewardActivity(args[0]);
-                    break;
-                case 'operateShareRewardActivity':
-                    result = await require('../services/share-reward-activity').operateShareRewardActivity(args[0], args[1], args[2]);
-                    break;
-                case 'operateAutumnActivity':
-                    result = await require('../services/autumn-activities').operateAutumnActivity(args[0], args[1], args[2]);
-                    break;
-                case 'getCurrentYishuHuanfuActivity':
-                    result = await require('../services/activity-center').getCurrentYishuHuanfuActivity();
-                    break;
-                case 'queryYishuHuanfuCatalog':
-                    result = await require('../services/activity-center').queryYishuHuanfuCatalog();
-                    break;
-                case 'queryYishuHuanfuRecords':
-                    result = await require('../services/activity-center').queryYishuHuanfuRecords();
-                    break;
-                case 'claimYishuHuanfuCommission':
-                    result = await require('../services/activity-center').claimYishuHuanfuCommission();
-                    break;
-                case 'claimYishuHuanfuSeeds':
-                    result = await require('../services/activity-center').claimYishuHuanfuSeeds();
-                    break;
-                case 'sellYishuHuanfuSweetPotato':
-                    result = await require('../services/activity-center').sellYishuHuanfuSweetPotato(args[0], args[1]);
-                    break;
-                case 'queryYishuHuanfuShop':
-                    result = await require('../services/activity-center').queryYishuHuanfuShop(args[0]);
-                    break;
-                case 'scanYishuHuanfuFriendShops':
-                    result = await require('../services/activity-center').scanYishuHuanfuFriendShops(args[0]);
-                    break;
-                case 'exchangeYishuHuanfuGoods':
-                    result = await require('../services/activity-center').exchangeYishuHuanfuGoods(args[0], args[1]);
-                    break;
-                case 'refreshYishuHuanfuQuote':
-                    result = await require('../services/activity-center').refreshYishuHuanfuQuote();
-                    break;
-                case 'shareYishuHuanfuShop':
-                    result = await require('../services/activity-center').shareYishuHuanfuShop();
-                    break;
-                case 'importYishuHuanfuShareKey':
-                    result = await require('../services/activity-center').importYishuHuanfuShareKey(args[0], args[1]);
-                    break;
-                case 'forgetYishuHuanfuShareKey':
-                    result = await require('../services/activity-center').forgetYishuHuanfuShareKey(args[0]);
-                    break;
-                case 'getPropsShop':
-                    result = await require('../services/commerce').getPropsShop();
-                    break;
-                case 'purchaseProps':
-                    result = await require('../services/commerce').purchaseProps(args[0], args[1], args[2]);
-                    break;
-                case 'getMallCatalog':
-                    result = await require('../services/commerce').getMallCatalog(args[0], args[1]);
-                    break;
-                case 'purchaseMallProduct':
-                    result = await require('../services/commerce').purchaseMallProduct(args[0], args[1], args[2], args[3]);
-                    break;
-                case 'getMysteryShop':
-                    result = await require('../services/commerce').getMysteryShop();
-                    break;
-                case 'purchaseMysteryOffer':
-                    result = await require('../services/commerce').purchaseMysteryOffer(args[0]);
-                    break;
-                case 'getSchedulers':
-                    result = getSchedulerRegistrySnapshot();
-                    break;
-                default:
-                    error = 'Unknown method';
-                }
-            });
-        }
-    } catch (e: any) {
-        error = {
-            message: String(e?.message || e || 'Worker API error'),
-            code: e?.code,
-            errorMessage: e?.errorMessage ?? e?.error_message,
-            name: String(e?.name || 'Error'),
-        };
-    }
-
-    sendToMaster({ type: 'api_response', id, result, error });
+    await workerApiDispatcher.handle(msg);
 }
 
 async function getDailyGiftOverview(propagateErrors: boolean = false): Promise<any> {
@@ -1440,7 +1041,7 @@ function syncStatus(force: boolean = false): void {
 
     const userState = getUserState();
     const ws = getWs();
-    const connected = !!(loginReady && ws && ws.readyState === 1);
+    const connected = !!(session.loginReady && ws && ws.readyState === 1);
 
     let expProgress: any = null;
     const level = (userState.level ?? statusData.level ?? 0);

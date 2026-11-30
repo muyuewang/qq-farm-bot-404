@@ -21,7 +21,7 @@ const upgradeLabel = computed(() => (props.item.activated ? '升星' : '激活')
 
 <template>
   <article
-    class="min-h-[228px] min-w-0 flex flex-col overflow-hidden border rounded-lg bg-white shadow-sm transition dark:bg-gray-800"
+    class="h-full min-h-[228px] min-w-0 flex flex-col overflow-hidden border rounded-lg bg-white shadow-sm transition dark:bg-gray-800"
     :class="item.activated
       ? 'border-gray-200 hover:border-emerald-400 dark:border-gray-700'
       : item.unlocked

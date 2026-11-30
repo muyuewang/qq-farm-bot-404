@@ -209,6 +209,8 @@ test('上游 Worker 的登录与跨日强制任务遵守邮箱时刻，同日整
         '../services/email': email,
         '../services/status': { setRecordGoldExpHook: noop },
         '../services/automation-lock': require('../dist/services/automation-lock'),
+        './worker-api': { WorkerApiDispatcher: class { async handle() {} } },
+        './worker-session': require('../dist/core/worker-session'),
         '../services/scheduler': { createScheduler: () => ({ clear: noop, setIntervalTask: (_name, ms, fn) => {
             assert.equal(ms, 30000);
             tick = fn;
@@ -224,7 +226,7 @@ test('上游 Worker 的登录与跨日强制任务遵守邮箱时刻，同日整
     };
     const worker = vm.runInNewContext(`${fs.readFileSync(filename, 'utf8')}\n;({
         configure: applyRuntimeConfig,
-        start() { loginReady = true; startDailyRoutineTimer(); },
+        start() { session.markLoginReady(); startDailyRoutineTimer(); },
     })`, {
         exports: {}, Date: h.ClockDate,
         process: { env: { FARM_ACCOUNT_ID: 'worker' }, send: noop, on: noop },

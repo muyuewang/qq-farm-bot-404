@@ -76,13 +76,18 @@ export interface YshfRecord {
   commission: string
 }
 
+export interface YshfRules {
+  title: string
+  paragraphs: string[]
+}
+
 export interface YshfActivity {
   groupId: string
   activityId: string
   name: string
   startTime: number | null
   endTime: number | null
-  rules: string[]
+  rules: YshfRules
   active: boolean
   serverTime: string
   shop: {
@@ -163,6 +168,40 @@ function normalizeItem(value: unknown): { id: string, name: string, image: strin
   const item = record(value)
   return { id: text(item.id, item.item_id), name: text(item.name), image: text(item.image) }
 }
+/** 后端 activity.extra 解析成 { title, paragraphs }，旧后端也可能直接下发字符串或数组。 */
+function normalizeRules(value: unknown): YshfRules {
+  const collect = (input: unknown, output: string[]) => {
+    if (typeof input === 'string') {
+      const line = input.trim()
+      if (line) output.push(line)
+      return
+    }
+    if (Array.isArray(input)) {
+      input.forEach(entry => collect(entry, output))
+      return
+    }
+    if (isRecord(input)) {
+      Object.values(input).forEach(entry => collect(entry, output))
+    }
+  }
+  if (isRecord(value)) {
+    const paragraphs: string[] = []
+    collect(value.paragraphs ?? value.txt ?? value.lines, paragraphs)
+    if (!paragraphs.length) {
+      const rest = { ...value }
+      delete rest.title
+      collect(rest, paragraphs)
+    }
+    return {
+      title: text(value.title),
+      paragraphs: Array.from(new Set(paragraphs)),
+    }
+  }
+  const paragraphs: string[] = []
+  collect(value, paragraphs)
+  return { title: '', paragraphs: Array.from(new Set(paragraphs)) }
+}
+
 function normalizeCatalogEntry(entry: Record<string, any>): YshfCatalogEntry {
   return {
     index: finiteNumber(entry.index),
@@ -201,8 +240,7 @@ function normalizeActivity(value: unknown): YshfActivity | null {
     name: text(raw.name, '以薯换福'),
     startTime: toMs(raw.startTime ?? raw.start_time),
     endTime: toMs(raw.endTime ?? raw.end_time),
-    rules: Array.isArray(raw.rules) ? raw.rules.map((r: any) => text(r)).filter(Boolean)
-      : text(raw.rules).split(/\n+/).map(s => s.trim()).filter(Boolean),
+    rules: normalizeRules(raw.rules),
     active: bool(raw.active),
     serverTime: text(raw.serverTime, raw.server_time),
     shop: {

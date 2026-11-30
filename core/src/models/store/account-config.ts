@@ -1,30 +1,25 @@
 import type { AccountConfig, AutomationConfig, BagSeedFallbackStrategy, FertilizerLandType, IntervalConfig, PlantingStrategy, QuietHoursConfig } from '../../types/config';
-export {};
+import { normalizeAccountConfig as applyAccountRules } from '../../config/account-config-rules';
+import { AccountConfigRepository } from './account-config-repository';
 
 const sharedState = require('./shared-state');
 const { assertEmailClaimHour } = require('../../utils/hour-of-day');
-const { normalizeRanchSetting, migrateRanchMarketAutomation } = require('../../config/ranch-automation');
 const { readKnownFriendGidsCache, writeKnownFriendGidsCache } = require('./gid-cache');
 
 const {
     globalConfig,
     normalizeAccountConfig,
     cloneAccountConfig,
-    normalizeFertilizerMode,
     normalizeFertilizerLandTypes,
     normalizeKnownFriendGids,
     normalizeKnownFriendGidSyncCooldownSec,
     normalizeFriendsListCacheTtlSec,
     normalizeEmailClaimHour,
     normalizeBagSeedPriority,
-    normalizeBagSeedLandTypes,
     normalizeBagSeedFallbackStrategy,
-    normalizeIntervals,
-    normalizeTimeString,
     normalizeAutoAcceptFriendMinLevel,
     normalizeAutoAcceptHarvestStealHarvest,
     normalizeAutoAcceptHarvestStealSteal,
-    ALLOWED_PLANTING_STRATEGIES,
 } = sharedState;
 
 function cloneBagSeedLandTypes(input: Record<string, FertilizerLandType[]> | undefined): Record<string, FertilizerLandType[]> {
@@ -35,53 +30,39 @@ function cloneBagSeedLandTypes(input: Record<string, FertilizerLandType[]> | und
     return cloned;
 }
 
+const accountConfigs = new AccountConfigRepository({
+    resolveId: accountId => sharedState.resolveAccountId(accountId),
+    getAccounts: () => globalConfig.accountConfigs,
+    getFallback: () => sharedState.accountFallbackConfig,
+    setFallback(config) {
+        sharedState.accountFallbackConfig = config;
+        globalConfig.defaultAccountConfig = cloneAccountConfig(config);
+    },
+    openPersistence() {
+        const { saveGlobalConfig } = require('./global-config');
+        return {
+            saveAccount: (id, config) => sharedState.configStorage.saveAccount(id, config),
+            removeAccount: id => sharedState.configStorage.removeAccount(id),
+            saveFallback: config => saveGlobalConfig({ defaultAccountConfig: config }),
+        };
+    },
+});
+
 function getAccountConfigSnapshot(accountId?: unknown): AccountConfig {
-    const id = sharedState.resolveAccountId(accountId);
-    if (!id) return cloneAccountConfig(sharedState.accountFallbackConfig);
-    return normalizeAccountConfig(globalConfig.accountConfigs[id], sharedState.accountFallbackConfig);
+    return accountConfigs.read(accountId);
 }
 
-function setAccountConfigSnapshot(accountId: unknown, nextConfig: Partial<AccountConfig>, persist: boolean = true): AccountConfig {
+function setAccountConfigSnapshot(accountId: unknown, nextConfig: Partial<AccountConfig>, persist = true): AccountConfig {
     if (Object.hasOwn(nextConfig, 'emailClaimHour')) assertEmailClaimHour(nextConfig.emailClaimHour);
-    // Initialization must happen before changing memory; a first direct call can
-    // otherwise reload old data over the configuration it is about to save.
-    const persistence = persist ? require('./global-config') : null;
-    const id = sharedState.resolveAccountId(accountId);
-    const next = normalizeAccountConfig(nextConfig, sharedState.accountFallbackConfig);
-    if (!id) {
-        if (persist) persistence.saveGlobalConfig({ defaultAccountConfig: next });
-        else {
-            sharedState.accountFallbackConfig = next;
-            globalConfig.defaultAccountConfig = cloneAccountConfig(next);
-        }
-        return cloneAccountConfig(sharedState.accountFallbackConfig);
-    }
-    if (persist) sharedState.configStorage.saveAccount(id, next);
-    globalConfig.accountConfigs[id] = next;
-    return cloneAccountConfig(globalConfig.accountConfigs[id]);
+    return accountConfigs.save(accountId, nextConfig, persist);
 }
 
 function removeAccountConfig(accountId: unknown): void {
-    require('./global-config');
-    const id = sharedState.resolveAccountId(accountId);
-    if (!id) return;
-    if (globalConfig.accountConfigs[id]) {
-        sharedState.configStorage.removeAccount(id);
-        delete globalConfig.accountConfigs[id];
-    }
+    accountConfigs.remove(accountId);
 }
 
 function ensureAccountConfig(accountId: unknown, options: { persist?: boolean } = {}): AccountConfig | null {
-    if (options.persist !== false) require('./global-config');
-    const id = sharedState.resolveAccountId(accountId);
-    if (!id) return null;
-    if (globalConfig.accountConfigs[id]) {
-        return cloneAccountConfig(globalConfig.accountConfigs[id]);
-    }
-    const next = cloneAccountConfig(sharedState.DEFAULT_ACCOUNT_CONFIG);
-    if (options.persist !== false) sharedState.configStorage.saveAccount(id, next);
-    globalConfig.accountConfigs[id] = next;
-    return cloneAccountConfig(globalConfig.accountConfigs[id]);
+    return accountConfigs.ensure(accountId, options.persist !== false);
 }
 
 function getAutomation(accountId?: unknown): AutomationConfig {
@@ -144,180 +125,7 @@ function applyConfigSnapshot(snapshot: Record<string, any> | undefined, options:
     if (persist) require('./global-config');
 
     const current = getAccountConfigSnapshot(accountId);
-    const next = normalizeAccountConfig(current, sharedState.accountFallbackConfig);
-
-    if (cfg.automation && typeof cfg.automation === 'object') {
-        // 旧客户端只提交 ranch_market_organic，先迁移成便便/松果两个独立开关再逐项归一化。
-        for (const [k, v] of Object.entries(migrateRanchMarketAutomation(cfg.automation))) {
-            if ((next.automation as any)[k] === undefined) continue;
-            if (k === 'fertilizer') {
-                next.automation.fertilizer = normalizeFertilizerMode(v, next.automation.fertilizer);
-            } else if (k === 'fertilizer_land_types') {
-                (next.automation as any)[k] = normalizeFertilizerLandTypes(v, next.automation.fertilizer_land_types);
-            } else if (k.startsWith('ranch_')) {
-                (next.automation as any)[k] = normalizeRanchSetting(k, v);
-            } else if (k === 'fertilizer_smart_seconds') {
-                (next.automation as any)[k] = Math.max(30, Math.min(3600, Number(v) || 300));
-            } else {
-                (next.automation as any)[k] = !!v;
-            }
-        }
-    }
-
-    if (cfg.plantingStrategy && ALLOWED_PLANTING_STRATEGIES.includes(cfg.plantingStrategy)) {
-        next.plantingStrategy = cfg.plantingStrategy;
-    }
-
-    if (cfg.prioritize2x2Crops !== undefined && cfg.prioritize2x2Crops !== null) {
-        next.prioritize2x2Crops = cfg.prioritize2x2Crops === true;
-    }
-    if (cfg.prioritizeGrowthTasks !== undefined && cfg.prioritizeGrowthTasks !== null) {
-        next.prioritizeGrowthTasks = cfg.prioritizeGrowthTasks === true;
-    }
-
-    if (cfg.preferredSeedId !== undefined && cfg.preferredSeedId !== null) {
-        next.preferredSeedId = Math.max(0, Number.parseInt(cfg.preferredSeedId, 10) || 0);
-    }
-
-    if (cfg.intervals && typeof cfg.intervals === 'object') {
-        for (const [type, sec] of Object.entries(cfg.intervals)) {
-            if ((next.intervals as any)[type] === undefined) continue;
-            (next.intervals as any)[type] = Math.max(1, Number.parseInt(sec as string, 10) || (next.intervals as any)[type] || 1);
-        }
-        next.intervals = normalizeIntervals(next.intervals);
-    }
-
-    if (cfg.friendQuietHours && typeof cfg.friendQuietHours === 'object') {
-        const old = next.friendQuietHours || {};
-        next.friendQuietHours = {
-            enabled: cfg.friendQuietHours.enabled !== undefined ? !!cfg.friendQuietHours.enabled : !!old.enabled,
-            start: normalizeTimeString(cfg.friendQuietHours.start, old.start || '23:00'),
-            end: normalizeTimeString(cfg.friendQuietHours.end, old.end || '07:00'),
-            continueFarm: cfg.friendQuietHours.continueFarm !== undefined
-                ? !!cfg.friendQuietHours.continueFarm
-                : (old.continueFarm !== undefined ? !!old.continueFarm : true),
-        };
-    }
-
-    if (Array.isArray(cfg.friendBlacklist)) {
-        next.friendBlacklist = cfg.friendBlacklist.map(Number).filter((n: number) => Number.isFinite(n) && n > 0);
-    }
-
-    if (Array.isArray(cfg.ranchFriendBlacklist)) {
-        next.ranchFriendBlacklist = cfg.ranchFriendBlacklist.map(Number).filter((n: number) => Number.isFinite(n) && n > 0);
-    }
-
-    if (cfg.knownFriendGids !== undefined) {
-        next.knownFriendGids = normalizeKnownFriendGids(cfg.knownFriendGids, next.knownFriendGids);
-    }
-
-    if (cfg.knownFriendGidSyncCooldownSec !== undefined) {
-        next.knownFriendGidSyncCooldownSec = normalizeKnownFriendGidSyncCooldownSec(
-            cfg.knownFriendGidSyncCooldownSec,
-            next.knownFriendGidSyncCooldownSec,
-        );
-    }
-
-    if (cfg.friendsListCacheTtlSec !== undefined) {
-        next.friendsListCacheTtlSec = normalizeFriendsListCacheTtlSec(
-            cfg.friendsListCacheTtlSec,
-            next.friendsListCacheTtlSec,
-        );
-    }
-
-    if (Array.isArray(cfg.plantBlacklist)) {
-        next.plantBlacklist = cfg.plantBlacklist.map(Number).filter((n: number) => Number.isFinite(n) && n > 0);
-    }
-
-    if (cfg.stealDelaySeconds !== undefined && cfg.stealDelaySeconds !== null) {
-        next.stealDelaySeconds = Math.max(0, Math.min(300, Number(cfg.stealDelaySeconds) || 0));
-    }
-
-    if (cfg.plantOrderRandom !== undefined && cfg.plantOrderRandom !== null) {
-        next.plantOrderRandom = !!cfg.plantOrderRandom;
-    }
-
-    if (cfg.plantDelaySeconds !== undefined && cfg.plantDelaySeconds !== null) {
-        next.plantDelaySeconds = Math.max(0, Math.min(60, Number(cfg.plantDelaySeconds) || 0));
-    }
-
-    if (cfg.fertilizerBuyOrganicCount !== undefined && cfg.fertilizerBuyOrganicCount !== null) {
-        next.fertilizerBuyOrganicCount = Math.max(0, Math.min(10000, Number(cfg.fertilizerBuyOrganicCount) || 0));
-    }
-
-    if (cfg.fertilizerBuyOrganicThresholdHours !== undefined && cfg.fertilizerBuyOrganicThresholdHours !== null) {
-        next.fertilizerBuyOrganicThresholdHours = Math.max(0, Math.min(990, Number(cfg.fertilizerBuyOrganicThresholdHours) || 0));
-    }
-
-    if (cfg.fertilizerBuyNormalCount !== undefined && cfg.fertilizerBuyNormalCount !== null) {
-        next.fertilizerBuyNormalCount = Math.max(0, Math.min(10000, Number(cfg.fertilizerBuyNormalCount) || 0));
-    }
-
-    if (cfg.fertilizerBuyNormalThresholdHours !== undefined && cfg.fertilizerBuyNormalThresholdHours !== null) {
-        next.fertilizerBuyNormalThresholdHours = Math.max(0, Math.min(990, Number(cfg.fertilizerBuyNormalThresholdHours) || 0));
-    }
-
-    if (cfg.fertilizerBuyCheckIntervalMinutes !== undefined && cfg.fertilizerBuyCheckIntervalMinutes !== null) {
-        next.fertilizerBuyCheckIntervalMinutes = Math.max(1, Math.min(1440, Number(cfg.fertilizerBuyCheckIntervalMinutes) || 30));
-    }
-
-    if (cfg.emailClaimHour !== undefined) {
-        next.emailClaimHour = normalizeEmailClaimHour(cfg.emailClaimHour, next.emailClaimHour);
-    }
-
-    if (cfg.bagSeedPriority !== undefined && cfg.bagSeedPriority !== null) {
-        next.bagSeedPriority = normalizeBagSeedPriority(cfg.bagSeedPriority);
-    }
-
-    if (cfg.bagSeedKnownIds !== undefined && cfg.bagSeedKnownIds !== null) {
-        next.bagSeedKnownIds = normalizeBagSeedPriority(cfg.bagSeedKnownIds);
-    }
-
-    if (cfg.goldenBugKeepCount !== undefined && cfg.goldenBugKeepCount !== null) {
-        next.goldenBugKeepCount = Math.max(0, Math.min(9999, Number(cfg.goldenBugKeepCount) || 0));
-    }
-
-    if (cfg.goldenBugRoundLimit !== undefined && cfg.goldenBugRoundLimit !== null) {
-        next.goldenBugRoundLimit = Math.max(1, Math.min(100, Number(cfg.goldenBugRoundLimit) || 24));
-    }
-
-    if (cfg.bagSeedMultiLandReservationEnabled !== undefined && cfg.bagSeedMultiLandReservationEnabled !== null) {
-        next.bagSeedMultiLandReservationEnabled = !!cfg.bagSeedMultiLandReservationEnabled;
-    }
-
-    if (cfg.bagSeedLandTypes !== undefined && cfg.bagSeedLandTypes !== null) {
-        next.bagSeedLandTypes = normalizeBagSeedLandTypes(cfg.bagSeedLandTypes);
-    }
-
-    if (cfg.bagSeedFallbackStrategy !== undefined && cfg.bagSeedFallbackStrategy !== null) {
-        next.bagSeedFallbackStrategy = normalizeBagSeedFallbackStrategy(cfg.bagSeedFallbackStrategy, next.bagSeedFallbackStrategy);
-    }
-
-    if (cfg.autoAcceptFriendMinLevel !== undefined && cfg.autoAcceptFriendMinLevel !== null) {
-        next.autoAcceptFriendMinLevel = normalizeAutoAcceptFriendMinLevel(cfg.autoAcceptFriendMinLevel, next.autoAcceptFriendMinLevel);
-    }
-
-    if (cfg.autoAcceptRequireOwnLevel !== undefined && cfg.autoAcceptRequireOwnLevel !== null) {
-        next.autoAcceptRequireOwnLevel = !!cfg.autoAcceptRequireOwnLevel;
-    }
-
-    if (cfg.autoAcceptHarvestStealEnabled !== undefined && cfg.autoAcceptHarvestStealEnabled !== null) {
-        next.autoAcceptHarvestStealEnabled = !!cfg.autoAcceptHarvestStealEnabled;
-    }
-
-    if (cfg.autoAcceptHarvestStealHarvest !== undefined && cfg.autoAcceptHarvestStealHarvest !== null) {
-        next.autoAcceptHarvestStealHarvest = normalizeAutoAcceptHarvestStealHarvest(
-            cfg.autoAcceptHarvestStealHarvest,
-            next.autoAcceptHarvestStealHarvest,
-        );
-    }
-
-    if (cfg.autoAcceptHarvestStealSteal !== undefined && cfg.autoAcceptHarvestStealSteal !== null) {
-        next.autoAcceptHarvestStealSteal = normalizeAutoAcceptHarvestStealSteal(
-            cfg.autoAcceptHarvestStealSteal,
-            next.autoAcceptHarvestStealSteal,
-        );
-    }
+    const next = applyAccountRules(cfg, current, 'patch');
 
     setAccountConfigSnapshot(accountId, next, persist);
     const theme = String(cfg.ui?.theme || '').toLowerCase();

@@ -15,11 +15,13 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   maxQuantity?: number
   isFree?: boolean
+  confirmLabel?: string
 }>(), {
   title: '\u786E\u8BA4\u8D2D\u4E70',
   loading: false,
   maxQuantity: 99,
   isFree: false,
+  confirmLabel: '\u786E\u5B9A\u8D2D\u4E70',
 })
 
 const emit = defineEmits<{
@@ -198,7 +200,7 @@ useModalFocus(() => props.show, modalSurface, closeModal)
             {{ L.cancel }}
           </BaseButton>
           <BaseButton variant="primary" :loading="loading" :disabled="confirmDisabled" @click="confirm">
-            {{ L.confirm }}
+            {{ confirmLabel }}
           </BaseButton>
         </div>
       </div>

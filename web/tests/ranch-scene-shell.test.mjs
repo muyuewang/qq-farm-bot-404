@@ -22,6 +22,18 @@ const friendsPage = read('../src/views/Friends.vue')
 const activityPage = read('../src/views/Activity.vue')
 /** 概览分区不走 RanchSceneHost：它直接读 store 拿基础快照，页面归属在 Dashboard 的概览卡片里。 */
 const overviewPanel = read('../src/components/ranch/RanchOverview.vue')
+const dashboardPage = read('../src/views/Dashboard.vue')
+const animalsPanel = read('../src/components/ranch/RanchAnimalsPanel.vue')
+const ranchShopPanel = read('../src/components/ranch/RanchShopPanel.vue')
+const ranchCansPanel = read('../src/components/ranch/RanchCansPanel.vue')
+const ranchMarketPanel = read('../src/components/ranch/RanchMarketPanel.vue')
+const shopToolbar = read('../src/components/shop/ShopTabToolbar.vue')
+const mugePanel = read('../src/components/activity/MugeActivityPanel.vue')
+const ranchActivitiesPanel = read('../src/components/ranch/RanchActivitiesPanel.vue')
+const ranchIllustratedPanel = read('../src/components/ranch/RanchIllustratedPanel.vue')
+const collectionsPanel = read('../src/components/illustrated/CollectionsPanel.vue')
+const collectionItemCard = read('../src/components/illustrated/CollectionItemCard.vue')
+const petPage = read('../src/views/Pet.vue')
 
 const SCENE_PAGES = [
   ['Personal.vue', personalPage],
@@ -67,6 +79,92 @@ const placed = [
 test('牧场每个分区都只有一个页面归属，既不重复也不遗漏', () => {
   assert.deepEqual([...placed].sort(), [...RANCH_VIEWS].sort())
   assert.equal(new Set(placed).size, placed.length)
+})
+
+test('牧场概览随主内容区滚动，卡片与背包保持整齐栅格', () => {
+  const careerPanel = read('../src/components/ranch/RanchCareerPanel.vue')
+  const feedMenu = read('../src/components/ranch/RanchFeedMenu.vue')
+  const bagPanel = read('../src/components/ranch/RanchBagPanel.vue')
+  assert.doesNotMatch(overviewPanel, /md:h-full/, '概览不能再把自己钉死在可视高度内')
+  assert.match(overviewPanel, /grid items-start gap-4 lg:grid-cols-\[minmax\(0,3fr\)_minmax\(280px,1fr\)\]/)
+  assert.match(careerPanel, /lg:grid-cols-2/, '生涯统计与产物排行应并排，避免大块留白')
+  assert.match(feedMenu, /lg:grid-cols-4/, '罐头喂养应压成紧凑的一两行')
+  assert.match(bagPanel, /sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4/, '背包卡片必须用等宽栅格对齐')
+})
+
+test('三处工具栏页签不再用固定宽度和截断外壳', () => {
+  for (const [name, source] of [
+    ['Illustrated.vue', illustratedPage],
+    ['ShopTabToolbar.vue', shopToolbar],
+    ['MugeActivityPanel.vue', mugePanel],
+  ]) {
+    assert.doesNotMatch(source, /h-9 inline-flex[^\n]*overflow-hidden/, `${name} 页签壳仍会截断`)
+    assert.doesNotMatch(source, /class="w-(24|28|32)"/, `${name} 仍有固定宽度按钮`)
+    assert.match(source, /inline-flex max-w-full flex-wrap gap-0\.5/, `${name} 页签壳未改成可换行`)
+    assert.match(source, /shrink-0 whitespace-nowrap/, `${name} 按钮未改成自适应宽度`)
+  }
+})
+
+test('牧场三个商品卡统一为等高栅格和贴底动作区', () => {
+  for (const [name, source] of [
+    ['RanchShopPanel.vue', ranchShopPanel],
+    ['RanchCansPanel.vue', ranchCansPanel],
+    ['RanchMarketPanel.vue', ranchMarketPanel],
+  ]) {
+    assert.match(source, /grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4/, `${name} 栅格未统一`)
+    assert.match(source, /flex h-full flex-col border/, `${name} 卡片未等高`)
+    assert.match(source, /min-h-5 flex-wrap content-start/, `${name} 标签行未定高`)
+    assert.match(source, /mt-auto flex flex-wrap items-end gap-2 pt-3/, `${name} 动作区未贴底`)
+  }
+  assert.match(ranchMarketPanel, /mt-auto self-start/, '未归架商品的按钮也要贴底')
+})
+
+test('农场仪表盘与牧场概览一样不钉死视口高度', () => {
+  assert.doesNotMatch(dashboardPage, /md:h-full/, '农场侧不能再把自己钉死在可视高度内')
+  assert.doesNotMatch(dashboardPage, /min-h-\[168px\]/, '指标卡不再用固定大高度撑空')
+  assert.match(dashboardPage, /grid items-start gap-5 lg:grid-cols-\[minmax\(0,3fr\)_minmax\(280px,1fr\)\]/)
+  assert.match(dashboardPage, /max-h-\[360px\] min-h-\[180px\]/, '日志区用固定可视高度而不是随视口拉伸')
+  assert.doesNotMatch(dashboardPage, /class="w-3[26]"/, '日志筛选不再用固定宽度')
+})
+
+test('牧场喂养控件与动物卡片按固定行高对齐', () => {
+  const feedMenu = read('../src/components/ranch/RanchFeedMenu.vue')
+  assert.match(feedMenu, /feed-control-grid/)
+  assert.equal((feedMenu.match(/feed-control-cell(?:--hint)? min-w-0/g) || []).length, 3, '三组选择框共用同一套行高')
+  assert.match(feedMenu, /grid-template-rows: 20px 38px;/)
+  assert.doesNotMatch(feedMenu, /grid items-end/, '提示行数不能再把整组控件顶偏')
+  assert.match(feedMenu, /<BaseSwitch v-model="produceAfterFeed" label="喂养后顺带催产"/, '开关保持默认尺寸，不套选择框外壳')
+  assert.doesNotMatch(feedMenu, /switch-control-shell/, '不能再用外壳把开关撑大')
+  assert.doesNotMatch(feedMenu, /\{\{ produceHint \}\}/, '开关下方不再留大块说明行')
+  assert.match(animalsPanel, /flex h-full flex-col border/)
+  assert.match(animalsPanel, /min-h-11 flex-wrap content-start/, '标签区必须预留两行，避免多一个标签就挤低按钮')
+  assert.match(animalsPanel, /mt-auto flex flex-wrap gap-1\.5 pt-2/, '动作按钮必须贴卡片底部对齐')
+})
+
+test('牧场活动与图鉴卡片统一为等宽栅格和贴底动作区', () => {
+  for (const [name, source] of [
+    ['RanchActivitiesPanel.vue', ranchActivitiesPanel],
+    ['RanchIllustratedPanel.vue', ranchIllustratedPanel],
+  ]) {
+    assert.doesNotMatch(source, /auto-fill,minmax/, `${name} 仍用不定宽栅格留白`)
+    assert.match(source, /grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4/, `${name} 栅格未统一`)
+    assert.match(source, /flex h-full min-w-0 flex-col/, `${name} 卡片未等高`)
+  }
+  assert.match(ranchActivitiesPanel, /mt-auto w-full pt-2/, '活动页按钮未贴底')
+  assert.equal((ranchIllustratedPanel.match(/mt-auto min-h-5 flex flex-wrap/g) || []).length, 2, '巨大与动物图鉴都要预留标签行')
+  assert.doesNotMatch(ranchIllustratedPanel, /h-9 inline-flex[^\n]*overflow-hidden/, '图鉴页签仍会截断')
+  assert.match(ranchIllustratedPanel, /inline-flex max-w-full flex-wrap gap-0\.5/)
+})
+
+test('藏品栅格与宠物页不再钉死视口高度', () => {
+  assert.doesNotMatch(collectionsPanel, /h-9 inline-flex[^\n]*overflow-hidden/)
+  assert.match(collectionsPanel, /inline-flex max-w-full flex-wrap gap-0\.5/, '藏品筛选页签仍用固定宽壳')
+  assert.match(collectionsPanel, /grid mt-3 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6/, '藏品栅格仍靠 auto-fill 留白')
+  assert.match(collectionItemCard, /h-full min-h-\[228px\]/, '藏品卡片未撑满栅格')
+  assert.doesNotMatch(petPage, /lg:h-full|lg:flex-1|lg:overflow-hidden/, '宠物页仍把自己钉死在视口高度')
+  assert.match(petPage, /max-h-\[420px\]/, '宠物与狗粮列表应有固定可视高度')
+  assert.match(petPage, /max-h-\[520px\]/, '守护记录应有固定可视高度')
+  assert.match(petPage, /mt-auto h-8 w-full/, '宠物卡片按钮未贴底')
 })
 
 test('场景是全局状态，菜单和页面一起切', () => {

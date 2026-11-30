@@ -98,11 +98,11 @@ function requestBuy(good: any) {
         该商店暂无商品。
       </div>
 
-      <div class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         <div
           v-for="good in goods"
           :key="good.id"
-          class="border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+          class="flex h-full flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
           :class="good.available ? '' : 'opacity-70'"
         >
           <div class="flex items-start gap-2">
@@ -120,7 +120,7 @@ function requestBuy(good: any) {
             </div>
           </div>
 
-          <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div class="mt-2 flex min-h-5 flex-wrap content-start items-center gap-1.5 text-[11px]">
             <span v-if="good.requiredLevel !== null" class="rounded bg-gray-50 px-1.5 py-0.5 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
               需 Lv.{{ good.requiredLevel }}
             </span>
@@ -139,7 +139,14 @@ function requestBuy(good: any) {
             <span v-if="!good.available" class="rounded bg-gray-100 px-1.5 py-0.5 text-gray-500 dark:bg-gray-900/40">已售罄/未解锁</span>
           </div>
 
-          <div class="mt-3 flex flex-wrap items-end gap-2">
+          <BaseSwitch
+            v-if="good.animal"
+            v-model="autoPlace[good.id]"
+            label="购买后立即放养"
+            class="mt-2"
+          />
+
+          <div class="mt-auto flex flex-wrap items-end gap-2 pt-3">
             <BaseInput
               v-model="counts[good.id]"
               type="number"
@@ -155,13 +162,6 @@ function requestBuy(good: any) {
               共 {{ unitTotal(good, countOf(good.id, maxCount(good))) }} {{ good.price.name }}
             </span>
           </div>
-
-          <BaseSwitch
-            v-if="good.animal"
-            v-model="autoPlace[good.id]"
-            label="购买后立即放养"
-            class="mt-2"
-          />
         </div>
       </div>
     </template>

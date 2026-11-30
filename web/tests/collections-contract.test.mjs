@@ -76,6 +76,13 @@ test('藏品册没有后台自动动作，因此不得凭空加自动化开关',
   assert.doesNotMatch(service, /getAutomation\(\)/)
 })
 
+test('领取分数奖励按钮与工具栏标签同高，不再撑大顶部操作区', () => {
+  const claimIndex = panel.indexOf('领取分数奖励')
+  const claimButton = panel.slice(claimIndex - 400, claimIndex + 100)
+  assert.match(claimButton, /size="sm"/)
+  assert.doesNotMatch(claimButton, /w-36/)
+})
+
 test('藏品册挂在图鉴页的独立页签下，两套快照互不冒充', () => {
   assert.match(view, /import CollectionsPanel from '@\/components\/illustrated\/CollectionsPanel\.vue'/)
   assert.match(view, /const COLLECTIONS_TAB = 'collections'/)

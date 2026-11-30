@@ -1,4 +1,5 @@
 const { toNum } = require('../../utils/utils');
+export {};
 const catalog = require('../../gameConfig/GrowthPlantingTasks.json');
 
 // Only explicitly verified planting tasks are eligible; never infer actions from live text.

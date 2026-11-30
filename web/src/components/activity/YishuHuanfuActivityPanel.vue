@@ -8,8 +8,9 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
+import PurchaseQuantityModal from '@/components/shop/PurchaseQuantityModal.vue'
 import { useAccountStore } from '@/stores/account'
-import { useYishuHuanfuStore, type YshfFriendShop } from '@/stores/yishuhuanfu'
+import { useYishuHuanfuStore, type YshfCatalogEntry, type YshfFriendShop } from '@/stores/yishuhuanfu'
 import { useToastStore } from '@/stores/toast'
 
 const emit = defineEmits<{ back: [] }>()
@@ -34,7 +35,8 @@ const manualGid = ref('')
 const manualQuote = ref<YshfFriendShop | null>(null)
 const manualNote = ref('')
 const queryingQuote = ref(false)
-const exchangeCount = ref('1')
+/** 兑换数量只在点击具体档位后填写，避免整页共用一个数量导致多档误兑。 */
+const exchangeTarget = ref<YshfCatalogEntry | null>(null)
 const busy = computed(() => !!store.pending || store.loading || store.loadingCatalog || store.loadingRecords || store.loadingFriends)
 const sweetPotatoCount = computed(() => store.sweetPotatoCount)
 const luckCoin = computed(() => store.luckCoinBalance)
@@ -112,14 +114,21 @@ async function sell() {
     if (/^\d+$/.test(manualGid.value.trim())) void queryManualQuote()
   }
 }
-async function exchange(index: number) {
-  if (!canExchange.value || busy.value) return
-  const count = Number(exchangeCount.value)
+function openExchange(entry: YshfCatalogEntry) {
+  if (!canExchange.value || !entry.exchangeable || busy.value)
+    return
+  exchangeTarget.value = entry
+}
+
+async function exchange(count: number) {
+  const target = exchangeTarget.value
+  if (!target || !canExchange.value || busy.value) return
   if (!Number.isInteger(count) || count <= 0) {
     toast.error('兑换数量必须是正整数')
     return
   }
-  const ok = await store.operate('exchange', { index, count }, accountId.value)
+  const ok = await store.operate('exchange', { index: target.index, count }, accountId.value)
+  exchangeTarget.value = null
   if (ok) {
     // 兑换会改变该档「累计已兑次数」，而目录来自独立命令 cmd 97，不在活动快照里：
     // 重拉一次让全表剩余量对齐，否则界面还停在兑换前的「限购 x/y」。
@@ -427,10 +436,6 @@ onUnmounted(() => {
               当前福气币 {{ activity.luckCoin.balanceKnown ? fmt(luckCoin) : '—' }}
             </p>
           </div>
-          <div class="flex items-center gap-2">
-            <span class="text-xs text-gray-500">数量</span>
-            <BaseInput v-model="exchangeCount" type="number" min="1" class="w-20" />
-          </div>
         </div>
         <div v-if="!catalog.length" class="mt-4 rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900">
           {{ store.loadingCatalog ? '正在读取兑换目录…' : (store.notes.catalog || '兑换目录暂不可用') }}
@@ -450,7 +455,7 @@ onUnmounted(() => {
               variant="primary" size="sm" class="mt-3"
               :disabled="!canExchange || !entry.exchangeable || luckCoin < num(entry.price)"
               :loading="store.pending === 'exchange'"
-              @click="exchange(entry.index)"
+              @click="openExchange(entry)"
             >
               兑换
             </BaseButton>
@@ -548,14 +553,29 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <section v-if="activity.rules.length" class="rounded-xl bg-white p-5 shadow-sm dark:bg-gray-800">
+      <section v-if="activity.rules.paragraphs.length" class="rounded-xl bg-white p-5 shadow-sm dark:bg-gray-800">
         <h2 class="text-base font-semibold">
-          活动规则
+          {{ activity.rules.title || '活动规则' }}
         </h2>
         <ul class="mt-3 space-y-1 text-xs text-gray-600 dark:text-gray-300">
-          <li v-for="(rule, index) in activity.rules" :key="index">· {{ rule }}</li>
+          <li v-for="(rule, index) in activity.rules.paragraphs" :key="index">· {{ rule }}</li>
         </ul>
       </section>
     </template>
+
+    <PurchaseQuantityModal
+      :show="!!exchangeTarget"
+      title="确认兑换"
+      confirm-label="确认兑换"
+      :item-name="exchangeTarget?.name || '兑换商品'"
+      :unit-price="num(exchangeTarget?.price)"
+      currency-label="福气币"
+      :balance="activity?.luckCoin.balanceKnown ? luckCoin : null"
+      :max-quantity="num(exchangeTarget?.remaining)"
+      :loading="store.pending === 'exchange'"
+      @confirm="exchange"
+      @close="exchangeTarget = null"
+      @cancel="exchangeTarget = null"
+    />
   </section>
 </template>

@@ -180,11 +180,11 @@ onMounted(() => {
         </span>
       </div>
       <div class="flex shrink-0 flex-wrap items-center gap-2">
-        <div class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+        <div class="inline-flex max-w-full flex-wrap gap-0.5 border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
           <button
             v-for="tab in filterTabs"
             :key="tab.value"
-            class="min-w-16 rounded-md px-3 text-sm font-medium transition"
+            class="shrink-0 whitespace-nowrap rounded-md px-3 text-sm font-medium transition"
             :class="filter === tab.value
               ? 'text-white shadow-sm'
               : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'"
@@ -195,7 +195,8 @@ onMounted(() => {
           </button>
         </div>
         <BaseButton
-          class="w-36"
+          size="sm"
+          class="shrink-0 whitespace-nowrap"
           variant="primary"
           :loading="acting"
           :disabled="!currentAccountId || collectionsStore.claimableMilestones.length === 0"
@@ -203,7 +204,7 @@ onMounted(() => {
         >
           领取分数奖励（{{ collectionsStore.claimableMilestones.length }}）
         </BaseButton>
-        <BaseButton class="w-24" variant="primary" :loading="loading" @click="refresh">
+        <BaseButton size="sm" class="shrink-0" variant="primary" :loading="loading" @click="refresh">
           刷新
         </BaseButton>
       </div>
@@ -333,7 +334,7 @@ onMounted(() => {
           <span class="shrink-0 text-xs text-gray-400">{{ seriesOpen(series.id) ? '收起' : '展开' }}</span>
         </button>
 
-        <div v-if="seriesOpen(series.id)" class="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] mt-3 gap-3">
+        <div v-if="seriesOpen(series.id)" class="grid mt-3 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
           <CollectionItemCard
             v-for="item in series.items"
             :key="item.id"

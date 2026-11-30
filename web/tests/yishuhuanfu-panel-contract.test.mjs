@@ -28,6 +28,14 @@ test('兑换档位显示剩余/上限，而不是只显示上限', () => {
   assert.match(panel, /store\.loadCatalog\(accountId\.value\)/, '兑换成功后必须重拉目录')
 })
 
+test('兑换先点档位再弹窗填数量，规则按后端段落渲染', () => {
+  const panel = readPanel()
+  assert.match(panel, /PurchaseQuantityModal/, '兑换数量必须复用商城购买弹窗')
+  assert.match(panel, /@click="openExchange\(entry\)"/, '兑换按钮只能打开弹窗，不能直接提交')
+  assert.match(panel, /@confirm="exchange"/, '弹窗确认后才提交兑换')
+  assert.match(panel, /activity\.rules\.paragraphs/, '活动规则必须渲染后端 paragraphs，不能把对象插进模板')
+})
+
 test('比价行标明「缺当日标识只能看价」，并允许导入与移出', () => {
   const panel = readPanel()
   assert.match(panel, /缺今日标识，只能看价/, '缺标识的铺子必须显式提示不可卖')

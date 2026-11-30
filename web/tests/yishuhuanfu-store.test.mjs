@@ -91,6 +91,19 @@ const catalogEntry = overrides => ({
   ...overrides,
 })
 
+test('activity rules unfold backend title/paragraph object instead of showing [object Object]', async () => {
+  const store = freshStore()
+  snapshotPayload = {
+    active: true,
+    rules: { title: '活动规则', paragraphs: ['活动期内可出售蜜薯', '福气币可兑换商品'] },
+  }
+  assert.equal(await store.load('1001'), true)
+  assert.deepEqual(store.state.rules, {
+    title: '活动规则',
+    paragraphs: ['活动期内可出售蜜薯', '福气币可兑换商品'],
+  })
+})
+
 test('catalog keeps the server exchangeable flag and defaults missing flag to clickable', () => {
   const store = freshStore()
   catalogPayload = [catalogEntry({ exchangeable: true }), catalogEntry({ index: 6, price: '28000', exchangeable: false })]

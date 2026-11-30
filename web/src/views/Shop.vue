@@ -507,7 +507,7 @@ onMounted(() => {
       icon="i-carbon-store"
     >
       <template #tabs>
-        <div class="h-9 inline-flex flex-wrap overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+        <div aria-label="牧场商城分区" class="inline-flex max-w-full flex-wrap gap-0.5 border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
           <button
             v-for="item in RANCH_SHOP_VIEWS"
             :key="item.value"

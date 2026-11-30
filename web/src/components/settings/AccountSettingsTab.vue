@@ -102,7 +102,7 @@ function accountAvatar(acc: any) {
       </BaseButton>
     </div>
 
-    <div v-else class="grid grid-cols-1 gap-4 lg:grid-cols-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div v-else class="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr))]">
       <div
         v-for="acc in accounts"
         :key="acc.id"

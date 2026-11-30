@@ -706,9 +706,9 @@ useIntervalFn(updateCountdowns, 1000)
 
 <template>
   <RanchOverview v-if="isRanchScene" />
-  <div v-else class="flex flex-col gap-5 pt-1 md:h-full md:min-h-0 md:overflow-hidden md:pt-2">
+  <div v-else class="flex flex-col gap-5 pt-1 sm:pt-2">
     <div class="grid grid-cols-1 shrink-0 gap-4 lg:grid-cols-3 sm:grid-cols-2">
-      <div class="ui-card metric-card min-h-[168px] flex flex-col rounded-lg p-5">
+      <div class="ui-card metric-card min-h-[150px] flex flex-col rounded-lg p-4">
         <div class="mb-2 flex items-start justify-between">
           <div class="flex items-center gap-1.5 text-sm text-gray-500">
             <div class="i-fas-user-circle" />
@@ -742,7 +742,7 @@ useIntervalFn(updateCountdowns, 1000)
         </div>
       </div>
 
-      <div class="ui-card metric-card min-h-[168px] flex flex-col justify-between rounded-lg p-5">
+      <div class="ui-card metric-card min-h-[150px] flex flex-col justify-between rounded-lg p-4">
         <div class="grid grid-cols-4 gap-3">
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 text-xs text-gray-500">
@@ -809,7 +809,7 @@ useIntervalFn(updateCountdowns, 1000)
         </div>
       </div>
 
-      <div class="ui-card metric-card min-h-[168px] flex flex-col justify-between rounded-lg p-5">
+      <div class="ui-card metric-card min-h-[150px] flex flex-col justify-between rounded-lg p-4">
         <div class="grid grid-cols-2 gap-2">
           <div>
             <div class="flex items-center gap-1 text-xs text-gray-400">
@@ -854,9 +854,9 @@ useIntervalFn(updateCountdowns, 1000)
       </div>
     </div>
 
-    <div class="flex flex-1 flex-col items-stretch gap-5 md:min-h-0 md:flex-row">
-      <div class="flex flex-1 flex-col gap-5 md:min-h-0 md:w-3/4">
-        <div class="ui-card-elevated flex flex-1 flex-col rounded-lg p-3 md:min-h-0 md:overflow-hidden sm:p-5">
+    <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(280px,1fr)]">
+      <div class="min-w-0">
+        <div class="ui-card-elevated rounded-lg p-3 sm:p-4">
           <div class="mb-4 flex flex-col gap-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <h3 class="flex items-center gap-2 text-lg font-medium">
@@ -870,7 +870,7 @@ useIntervalFn(updateCountdowns, 1000)
               <BaseInput
                 v-model="filter.keyword"
                 placeholder="搜索日志内容"
-                class="min-w-48 flex-1 sm:max-w-72"
+                class="min-w-0 flex-1"
                 clearable
                 @keyup.enter="onLogSearchTrigger"
                 @clear="onLogSearchTrigger"
@@ -879,7 +879,7 @@ useIntervalFn(updateCountdowns, 1000)
               <BaseSelect
                 v-model="filter.module"
                 :options="modules"
-                class="w-36"
+                class="min-w-0 flex-1"
                 @change="onLogFilterChange"
               />
 
@@ -887,14 +887,14 @@ useIntervalFn(updateCountdowns, 1000)
                 v-if="submoduleOptions.length"
                 v-model="filter.submodule"
                 :options="submoduleOptions"
-                class="w-32"
+                class="min-w-0 flex-1"
                 @change="onLogFilterChange"
               />
 
               <BaseSelect
                 v-model="filter.event"
                 :options="events"
-                class="w-36"
+                class="min-w-0 flex-1"
                 @change="onLogFilterChange"
               />
 
@@ -930,7 +930,7 @@ useIntervalFn(updateCountdowns, 1000)
             </div>
           </div>
 
-          <div ref="logContainer" class="ui-subtle-panel relative max-h-[50vh] min-h-0 flex-1 overflow-x-hidden overflow-y-auto rounded-lg p-1.5 text-sm md:max-h-none sm:p-2" @scroll="onLogScroll">
+          <div ref="logContainer" class="ui-subtle-panel relative max-h-[360px] min-h-[180px] overflow-x-hidden overflow-y-auto rounded-lg p-1.5 text-sm sm:p-2" @scroll="onLogScroll">
             <div v-if="!visibleLogs.length" class="py-8 text-center text-gray-400">
               <div class="i-carbon-document-blank mx-auto mb-3 text-3xl text-gray-300" />
               <div class="text-sm text-gray-500 dark:text-gray-400">
@@ -970,7 +970,7 @@ useIntervalFn(updateCountdowns, 1000)
         </div>
       </div>
 
-      <div class="flex flex-col gap-4 md:min-h-0 md:w-1/4 md:overflow-hidden">
+      <div class="min-w-0 space-y-4">
         <div class="ui-card flex shrink-0 flex-col rounded-lg p-3.5">
           <h3 class="mb-3 flex items-center gap-2 text-base font-medium 2xl:text-lg">
             <div class="i-carbon-hourglass" />
@@ -1022,7 +1022,7 @@ useIntervalFn(updateCountdowns, 1000)
           </div>
         </div>
 
-        <div class="ui-card min-h-0 flex flex-1 flex-col overflow-hidden rounded-lg p-4">
+        <div class="ui-card rounded-lg p-4">
           <h3 class="mb-3 flex items-center gap-2 text-base font-medium 2xl:text-lg">
             <div class="i-carbon-chart-column" />
             <span>今日统计</span>
@@ -1047,7 +1047,7 @@ useIntervalFn(updateCountdowns, 1000)
               通常是刚启动、刚切换账号，或本轮巡查尚未完成。
             </div>
           </div>
-          <div v-else class="grid auto-rows-fr grid-cols-2 min-h-0 flex-1 gap-1.5 2xl:gap-2">
+          <div v-else class="grid auto-rows-fr grid-cols-2 gap-1.5 2xl:gap-2">
             <div
               v-for="(val, key) in filteredOperations"
               :key="key"

@@ -14,6 +14,7 @@ function changedSourcePaths() {
         .map(line => line.slice(3).trim())
         .filter(file => file
             && !file.startsWith('.codebuddy/backup/')
+            && !file.startsWith('.openidea/')
             && !file.startsWith('web/dist/')
             && !file.startsWith('core/dist/')
             && !file.startsWith('core/tests/')

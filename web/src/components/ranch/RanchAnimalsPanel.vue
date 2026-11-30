@@ -207,7 +207,7 @@ const grassBlockedCount = computed(() => ranches.value
         <div
           v-for="animal in facility.ranch?.animals || []"
           :key="animal.id"
-          class="border border-gray-200 rounded-lg p-3 dark:border-gray-700"
+          class="flex h-full flex-col border border-gray-200 rounded-lg p-3 dark:border-gray-700"
           :class="animal.grassBlocked ? 'bg-amber-50/60 dark:bg-amber-950/20' : 'bg-gray-50/60 dark:bg-gray-900/30'"
         >
           <div class="flex items-center gap-2">
@@ -222,13 +222,13 @@ const grassBlockedCount = computed(() => ranches.value
               </p>
             </div>
           </div>
-          <div class="mt-2 flex flex-wrap gap-1 text-[11px] text-gray-500">
+          <div class="mt-2 flex min-h-11 flex-wrap content-start gap-1 text-[11px] text-gray-500">
             <span class="rounded bg-white px-1.5 py-0.5 dark:bg-gray-800">产物 {{ animal.produceCount }}{{ animal.maxProduceCount ? ` / ${animal.maxProduceCount}` : '' }}</span>
             <span v-if="animal.mutation" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">巨大变异</span>
             <span v-if="animal.limitedCanUsed" class="rounded bg-blue-50 px-1.5 py-0.5 text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">限有机罐头</span>
             <span v-if="animal.grassBlocked" class="rounded bg-amber-100 px-1.5 py-0.5 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">缺草</span>
           </div>
-          <div class="mt-2 flex flex-wrap gap-1.5">
+          <div class="mt-auto flex flex-wrap gap-1.5 pt-2">
             <button
               v-for="entry in animal.actions"
               :key="entry.action"

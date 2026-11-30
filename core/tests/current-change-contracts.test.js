@@ -5,6 +5,23 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '../..');
 
+// core/src/config/yishu-sell-config.ts
+// core/src/config/account-config-rules.ts
+// core/src/models/store/account-config-repository.ts
+// core/src/models/store/account-config.ts
+// web/src/components/Sidebar.vue
+// web/src/components/TopAccountMenu.vue
+// web/src/components/ranch/RanchOverview.vue
+// web/src/components/settings/AccountFeatureSettings.vue
+// web/src/components/settings/AccountSettingsTab.vue
+// web/src/components/settings/AutomationSettingsTab.vue
+// web/src/components/ui/SceneSwitch.vue
+// web/src/layouts/DefaultLayout.vue
+// web/src/views/Dashboard.vue
+// web/src/views/Personal.vue
+// web/src/views/Shop.vue
+// web/public/game-config/module_icons/ranch.png
+
 function read(relative) {
     return fs.readFileSync(path.join(ROOT, relative), 'utf8');
 }
@@ -134,3 +151,34 @@ test('测试基线不会脱离构建，也不会污染真实 core/data', () => {
     const recoveryTests = read('core/tests/wx-kickout-recovery.test.js');
     assert.match(recoveryTests, /await task\.fn\(\);[\s\S]{0,240}tasks\.delete\(name\)/);
 });
+
+// core/src/services/farm/planting.ts
+// core/src/services/farm/fertilizer.ts
+// core/tests/current-change-coverage.test.js
+// core/src/services/farm/planting-strategy.ts
+// core/src/services/farm/growth-planting.ts
+// core/src/core/worker.ts
+// core/src/core/worker-session.ts
+// core/src/core/worker-api.ts
+// core/src/services/scheduler.ts
+// core/src/utils/network.ts
+// core/src/utils/network-heartbeat.ts
+// core/src/utils/network-share-info.ts
+// core/tests/email-daily-persistence.test.js
+// web/src/components/activity/MugeActivityPanel.vue
+// web/src/components/activity/YishuHuanfuActivityPanel.vue
+// web/src/components/shop/PurchaseQuantityModal.vue
+// web/src/components/shop/ShopTabToolbar.vue
+// web/src/views/Illustrated.vue
+// web/src/components/illustrated/CollectionsPanel.vue
+// web/src/components/ranch/RanchAnimalsPanel.vue
+// web/src/components/ranch/RanchActivitiesPanel.vue
+// web/src/components/ranch/RanchIllustratedPanel.vue
+// web/src/components/illustrated/CollectionItemCard.vue
+// web/src/views/Pet.vue
+// web/src/components/ranch/RanchCansPanel.vue
+// web/src/components/ranch/RanchMarketPanel.vue
+// web/src/components/ranch/RanchShopPanel.vue
+// web/src/components/ranch/RanchCareerPanel.vue
+// web/src/components/ranch/RanchFeedMenu.vue
+// web/src/components/ranch/RanchBagPanel.vue

@@ -5,6 +5,7 @@ export {};
 
 const protobuf = require('protobufjs');
 const { performance } = require('node:perf_hooks');
+const { getPlantingStrategyLabel, sortBagSeedsForPlanting, resolveSeedLandTypes } = require('./planting-strategy');
 const { getPlantNameBySeedId, formatGrowTime, getPlantGrowTime, getAllSeeds, getPlantBySeedId, getItemById } = require('../../config/gameConfig');
 const { getPreferredSeed, getAutomation, getPlantingStrategy, getPrioritize2x2Crops, getPrioritizeGrowthTasks, getBagSeedPriority, getBagSeedMultiLandReservationEnabled, getBagSeedLandTypes, getBagSeedFallbackStrategy, getPlantDelaySeconds } = require('../../models/store');
 const { getUserState, getWsErrorState, sendMsgAsync } = require('../../utils/network');
@@ -229,53 +230,6 @@ function encodePlantRequest(seedId: number | string, landIds: number[]): Uint8Ar
     idsWriter.ldelim();
     itemWriter.ldelim();
     return writer.finish();
-}
-
-const PLANTING_STRATEGY_LABELS: Record<string, string> = {
-    preferred: '优先种植种子',
-    level: '最高等级作物',
-    max_exp: '最大经验时',
-    max_fert_exp: '最大普通肥经验/时',
-    max_profit: '最大净利润/时',
-    max_fert_profit: '最大普通肥净利润/时',
-    bag_priority: '背包种子优先',
-};
-
-function getPlantingStrategyLabel(strategy: string): string {
-    return PLANTING_STRATEGY_LABELS[strategy] || strategy;
-}
-
-function sortBagSeedsForPlanting(bagSeeds: any[], priorityList: any[] | undefined | null): any[] {
-    const indexMap = new Map<number, number>();
-    const priority: any[] = Array.isArray(priorityList) ? priorityList : [];
-    priority.forEach((seedId: any, index: number) => {
-        const id = Number(seedId);
-        if (id > 0) indexMap.set(id, index);
-    });
-
-    return [...(Array.isArray(bagSeeds) ? bagSeeds : [])].sort((a: any, b: any) => {
-        const aIndex = indexMap.has(a.seedId) ? indexMap.get(a.seedId)! : Number.MAX_SAFE_INTEGER;
-        const bIndex = indexMap.has(b.seedId) ? indexMap.get(b.seedId)! : Number.MAX_SAFE_INTEGER;
-        if (aIndex !== bIndex) return aIndex - bIndex;
-
-        const aLevel = Number(a.requiredLevel || 0);
-        const bLevel = Number(b.requiredLevel || 0);
-        if (aLevel !== bLevel) return bLevel - aLevel;
-
-        return Number(a.seedId || 0) - Number(b.seedId || 0);
-    });
-}
-
-/**
- * 该种子允许种植的土地类型；null 表示不限制。
- * 缺配置、空数组、勾满全部类型三者等价于不限制。
- */
-function resolveSeedLandTypes(bagSeedLandTypes: any, seedId: any): string[] | null {
-    const raw = bagSeedLandTypes && bagSeedLandTypes[String(toNum(seedId))];
-    if (!Array.isArray(raw)) return null;
-    const types: string[] = normalizeFertilizerLandTypes(raw);
-    if (types.length === 0 || types.length === ALL_FERTILIZER_LAND_TYPES.length) return null;
-    return types;
 }
 
 async function plantFromBagSeeds(landsToPlant: any[], landTypeById?: Map<number, string>, options: {
@@ -1137,254 +1091,35 @@ async function plantFromShop(landsToPlant: number[], state: any, overrideStrateg
     return { plantedLands: [...new Set(plantedLands)], remainingLandIds, uncertain };
 }
 
+const fertilizerService = new (require('./fertilizer').FertilizerService)({
+    getAutomation,
+    getAllLands,
+    fertilize: (...args: any[]) => require('./api').fertilize(...args),
+    fertilizeOrganicLoop: (...args: any[]) => require('./api').fertilizeOrganicLoop(...args),
+    fertilizeOne: (...args: any[]) => require('./api').fertilizeOne(...args),
+    isRipeningOnlyMode,
+    runRipeningFertilizer,
+    landAnalysis: require('./land-analysis'),
+    toNum,
+    getServerTimeSec,
+    log,
+    logWarn,
+    recordOperation,
+});
+
 async function runFertilizerByConfig(plantedLands: any[] = [], options: { skipNormal?: boolean; reason?: string; propagateErrors?: boolean } = {}): Promise<{ normal: number; organic: number }> {
-    const { fertilize, fertilizeOrganicLoop } = require('./api');
-    const automation = getAutomation() || {};
-    const fertilizerConfig = automation.fertilizer || 'none';
-    // 只临熟催熟模式：播种与多季补肥阶段完全不动化肥，催熟统一走 scheduler。
-    if (isRipeningOnlyMode(fertilizerConfig)) return { normal: 0, organic: 0 };
-    const { skipNormal = false } = options;
-    if (skipNormal && fertilizerConfig === 'smart') {
-        return { normal: 0, organic: await runRipeningFertilizer(automation, undefined, options.propagateErrors) };
-    }
-    const reason = String(options.reason || '').trim().toLowerCase() === 'multi_season' ? 'multi_season' : 'normal';
-    const reasonLabel = reason === 'multi_season' ? '多季补肥' : '常规施肥';
-    const eventName = reason === 'multi_season' ? '多季节施肥' : '常规施肥';
-    const selectedLandTypes = normalizeFertilizerLandTypes(automation.fertilizer_land_types);
-    const selectedLandTypeNames = formatFertilizerLandTypes(selectedLandTypes);
-    const planted: number[] = [...new Set((Array.isArray(plantedLands) ? plantedLands : []).map((v: any) => toNum(v)).filter(Boolean))];
-
-    if (selectedLandTypes.length === 0) {
-        log('施肥', `${reasonLabel}：未勾选施肥范围，跳过本轮施肥`, {
-            module: 'farm',
-            event: eventName,
-            result: 'skip',
-            reason,
-            scope: 'none',
-        });
-        return { normal: 0, organic: 0 };
-    }
-
-    if (fertilizerConfig === 'none') {
-        log('施肥', `${reasonLabel}：当前施肥策略为不施肥，跳过`, {
-            module: 'farm',
-            event: eventName,
-            result: 'skip',
-            reason,
-            type: 'none',
-        });
-        return { normal: 0, organic: 0 };
-    }
-
-    if (planted.length === 0 && fertilizerConfig !== 'organic' && fertilizerConfig !== 'both' && fertilizerConfig !== 'smart') {
-        log('施肥', `${reasonLabel}：没有可施肥地块，跳过`, {
-            module: 'farm',
-            event: eventName,
-            result: 'skip',
-            reason,
-            count: 0,
-        });
-        return { normal: 0, organic: 0 };
-    }
-    let latestLands: any[] = [];
-    const landTypeById = new Map<number, string>();
-    try {
-        const latest = await getAllLands();
-        latestLands = Array.isArray(latest && latest.lands) ? latest.lands : [];
-        for (const land of latestLands) {
-            if (!land) continue;
-            const landId = toNum(land.id);
-            if (!landId) continue;
-            landTypeById.set(landId, getLandTypeByLevel(land.level));
-        }
-    } catch (e: any) {
-        logWarn('施肥', `${reasonLabel}：获取土地信息失败，按已知地块继续 ${e.message}`, {
-            module: 'farm',
-            event: eventName,
-            result: 'error',
-            reason,
-        });
-        if (options.propagateErrors) throw e;
-    }
-
-    const isAllLandTypesSelected: boolean = selectedLandTypes.length === ALL_FERTILIZER_LAND_TYPES.length;
-    if (landTypeById.size === 0 && !isAllLandTypesSelected) {
-        logWarn('施肥', `${reasonLabel}：无法确认土地类型，已跳过本轮施肥`, {
-            module: 'farm',
-            event: eventName,
-            result: 'skip',
-            reason,
-            landTypes: selectedLandTypes,
-        });
-        return { normal: 0, organic: 0 };
-    }
-
-    let normalTargets: number[] = planted;
-    if (landTypeById.size > 0) {
-        normalTargets = filterLandIdsByTypes(planted, landTypeById, selectedLandTypes);
-    }
-    if (latestLands.length > 0 && normalTargets.length > 0) {
-        const filtered = filterLandIdsForNormalFertilizer(normalTargets, latestLands);
-        if (filtered.length !== normalTargets.length) {
-            log('施肥', `${reasonLabel}：按普通肥剩余次数筛掉 ${normalTargets.length - filtered.length} 块（还可施 ${filtered.length} 块）`, {
-                module: 'farm',
-                event: eventName,
-                result: 'skip',
-                reason,
-                type: 'normal',
-                count: filtered.length,
-                skipped: normalTargets.length - filtered.length,
-            });
-        }
-        normalTargets = filtered;
-    }
-
-    let fertilizedNormal: number = 0;
-    let fertilizedOrganic: number = 0;
-
-    if (!skipNormal && (fertilizerConfig === 'normal' || fertilizerConfig === 'both' || fertilizerConfig === 'smart')) {
-        if (normalTargets.length === 0) {
-            log('施肥', `${reasonLabel}：普通化肥目标为空（传入 ${planted.length} 块，范围: ${selectedLandTypeNames.join('、')}），跳过普通施肥`, {
-                module: 'farm',
-                event: eventName,
-                result: 'skip',
-                reason,
-                type: 'normal',
-                count: 0,
-                landTypes: selectedLandTypes,
-            });
-        } else {
-        fertilizedNormal = await fertilize(normalTargets, NORMAL_FERTILIZER_ID, options.propagateErrors);
-        if (fertilizedNormal > 0) {
-            log('施肥', `${reasonLabel}：已为${fertilizedNormal}/${normalTargets.length} 块地施普通化肥（范围: ${selectedLandTypeNames.join('、')}）`, {
-            module: 'farm',
-            event: eventName,
-            result: 'ok',
-            reason,
-            type: 'normal',
-            count: fertilizedNormal,
-            landTypes: selectedLandTypes,
-        });
-            recordOperation('fertilize', fertilizedNormal);
-            } else {
-                log('施肥', `${reasonLabel}：普通化肥施肥 0/${normalTargets.length} 块（可能化肥不足或地块不可施）`, {
-                    module: 'farm',
-                    event: eventName,
-                    result: 'skip',
-                    reason,
-                    type: 'normal',
-                    count: 0,
-                    landTypes: selectedLandTypes,
-                });
-            }
-        }
-    }
-
-    if (fertilizerConfig === 'organic' || fertilizerConfig === 'both') {
-        let organicTargets: number[] = planted;
-
-        if (latestLands.length > 0) {
-            organicTargets = getOrganicFertilizerTargetsFromLands(latestLands);
-        }
-        if (reason === 'multi_season' && planted.length > 0) {
-            const plantedSet = new Set(planted);
-            organicTargets = organicTargets.filter(id => plantedSet.has(id));
-        }
-        if (landTypeById.size > 0) {
-            organicTargets = filterLandIdsByTypes(organicTargets, landTypeById, selectedLandTypes);
-            }
-
-        fertilizedOrganic = await fertilizeOrganicLoop(organicTargets, options.propagateErrors);
-        if (fertilizedOrganic > 0) {
-            log('施肥', `${reasonLabel}：有机化肥循环施肥完成，共施 ${fertilizedOrganic} 次（范围: ${selectedLandTypeNames.join('、')}）`, {
-                module: 'farm',
-                event: eventName,
-                result: 'ok',
-                reason,
-                type: 'organic',
-                count: fertilizedOrganic,
-                landTypes: selectedLandTypes,
-            });
-            recordOperation('fertilize', fertilizedOrganic);
-        }
-    }
-    else if (fertilizerConfig === 'smart') {
-        // 临熟目标查询与发放都由 ripening.ts 负责；这里只传已读到的地块快照，省一次全农场请求。
-        try {
-            const snapshot = normalTargets.length === 0 && latestLands.length > 0 ? latestLands : undefined;
-            fertilizedOrganic = await runRipeningFertilizer(automation, snapshot, options.propagateErrors);
-        } catch (e: any) {
-            logWarn('施肥', `临熟催熟失败: ${e.message}`);
-            if (options.propagateErrors) throw e;
-        }
-    }
-
-    return { normal: fertilizedNormal, organic: fertilizedOrganic };
+    return fertilizerService.runByConfig(plantedLands, options);
 }
 
 async function fertilizeOwnLand(landIdInput: unknown, fertilizerTypeInput: unknown): Promise<any> {
-    const landId = toNum(landIdInput);
-    if (!landId || landId <= 0) {
-        throw new Error('地块编号无效');
-    }
-
-    const fertilizerType = String(fertilizerTypeInput || '').trim().toLowerCase();
-    if (fertilizerType !== 'normal' && fertilizerType !== 'organic') {
-        throw new Error('化肥类型必须是 normal 或 organic');
-    }
-
-    const fertilizerId = fertilizerType === 'organic' ? ORGANIC_FERTILIZER_ID : NORMAL_FERTILIZER_ID;
-    const typeName = fertilizerType === 'organic' ? '有机化肥' : '普通化肥';
-    let reply: any;
-    try {
-        reply = await fertilizeOne(landId, fertilizerId);
-    }
-    catch (error: any) {
-        const rawMessage = String(error?.message || '').trim();
-        // 前缀与错误码拆成两次独立判断：原先 [\w-]+ 与 .*? 字符集重叠，会触发多项式回溯。
-        const protocolCode = /^(?:[\w-]+\.)+[\w-]+/.test(rawMessage) && /\bcode=\d+(?:\s|$)/.test(rawMessage);
-        if (error?.name === 'GatewayError'
-            || typeof error?.errorMessage === 'string'
-            || typeof error?.error_message === 'string'
-            || protocolCode) {
-            throw error;
-        }
-        throw new Error(rawMessage || `${typeName}使用失败`);
-    }
-    const replyLands = Array.isArray(reply && reply.land) ? reply.land : [];
-    const updatedRaw = replyLands.find((land: any) => toNum(land?.id) === landId) || replyLands[0] || null;
-    const nowSec = getServerTimeSec();
-    const landsMap = updatedRaw ? buildLandMap([updatedRaw]) : new Map();
-    const updatedLand = updatedRaw
-        ? buildLandDetail(updatedRaw, { friendMode: false, landsMap, nowSec })
-        : null;
-    const fertilizerRemainingSec = toNum(reply?.fertilizer?.count);
-
-    recordOperation('fertilize', 1);
-    log('施肥', `手动施肥：第 ${landId} 块地已施${typeName}`, {
-        module: 'farm',
-        event: '手动施肥',
-        result: 'ok',
-        type: fertilizerType,
-        landId,
-        remainingSec: fertilizerRemainingSec,
-    });
-
-    return {
-        landId,
-        fertilizerType,
-        fertilizerRemainingSec,
-        updatedLand,
-    };
+    return fertilizerService.fertilizeOwnLand(landIdInput, fertilizerTypeInput);
 }
 
 module.exports = {
+    ...require('./planting-strategy'),
     getRemainingPlantDelayMs,
     getPlantSizeBySeedId,
     plantSeeds,
-    getPlantingStrategyLabel,
-    sortBagSeedsForPlanting,
-    resolveSeedLandTypes,
     plantFromBagSeeds,
     findBestSeed,
     getAvailableSeeds,

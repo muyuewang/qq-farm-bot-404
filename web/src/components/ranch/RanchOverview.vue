@@ -237,7 +237,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-5 pt-1 md:h-full md:min-h-0 md:overflow-hidden md:pt-2">
+  <div class="flex flex-col gap-4 pt-1">
     <div v-if="!currentAccountId" class="ui-card min-h-40 flex flex-col items-center justify-center gap-2 rounded-lg p-6 text-center">
       <div class="i-carbon-user-avatar text-3xl text-gray-300" />
       <div class="text-sm text-gray-600 font-medium dark:text-gray-300">
@@ -321,7 +321,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="grid grid-cols-1 shrink-0 gap-4 lg:grid-cols-3 sm:grid-cols-2">
-        <div class="ui-card metric-card min-h-[168px] flex flex-col rounded-lg p-5">
+        <div class="ui-card metric-card min-h-[150px] flex flex-col rounded-lg p-4">
           <div class="mb-2 flex items-start justify-between gap-2">
             <div class="min-w-0 flex items-center gap-2">
               <div class="h-9 w-9 shrink-0 overflow-hidden border border-gray-200 rounded-full dark:border-gray-700">
@@ -365,7 +365,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div class="ui-card metric-card min-h-[168px] flex flex-col justify-between rounded-lg p-5">
+        <div class="ui-card metric-card min-h-[150px] flex flex-col justify-between rounded-lg p-4">
           <div class="mb-2 flex items-center gap-1.5 text-sm text-gray-500">
             <div class="i-carbon-wallet" />
             资产
@@ -390,7 +390,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div class="ui-card metric-card min-h-[168px] flex flex-col justify-between rounded-lg p-5">
+        <div class="ui-card metric-card min-h-[150px] flex flex-col justify-between rounded-lg p-4">
           <div class="mb-2 flex items-center gap-1.5 text-sm text-gray-500">
             <div class="i-carbon-inventory-management" />
             牧场库存
@@ -451,9 +451,9 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="flex flex-1 flex-col items-stretch gap-5 md:min-h-0 md:flex-row">
-        <div class="flex flex-1 flex-col gap-5 md:min-h-0 md:w-3/4">
-          <div class="ui-card-elevated flex flex-1 flex-col rounded-lg p-3 md:min-h-0 md:overflow-hidden sm:p-5">
+      <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(280px,1fr)]">
+        <div class="min-w-0">
+          <div class="ui-card-elevated rounded-lg p-3 sm:p-4">
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 class="flex items-center gap-2 text-lg font-medium">
                 <div class="i-carbon-document" />
@@ -466,7 +466,7 @@ onBeforeUnmount(() => {
               </BaseButton>
             </div>
 
-            <div class="ui-subtle-panel relative max-h-[50vh] min-h-0 flex-1 overflow-x-hidden overflow-y-auto rounded-lg p-1.5 text-sm md:max-h-none sm:p-2">
+            <div class="ui-subtle-panel relative max-h-[360px] min-h-[180px] overflow-x-hidden overflow-y-auto rounded-lg p-1.5 text-sm sm:p-2">
               <div v-if="!ranchLogs.length" class="py-8 text-center">
                 <div class="i-carbon-document-blank mx-auto mb-3 text-3xl text-gray-300" />
                 <div class="text-sm text-gray-500 dark:text-gray-400">
@@ -500,7 +500,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div class="flex flex-col gap-4 md:min-h-0 md:w-1/4 md:overflow-hidden">
+        <div class="min-w-0 space-y-4">
           <div class="ui-card flex shrink-0 flex-col rounded-lg p-3.5">
             <h3 class="mb-3 flex items-center gap-2 text-base font-medium 2xl:text-lg">
               <div class="i-carbon-task-complete" />
@@ -544,7 +544,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div class="ui-card min-h-0 flex flex-1 flex-col overflow-hidden rounded-lg p-4">
+          <div class="ui-card rounded-lg p-4">
             <h3 class="mb-3 flex items-center gap-2 text-base font-medium 2xl:text-lg">
               <div class="i-carbon-building" />
               <span>牧场设施</span>
@@ -558,7 +558,7 @@ onBeforeUnmount(() => {
                 到「个人 → 设施」可查看升级与投喂详情。
               </div>
             </div>
-            <div v-else class="min-h-0 flex-1 overflow-y-auto space-y-2">
+            <div v-else class="max-h-[320px] space-y-2 overflow-y-auto pr-1">
               <div
                 v-for="facility in ranches"
                 :key="facility.id"

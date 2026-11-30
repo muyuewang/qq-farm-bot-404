@@ -70,9 +70,9 @@ test('service and dispatch layers wire the import and removal actions', () => {
     const provider = read('src/runtime/data-provider.ts');
     assert.match(provider, /'importYishuHuanfuShareKey'/);
     assert.match(provider, /'forgetYishuHuanfuShareKey'/);
-    const worker = read('src/core/worker.ts');
-    assert.match(worker, /case 'importYishuHuanfuShareKey':/);
-    assert.match(worker, /case 'forgetYishuHuanfuShareKey':/);
+    const workerApi = read('src/core/worker-api.ts');
+    assert.match(workerApi, /case 'importYishuHuanfuShareKey':/);
+    assert.match(workerApi, /case 'forgetYishuHuanfuShareKey':/);
 });
 
 test('auto sell treats missing share key as "try next shop", not a failed round', () => {

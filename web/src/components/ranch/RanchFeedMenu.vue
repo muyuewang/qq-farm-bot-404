@@ -144,36 +144,38 @@ function submit() {
 </script>
 
 <template>
-  <div class="border border-gray-200 rounded-xl bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+  <div class="border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-sm font-semibold">
         罐头喂养
       </h2>
-      <span class="rounded-lg bg-gray-50 px-2.5 py-1 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-        {{ bucketLabel }}罐头桶剩余 {{ formatSeconds(bucketRemaining) }}
+      <span class="rounded-lg bg-gray-50 px-2 py-0.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+        {{ bucketLabel }}桶剩余 {{ formatSeconds(bucketRemaining) }}
       </span>
     </div>
 
-    <div class="grid mt-3 gap-2 sm:grid-cols-2">
-      <BaseSelect v-model="bucketKind" label="罐头类型" :options="BUCKET_OPTIONS" :disabled="busy" />
-      <BaseSelect v-model="facilityId" label="喂养范围" :options="facilityOptions" :disabled="busy" />
+    <div class="feed-control-grid mt-2 grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="feed-control-cell min-w-0">
+        <span class="feed-control-label text-sm font-medium text-gray-700 dark:text-gray-300">罐头类型</span>
+        <BaseSelect v-model="bucketKind" :options="BUCKET_OPTIONS" :disabled="busy" placeholder="罐头类型" />
+      </div>
+      <div class="feed-control-cell min-w-0">
+        <span class="feed-control-label text-sm font-medium text-gray-700 dark:text-gray-300">喂养范围</span>
+        <BaseSelect v-model="facilityId" :options="facilityOptions" :disabled="busy" placeholder="喂养范围" />
+      </div>
+      <div class="feed-control-cell feed-control-cell--hint min-w-0">
+        <span class="feed-control-label text-sm font-medium text-gray-700 dark:text-gray-300">{{ bucketLabel }}罐头使用时机</span>
+        <BaseSelect v-model="feedStage" :options="RANCH_FEED_STAGE_OPTIONS" :disabled="busy" :placeholder="`${bucketLabel}罐头使用时机`" />
+        <p class="feed-control-hint truncate text-[11px]" :title="stageHint" :style="{ color: 'var(--muted-text)' }">
+          {{ stageHint }}
+        </p>
+      </div>
+      <div class="min-w-0 flex items-center" :title="produceHint">
+        <BaseSwitch v-model="produceAfterFeed" label="喂养后顺带催产" :disabled="busy" />
+      </div>
     </div>
 
-    <div class="mt-3">
-      <BaseSelect v-model="feedStage" :label="`${bucketLabel}罐头使用时机`" :options="RANCH_FEED_STAGE_OPTIONS" :disabled="busy" />
-      <p class="mt-1 text-xs" :style="{ color: 'var(--muted-text)' }">
-        {{ stageHint }}
-      </p>
-    </div>
-
-    <div class="mt-3">
-      <BaseSwitch v-model="produceAfterFeed" label="喂养后顺带催产" :disabled="busy" />
-      <p class="mt-1 text-xs" :style="{ color: 'var(--muted-text)' }">
-        {{ produceHint }}
-      </p>
-    </div>
-
-    <div class="mt-4 flex flex-wrap items-center gap-2">
+    <div class="mt-2 flex flex-wrap items-center gap-2">
       <BaseButton
         variant="primary"
         size="sm"
@@ -192,3 +194,29 @@ function submit() {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* 四组控件共用同一套行高：标签、控件、提示各占固定行，避免提示行数把整组顶偏。 */
+.feed-control-cell {
+  display: grid;
+  grid-template-rows: 20px 38px;
+  align-content: start;
+}
+
+.feed-control-cell--hint {
+  grid-template-rows: 20px 38px auto;
+}
+
+.feed-control-label {
+  display: flex;
+  align-items: center;
+}
+
+.feed-control-hint {
+  margin-top: 4px;
+}
+
+.feed-control-cell :deep(.base-select-trigger) {
+  height: 38px;
+}
+</style>

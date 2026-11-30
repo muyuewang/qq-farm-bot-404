@@ -42,11 +42,11 @@ function tabClasses(active: boolean) {
 <template>
   <div class="min-w-0 w-full flex flex-wrap items-center gap-2 xl:w-auto xl:justify-end">
     <div class="max-w-full min-w-0 w-full flex-none overflow-x-auto pb-1 xl:w-auto">
-      <div class="h-9 min-w-max inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+      <div class="inline-flex max-w-full flex-wrap gap-0.5 border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
         <button
           v-for="item in tabs"
           :key="item.value"
-          class="min-w-20 shrink-0 rounded-md px-3 text-sm font-medium transition"
+          class="shrink-0 whitespace-nowrap rounded-md px-3 text-sm font-medium transition"
           :class="tabClasses(tab === item.value)"
           :style="tab === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
           @click="emit('update:tab', item.value)"
@@ -58,13 +58,14 @@ function tabClasses(active: boolean) {
 
     <BaseButton
       variant="outline"
+      size="sm"
       :disabled="tab !== 'seed'"
-      class="w-28"
+      class="shrink-0 whitespace-nowrap"
       @click="tab === 'seed' && emit('toggleAscending')"
     >
       {{ tab === 'seed' ? (ascending ? L.asc : L.desc) : L.sort }}
     </BaseButton>
-    <BaseButton class="w-24" variant="primary" :loading="loading" :disabled="disabled" @click="emit('refresh')">
+    <BaseButton size="sm" class="shrink-0 whitespace-nowrap" variant="primary" :loading="loading" :disabled="disabled" @click="emit('refresh')">
       {{ L.refresh }}
     </BaseButton>
   </div>

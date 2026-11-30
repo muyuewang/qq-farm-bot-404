@@ -259,11 +259,11 @@ onUnmounted(() => {
       </div>
 
       <!-- 页签：带待办角标 -->
-      <div class="h-9 inline-flex shrink-0 overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+      <div class="inline-flex max-w-full flex-wrap gap-0.5 border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
         <button
           v-for="row in SECTIONS"
           :key="row.value"
-          class="inline-flex items-center gap-1.5 rounded-md px-3 text-sm font-medium transition"
+          class="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md px-3 text-sm font-medium transition"
           :class="section === row.value ? 'text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'"
           :style="section === row.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
           @click="section = row.value"
