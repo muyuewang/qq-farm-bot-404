@@ -993,6 +993,54 @@
       "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/1a/1a8103ab-3540-4bfc-9368-6ab81ee29e01.09923.png",
       "sourceSpine": null,
       "sha256": "7708092afdbfef29e5edf74122af8d7dc798c0467f507753d3520214df98f286"
+    },
+    {
+      "asset": "Crop_533",
+      "phase": 1,
+      "file": "Crop_533/1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/66/660b86f6-dce8-48d9-8c2f-7082d8a01fe2.d47e3.png",
+      "sourceSpine": null,
+      "sha256": "9bae406671c1a09d622193aab44e87228d1ada36b8d1eb9b6a4bbecc020efff9"
+    },
+    {
+      "asset": "Crop_533",
+      "phase": 2,
+      "file": "Crop_533/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/67/67fa370f-bcac-4d64-812d-b1013a1c5791.50cdc.png",
+      "sourceSpine": null,
+      "sha256": "1dc883d5ffe54d85d1d7a67a430d38978c378fea9ca944a49ca9ed4e13b9607b"
+    },
+    {
+      "asset": "Crop_533",
+      "phase": 3,
+      "file": "Crop_533/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/c1/c1e8e3f2-b100-41db-9254-e4cf6acbb37d.1a50b.png",
+      "sourceSpine": null,
+      "sha256": "dc4350a2256b49f7b490ea7e3164f7570caccce9415fcb214c268233c87cb154"
+    },
+    {
+      "asset": "Crop_533",
+      "phase": 4,
+      "file": "Crop_533/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/bb/bba76a89-f1b0-4e17-a0d4-d624c03bfe56.8f494.png",
+      "sourceSpine": null,
+      "sha256": "3a7de686a06ebedf5ce2b978826b6075a322287fd838dd73b49c54a52f27cf27"
+    },
+    {
+      "asset": "Crop_533",
+      "phase": 5,
+      "file": "Crop_533/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/b5/b51c00f8-050b-4858-bd0b-7e4f96bde760.402ee.png",
+      "sourceSpine": null,
+      "sha256": "34dccdd0d56621f234f73445bd390f5ffb39391cdbb23fb71b82a2c21a5bf691"
+    },
+    {
+      "asset": "Crop_533",
+      "phase": 6,
+      "file": "Crop_533/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/8e/8ecb6a62-6070-4c9a-9913-58891cda6618.d60aa.png",
+      "sourceSpine": null,
+      "sha256": "ee229cb3a5e0692750486e5d5a4e4d75bdfc5abd69ccee41dedc0169a73765b8"
     }
   ]
 }

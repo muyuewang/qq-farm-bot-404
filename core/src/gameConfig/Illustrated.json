@@ -2630,5 +2630,29 @@
     "param": 2060016,
     "show_guarantee": null,
     "sort": 1000026
+  },
+  {
+    "id": 40307001,
+    "type": "普通果实",
+    "illustrated_type": "普通图鉴",
+    "param": 40307,
+    "show_guarantee": null,
+    "sort": 20037
+  },
+  {
+    "id": 1040307001,
+    "type": "黄金果实",
+    "illustrated_type": "超变图鉴",
+    "param": 1040307,
+    "show_guarantee": null,
+    "sort": 20037
+  },
+  {
+    "id": 4053301,
+    "type": "普通果实",
+    "illustrated_type": "普通图鉴",
+    "param": 40533,
+    "show_guarantee": null,
+    "sort": 30040
   }
 ]
