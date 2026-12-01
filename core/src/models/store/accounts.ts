@@ -69,6 +69,11 @@ function normalizeAccount(raw: any): Account {
     };
     const nick = String(source.nick || '').trim();
     if (nick) account.nick = nick;
+    // 身份字段只在确实存在时写入，避免旧数据被盖上空字符串而影响判重。
+    const openid = String(source.openid || source.wxid || '').trim();
+    if (openid) account.openid = openid;
+    const gid = String(source.gid || '').trim();
+    if (gid) account.gid = gid;
     return account;
 }
 
@@ -78,7 +83,7 @@ function addOrUpdateAccount(acc: Partial<Account> & { avatarUrl?: string }): Acc
     let touchedAccountId = '';
     const source: any = acc || {};
     const cleanAccount: any = {};
-    for (const key of ['id', 'name', 'code', 'platform', 'uin', 'qq', 'avatar', 'avatarUrl', 'nick', 'autoStart']) {
+    for (const key of ['id', 'name', 'code', 'platform', 'uin', 'qq', 'avatar', 'avatarUrl', 'nick', 'autoStart', 'openid', 'gid']) {
         if (source[key] !== undefined) cleanAccount[key] = source[key];
     }
     acc = cleanAccount;
@@ -99,6 +104,8 @@ function addOrUpdateAccount(acc: Partial<Account> & { avatarUrl?: string }): Acc
             uin: acc.uin ? String(acc.uin) : '',
             qq: acc.qq ? String(acc.qq) : (acc.uin ? String(acc.uin) : ''),
             avatar: acc.avatar || acc.avatarUrl || '',
+            openid: acc.openid ? String(acc.openid) : '',
+            gid: acc.gid ? String(acc.gid) : '',
             // 新账号由随后的 startAccount 成功后写入 true；启动失败时保持 false。
             autoStart: typeof acc.autoStart === 'boolean' ? acc.autoStart : false,
             createdAt: Date.now(),

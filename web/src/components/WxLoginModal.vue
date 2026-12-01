@@ -5,6 +5,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import { useModalFocus } from '@/composables/useModalFocus'
 import { useAccountStore } from '@/stores/account'
+import { useToastStore } from '@/stores/toast'
 import { useWxLoginStore } from '@/stores/wx-login'
 
 const props = defineProps<{
@@ -15,6 +16,7 @@ const emit = defineEmits(['close', 'saved'])
 
 const wxLoginStore = useWxLoginStore()
 const accountStore = useAccountStore()
+const toast = useToastStore()
 
 const QR_AUTO_REFRESH_MS = 110_000
 
@@ -75,6 +77,9 @@ async function handleAutoAddAccount() {
         wxLoginStore.statusMessage = '账号已添加，自动连回暂不可用'
         return
       }
+      // 后端按 platform + 游戏身份判重：命中同一微信账号时更新凭据而不是新建，这里明确告知。
+      if (saved?.relogin)
+        toast.info('该微信已存在，已更新其登录凭据')
       emit('saved')
       close()
     }

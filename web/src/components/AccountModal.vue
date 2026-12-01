@@ -6,6 +6,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseTextarea from '@/components/ui/BaseTextarea.vue'
 import { useModalFocus } from '@/composables/useModalFocus'
+import { useToastStore } from '@/stores/toast'
 import { useWxLoginStore } from '@/stores/wx-login'
 import { parseManualLoginInput } from '@/utils/gateway-url'
 
@@ -21,6 +22,7 @@ const QR_AUTO_REFRESH_MS = 110_000
 const QQ_QR_AUTO_REFRESH_MS = 100_000
 
 const wxLoginStore = useWxLoginStore()
+const toast = useToastStore()
 
 const activeTab = ref<'wx' | 'qq' | 'manual'>('manual')
 const loading = ref(false)
@@ -107,8 +109,9 @@ const { pause: stopQqCheck, resume: startQqCheck } = useIntervalFn(async () => {
       if (!result.data?.ok || !result.data.data?.code)
         throw new Error(result.data?.error || '获取农场 Code 失败')
       const nickname = String(result.data.data.nickname || '')
+      const uin = String(result.data.data.uin || '')
       qqTaskId.value = ''
-      await addAccount({ id: props.editData?.id, name: props.editData?.name || qqAccountName.value.trim() || nickname || `QQ账号${Date.now()}`, code: String(result.data.data.code), platform: 'qq', loginType: 'qq_napcat', startAfterSave: true })
+      await addAccount({ id: props.editData?.id, name: props.editData?.name || qqAccountName.value.trim() || nickname || `QQ账号${Date.now()}`, code: String(result.data.data.code), platform: 'qq', loginType: 'qq_napcat', startAfterSave: true, ...(uin ? { uin } : {}) })
     }
   }
   catch (e: any) {
@@ -183,6 +186,11 @@ async function addAccount(data: any) {
   try {
     const res = await api.post('/api/accounts', data)
     if (res.data.ok) {
+      // 后端按 platform + 游戏身份判重：命中同一账号是重新登录，同名不同身份才会新建。
+      if (res.data.relogin)
+        toast.info('该账号已存在，已更新其登录凭据')
+      else if (res.data.duplicateName)
+        toast.info('已存在同名备注，已按新账号创建')
       emit('saved')
       close()
     }

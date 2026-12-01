@@ -37,6 +37,22 @@ function bindWxCredentialFromCode(accountId: unknown, code: unknown, payload: an
   return store.describe(id);
 }
 
+/**
+ * 只读查询扫码交接凭据里的 openid，用于新增账号判重。
+ * 不消费凭据：真正的绑定仍由 bindWxCredentialFromCode 完成。
+ */
+function peekWxCredentialOpenid(code: unknown, deps: any = {}): string {
+  const raw = String(code || '').trim();
+  if (!raw) return '';
+  const handoff = deps.credentialHandoff || wxCredentialHandoff;
+  try {
+    const credential = handoff.peek(raw);
+    return String(credential?.openid || '').trim();
+  } catch {
+    return '';
+  }
+}
+
 function forgetWxCredential(accountId: unknown, deps: any = {}): boolean {
   const store = deps.credentialStore || wxCredentialStore;
   return store.delete(accountId);
@@ -45,5 +61,6 @@ function forgetWxCredential(accountId: unknown, deps: any = {}): boolean {
 module.exports = {
   isWxPlatform,
   bindWxCredentialFromCode,
+  peekWxCredentialOpenid,
   forgetWxCredential,
 };

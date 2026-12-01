@@ -8,9 +8,10 @@ export {};
 
 const store = require('../../models/store');
 const { addOrUpdateAccount, deleteAccount } = store;
+const { resolveAccountSaveIntent } = require('../../services/account-save-intent');
 const { findAccountByRef } = require('../../services/account-resolver');
 const { updateRuntimeConfig, getRuntimeConfig, getDefaultSystemConfig, getDevicePresets, getTimeZoneOptions } = require('../../config/config');
-const { bindWxCredentialFromCode } = require('../../services/wx-login/credential-binding');
+const { bindWxCredentialFromCode, peekWxCredentialOpenid } = require('../../services/wx-login/credential-binding');
 const { DEFAULT_WX_KICKOUT_RELOGIN } = require('../../services/wx-login/reconnect-config');
 const { readLedger } = require('../../services/currency-ledger');
 const { readFarmLedger, readRanchLedger } = require('../../services/operation-ledger');
@@ -74,15 +75,55 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                 return res.status(400).json({ ok: false, error: '账号备注不能为空' });
             }
             const visibleAccounts = getAccountList(ctx);
-            const remarkMatchedAccount = !body.id && requestedName
-                ? visibleAccounts.find((account: any) => String(account.name || '').trim() === requestedName)
-                : null;
-            const isRemarkRelogin = !!remarkMatchedAccount;
-            const updateRef = body.id || (remarkMatchedAccount && remarkMatchedAccount.id) || '';
-            const isUpdate = !!updateRef;
+            // 备注名可重复，不能当作账号身份键；重新登录只认显式 id 或平台内的稳定身份。
+            // 微信扫码的 openid 从后端交接凭据读取（前端拿不到长凭据），QQ 有 uin/gid 时同样参与判重。
+            const credentialOpenid = String(peekWxCredentialOpenid(body.code) || '').trim();
+            const identityOf = (account: any) => {
+                const id = String((account && account.id) || '');
+                let openid = String((account && account.openid) || '').trim();
+                if (!openid && id) {
+                    try {
+                        const { wxCredentialStore } = require('../../services/wx-login/credential-store');
+                        openid = String(wxCredentialStore.get(id)?.openid || '').trim();
+                    } catch { openid = ''; }
+                }
+                return {
+                    platform: account && account.platform,
+                    gid: account && account.gid,
+                    openid,
+                    uin: (account && (account.uin || account.qq)) || '',
+                };
+            };
+            const saveIntent = resolveAccountSaveIntent({
+                requestedId: body.id,
+                requestedName,
+                accounts: visibleAccounts,
+                identity: {
+                    platform: body.platform,
+                    gid: body.gid,
+                    openid: credentialOpenid || body.openid || body.wxid,
+                    uin: body.uin,
+                    qq: body.qq,
+                },
+                identityOf,
+            });
+            const updateRef = saveIntent.updateId;
+            const isUpdate = saveIntent.isUpdate;
 
             const resolvedUpdateId = isUpdate ? resolveAccId(ctx, updateRef) : '';
-            const payload = isUpdate ? { ...body, id: resolvedUpdateId || String(updateRef) } : body;
+            const payload: any = isUpdate ? { ...body, id: resolvedUpdateId || String(updateRef) } : { ...body };
+            const existingAccount = isUpdate
+                ? (ctx.provider.getAccounts().accounts || []).find((item: any) => String(item && item.id) === String(payload.id)) || null
+                : null;
+            if (saveIntent.match === 'identity') {
+                // 同一游戏账号重新登录：保留用户自己起的备注，只更新凭据与身份字段。
+                if (existingAccount && existingAccount.name) payload.name = existingAccount.name;
+                if (saveIntent.identity.openid) payload.openid = saveIntent.identity.openid;
+                if (saveIntent.identity.gid) payload.gid = saveIntent.identity.gid;
+            } else if (!isUpdate && saveIntent.identity.openid) {
+                // 新建微信账号时把 openid 落库，下次扫码才能按身份判重而不是靠备注名。
+                payload.openid = saveIntent.identity.openid;
+            }
             let wasRunning = false;
             if (isUpdate && ctx.provider.isAccountRunning) {
                 wasRunning = ctx.provider.isAccountRunning(payload.id);
@@ -90,16 +131,12 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
 
             // 检查是否仅修改了备注信息
             let onlyRemarkChanged = false;
-            if (isUpdate) {
-                const oldAccounts = ctx.provider.getAccounts();
-                const oldAccount = oldAccounts.accounts.find((a: any) => a.id === payload.id);
-                if (oldAccount) {
-                    // 检查 payload 中是否只包含 id 和 name 字段
-                    const payloadKeys = Object.keys(payload);
-                    const onlyIdAndName = payloadKeys.length === 2 && payloadKeys.includes('id') && payloadKeys.includes('name');
-                    if (onlyIdAndName) {
-                        onlyRemarkChanged = true;
-                    }
+            if (isUpdate && existingAccount) {
+                // 检查 payload 中是否只包含 id 和 name 字段
+                const payloadKeys = Object.keys(payload);
+                const onlyIdAndName = payloadKeys.length === 2 && payloadKeys.includes('id') && payloadKeys.includes('name');
+                if (onlyIdAndName) {
+                    onlyRemarkChanged = true;
                 }
             }
 
@@ -126,9 +163,13 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             if (ctx.provider.addAccountLog) {
                 ctx.provider.addAccountLog(
                     isUpdate ? 'update' : 'add',
-                    isRemarkRelogin
-                        ? `通过备注重新登录账号: ${accountName || savedAccountId}`
-                        : isUpdate ? `更新账号: ${accountName || savedAccountId}` : `添加账号: ${accountName || savedAccountId}`,
+                    isUpdate
+                        ? saveIntent.match === 'identity'
+                            ? `重新登录账号（游戏身份匹配）: ${accountName || savedAccountId}`
+                            : `更新账号: ${accountName || savedAccountId}`
+                        : saveIntent.duplicateName
+                            ? `添加账号（存在同名备注，已创建新账号）: ${accountName || savedAccountId}`
+                            : `添加账号: ${accountName || savedAccountId}`,
                     savedAccountId,
                     accountName
                 );
@@ -153,23 +194,31 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             } catch (e: any) {
                 reportFailure('wx_credential_bind_failed', new Error(`微信自动连回凭据保存失败，请重新扫码: ${e?.message || String(e)}`));
             }
-            // 如果是新增，自动启动
+            // 如果是新增，自动启动；身份命中已有账号时视作用户重新登录，未运行则拉起。
             try {
                 if (!isUpdate) {
                     const newAcc = createdAccount || data.accounts.at(-1);
                     // 扫码刚拿到的 Code 是全新的，无需再换一次。
                     if (newAcc) await ctx.provider.startAccount(newAcc.id, { freshCode: true });
-                } else if (isRemarkRelogin) {
-                    // Adding with an existing remark is a relogin operation, including for stopped accounts.
-                    await ctx.provider.restartAccount(payload.id, { freshCode: true });
                 } else if (wasRunning && !onlyRemarkChanged) {
                     // 如果是更新，且之前在运行，且不是仅修改备注，则重启
                     await ctx.provider.restartAccount(payload.id);
+                } else if (!wasRunning && saveIntent.match === 'identity') {
+                    await ctx.provider.startAccount(payload.id, { freshCode: true });
                 }
             } catch (e: any) {
                 reportFailure('start_failed', new Error(`账号自动启动/重启失败，请手动启动: ${e?.message || String(e)}`));
             }
-            res.json({ ok: true, data, wxAutoReconnectReady: !!credentialStatus });
+            res.json({
+                ok: true,
+                data,
+                duplicateName: saveIntent.duplicateName,
+                // 前端据此提示「这是同一游戏账号，已更新凭据」，不再依赖备注名判断。
+                match: saveIntent.match,
+                relogin: saveIntent.match === 'identity',
+                matchedAccountId: saveIntent.match === 'identity' ? savedAccountId : '',
+                wxAutoReconnectReady: !!credentialStatus,
+            });
         } catch (e: any) {
             handleApiError(res, e);
         }

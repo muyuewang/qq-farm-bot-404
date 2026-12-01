@@ -7,13 +7,13 @@ const { createRequire } = require('node:module');
 const { loadProto, types } = require('../dist/utils/proto');
 const { CONFIG } = require('../dist/config/config');
 
-async function harness(platform) {
+async function harness(platform, { unlockedSceneIds = [1, 2] } = {}) {
     await loadProto();
     CONFIG.platform = platform;
     const file = path.resolve(__dirname, '../dist/utils/network.js');
     const realRequire = createRequire(file);
     const steps = [];
-    let sceneResolve;
+    const scenes = [];
     const overrides = {
         ws: { OPEN: 1 },
         '../services/scheduler': { createScheduler: () => ({ clear() {}, clearAll() {} }) },
@@ -43,13 +43,31 @@ async function harness(platform) {
     const run = api.run((method, body) => {
         const request = types[`${method}Request`].decode(body);
         assert.ok(request.device_info.client_version);
-        return types[`${method}Reply`].encode({ basic: { gid: 1, level: 1, open_id: 'synthetic' } }).finish();
+        return types[`${method}Reply`].encode({
+            basic: { gid: 1, level: 1, open_id: 'synthetic' },
+            ...(method === 'PlayerLogin' ? { unlocked_scene_ids: unlockedSceneIds } : {}),
+        }).finish();
     }, body => {
-        assert.equal(types.PlayerSceneLoginRequest.decode(body).global_scene_id, 1);
-        return new Promise(resolve => { sceneResolve = resolve; });
+        const sceneId = types.PlayerSceneLoginRequest.decode(body).global_scene_id;
+        return new Promise(resolve => scenes.push({ sceneId, resolve, done: false }));
     });
-    for (let i = 0; i < 10; i++) await Promise.resolve();
-    return { steps, run, replace: api.replace, finish: data => sceneResolve({ body: types.PlayerSceneLoginReply.encode(data).finish() }) };
+    const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+    await tick();
+    const finishScene = (sceneId, data) => {
+        const call = scenes.find(item => item.sceneId === sceneId && !item.done);
+        assert.ok(call, `场景 ${sceneId} 尚未发起登录`);
+        call.done = true;
+        call.resolve({ body: types.PlayerSceneLoginReply.encode(data).finish() });
+    };
+    return {
+        steps,
+        run,
+        tick,
+        finishScene,
+        sceneIds: () => scenes.map(item => item.sceneId),
+        replace: api.replace,
+        finish: data => finishScene(1, data),
+    };
 }
 
 test('QQ and WeChat enter the farm scene before starting automation', async () => {
@@ -63,6 +81,38 @@ test('QQ and WeChat enter the farm scene before starting automation', async () =
             await h.run;
             assert.equal(h.steps.at(-1), 'ready');
         }
+    } finally { CONFIG.platform = saved; }
+});
+
+test('missing ranch scene in login reply is probed and farm scene is restored', async () => {
+    const saved = CONFIG.platform;
+    try {
+        const h = await harness('qq', { unlockedSceneIds: [1] });
+        assert.deepEqual(h.sceneIds(), [1], '登录仍先进入农场场景');
+        h.finish({ global_scene_id: 1, farm_scene_ext_data: Buffer.from([8, 1]) });
+        await h.tick();
+        assert.deepEqual(h.sceneIds(), [1, 2], '牧场不在回包时必须主动探测场景 2');
+        h.finishScene(2, { global_scene_id: 2, big_farm_scene_ext_data: Buffer.from([8, 1]) });
+        await h.tick();
+        assert.deepEqual(h.sceneIds(), [1, 2, 1], '探测成功后必须切回农场场景');
+        h.finishScene(1, { global_scene_id: 1, farm_scene_ext_data: Buffer.from([8, 1]) });
+        await h.run;
+        assert.equal(h.steps.at(-1), 'ready');
+    } finally { CONFIG.platform = saved; }
+});
+
+test('failed ranch probe keeps the account on the farm scene', async () => {
+    const saved = CONFIG.platform;
+    try {
+        const h = await harness('qq', { unlockedSceneIds: [1] });
+        h.finish({ global_scene_id: 1, farm_scene_ext_data: Buffer.from([8, 1]) });
+        await h.tick();
+        assert.deepEqual(h.sceneIds(), [1, 2]);
+        // 回包缺牧场数据等价于服务端拒绝进入：只记一次警告，不阻断农场登录。
+        h.finishScene(2, { global_scene_id: 2 });
+        await h.run;
+        assert.deepEqual(h.sceneIds(), [1, 2], '探测失败时不应再切场景');
+        assert.equal(h.steps.at(-1), 'ready');
     } finally { CONFIG.platform = saved; }
 });
 

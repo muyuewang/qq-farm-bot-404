@@ -25,6 +25,8 @@ export interface QqLoginTask {
 export interface QqMiniappLoginResult {
     code: string;
     nickname?: string;
+    /** NapCat 插件返回的当前登录 QQ 号，用于新增账号身份判重。 */
+    uin?: string;
 }
 
 function loginSettings(): LoginSettings {
@@ -130,7 +132,11 @@ async function getMiniappCode(taskId: string): Promise<QqMiniappLoginResult> {
     if (!code)
         throw new Error('NapCat 未返回小程序授权 Code');
     const nickname = typeof data?.nickname === 'string' ? data.nickname.trim() : '';
-    return nickname ? { code, nickname } : { code };
+    const uin = String(data?.uin || data?.self_id || data?.user_id || '').trim();
+    const result: QqMiniappLoginResult = { code };
+    if (nickname) result.nickname = nickname;
+    if (uin) result.uin = uin;
+    return result;
 }
 
 async function cancelLoginTask(taskId: string): Promise<void> {
