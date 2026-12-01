@@ -270,6 +270,21 @@ test('明确授权失效会阻断自动连回，重新扫码绑定后解除', as
     assert.equal(h.scheduler.has('wx_keepalive_1'), true);
 });
 
+test('ManualAuth 被拒绝（code=0）直接判失效：停止重试，再被踢时记录需重新扫码', async t => {
+    const h = createHarness({
+        issueCodeImpl: async () => { throw new Error('Unable to establish WeChat protocol session: 1.1.1.1:80 ManualAuth rejected: code=0 message='); },
+    });
+    t.after(h.cleanup);
+    assert.equal(h.service.onTerminalEvent('1', 'kickout', {}), true);
+    await h.scheduler.run('relogin_1');
+    assert.equal(h.service.getStatus('1').blocked, true);
+    assert.equal(h.scheduler.has('relogin_1'), false);
+    const before = h.logs.length;
+    assert.equal(h.service.onTerminalEvent('1', 'kickout', {}), false);
+    const added = h.logs.slice(before);
+    assert.equal(added.some(item => item.action === 'auto_relogin_blocked' && item.msg.includes('重新扫码')), true);
+});
+
 test('手动停止取消排程，迟到换码结果不会覆盖账号或启动 Worker', async t => {
     const h = createHarness();
     t.after(h.cleanup);
@@ -307,6 +322,46 @@ test('凭据临近过期先滚动长凭据，再用新 loginBuffer 换 Code', as
     assert.equal(h.credentialStore.get('1').loginBuffer, 'lb2');
     assert.equal(h.credentialStore.get('1').refreshToken, 'rt2');
     assert.equal(h.started.length, 1);
+});
+
+test('刷新时仅 login_buffer 阶段失败：沿用已轮换凭据继续换 Code 并连回', async t => {
+    const h = createHarness({
+        nearExpiry: true,
+        refreshLoginBufferImpl: async (credential, refreshOptions = {}) => {
+            const checkpoint = {
+                ...credential,
+                refreshToken: 'rt2',
+                accessToken: 'at2',
+                expiresAt: NOW + 7200 * 1000,
+                expiresIn: 7200,
+                observedAt: NOW,
+                rotated: true,
+            };
+            await refreshOptions.onCredentialsRefreshed(checkpoint);
+            const error = new Error('WeChat login_buffer failed: code=-101 credential response rejected');
+            error.rotatedCredential = checkpoint;
+            throw error;
+        },
+    });
+    t.after(h.cleanup);
+    assert.equal(await h.service.refreshAccountCode('1', 'kickout'), true);
+    assert.equal(h.service.getStatus('1').blocked, false);
+    assert.equal(h.credentialStore.get('1').refreshToken, 'rt2');
+    assert.equal(h.issued[0].loginBuffer, 'lb1');
+    assert.equal(h.started.length, 1);
+});
+
+test('保活刷新遇到 login_buffer 阶段 -101 不会封死凭据，而是重试', async t => {
+    const h = createHarness({
+        refreshLoginBufferImpl: async () => {
+            throw new Error('WeChat login_buffer failed: code=-101 credential response rejected');
+        },
+    });
+    t.after(h.cleanup);
+    h.service.onManualStart('1');
+    await h.scheduler.run('wx_keepalive_1');
+    assert.equal(h.service.getStatus('1').blocked, false);
+    assert.equal(h.scheduler.has('wx_keepalive_1'), true);
 });
 
 test('并发换码只执行一次；服务端返回旧 Code 时绝不重放', async t => {

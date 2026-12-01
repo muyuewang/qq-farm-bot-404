@@ -4,6 +4,7 @@ const { createScheduler } = require('../services/scheduler');
 const { TARGET_APP_ID, isWxPlatform } = require('../services/wx-login/constants');
 const {
     isDefinitiveWxCredentialError,
+    isLoginBufferStageError,
     shouldRefreshForCodeError,
     sanitizeWxCredentialError,
 } = require('../services/wx-login/credential-errors');
@@ -243,6 +244,23 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
         });
     }
 
+    /**
+     * 换 Code 前刷新长凭据。refresh_token 已成功轮换（新 token 已由 checkpoint 落盘）、
+     * 仅 login_buffer 阶段失败时，沿用已保存的 loginBuffer 继续换 Code，
+     * 不因这一步的临时失败放弃整次自动连回。
+     */
+    async function refreshForCode(accountId: string, expectedGeneration: number, stillCurrent: () => boolean): Promise<any> {
+        try {
+            return await refreshCredentialRecord(accountId, expectedGeneration, stillCurrent);
+        } catch (error: any) {
+            const message = error?.message || error;
+            if (error?.rotatedCredential && isLoginBufferStageError(message) && !isDefinitiveWxCredentialError(message)) {
+                return credentialStore.get(keyOf(accountId));
+            }
+            throw error;
+        }
+    }
+
     /** 长凭据保活独立于自动连回开关：启动前换 Code 仍依赖有效 refresh token。 */
     function armKeepalive(accountId: string, mode: 'normal' | 'retry' = 'normal'): boolean {
         const key = keyOf(accountId);
@@ -313,7 +331,7 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
         try {
             const nearExpiry = !record.expiresAt || Number(record.expiresAt) <= now() + CREDENTIAL_NEAR_EXPIRY_MS;
             if (nearExpiry && record.refreshToken) {
-                const updated = await refreshCredentialRecord(key, expectedGeneration, stillCurrent);
+                const updated = await refreshForCode(key, expectedGeneration, stillCurrent);
                 if (!stillCurrent()) return failed;
                 if (updated) { record = updated; refreshed = true; }
             }
@@ -323,7 +341,7 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
             } catch (error: any) {
                 const message = String(error?.message || error || '');
                 if (!refreshed && record.refreshToken && shouldRefreshForCodeError(message)) {
-                    const updated = await refreshCredentialRecord(key, expectedGeneration, stillCurrent);
+                    const updated = await refreshForCode(key, expectedGeneration, stillCurrent);
                     if (!stillCurrent()) return failed;
                     if (updated) { record = updated; refreshed = true; }
                     code = String(await issueCode(record.loginBuffer, TARGET_APP_ID) || '').trim();
@@ -422,7 +440,10 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
             safeAccountLog('auto_relogin_unavailable', '该账号没有可复用的微信凭据，请重新扫码一次后再启用自动连回', key, account.name);
             return false;
         }
-        if (isBlocked(key)) return false;
+        if (isBlocked(key)) {
+            safeAccountLog('auto_relogin_blocked', '微信授权已失效，无法自动连回，请在面板重新扫码登录', key, account.name, { reason });
+            return false;
+        }
         // 换码请求在途时不要重复排程；pending/scheduler 守卫无法覆盖 timer 回调已启动的阶段。
         if (codeRefreshInFlight.has(key)) return true;
         if (pending.has(key) && typeof scheduler.has === 'function' && scheduler.has(reloginTaskName(key))) return true;

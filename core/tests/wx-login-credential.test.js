@@ -187,7 +187,7 @@ test('refreshLoginBuffer 先保存轮换 token，再换新 loginBuffer', async (
     }
 });
 
-test('loginBuffer 续期失败仍保留已轮换的凭据检查点', async () => {
+test('loginBuffer 阶段失败仍保留已轮换的凭据检查点，且按可重试处理', async () => {
     const originalFetch = globalThis.fetch;
     const responses = [
         JSON.stringify({ code: 0, user_info: { access_token: 'at2', refresh_token: 'rt2', expires_in: 7200 } }),
@@ -200,7 +200,7 @@ test('loginBuffer 续期失败仍保留已轮换的凭据检查点', async () =>
             error => {
                 assert.equal(error.rotatedCredential.refreshToken, 'rt2');
                 assert.equal(error.rotatedCredential.accessToken, 'at2');
-                assert.equal(isDefinitiveWxCredentialError(error.message), true);
+                assert.equal(isDefinitiveWxCredentialError(error.message), false);
                 return true;
             },
         );
@@ -213,6 +213,9 @@ test('明确授权失效与临时错误分类正确，日志不会回显 token',
     assert.equal(isDefinitiveWxCredentialError('授权范围已失效，请重新扫码'), true);
     assert.equal(isDefinitiveWxCredentialError(credentialResponseError('refresh_token', { code: 40188 }).message), true);
     assert.equal(isDefinitiveWxCredentialError('code=-101 credential response rejected'), true);
+    assert.equal(isDefinitiveWxCredentialError('WeChat refresh_token failed: code=-101 credential response rejected'), true);
+    assert.equal(isDefinitiveWxCredentialError('WeChat login_buffer failed: code=-101 credential response rejected'), false);
+    assert.equal(isDefinitiveWxCredentialError('ManualAuth rejected: code=0 message='), true);
     assert.equal(isDefinitiveWxCredentialError('code=-1 credential response rejected'), false);
     assert.equal(isDefinitiveWxCredentialError('socket read timeout'), false);
     assert.equal(sanitizeWxCredentialError('token=secret-value login_buffer=secret-buffer').includes('secret-value'), false);
