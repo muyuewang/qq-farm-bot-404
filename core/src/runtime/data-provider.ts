@@ -251,6 +251,10 @@ function createDataProvider(options: DataProviderOptions) {
         giftQixiSachet: (accountRef: string, friendGid: unknown, messageTextId: unknown = 15) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'giftQixiSachet', friendGid, messageTextId)
         ),
+        // 口令 / 礼包码兑换（单账号）。多账号批量在 admin 路由层串行调度。
+        redeemGiftCode: (accountRef: string, code: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'redeemGiftCode', code)
+        ),
         exchangeWeatherCollectorBottle: (accountRef: string) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'exchangeWeatherCollectorBottle')
         ),

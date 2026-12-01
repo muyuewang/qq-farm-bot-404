@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package gamepb.giftcode;
+
+import "corepb.proto";
+
+// ============ 口令 / 礼包码兑换 ============
+// 抓包：2026-12-01 16:13，客户端 1.17.1.14_20261117，网关 gate-obt.nqf.qq.com。
+// 游戏内入口：设置 → 口令码兑换。
+//
+// 请求证据（两次输入无效码 "qqqqqqqq"）：
+//   body = 0a 08 71 71 71 71 71 71 71 71
+//   → field 1（string）= "qqqqqqqq"，没有其它字段。
+//
+// 回包证据：失败时 body 为空，错误全在网关 meta：
+//   code = 1048002，message = "礼包码无效或不存在"
+//   （客户端据此弹「兑换失败」而不是「网络错误」，说明是业务码）
+//
+// 成功回包的结构仍然**没有抓包实证**。下面的 items 来自同协议族的推断
+// （发放奖励类回包普遍是「repeated corepb.Item items = 1」）。服务层对它做了
+// 三层兜底：结构化解码 → wire-type 扫描单个 bytes 试解 Item → 当文本解，
+// 所以字段猜错也不会把奖励显示成乱码。等活动拿到成功样本后再按证据校正。
+
+service GiftCodeService {
+    rpc RedeemGiftCode(RedeemGiftCodeRequest) returns (RedeemGiftCodeReply);
+}
+
+message RedeemGiftCodeRequest {
+    // 口令码原文。服务端按原样匹配，客户端的输入框不做 trim，
+    // 这里在服务层统一去首尾空白与全角空格后再发。
+    string code = 1;
+}
+
+message RedeemGiftCodeReply {
+    // 推断字段：本次发放的物品列表。实际未拿到成功样本，见文件头说明。
+    repeated corepb.Item items = 1;
+}
