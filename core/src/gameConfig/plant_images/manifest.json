@@ -2186,5 +2186,165 @@
     "4": "/game-config/plant_images/gold/Crop_529/4.png",
     "5": "/game-config/plant_images/gold/Crop_529/5.png",
     "6": "/game-config/plant_images/gold/Crop_529/6.png"
+  },
+  "Crop_441": {
+    "1": "/game-config/plant_images/Crop_441/1.png",
+    "2": "/game-config/plant_images/Crop_441/2.png",
+    "3": "/game-config/plant_images/Crop_441/3.png",
+    "4": "/game-config/plant_images/Crop_441/4.png",
+    "5": "/game-config/plant_images/Crop_441/5.png",
+    "6": "/game-config/plant_images/Crop_441/6.png"
+  },
+  "gold/Crop_441": {
+    "1": "/game-config/plant_images/gold/Crop_441/1.png",
+    "2": "/game-config/plant_images/gold/Crop_441/2.png",
+    "3": "/game-config/plant_images/gold/Crop_441/3.png",
+    "4": "/game-config/plant_images/gold/Crop_441/4.png",
+    "5": "/game-config/plant_images/gold/Crop_441/5.png",
+    "6": "/game-config/plant_images/gold/Crop_441/6.png"
+  },
+  "Crop_1159": {
+    "1": "/game-config/plant_images/Crop_1159/1.png",
+    "2": "/game-config/plant_images/Crop_1159/2.png",
+    "3": "/game-config/plant_images/Crop_1159/3.png",
+    "4": "/game-config/plant_images/Crop_1159/4.png",
+    "5": "/game-config/plant_images/Crop_1159/5.png",
+    "6": "/game-config/plant_images/Crop_1159/6.png"
+  },
+  "gold/Crop_1159": {
+    "1": "/game-config/plant_images/gold/Crop_1159/1.png",
+    "2": "/game-config/plant_images/gold/Crop_1159/2.png",
+    "3": "/game-config/plant_images/gold/Crop_1159/3.png",
+    "4": "/game-config/plant_images/gold/Crop_1159/4.png",
+    "5": "/game-config/plant_images/gold/Crop_1159/5.png",
+    "6": "/game-config/plant_images/gold/Crop_1159/6.png"
+  },
+  "Crop_1394": {
+    "1": "/game-config/plant_images/Crop_1394/1.png",
+    "2": "/game-config/plant_images/Crop_1394/2.png",
+    "3": "/game-config/plant_images/Crop_1394/3.png",
+    "4": "/game-config/plant_images/Crop_1394/4.png",
+    "5": "/game-config/plant_images/Crop_1394/5.png",
+    "6": "/game-config/plant_images/Crop_1394/6.png"
+  },
+  "gold/Crop_1394": {
+    "1": "/game-config/plant_images/gold/Crop_1394/1.png",
+    "2": "/game-config/plant_images/gold/Crop_1394/2.png",
+    "3": "/game-config/plant_images/gold/Crop_1394/3.png",
+    "4": "/game-config/plant_images/gold/Crop_1394/4.png",
+    "5": "/game-config/plant_images/gold/Crop_1394/5.png",
+    "6": "/game-config/plant_images/gold/Crop_1394/6.png"
+  },
+  "Crop_1467": {
+    "1": "/game-config/plant_images/Crop_1467/1.png",
+    "2": "/game-config/plant_images/Crop_1467/2.png",
+    "3": "/game-config/plant_images/Crop_1467/3.png",
+    "4": "/game-config/plant_images/Crop_1467/4.png",
+    "5": "/game-config/plant_images/Crop_1467/5.png",
+    "6": "/game-config/plant_images/Crop_1467/6.png"
+  },
+  "gold/Crop_1467": {
+    "1": "/game-config/plant_images/gold/Crop_1467/1.png",
+    "2": "/game-config/plant_images/gold/Crop_1467/2.png",
+    "3": "/game-config/plant_images/gold/Crop_1467/3.png",
+    "4": "/game-config/plant_images/gold/Crop_1467/4.png",
+    "5": "/game-config/plant_images/gold/Crop_1467/5.png",
+    "6": "/game-config/plant_images/gold/Crop_1467/6.png"
+  },
+  "Crop_2990": {
+    "1": "/game-config/plant_images/Crop_2990/1.png",
+    "2": "/game-config/plant_images/Crop_2990/2.png",
+    "3": "/game-config/plant_images/Crop_2990/3.png",
+    "4": "/game-config/plant_images/Crop_2990/4.png",
+    "5": "/game-config/plant_images/Crop_2990/5.png",
+    "6": "/game-config/plant_images/Crop_2990/6.png"
+  },
+  "gold/Crop_2990": {
+    "1": "/game-config/plant_images/gold/Crop_2990/1.png",
+    "2": "/game-config/plant_images/gold/Crop_2990/2.png",
+    "3": "/game-config/plant_images/gold/Crop_2990/3.png",
+    "4": "/game-config/plant_images/gold/Crop_2990/4.png",
+    "5": "/game-config/plant_images/gold/Crop_2990/5.png",
+    "6": "/game-config/plant_images/gold/Crop_2990/6.png"
+  },
+  "Crop_6024": {
+    "1": "/game-config/plant_images/Crop_6024/1.png",
+    "2": "/game-config/plant_images/Crop_6024/2.png",
+    "3": "/game-config/plant_images/Crop_6024/3.png",
+    "4": "/game-config/plant_images/Crop_6024/4.png",
+    "5": "/game-config/plant_images/Crop_6024/5.png",
+    "6": "/game-config/plant_images/Crop_6024/6.png"
+  },
+  "gold/Crop_6024": {
+    "1": "/game-config/plant_images/gold/Crop_6024/1.png",
+    "2": "/game-config/plant_images/gold/Crop_6024/2.png",
+    "3": "/game-config/plant_images/gold/Crop_6024/3.png",
+    "4": "/game-config/plant_images/gold/Crop_6024/4.png",
+    "5": "/game-config/plant_images/gold/Crop_6024/5.png",
+    "6": "/game-config/plant_images/gold/Crop_6024/6.png"
+  },
+  "Crop_6086": {
+    "1": "/game-config/plant_images/Crop_6086/1.png",
+    "2": "/game-config/plant_images/Crop_6086/2.png",
+    "3": "/game-config/plant_images/Crop_6086/3.png",
+    "4": "/game-config/plant_images/Crop_6086/4.png",
+    "5": "/game-config/plant_images/Crop_6086/5.png",
+    "6": "/game-config/plant_images/Crop_6086/6.png"
+  },
+  "gold/Crop_6086": {
+    "1": "/game-config/plant_images/gold/Crop_6086/1.png",
+    "2": "/game-config/plant_images/gold/Crop_6086/2.png",
+    "3": "/game-config/plant_images/gold/Crop_6086/3.png",
+    "4": "/game-config/plant_images/gold/Crop_6086/4.png",
+    "5": "/game-config/plant_images/gold/Crop_6086/5.png",
+    "6": "/game-config/plant_images/gold/Crop_6086/6.png"
+  },
+  "Crop_9007": {
+    "1": "/game-config/plant_images/Crop_9007/1.png",
+    "2": "/game-config/plant_images/Crop_9007/2.png",
+    "3": "/game-config/plant_images/Crop_9007/3.png",
+    "4": "/game-config/plant_images/Crop_9007/4.png",
+    "5": "/game-config/plant_images/Crop_9007/5.png",
+    "6": "/game-config/plant_images/Crop_9007/6.png"
+  },
+  "gold/Crop_9007": {
+    "1": "/game-config/plant_images/gold/Crop_9007/1.png",
+    "2": "/game-config/plant_images/gold/Crop_9007/2.png",
+    "3": "/game-config/plant_images/gold/Crop_9007/3.png",
+    "4": "/game-config/plant_images/gold/Crop_9007/4.png",
+    "5": "/game-config/plant_images/gold/Crop_9007/5.png",
+    "6": "/game-config/plant_images/gold/Crop_9007/6.png"
+  },
+  "Crop_9010": {
+    "1": "/game-config/plant_images/Crop_9010/1.png",
+    "2": "/game-config/plant_images/Crop_9010/2.png",
+    "3": "/game-config/plant_images/Crop_9010/3.png",
+    "4": "/game-config/plant_images/Crop_9010/4.png",
+    "5": "/game-config/plant_images/Crop_9010/5.png",
+    "6": "/game-config/plant_images/Crop_9010/6.png"
+  },
+  "gold/Crop_9010": {
+    "1": "/game-config/plant_images/gold/Crop_9010/1.png",
+    "2": "/game-config/plant_images/gold/Crop_9010/2.png",
+    "3": "/game-config/plant_images/gold/Crop_9010/3.png",
+    "4": "/game-config/plant_images/gold/Crop_9010/4.png",
+    "5": "/game-config/plant_images/gold/Crop_9010/5.png",
+    "6": "/game-config/plant_images/gold/Crop_9010/6.png"
+  },
+  "Crop_9011": {
+    "1": "/game-config/plant_images/Crop_9011/1.png",
+    "2": "/game-config/plant_images/Crop_9011/2.png",
+    "3": "/game-config/plant_images/Crop_9011/3.png",
+    "4": "/game-config/plant_images/Crop_9011/4.png",
+    "5": "/game-config/plant_images/Crop_9011/5.png",
+    "6": "/game-config/plant_images/Crop_9011/6.png"
+  },
+  "gold/Crop_9011": {
+    "1": "/game-config/plant_images/gold/Crop_9011/1.png",
+    "2": "/game-config/plant_images/gold/Crop_9011/2.png",
+    "3": "/game-config/plant_images/gold/Crop_9011/3.png",
+    "4": "/game-config/plant_images/gold/Crop_9011/4.png",
+    "5": "/game-config/plant_images/gold/Crop_9011/5.png",
+    "6": "/game-config/plant_images/gold/Crop_9011/6.png"
   }
 }

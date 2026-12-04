@@ -58,6 +58,10 @@ interface AutomationSettings {
     mystery_shop_allow_gold: boolean
     mystery_shop_allow_coupon: boolean
     mystery_shop_allow_gold_bean: boolean
+    rare_shop_auto_refresh: boolean
+    rare_shop_allow_gold: boolean
+    rare_shop_allow_diamond: boolean
+    rare_shop_purchase_notify: boolean
     fertilizer: string
     skip_own_weed_bug: boolean
     fertilizer_multi_season: boolean
@@ -102,6 +106,7 @@ function isFastMatureFertilizerMode(mode: string) {
 }
 
 const mysteryShopSettingsVisible = ref(false)
+const rareShopSettingsVisible = ref(false)
 const SHOW_STAR_ACTIVITY = false
 const SHOW_QIXI_ACTIVITY = false
 const nowMs = ref(Date.now())
@@ -218,6 +223,18 @@ watch(() => props.currentAccountId, loadQixiFriends)
             <span class="i-carbon-settings text-base" />
           </button>
         </div>
+        <div class="max-w-full w-fit inline-flex items-center gap-1.5">
+          <BaseSwitch v-model="settings.automation.rare_shop_auto_refresh" label="自动刷新稀有商店并购买" />
+          <button
+            class="inline-grid h-7 w-7 shrink-0 place-items-center rounded-md text-gray-400 transition hover:bg-gray-100 dark:text-gray-500 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+            type="button"
+            title="设置稀有商店自动购买货币"
+            aria-label="设置稀有商店自动购买"
+            @click="rareShopSettingsVisible = true"
+          >
+            <span class="i-carbon-settings text-base" />
+          </button>
+        </div>
         <BaseSwitch v-model="settings.automation.skip_own_weed_bug" label="不除自己草虫" />
         <BaseSwitch v-model="settings.automation.golden_bug_clear" label="自动清除黄金虫" />
       </div>
@@ -286,6 +303,80 @@ watch(() => props.currentAccountId, loadQixiFriends)
             </div>
             <div class="flex justify-end border-t border-gray-100 bg-gray-50/70 px-6 py-4 dark:border-gray-700 dark:bg-gray-900/20">
               <BaseButton class="min-w-24" size="sm" @click="mysteryShopSettingsVisible = false">
+                完成
+              </BaseButton>
+            </div>
+          </div>
+        </div>
+      </Transition>
+
+      <Transition name="fade">
+        <div v-if="rareShopSettingsVisible" class="fixed inset-0 z-50 grid place-items-center bg-gray-950/45 p-4 backdrop-blur-[2px]" @click.self="rareShopSettingsVisible = false">
+          <div class="max-w-lg w-full overflow-hidden border border-gray-200 rounded-2xl bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-800">
+            <div class="flex items-start justify-between border-b border-gray-100 px-6 py-5 dark:border-gray-700">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="inline-grid h-8 w-8 place-items-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
+                    <span class="i-carbon-flash text-lg" />
+                  </span>
+                  <h3 class="text-lg text-gray-900 font-semibold dark:text-gray-100">
+                    稀有商店自动购买
+                  </h3>
+                </div>
+                <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                  每天自动看一次广告换架，并在刷新前后购买可用货架。
+                </p>
+              </div>
+              <button class="inline-grid h-8 w-8 shrink-0 place-items-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200" type="button" aria-label="关闭" @click="rareShopSettingsVisible = false">
+                <span class="i-carbon-close text-xl" />
+              </button>
+            </div>
+            <div class="px-6 py-5 space-y-2">
+              <div class="flex items-center justify-between gap-4 border border-gray-200 rounded-xl px-4 py-3 dark:border-gray-700">
+                <div class="min-w-0 flex items-center gap-3">
+                  <span class="inline-grid h-9 w-9 shrink-0 place-items-center rounded-full bg-yellow-50 text-yellow-600 dark:bg-yellow-900/25 dark:text-yellow-300"><span class="i-carbon-currency-dollar text-lg" /></span>
+                  <div>
+                    <div class="text-sm text-gray-800 font-medium dark:text-gray-100">
+                      金币
+                    </div>
+                    <div class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                      允许使用金币自动购买
+                    </div>
+                  </div>
+                </div>
+                <BaseSwitch v-model="settings.automation.rare_shop_allow_gold" />
+              </div>
+              <div class="flex items-center justify-between gap-4 border border-gray-200 rounded-xl px-4 py-3 dark:border-gray-700">
+                <div class="min-w-0 flex items-center gap-3">
+                  <span class="inline-grid h-9 w-9 shrink-0 place-items-center rounded-full bg-cyan-50 text-cyan-600 dark:bg-cyan-900/25 dark:text-cyan-300"><span class="i-carbon-diamond text-lg" /></span>
+                  <div>
+                    <div class="text-sm text-gray-800 font-medium dark:text-gray-100">
+                      钻石
+                    </div>
+                    <div class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                      允许使用钻石自动购买
+                    </div>
+                  </div>
+                </div>
+                <BaseSwitch v-model="settings.automation.rare_shop_allow_diamond" />
+              </div>
+              <div class="flex items-center justify-between gap-4 border border-gray-200 rounded-xl px-4 py-3 dark:border-gray-700">
+                <div class="min-w-0 flex items-center gap-3">
+                  <span class="inline-grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-900/25 dark:text-emerald-300"><span class="i-carbon-notification text-lg" /></span>
+                  <div>
+                    <div class="text-sm text-gray-800 font-medium dark:text-gray-100">
+                      购买提醒
+                    </div>
+                    <div class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                      自动购买后推送结果
+                    </div>
+                  </div>
+                </div>
+                <BaseSwitch v-model="settings.automation.rare_shop_purchase_notify" />
+              </div>
+            </div>
+            <div class="flex justify-end border-t border-gray-100 bg-gray-50/70 px-6 py-4 dark:border-gray-700 dark:bg-gray-900/20">
+              <BaseButton class="min-w-24" size="sm" @click="rareShopSettingsVisible = false">
                 完成
               </BaseButton>
             </div>

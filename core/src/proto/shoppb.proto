@@ -103,3 +103,65 @@ message BuyGoodsReply {
 message GoodsUnlockNotify {
     repeated GoodsInfo goods_list = 1;
 }
+
+// ============ 稀有商店（shop_id = 8，轮换货架） ============
+// 字段编号来自 2026-12-04 抓包：RefreshShopInfo / RefreshShopBuy /
+// RefreshShopNotify / RefreshShopRefreshedNotify 的真实回包。
+message RefreshShopGoods {
+    int64 index = 1;       // 货架序号，购买时作为 slot 传入
+    int64 item_id = 2;     // 种子物品 ID
+    int64 item_count = 3;  // 每份数量
+    int64 price_id = 4;    // 币种：1001 金币 / 1004 钻石
+    int64 price = 5;       // 该份价格
+    int64 bought_count = 7;
+    string discount = 8;   // 例如 "7.5" 表示 7.5 折，空串为原价
+}
+
+message RefreshShopRotation {
+    int64 next_refresh_time = 4;  // 官方轮换时间戳（秒）
+}
+
+message RefreshShopRefreshOption {
+    int64 id = 1;
+    int64 count = 3;
+    corepb.Item cost = 4;  // 钻石刷新档位，例如 30 钻石
+}
+
+message RefreshShopInfoRequest {
+    int64 shop_id = 1;  // 稀有商店固定为 8
+}
+
+message RefreshShopInfoReply {
+    int64 status = 1;
+    repeated RefreshShopGoods goods_list = 2;
+    repeated RefreshShopRefreshOption refresh_options = 3;
+    RefreshShopRotation rotation = 4;
+    int64 ad_remaining = 5;
+    int64 ad_unit_id = 6;  // 抓包为 10002
+}
+
+message RefreshShopBuyRequest {
+    int64 shop_id = 1;    // 8
+    int64 source = 2;     // 抓包为 1
+    int64 index = 3;      // RefreshShopGoods.index
+    int64 count = 4;      // 购买份数
+}
+
+message RefreshShopBuyReply {
+    RefreshShopGoods goods = 1;
+    corepb.Item get_item = 2;
+    corepb.Item cost_item = 3;
+    RefreshShopRotation rotation = 4;
+}
+
+message RefreshShopNotify {
+    RefreshShopRotation rotation = 1;
+}
+
+message RefreshShopRefreshedNotify {
+    int64 shop_id = 1;
+    int64 source = 2;
+    repeated RefreshShopGoods goods_list = 3;
+    repeated RefreshShopRefreshOption refresh_options = 4;
+    RefreshShopRotation rotation = 5;
+}

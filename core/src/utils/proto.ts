@@ -61,6 +61,7 @@ async function loadProto(): Promise<void> {
         getResourcePath('proto', 'miscpb.proto'),
         getResourcePath('proto', 'achievepb.proto'),
         getResourcePath('proto', 'giftcode.proto'),
+        getResourcePath('proto', 'iaapb.proto'),
     ], { keepCase: true });
 
     // 网关
@@ -159,6 +160,15 @@ async function loadProto(): Promise<void> {
     types.ShopInfoReply = root.lookupType('gamepb.shoppb.ShopInfoReply');
     types.BuyGoodsRequest = root.lookupType('gamepb.shoppb.BuyGoodsRequest');
     types.BuyGoodsReply = root.lookupType('gamepb.shoppb.BuyGoodsReply');
+    for (const name of [
+        'RefreshShopInfoRequest', 'RefreshShopInfoReply', 'RefreshShopBuyRequest', 'RefreshShopBuyReply',
+        'RefreshShopRefreshedNotify',
+    ]) {
+        types[name] = root.lookupType(`gamepb.shoppb.${name}`);
+    }
+    for (const name of ['RequestAdRequest', 'RequestAdReply', 'ReportAdRequest', 'ReportAdReply']) {
+        types[name] = root.lookupType(`gamepb.iaapb.${name}`);
+    }
     types.GetMonthCardInfosRequest = root.lookupType('gamepb.mallpb.GetMonthCardInfosRequest');
     types.GetMonthCardInfosReply = root.lookupType('gamepb.mallpb.GetMonthCardInfosReply');
     types.ClaimMonthCardRewardRequest = root.lookupType('gamepb.mallpb.ClaimMonthCardRewardRequest');

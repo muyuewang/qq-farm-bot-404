@@ -416,6 +416,15 @@ export class WorkerApiDispatcher {
                 case 'purchaseMallProduct':
                     result = await require('../services/commerce').purchaseMallProduct(args[0], args[1], args[2], args[3]);
                     break;
+                case 'getRareShop':
+                    result = await require('../services/commerce').getRareShop();
+                    break;
+                case 'refreshRareShop':
+                    result = await require('../services/commerce').refreshRareShop();
+                    break;
+                case 'purchaseRareShop':
+                    result = await require('../services/commerce').purchaseRareShop(args[0], args[1], args[2]);
+                    break;
                 case 'getMysteryShop':
                     result = await require('../services/commerce').getMysteryShop();
                     break;

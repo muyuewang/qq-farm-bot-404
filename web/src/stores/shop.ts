@@ -91,6 +91,35 @@ export interface MysteryShopOffer {
   endTime: number
 }
 
+export interface RareShopSlot {
+  index: number
+  /** 每次购买固定 1 颗种子 */
+  reward: { id: number, count: number, name: string, image: string, rarity: number }
+  /** price.count 是单颗单价 */
+  price: ShopPropsCurrency & { count: number }
+  /** 当前货架剩余可买颗数 */
+  remaining: number
+  /** 该格限购总颗数 */
+  totalLimit: number
+  /** 已买颗数 = totalLimit - remaining */
+  boughtCount: number
+  discountText: string
+  isDiscounted: boolean
+  status: 'available' | 'insufficient' | 'soldout' | 'unavailable'
+  available: boolean
+  affordable: boolean | null
+}
+
+export interface RareShop {
+  shopId: number
+  serverTime: number
+  nextRefreshTime: number
+  adUnitId: number
+  adRemaining: number
+  currencies: ShopPropsCurrency[]
+  goods: RareShopSlot[]
+}
+
 export interface ShopActionResult {
   ok: boolean
   data?: any
@@ -220,6 +249,48 @@ function mapMysteryOffer(shop: any): MysteryShopOffer | null {
   }
 }
 
+function mapRareSlot(raw: any): RareShopSlot {
+  const reward = raw?.reward || {}
+  const price = raw?.price || {}
+  return {
+    index: toNumber(raw?.index),
+    reward: {
+      id: toNumber(reward?.id),
+      count: Math.max(1, toNumber(reward?.count, 1)),
+      name: String(reward?.name || ''),
+      image: typeof reward?.image === 'string' ? reward.image : '',
+      rarity: toNumber(reward?.rarity),
+    },
+    price: {
+      id: toNumber(price?.id),
+      count: toNumber(price?.count),
+      name: String(price?.name || ''),
+      image: typeof price?.image === 'string' ? price.image : '',
+      balance: toNullableNumber(price?.balance),
+    },
+    remaining: Math.max(0, toNumber(raw?.remaining)),
+    totalLimit: Math.max(0, toNumber(raw?.totalLimit)),
+    boughtCount: Math.max(0, toNumber(raw?.boughtCount)),
+    discountText: String(raw?.discountText || ''),
+    isDiscounted: raw?.isDiscounted === true,
+    status: String(raw?.status || 'unavailable') as RareShopSlot['status'],
+    available: raw?.available === true,
+    affordable: raw?.affordable === null || raw?.affordable === undefined ? null : raw.affordable === true,
+  }
+}
+
+function mapRareShop(raw: any): RareShop {
+  return {
+    shopId: toNumber(raw?.shopId),
+    serverTime: toNumber(raw?.serverTime),
+    nextRefreshTime: toNumber(raw?.nextRefreshTime),
+    adUnitId: toNumber(raw?.adUnitId),
+    adRemaining: toNumber(raw?.adRemaining),
+    currencies: (Array.isArray(raw?.currencies) ? raw.currencies : []).map(mapCurrency),
+    goods: (Array.isArray(raw?.goods) ? raw.goods : []).map(mapRareSlot),
+  }
+}
+
 export const useShopStore = defineStore('shop', () => {
   const seeds = ref<ShopSeedItem[]>([])
   const propsGoods = ref<ShopPropsItem[]>([])
@@ -227,13 +298,20 @@ export const useShopStore = defineStore('shop', () => {
   const mysteryOffer = ref<MysteryShopOffer | null>(null)
   const mysteryOfferAccountId = ref('')
 
+  const rare = ref<RareShop | null>(null)
+  const rareAccountId = ref('')
+
   const loading = ref(false)
   const propsLoading = ref(false)
   const mysteryLoading = ref(false)
+  const rareLoading = ref(false)
+  const rareRefreshing = ref(false)
+  const rarePurchasingIndex = ref<number | null>(null)
 
   const error = ref('')
   const propsError = ref('')
   const mysteryError = ref('')
+  const rareError = ref('')
 
   /** 后端商店读取失败时回退的本地备选列表：价格与限购均不可信 */
   const seedsFromLocalConfig = computed(() =>
@@ -249,6 +327,7 @@ export const useShopStore = defineStore('shop', () => {
   let seedRequestId = 0
   let propsRequestId = 0
   let mysteryRequestId = 0
+  let rareRequestId = 0
 
   function clearShopData() {
     seeds.value = []
@@ -256,12 +335,18 @@ export const useShopStore = defineStore('shop', () => {
     propsCurrencies.value = []
     mysteryOffer.value = null
     mysteryOfferAccountId.value = ''
+    rare.value = null
+    rareAccountId.value = ''
     loading.value = false
     propsLoading.value = false
     mysteryLoading.value = false
+    rareLoading.value = false
+    rareRefreshing.value = false
+    rarePurchasingIndex.value = null
     error.value = ''
     propsError.value = ''
     mysteryError.value = ''
+    rareError.value = ''
   }
 
   function isCurrentAccount(accountId: string) {
@@ -389,6 +474,110 @@ export const useShopStore = defineStore('shop', () => {
     }
   }
 
+  async function fetchRareShop(accountId: string) {
+    if (!accountId)
+      return
+    const requestedId = String(accountId)
+    const requestId = ++rareRequestId
+    rareLoading.value = true
+    rareError.value = ''
+    if (rareAccountId.value && rareAccountId.value !== requestedId)
+      rare.value = null
+    rareAccountId.value = requestedId
+    try {
+      const { data } = await api.get('/api/rare-shop', {
+        headers: { 'x-account-id': accountId },
+      })
+      if (requestId !== rareRequestId || !isCurrentAccount(requestedId))
+        return
+      if (data?.ok) {
+        rare.value = mapRareShop(data.data)
+      }
+      else {
+        rare.value = null
+        rareError.value = String(data?.error || data?.errorMessage || '获取稀有商店失败')
+      }
+    }
+    catch (err: any) {
+      if (requestId === rareRequestId && isCurrentAccount(requestedId)) {
+        rare.value = null
+        rareError.value = requestError(err, '获取稀有商店失败')
+      }
+    }
+    finally {
+      if (requestId === rareRequestId)
+        rareLoading.value = false
+    }
+  }
+
+  async function refreshRareShop(accountId: string): Promise<ShopActionResult> {
+    if (rareRefreshing.value)
+      return { ok: false, error: '正在刷新稀有商店，请稍候' }
+    rareRefreshing.value = true
+    rareError.value = ''
+    try {
+      const { data } = await api.post('/api/rare-shop/refresh', {}, {
+        headers: { 'x-account-id': accountId },
+      })
+      const result = normalizeResult(data, '广告刷新失败')
+      if (result.ok && isCurrentAccount(accountId)) {
+        rare.value = mapRareShop(result.data)
+        rareAccountId.value = String(accountId)
+      }
+      else if (!result.ok) {
+        rareError.value = result.error || '广告刷新失败'
+      }
+      return result
+    }
+    catch (err: any) {
+      const message = requestError(err, '广告刷新失败')
+      rareError.value = message
+      return { ok: false, error: message }
+    }
+    finally {
+      rareRefreshing.value = false
+    }
+  }
+
+  async function purchaseRareShop(accountId: string, slot: RareShopSlot, count: number): Promise<ShopActionResult> {
+    if (rarePurchasingIndex.value !== null)
+      return { ok: false, error: '正在购买，请稍候' }
+    rarePurchasingIndex.value = slot.index
+    rareError.value = ''
+    try {
+      const { data } = await api.post('/api/rare-shop/purchase', {
+        index: slot.index,
+        count,
+        expected: {
+          itemId: slot.reward.id,
+          priceId: slot.price.id,
+          price: slot.price.count,
+        },
+      }, {
+        headers: { 'x-account-id': accountId },
+      })
+      const result = normalizeResult(data, '购买稀有种子失败')
+      if (result.ok && isCurrentAccount(accountId)) {
+        if (result.data?.catalog)
+          rare.value = mapRareShop(result.data.catalog)
+        else
+          await fetchRareShop(accountId)
+      }
+      else if (!result.ok) {
+        rareError.value = result.error || '购买稀有种子失败'
+      }
+      return result
+    }
+    catch (err: any) {
+      const message = requestError(err, '购买稀有种子失败')
+      rareError.value = message
+      return { ok: false, error: message }
+    }
+    finally {
+      rarePurchasingIndex.value = null
+    }
+  }
+
   async function purchaseSeed(accountId: string, goodsId: number, count: number): Promise<ShopActionResult> {
     try {
       const { data } = await api.post('/api/seeds/purchase', { goodsId, count }, {
@@ -451,6 +640,7 @@ export const useShopStore = defineStore('shop', () => {
       fetchSeeds(accountId),
       fetchPropsShop(accountId),
       fetchMysteryShop(accountId),
+      fetchRareShop(accountId),
     ])
   }
 
@@ -460,21 +650,30 @@ export const useShopStore = defineStore('shop', () => {
     propsCurrencies,
     mysteryOffer,
     mysteryOfferAccountId,
+    rare,
+    rareAccountId,
     loading,
     propsLoading,
     mysteryLoading,
+    rareLoading,
+    rareRefreshing,
+    rarePurchasingIndex,
     error,
     propsError,
     mysteryError,
+    rareError,
     seedsFromLocalConfig,
     currencyBalance,
     clearShopData,
     fetchSeeds,
     fetchPropsShop,
     fetchMysteryShop,
+    fetchRareShop,
     refreshAll,
+    refreshRareShop,
     purchaseSeed,
     purchasePropsGoods,
     purchaseMysteryOffer,
+    purchaseRareShop,
   }
 })

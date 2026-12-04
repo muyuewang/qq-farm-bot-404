@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const read = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8')
+const exists = relative => fs.existsSync(path.join(ROOT, relative))
+
+test('稀有商店沿用本项目组件体系，不使用参考仓库的 Naive 弹窗', () => {
+    const panel = read('web/src/components/shop/RareShopPanel.vue')
+    assert.ok(exists('web/src/components/shop/RareShopPanel.vue'))
+    assert.match(panel, /BaseButton/)
+    assert.match(panel, /PurchaseQuantityModal/)
+    assert.match(panel, /ConfirmModal/)
+    assert.match(panel, /ShopEmptyState/)
+    assert.doesNotMatch(panel, /from 'naive-ui/)
+    assert.doesNotMatch(panel, /NCard|NModal/)
+});
+
+test('商城页签接入稀有商店并复用现有工具栏', () => {
+    const view = read('web/src/views/Shop.vue')
+    assert.match(view, /import RareShopPanel/)
+    assert.match(view, /tab === 'rare'/)
+    assert.match(view, /<RareShopPanel \/>/)
+    const toolbar = read('web/src/components/shop/ShopTabToolbar.vue')
+    assert.match(toolbar, /'rare'/)
+    assert.match(toolbar, /rare:/)
+    assert.match(toolbar, /value: 'rare'/)
+});
+
+test('商城 store 的稀有接口带账号隔离、价格漂移复核与购买上限', () => {
+    const store = read('web/src/stores/shop.ts')
+    assert.match(store, /fetchRareShop/)
+    assert.match(store, /\/api\/rare-shop/)
+    assert.match(store, /\/api\/rare-shop\/refresh/)
+    assert.match(store, /\/api\/rare-shop\/purchase/)
+    assert.match(store, /expected:\s*\{[\s\S]*?itemId: slot\.reward\.id[\s\S]*?priceId: slot\.price\.id[\s\S]*?price: slot\.price\.count/)
+    assert.match(store, /rarePurchasingIndex/)
+});
+
+test('设置页提供稀有商店自动刷新、金币/钻石与购买提醒开关', () => {
+    const settings = read('web/src/components/settings/AutomationSettingsTab.vue')
+    assert.match(settings, /rare_shop_auto_refresh/)
+    assert.match(settings, /rare_shop_allow_gold/)
+    assert.match(settings, /rare_shop_allow_diamond/)
+    assert.match(settings, /rare_shop_purchase_notify/)
+    const defaults = read('web/src/composables/settings/useAutomationSettings.ts')
+    assert.match(defaults, /rare_shop_auto_refresh: false/)
+    assert.match(defaults, /rare_shop_allow_gold: true/)
+    assert.match(defaults, /rare_shop_allow_diamond: false/)
+    const settingStore = read('web/src/stores/setting.ts')
+    assert.match(settingStore, /rare_shop_auto_refresh\?: boolean/)
+    assert.match(settingStore, /rare_shop_allow_diamond\?: boolean/)
+    const dashboard = read('web/src/views/Dashboard.vue')
+    assert.match(dashboard, /稀有商店自动购买/)
+});

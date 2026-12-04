@@ -32,6 +32,7 @@ Update.log
 
 # IDE
 .idea/
+.openidea/
 .vscode/
 
 # CodeBuddy local workspace memory

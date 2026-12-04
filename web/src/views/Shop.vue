@@ -12,6 +12,7 @@ import RanchShopPanel from '@/components/ranch/RanchShopPanel.vue'
 import DecorationGoodsCard from '@/components/shop/DecorationGoodsCard.vue'
 import MysteryGoodsCard from '@/components/shop/MysteryGoodsCard.vue'
 import PurchaseQuantityModal from '@/components/shop/PurchaseQuantityModal.vue'
+import RareShopPanel from '@/components/shop/RareShopPanel.vue'
 import SeedGoodsCard from '@/components/shop/SeedGoodsCard.vue'
 import ShopAccountHeader from '@/components/shop/ShopAccountHeader.vue'
 import ShopEmptyState from '@/components/shop/ShopEmptyState.vue'
@@ -41,18 +42,21 @@ const {
   seeds,
   propsGoods,
   mysteryOffer,
+  rare,
   loading,
   propsLoading,
   mysteryLoading,
+  rareLoading,
   error,
   propsError,
   mysteryError,
+  rareError,
   seedsFromLocalConfig,
 } = storeToRefs(shopStore)
 
-const tab = ref<'seed' | 'decoration' | 'mystery'>('seed')
+const tab = ref<'seed' | 'decoration' | 'mystery' | 'rare'>('seed')
 const ascending = ref(true)
-const SHOP_TABS = new Set(['seed', 'decoration', 'mystery'])
+const SHOP_TABS = new Set(['seed', 'decoration', 'mystery', 'rare'])
 const mysteryAutoBuyEnabled = ref(false)
 // 钻石走 pay 服务单独查询，节流 30s，避免每次进店或切场景都打一次充值接口。
 const diamondBalance = ref<number | null>(null)
@@ -122,12 +126,14 @@ const headerGold = computed(() => shopStore.currencyBalance(GOLD_ITEM_ID) ?? cur
 const headerCoupon = computed(() => pickCurrencyBalance(shopStore.currencyBalance(COUPON_ITEM_ID), couponFromStatus.value))
 const headerDiamond = computed(() => pickCurrencyBalance(shopStore.currencyBalance(DIAMOND_ITEM_ID), diamondBalance.value))
 const headerGoldBean = computed(() => shopStore.currencyBalance(GOLD_BEAN_ITEM_ID))
-const isAnyLoading = computed(() => loading.value || propsLoading.value || mysteryLoading.value)
+const isAnyLoading = computed(() => loading.value || propsLoading.value || mysteryLoading.value || rareLoading.value)
 const activeIsEmpty = computed(() => {
   if (tab.value === 'seed')
     return sortedSeeds.value.length === 0
   if (tab.value === 'decoration')
     return propsGoods.value.length === 0
+  if (tab.value === 'rare')
+    return !rare.value?.goods.length
   return !mysteryOffer.value
 })
 const activeError = computed(() => {
@@ -135,6 +141,8 @@ const activeError = computed(() => {
     return error.value
   if (tab.value === 'decoration')
     return propsError.value
+  if (tab.value === 'rare')
+    return rareError.value
   return mysteryError.value
 })
 const activeEmptyMessage = computed(() => {
@@ -143,6 +151,8 @@ const activeEmptyMessage = computed(() => {
       return '暂无种子商品，先刷新商城数据。'
     case 'decoration':
       return '暂无道具商品。'
+    case 'rare':
+      return '当前没有稀有种子，看一次广告刷新货架后再试。'
     default:
       return '神秘商人暂未出现，请稍后刷新看看。'
   }
@@ -430,7 +440,7 @@ onMounted(() => {
         正在加载当前分区商品...
       </div>
 
-      <div v-else-if="activeError && activeIsEmpty" class="rounded-lg bg-red-50 p-8 text-center text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
+      <div v-else-if="activeError && activeIsEmpty && tab !== 'rare'" class="rounded-lg bg-red-50 p-8 text-center text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
         {{ activeError }}
       </div>
 
@@ -472,6 +482,10 @@ onMounted(() => {
             @buy="confirmBuyPropsGoods"
           />
         </div>
+      </div>
+
+      <div v-else-if="tab === 'rare'" class="space-y-4">
+        <RareShopPanel />
       </div>
 
       <div v-else class="space-y-4">

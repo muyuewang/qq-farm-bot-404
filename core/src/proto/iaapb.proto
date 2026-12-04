@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package gamepb.iaapb;
+
+// 激励广告（IaaService）。稀有商店的每日免费刷新走 RequestAd -> ReportAd。
+// 字段来自 2026-12-04 抓包：RequestAd { ad_unit_id=10002, scene=0 }，
+// ReportAd { token=<RequestAdReply.token>, result=0 }。
+message RequestAdRequest {
+    int64 ad_unit_id = 1;
+    int64 scene = 2;
+}
+
+message RequestAdReply {
+    string token = 1;
+    string extra = 2;
+    string ad_unit = 3;
+}
+
+message ReportAdRequest {
+    string token = 1;
+    int64 result = 2;
+}
+
+message ReportAdReply {
+    bool success = 1;
+}

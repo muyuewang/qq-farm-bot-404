@@ -121,6 +121,7 @@ const events = [
   { label: '邮箱领取', value: 'email_rewards' },
   { label: '出售成功', value: 'sell_success' },
   { label: '神秘商人', value: '神秘商人自动购买' },
+  { label: '稀有商店', value: '稀有商店自动购买' },
   { label: '土地升级', value: '升级土地' },
   { label: '土地解锁', value: '解锁土地' },
   { label: '好友巡查', value: '好友巡查循环' },

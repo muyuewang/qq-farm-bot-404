@@ -183,6 +183,8 @@ let buffConfig: BuffConfigItem[] | null = null;
 const buffConfigMap = new Map<number, BuffConfigItem>();
 // 作物生长阶段贴图：plant_images/manifest.json，键 Crop_<作物ID> → 阶段 1-6 贴图 URL。
 const plantPhaseImageMap = new Map<number, Map<number, string>>();
+// 黄金变种贴图单独存在 plant_images/gold/Crop_<基础编号>，不能与普通作物共用一张表。
+const goldPlantPhaseImageMap = new Map<number, Map<number, string>>();
 
 // 官方活动说明确认：变异 13 为鹊羽活动效果，收获时会额外获得鹊羽。
 // 运行时 MutantEffect 暂未下发 tips/description，因此在展示 DTO 层补充说明。
@@ -458,13 +460,14 @@ function loadConfigs(): void {
         if (fs.existsSync(plantImageManifestPath)) {
             const manifest = JSON.parse(fs.readFileSync(plantImageManifestPath, 'utf8'));
             plantPhaseImageMap.clear();
+            goldPlantPhaseImageMap.clear();
             for (const [key, phases] of Object.entries(manifest || {})) {
-                const match = /^Crop_(\d+)$/.exec(key);
+                const match = /^(gold\/)?Crop_(\d+)$/.exec(key);
                 // 条目必须是 { 阶段: URL } 对象；数组会被 Object.entries 展开成
                 // phase→phase+1 的裸数字 URL（如 "2"），前端请求 /2 被 SPA
                 // fallback 兜底成 HTML 渲染成破图，因此直接跳过坏条目走占位图。
                 if (!match || !phases || typeof phases !== 'object' || Array.isArray(phases)) continue;
-                const plantId = Number(match[1]);
+                const plantId = Number(match[2]);
                 if (plantId <= 0) continue;
                 const phaseMap = new Map<number, string>();
                 for (const [phaseKey, url] of Object.entries(phases as Record<string, string>)) {
@@ -472,9 +475,11 @@ function loadConfigs(): void {
                     if (!Number.isInteger(phase) || phase <= 0 || !String(url || '').trim()) continue;
                     phaseMap.set(phase, String(url).trim());
                 }
-                if (phaseMap.size > 0) plantPhaseImageMap.set(plantId, phaseMap);
+                if (phaseMap.size === 0) continue;
+                const target = match[1] ? goldPlantPhaseImageMap : plantPhaseImageMap;
+                target.set(plantId, phaseMap);
             }
-            console.warn(`[配置] 已加载作物阶段贴图 (${plantPhaseImageMap.size} 种)`);
+            console.warn(`[配置] 已加载作物阶段贴图 (${plantPhaseImageMap.size} 种，黄金 ${goldPlantPhaseImageMap.size} 种)`);
         }
     } catch (e: any) {
         console.warn('[配置] 加载 plant_images/manifest.json 失败:', e.message);
@@ -646,32 +651,42 @@ function getSeedImageBySeedId(seedId: number): string {
 function getPlantPhaseImage(plantId: number, phase: number): string {
     const id = Number(plantId) || 0;
     if (!Number.isSafeInteger(id) || id <= 0) return '';
-    // 变异显示植物（112xxxx）没有独立贴图目录，查不到时由调用方回退到原作物 ID。
-    const candidates = id >= 1020000 ? [id - 1020000, id] : [id];
-    for (const candidate of candidates) {
-        const phaseMap = plantPhaseImageMap.get(candidate);
-        if (!phaseMap || phaseMap.size === 0) continue;
-        const target = Number(phase) || 0;
-        if (!Number.isInteger(target) || target <= 0) return '';
-        const exact = phaseMap.get(Math.min(target, 6));
-        if (exact) return exact;
-        let fallback = '';
-        let fallbackPhase = 0;
-        let smallest = '';
-        let smallestPhase = Number.MAX_SAFE_INTEGER;
-        for (const [candidatePhase, url] of phaseMap) {
-            if (candidatePhase <= target && candidatePhase > fallbackPhase) {
-                fallback = url;
-                fallbackPhase = candidatePhase;
+    const target = Number(phase) || 0;
+    if (!Number.isInteger(target) || target <= 0) return '';
+    // 112xxxx 是黄金变种，贴图在 gold/Crop_<基础编号>；102xxxx 是普通作物，
+    // 贴图键只保留后缀编号，因此两类都需要把候选编号降回后缀。
+    const candidates = Array.from(new Set([
+        id >= 1120000 ? id - 1120000 : 0,
+        id >= 1020000 ? id - 1020000 : 0,
+        id,
+    ].filter(candidate => Number.isSafeInteger(candidate) && candidate > 0)));
+    const sources = id >= 1120000
+        ? [goldPlantPhaseImageMap, plantPhaseImageMap]
+        : [plantPhaseImageMap];
+    for (const source of sources) {
+        for (const candidate of candidates) {
+            const phaseMap = source.get(candidate);
+            if (!phaseMap || phaseMap.size === 0) continue;
+            const exact = phaseMap.get(Math.min(target, 6));
+            if (exact) return exact;
+            let fallback = '';
+            let fallbackPhase = 0;
+            let smallest = '';
+            let smallestPhase = Number.MAX_SAFE_INTEGER;
+            for (const [candidatePhase, url] of phaseMap) {
+                if (candidatePhase <= target && candidatePhase > fallbackPhase) {
+                    fallback = url;
+                    fallbackPhase = candidatePhase;
+                }
+                if (candidatePhase < smallestPhase) {
+                    smallest = url;
+                    smallestPhase = candidatePhase;
+                }
             }
-            if (candidatePhase < smallestPhase) {
-                smallest = url;
-                smallestPhase = candidatePhase;
-            }
+            // 连最低阶段都比目标大（如只提取到阶段 2/3 而目标是种子阶段 1）时，
+            // 回退到最小可用阶段，保证物品仍有官方贴图而非占位图。
+            return fallback || smallest;
         }
-        // 连最低阶段都比目标大（如只提取到阶段 2/3 而目标是种子阶段 1）时，
-        // 回退到最小可用阶段，保证物品仍有官方贴图而非占位图。
-        return fallback || smallest;
     }
     return '';
 }
