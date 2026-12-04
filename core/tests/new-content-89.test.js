@@ -144,28 +144,28 @@ test('新物品条目进入官方物品表', () => {
     assert.equal(gift.type, 11);
 });
 
-test('TSDK 按 1.17.1.14 双端独立构建，QQ 升级到 1796042371', () => {
+test('TSDK 按 1.18.0.4 双端独立构建，QQ 升级到 1796373278', () => {
     const runtimeSource = fs.readFileSync(path.join(ROOT, 'core/src/utils/tsdk-runtime.ts'), 'utf8');
-    assert.match(runtimeSource, /'v3\.9\.0\.1796042371'/);
-    assert.match(runtimeSource, /'v3\.9\.0\.1796041765'/);
-    assert.equal(TSDK_VERSION, 'v3.9.0.1796042371');
-    assert.equal(TSDK_BUILDS.qq.version, 'v3.9.0.1796042371');
-    assert.equal(TSDK_BUILDS.wx.version, 'v3.9.0.1796041765');
+    assert.match(runtimeSource, /'v3\.9\.0\.1796373278'/);
+    assert.match(runtimeSource, /'v3\.9\.0\.1796372452'/);
+    assert.equal(TSDK_VERSION, 'v3.9.0.1796373278');
+    assert.equal(TSDK_BUILDS.qq.version, 'v3.9.0.1796373278');
+    assert.equal(TSDK_BUILDS.wx.version, 'v3.9.0.1796372452');
     assert.equal(TSDK_BUILDS.qq.sha256, TSDK_SHA256);
     assert.notEqual(TSDK_BUILDS.qq.sha256, TSDK_BUILDS.wx.sha256);
     assert.notEqual(TSDK_BUILDS.qq.file, TSDK_BUILDS.wx.file);
 
     for (const [relative, expected] of [
         ['core/src/utils/tsdk.wasm', TSDK_SHA256],
-        ['core/src/utils/tsdk-v3.9.0.1796042371.wasm', TSDK_SHA256],
+        ['core/src/utils/tsdk-v3.9.0.1796373278.wasm', TSDK_SHA256],
         ['core/src/utils/tsdk-wx.wasm', TSDK_BUILDS.wx.sha256],
-        ['core/src/utils/tsdk-v3.9.0.1796041765.wasm', TSDK_BUILDS.wx.sha256],
+        ['core/src/utils/tsdk-v3.9.0.1796372452.wasm', TSDK_BUILDS.wx.sha256],
     ]) {
         const hash = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, relative))).digest('hex');
         assert.equal(hash, expected, `${relative} 必须与常量一致`);
     }
 
     const configSource = fs.readFileSync(path.join(ROOT, 'core/src/config/config.ts'), 'utf8');
-    assert.match(configSource, /DEFAULT_CLIENT_VERSION = '1\.17\.1\.14_20261117'/);
-    assert.match(configSource, /DEFAULT_WX_CLIENT_VERSION = '1\.17\.1\.14_20261117'/);
+    assert.match(configSource, /DEFAULT_CLIENT_VERSION = '1\.18\.0\.4_20261201'/);
+    assert.match(configSource, /DEFAULT_WX_CLIENT_VERSION = '1\.18\.0\.4_20261201'/);
 });
