@@ -18,9 +18,12 @@ import { useToastStore } from '@/stores/toast'
 /**
  * 密友面板。
  *
- * 只读四项：密友列表、收到的申请、可建立关系的好友、互助记录；写操作只有
- * 申请 / 接受 / 拒绝 / 解除 / 改称谓，全部走同一套后端接口与前置校验。
- * 关系类型和称谓是固定选项（客户端面板也是固定的），选项由后端下发。
+ * 读四项：密友列表、收到的申请、可建立关系的好友、互助记录；写操作有
+ * 申请 / 接受 / 拒绝 / 解除 / 改称谓 / 领取奖励 / 标记互动已读，
+ * 全部走同一套后端接口与前置校验。
+ * 关系类型和称谓是固定选项（客户端配置表 FriendIntimacyRelation / Remark 实证），
+ * 选项由后端下发。互动记录有未读时进入页面自动标记一次已读。
+ * 顶部与卡片图标取自游戏内密友贴图（gui/texture/friendintimacy 图集切片）。
  */
 const accountStore = useAccountStore()
 const closeFriendStore = useCloseFriendStore()
@@ -87,6 +90,11 @@ function relationText(item: { relationType: number, relationTypeName: string, re
   return item.relationLevel > 0 ? `${base} ${item.relationLevel} 级` : base
 }
 
+/** 只取称谓 / 关系名：列表里等级由亲密度旁的徽章单独显示，不在同一行写两遍。 */
+function relationBase(item: { relationType: number, relationTypeName: string, remark?: string }) {
+  return item.remark || relationLabel(item.relationType, item.relationTypeName)
+}
+
 function canShowAvatar(key: string, url: string) {
   return Boolean(url) && !avatarErrors.value.has(key)
 }
@@ -103,20 +111,63 @@ async function load(force = false) {
   await closeFriendStore.fetchOverview(currentAccountId.value, force)
   if (error.value)
     toast.error(error.value)
+  else
+    void markInteractionsViewedIfNeeded()
+}
+
+/** 互动记录未读徽章：进入页面自动标记一次已读（每账号一次，失败静默）。 */
+const autoMarkedUnread = ref<Set<string>>(new Set())
+
+async function markInteractionsViewedIfNeeded() {
+  const acc = String(currentAccountId.value || '')
+  const unread = Number(overview.value?.interactions?.unread) || 0
+  if (!acc || unread <= 0 || autoMarkedUnread.value.has(acc))
+    return
+  autoMarkedUnread.value = new Set(autoMarkedUnread.value).add(acc)
+  await closeFriendStore.markInteractionsViewed(Number(overview.value?.interactions?.page) || 1)
 }
 
 // ============ 写操作 ============
 const busyGid = ref('')
 
-/** 选项接口不可用时的兜底，顺序与客户端「选择关系」面板一致。 */
+/** 选项接口不可用时的兜底，取值来自解包配置表 FriendIntimacyRelation（已实证）。 */
 const FALLBACK_RELATIONS: CloseFriendRelationOptionDto[] = [
-  { type: 1, name: '恋人', verified: false },
-  { type: 2, name: '农友', verified: false },
-  { type: 3, name: '兄弟', verified: true },
-  { type: 4, name: '姐妹', verified: false },
+  { type: 1, name: '恋人', verified: true, maxCount: 1, minIntimacy: 100 },
+  { type: 2, name: '姐妹', verified: true, maxCount: 5, minIntimacy: 100 },
+  { type: 3, name: '兄弟', verified: true, maxCount: 5, minIntimacy: 100 },
+  { type: 4, name: '农友', verified: true, maxCount: 5, minIntimacy: 100 },
 ]
 
 const relationOptions = computed(() => (options.value?.relations?.length ? options.value.relations : FALLBACK_RELATIONS))
+
+/**
+ * 关系图标取自游戏内密友面板贴图（gui/texture/friendintimacy 图集）。
+ * 只有恋人 / 姐妹有独立插画，兄弟 / 农友沿用首字圆形兜底，保证四个选项视觉对齐。
+ */
+const RELATION_ICONS: Record<number, string> = {
+  1: '/friend-assets/relation-lover.png',
+  2: '/friend-assets/relation-sister.png',
+}
+
+function relationIcon(type: number) {
+  return RELATION_ICONS[Number(type)] || ''
+}
+
+/** 关系标签四色区分：恋人粉 / 姐妹紫 / 兄弟蓝 / 农友绿，配色取自游戏内贴图色调。 */
+function relationTagClass(type: number) {
+  switch (Number(type)) {
+    case 1:
+      return 'bg-pink-50 text-pink-600 dark:bg-pink-900/30 dark:text-pink-300'
+    case 2:
+      return 'bg-purple-50 text-purple-600 dark:bg-purple-900/30 dark:text-purple-300'
+    case 3:
+      return 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300'
+    case 4:
+      return 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300'
+    default:
+      return 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300'
+  }
+}
 
 function remarkOptionsOf(relationType: number) {
   const group = options.value?.remarks?.find(item => Number(item.relationType) === Number(relationType))
@@ -217,14 +268,49 @@ async function saveRemark() {
   await runAction(gid, () => closeFriendStore.setRemark(gid, remark), `称谓已改为「${remark}」`)
 }
 
+// ============ 领取密友奖励 ============
+/**
+ * ClaimCloseFriendReward 回包是空 body，服务端也不下发「已领取」标记，
+ * 所以只能本地按 gid+时间戳去重：领过的行显示「已领取」，刷新前不重复发请求。
+ */
+const claimedKeys = ref<Set<string>>(new Set())
+const claimingKey = ref('')
+
+function interactionKey(item: { gid: string, createdAt: number }) {
+  return `${item.gid}-${item.createdAt}`
+}
+
+function isClaimed(item: { gid: string, createdAt: number }) {
+  return claimedKeys.value.has(interactionKey(item))
+}
+
+async function claimReward(item: { gid: string, createdAt: number, eventType: number }) {
+  const key = interactionKey(item)
+  if (claimingKey.value || claimedKeys.value.has(key))
+    return
+  claimingKey.value = key
+  try {
+    await closeFriendStore.claimReward(item.gid, item.eventType || 1)
+    claimedKeys.value = new Set(claimedKeys.value).add(key)
+    toast.success('奖励已领取')
+  }
+  catch (cause: any) {
+    toast.error(String(cause?.response?.data?.error || cause?.message || '领取失败'))
+  }
+  finally {
+    claimingKey.value = ''
+  }
+}
+
 watch(currentAccountId, () => load(false))
 onMounted(() => load(false))
 </script>
 
 <template>
   <div class="space-y-4">
-    <!-- 概览条：只放判断用的数字，重复的库存类信息不进这里 -->
+    <!-- 概览条：只放判断用的数字，重复的库存类信息不进这里；粉心徽章取自游戏内贴图 -->
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border border-gray-200 rounded-lg bg-white px-4 py-2.5 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+      <img src="/friend-assets/badge-heart.png" alt="" width="32" height="25" class="shrink-0 drop-shadow-sm">
       <span class="flex items-baseline gap-1.5 text-xs text-gray-500 dark:text-gray-400">
         <span class="i-carbon-friendship self-center text-gray-400" />
         <strong class="text-base text-gray-800 dark:text-gray-100">{{ friends.length }}</strong> 密友
@@ -261,7 +347,7 @@ onMounted(() => load(false))
       <!-- 密友关系 -->
       <section class="border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
         <header class="flex items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-700">
-          <span class="i-carbon-friendship text-base text-pink-500" />
+          <img src="/friend-assets/icon-relation.png" alt="" width="26" height="26" class="shrink-0 drop-shadow-sm">
           <h3 class="flex-1 text-sm text-gray-700 font-semibold dark:text-gray-200">
             密友关系
           </h3>
@@ -299,20 +385,26 @@ onMounted(() => load(false))
                 <span v-if="friend.level > 0" class="shrink-0 rounded bg-gray-100 px-1.5 text-2xs text-gray-500 dark:bg-gray-700 dark:text-gray-300">Lv.{{ friend.level }}</span>
               </div>
               <div class="text-2xs text-gray-400">GID {{ friend.gid }}</div>
-              <span class="mt-0.5 inline-block rounded-full bg-pink-50 px-2 py-0.5 text-2xs text-pink-600 dark:bg-pink-900/30 dark:text-pink-300">
-                {{ relationText(friend) }}
+              <span class="mt-0.5 inline-block rounded-full px-2 py-0.5 text-2xs" :class="relationTagClass(friend.relationType)">
+                {{ relationBase(friend) }}
               </span>
             </div>
 
-            <!-- 亲密度：数字 + 进度条 + 本周额度 -->
+            <!-- 亲密度：数字 + 进度条 + 本周额度；粉橘果冻条配色来自游戏内亲密度条 -->
             <div class="min-w-[9rem] flex-1">
               <div class="flex items-baseline gap-1.5 text-xs text-gray-600 dark:text-gray-300">
-                <span class="i-carbon-favorite text-pink-500" />
-                <strong class="text-sm text-gray-800 dark:text-gray-100">{{ formatNumber(friend.intimacy) }}</strong>
+                <img src="/friend-assets/icon-heart.png" alt="" width="16" height="13" class="self-center">
+                <strong class="text-sm text-pink-600 dark:text-pink-300">{{ formatNumber(friend.intimacy) }}</strong>
+                <span v-if="friend.relationLevel > 0" class="rounded-full bg-amber-50 px-1.5 text-2xs text-amber-600 dark:bg-amber-900/40 dark:text-amber-300">{{ friend.relationLevel }} 级</span>
                 <span v-if="friend.intimacyNext > 0" class="text-2xs text-gray-400">本级还差 {{ formatNumber(friend.intimacyNext) }}</span>
               </div>
-              <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
-                <div class="h-full rounded-full bg-pink-500 transition-all" :style="{ width: `${intimacyPercent(friend)}%` }" />
+              <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-pink-100 dark:bg-pink-900/30">
+                <div
+                  class="relative h-full min-w-[3px] overflow-hidden rounded-full bg-gradient-to-r from-pink-400 to-orange-300 shadow-[0_0_6px_rgba(232,116,154,0.35)] transition-all"
+                  :style="{ width: `${intimacyPercent(friend)}%` }"
+                >
+                  <span class="absolute inset-x-0 top-0 h-1/2 rounded-full bg-white/35" />
+                </div>
               </div>
               <div
                 v-if="weeklyFor(friend.gid)"
@@ -358,7 +450,7 @@ onMounted(() => load(false))
       <!-- 收到的申请 -->
       <section class="border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
         <header class="flex items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-700">
-          <span class="i-carbon-user-follow text-base text-amber-500" />
+          <img src="/friend-assets/icon-apply.png" alt="" width="26" height="26" class="shrink-0 drop-shadow-sm">
           <h3 class="flex-1 text-sm text-gray-700 font-semibold dark:text-gray-200">
             收到的密友申请
           </h3>
@@ -414,7 +506,7 @@ onMounted(() => load(false))
       <!-- 可建立关系 -->
       <section class="border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
         <header class="flex items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-700">
-          <span class="i-carbon-user-multiple text-base text-blue-500" />
+          <img src="/friend-assets/icon-add.png" alt="" width="26" height="26" class="shrink-0 drop-shadow-sm">
           <h3 class="flex-1 text-sm text-gray-700 font-semibold dark:text-gray-200">
             可建立关系的好友
           </h3>
@@ -449,7 +541,7 @@ onMounted(() => load(false))
                 <span v-if="cand.level > 0" class="rounded bg-gray-100 px-1.5 text-2xs text-gray-500 dark:bg-gray-700 dark:text-gray-300">Lv.{{ cand.level }}</span>
               </div>
               <p class="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
-                <span class="i-carbon-favorite text-pink-400" />
+                <img src="/friend-assets/icon-heart.png" alt="" width="16" height="13">
                 亲密度 {{ formatNumber(cand.intimacy) }}
               </p>
             </div>
@@ -463,7 +555,7 @@ onMounted(() => load(false))
       <!-- 互助记录 -->
       <section class="border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
         <header class="flex items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-700">
-          <span class="i-carbon-chat text-base text-emerald-500" />
+          <img src="/friend-assets/icon-share.png" alt="" width="26" height="26" class="shrink-0 drop-shadow-sm">
           <h3 class="flex-1 text-sm text-gray-700 font-semibold dark:text-gray-200">
             互助记录
           </h3>
@@ -495,7 +587,7 @@ onMounted(() => load(false))
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5">
                 <span class="truncate text-sm text-gray-800 dark:text-gray-100">{{ item.name || `GID:${item.gid}` }}</span>
-                <span class="rounded-full bg-pink-50 px-1.5 text-2xs text-pink-600 dark:bg-pink-900/30 dark:text-pink-300">{{ relationText(item) }}</span>
+                <span class="rounded-full px-1.5 text-2xs" :class="relationTagClass(item.relationType)">{{ relationText(item) }}</span>
               </div>
               <p class="text-xs text-gray-500 dark:text-gray-400">
                 {{ item.eventLabel || `事件 ${item.eventType}` }}
@@ -503,6 +595,16 @@ onMounted(() => load(false))
               </p>
             </div>
             <span class="shrink-0 text-2xs text-gray-400">{{ formatTime(item.createdAt) }}</span>
+            <BaseButton
+              class="shrink-0"
+              :variant="isClaimed(item) ? 'ghost' : 'secondary'"
+              size="sm"
+              :loading="claimingKey === interactionKey(item)"
+              :disabled="isClaimed(item) || (Boolean(claimingKey) && claimingKey !== interactionKey(item))"
+              @click="claimReward(item)"
+            >
+              {{ isClaimed(item) ? '已领取' : '领奖' }}
+            </BaseButton>
           </li>
         </ul>
       </section>
@@ -533,14 +635,20 @@ onMounted(() => load(false))
                 : 'border-gray-200 bg-white hover:border-pink-300 dark:border-gray-600 dark:bg-gray-700/40 dark:hover:border-pink-500'"
               @click="relationModal = { ...relationModal, type: option.type }"
             >
-              <span class="block text-sm text-gray-800 font-medium dark:text-gray-100">{{ option.name }}</span>
-              <span class="block text-2xs text-gray-400">
-                类型 {{ option.type }}<template v-if="!option.verified"> · 待验证</template>
+              <span class="flex items-center gap-2">
+                <img v-if="relationIcon(option.type)" :src="relationIcon(option.type)" alt="" class="h-9 w-9 shrink-0 object-contain">
+                <span v-else class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-pink-400 to-orange-300 text-sm text-white">{{ option.name.slice(0, 1) }}</span>
+                <span class="min-w-0">
+                  <span class="block text-sm text-gray-800 font-medium dark:text-gray-100">{{ option.name }}</span>
+                  <span class="block text-2xs text-gray-400">
+                    最多 {{ option.maxCount ?? 5 }} 位 · 需亲密度 {{ option.minIntimacy ?? 100 }}
+                  </span>
+                </span>
               </span>
             </button>
           </div>
           <p class="text-xs text-gray-500 dark:text-gray-400">
-            标「待验证」的取值按客户端面板顺序推断，尚未被抓包确证；兄弟关系有实测抓包。
+            取值来自解包的客户端配置表 FriendIntimacyRelation：1 恋人 / 2 姐妹 / 3 兄弟 / 4 农友，均需亲密度满 100。
           </p>
         </div>
         <div class="flex justify-end gap-2 border-t border-gray-100 px-5 py-3 dark:border-gray-700">

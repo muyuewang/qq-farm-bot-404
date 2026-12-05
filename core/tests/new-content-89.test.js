@@ -144,7 +144,7 @@ test('新物品条目进入官方物品表', () => {
     assert.equal(gift.type, 11);
 });
 
-test('TSDK 按 1.18.0.4 双端独立构建，QQ 升级到 1796373278', () => {
+test('TSDK 双端独立构建不变，客户端版本随 1.18.0.6 保持对齐', () => {
     const runtimeSource = fs.readFileSync(path.join(ROOT, 'core/src/utils/tsdk-runtime.ts'), 'utf8');
     assert.match(runtimeSource, /'v3\.9\.0\.1796373278'/);
     assert.match(runtimeSource, /'v3\.9\.0\.1796372452'/);
@@ -166,6 +166,6 @@ test('TSDK 按 1.18.0.4 双端独立构建，QQ 升级到 1796373278', () => {
     }
 
     const configSource = fs.readFileSync(path.join(ROOT, 'core/src/config/config.ts'), 'utf8');
-    assert.match(configSource, /DEFAULT_CLIENT_VERSION = '1\.18\.0\.4_20261201'/);
-    assert.match(configSource, /DEFAULT_WX_CLIENT_VERSION = '1\.18\.0\.4_20261201'/);
+    assert.match(configSource, /DEFAULT_CLIENT_VERSION = '1\.18\.0\.6_20261201'/);
+    assert.match(configSource, /DEFAULT_WX_CLIENT_VERSION = '1\.18\.0\.6_20261201'/);
 });

@@ -94,6 +94,32 @@ function mountCloseFriendRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
+    // 领取互动记录里的密友奖励（htbag：{gid, eventType}，eventType 默认 1=等级提升）。
+    app.post('/api/close-friend/claim-reward', async (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+
+        try {
+            const data = await ctx.provider.claimCloseFriendReward(id, req.body?.gid, req.body?.eventType);
+            return res.json({ ok: true, data });
+        } catch (error: any) {
+            return handleApiError(res, error);
+        }
+    });
+
+    // 把互动记录标记已读（抓包 {1: 1} = 页码）。
+    app.post('/api/close-friend/interactions/viewed', async (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+
+        try {
+            const data = await ctx.provider.markCloseFriendInteractionsViewed(id, req.body?.page);
+            return res.json({ ok: true, data });
+        } catch (error: any) {
+            return handleApiError(res, error);
+        }
+    });
+
     app.post('/api/close-friend/applications/viewed', async (req: Request, res: Response) => {
         const id = getAccId(ctx, req);
         if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });

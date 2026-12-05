@@ -87,7 +87,7 @@ export interface CloseFriendOverviewDto {
   applicationsError: string | null
   candidates: { count: number, candidates: CloseFriendCandidateDto[] } | null
   candidatesError: string | null
-  interactions: { count: number, interactions: CloseFriendInteractionDto[] } | null
+  interactions: { count: number, interactions: CloseFriendInteractionDto[], unread: number, page: number } | null
   interactionsError: string | null
   fetchedAt: number
   cached: boolean
@@ -96,13 +96,19 @@ export interface CloseFriendOverviewDto {
 export interface CloseFriendRelationOptionDto {
   type: number
   name: string
-  /** false 表示按客户端面板顺序推断，尚未被抓包确证。 */
+  /** 已由抓包或客户端配置表确证。 */
   verified: boolean
+  /** 该关系最多可建立的人数（配置表 FriendIntimacyRelation.max_count）。 */
+  maxCount?: number
+  /** 建立该关系所需的最低亲密度（配置表 min_intimacy）。 */
+  minIntimacy?: number
 }
 
 export interface CloseFriendOptionsDto {
   relations: CloseFriendRelationOptionDto[]
   remarks: Array<{ relationType: number, relationName: string, options: string[] }>
+  /** 等级阈值来自 FriendIntimacyLevel：100 / 400 / 700 / 1000。 */
+  levels?: Array<{ level: number, intimacyNeed: number, unlockDesc: string }>
 }
 
 function errorText(cause: any, fallback: string) {
@@ -216,6 +222,26 @@ export const useCloseFriendStore = defineStore('close-friend', () => {
     return mutate('/api/close-friend/remark', { gid, remark })
   }
 
+  /** 领取互动记录里的密友奖励（事件类型 1 = 亲密度等级提升）。 */
+  function claimReward(gid: string, eventType = 1) {
+    return mutate('/api/close-friend/claim-reward', { gid, eventType })
+  }
+
+  /** 把互动记录标记已读（按页，默认第 1 页；失败静默，不影响浏览）。 */
+  async function markInteractionsViewed(page = 1): Promise<void> {
+    const acc = String(accountId.value || '').trim()
+    if (!acc)
+      return
+    try {
+      const { data } = await api.post('/api/close-friend/interactions/viewed', { page }, { headers: { 'x-account-id': acc } })
+      if (data?.ok)
+        await fetchOverview(acc, true)
+    }
+    catch {
+      // 已读是锦上添花的动作，失败不弹错。
+    }
+  }
+
   /** 账号切换时清掉上一个账号的密友数据，避免串号展示。 */
   function clearCloseFriendData() {
     reset()
@@ -238,5 +264,7 @@ export const useCloseFriendStore = defineStore('close-friend', () => {
     reject,
     dissolve,
     setRemark,
+    claimReward,
+    markInteractionsViewed,
   }
 })

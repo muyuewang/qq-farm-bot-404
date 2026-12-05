@@ -294,7 +294,7 @@ async function callWithPayload(
     return { reply, hex: Buffer.from(replyBody).toString('hex') };
 }
 
-/** 发送建立关系申请。relation_type：1 恋人 / 2 农友 / 3 兄弟 / 4 姐妹（仅 3 有抓包实证）。 */
+/** 发送建立关系申请。relation_type：1 恋人 / 2 姐妹 / 3 兄弟 / 4 农友（客户端配置表 FriendIntimacyRelation 确证）。 */
 function applyCloseFriend(gidInput: unknown, relationTypeInput: unknown = 3): Promise<any> {
     return serializeMutation(async () => {
         const gid = toGidLong(gidInput);
@@ -364,6 +364,49 @@ function setCloseFriendRemark(gidInput: unknown, remarkInput: unknown): Promise<
             { gid, remark },
         );
         return { ok: true, gid: String(gid), remark, hex: result.hex };
+    });
+}
+
+/**
+ * 领取互动记录里的密友奖励（亲密度等级提升奖励）。
+ *
+ * 抓包两例明文：`08f5effbc704 1000 1801`（gid 1224669173）、`08f9d6ffc504 1000 1801`（gid 1220537209）
+ * → f1 密友 gid、f2 恒 0、f3 = 事件类型（与 interaction.event_type 同源，1=等级提升）。
+ * 回包是空 body，奖励由服务端推送下发，所以前端领完必须强制刷新概览。
+ *
+ * f2 是 0，protobufjs 仍会显式编码成 `1000`，所以线上字节与抓包完全一致（10 字节）。
+ */
+function claimCloseFriendReward(gidInput: unknown, eventTypeInput: unknown = 1): Promise<any> {
+    return serializeMutation(async () => {
+        const gid = toGidLong(gidInput);
+        const eventType = Math.max(1, Number(eventTypeInput) || 1);
+        const result = await callWithPayload(
+            'ClaimCloseFriendReward',
+            'ClaimCloseFriendRewardRequest',
+            'ClaimCloseFriendRewardReply',
+            { gid, page_index: 0, event_type: eventType },
+        );
+        return { ok: true, gid: String(gid), eventType, hex: result.hex };
+    });
+}
+
+/**
+ * 把互动记录标记为已读。
+ *
+ * 抓包两次请求都是 `08 01`（f1 = 1，页码），对应 GetCloseFriendInteractions 的 page。
+ * proto 里原本是空消息，发空包服务端无从知道标哪一页，这里按抓包补上 page。
+ * 回包为空 body；成功后清概览缓存，让 unread 徽章重新拉取后归零。
+ */
+function markInteractionsViewed(pageInput: unknown = 1): Promise<any> {
+    return serializeMutation(async () => {
+        const page = Math.max(1, Number(pageInput) || 1);
+        const result = await callWithPayload(
+            'MarkCloseFriendInteractionsViewed',
+            'MarkCloseFriendInteractionsViewedRequest',
+            'MarkCloseFriendInteractionsViewedReply',
+            { page },
+        );
+        return { ok: true, page, hex: result.hex };
     });
 }
 
@@ -557,6 +600,8 @@ module.exports = {
     rejectCloseFriend,
     dissolveCloseFriend,
     setCloseFriendRemark,
+    claimCloseFriendReward,
+    markInteractionsViewed,
     markApplicationsViewed,
     resetCloseFriendCache,
 };

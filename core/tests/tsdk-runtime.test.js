@@ -18,7 +18,7 @@ const {
 // 漂移基准，不是官方对拍结果：同一合成输入下确定性输出，换 TSDK 版本时尾部整段会变。
 // 仅证明本仓库内置包与常量自洽且输出稳定；“与官方包逐字节一致”仍需按
 // core/docs/tsdk-update-runbook.md 用官方 miniapp 源码重新审计。
-// 2026-12-04 重算：TSDK 换到 1.18.0.4 的 QQ v3.9.0.1796373278 后，
+// 2026-12-04 重算：TSDK 换到 QQ v3.9.0.1796373278 后，
 // version 字符串会进入 wasm 输出，凭据向量随之变化。连续两次运行结果一致，
 // 与时间无关，可稳定固化。
 const EXPECTED_QQ_CREDENTIAL_BYTES = Buffer.from(

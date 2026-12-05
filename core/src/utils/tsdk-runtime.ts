@@ -10,7 +10,7 @@ const { CONFIG } = require('../config/config');
 const { ensureDataDir, getResourcePath } = require('../config/runtime-paths');
 const { log, logWarn } = require('./utils');
 
-// 两端各自下发独立构建（2026-12-04 客户端 1.18.0.4_20261201）：
+// 两端各自下发独立构建（客户端 1.18.0.6_20261201，2026-12-04 换包）：
 //   QQ   v3.9.0.1796373278 / 161095 B / 424e69f4…
 //   微信  v3.9.0.1796372452 / 161023 B / 90bc7cad…
 // 二进制与版本号必须成对换：version 会被写进 wasm 内部再上报，

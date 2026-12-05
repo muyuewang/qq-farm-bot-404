@@ -225,8 +225,17 @@ message CloseFriendResult {
     int32 code = 2;
 }
 
+// 领取互动记录里的密友奖励（亲密度等级提升奖励）。
+// 2026-12-05 抓包两例明文一致，实际是 3 个字段、共 10 字节：
+//   08 f5effbc704  f1 = 1224669173  密友 gid
+//   10 00          f2 = 0           按页/序号，抓包恒为 0
+//   18 01          f3 = 1           事件类型，与 CloseFriendInteraction.event_type 一致（1=等级提升）
+//   另一例：08 f9d6ffc504 10 00 18 01（gid 1220537209）
+// 回包为空 body，奖励通过服务端推送下发，所以前端领完必须强制刷新概览。
 message ClaimCloseFriendRewardRequest {
     int64 gid = 1;
+    int64 page_index = 2;
+    int64 event_type = 3;
 }
 
 message ClaimCloseFriendRewardReply {}
@@ -250,6 +259,11 @@ message MarkCloseFriendCandidatesViewedRequest {
 
 message MarkCloseFriendCandidatesViewedReply {}
 
-message MarkCloseFriendInteractionsViewedRequest {}
+// 互动记录标记已读。抓包两次请求均为 `08 01`（2 字节）：f1 = 1，按页标记，
+// 与 GetCloseFriendInteractionsReply.page 同源。回包为空 body。
+// 原定义是空消息 `{}`，发出去服务端不知道标哪一页，与抓包不符，故补 page 字段。
+message MarkCloseFriendInteractionsViewedRequest {
+    int64 page = 1;
+}
 
 message MarkCloseFriendInteractionsViewedReply {}

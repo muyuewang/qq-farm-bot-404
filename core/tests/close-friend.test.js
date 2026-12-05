@@ -187,23 +187,30 @@ test('服务层：服务端省略 f10 时关系等级按默认 1 级处理', asy
 
 test('选项：关系类型与称谓由后端配置下发，前端不再写死', () => {
     // 服务端没有下发列表的接口，两组文案统一收在 config/closeFriendOptions，
-    // 通过 GET /api/close-friend/options 给前端。3=兄弟 抓包确证，1/2/4 按面板顺序推断。
-    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[3], '兄弟');
+    // 通过 GET /api/close-friend/options 给前端。
+    // 映射已由解包得到的 FriendIntimacyRelation 配置表确证：1 恋人 / 2 姐妹 / 3 兄弟 / 4 农友。
     assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[1], '恋人');
-    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[2], '农友');
-    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[4], '姐妹');
+    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[2], '姐妹');
+    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[3], '兄弟');
+    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[4], '农友');
 
     const options = closeFriend.getCloseFriendOptions();
     assert.deepEqual(options.relations.map((item) => item.type), [1, 2, 3, 4]);
-    assert.deepEqual(options.relations.map((item) => item.name), ['恋人', '农友', '兄弟', '姐妹']);
-    assert.equal(options.relations.filter((item) => item.verified).length, 1);
-    assert.equal(options.relations.find((item) => item.type === 3).verified, true);
+    assert.deepEqual(options.relations.map((item) => item.name), ['恋人', '姐妹', '兄弟', '农友']);
+    assert.equal(options.relations.filter((item) => item.verified).length, 4);
+    // 人数上限与门槛来自 FriendIntimacyRelation：恋人 1 人，其余各 5 人，全部满 100。
+    assert.deepEqual(options.relations.map((item) => item.maxCount), [1, 5, 5, 5]);
+    assert.deepEqual(options.relations.map((item) => item.minIntimacy), [100, 100, 100, 100]);
 
+    // 称谓来自 FriendIntimacyRemark：4 种关系各 8 项，共 32 项。
+    assert.equal(options.remarks.length, 4);
+    assert.deepEqual(options.remarks.map((item) => item.options.length), [8, 8, 8, 8]);
     const brotherRemarks = options.remarks.find((item) => item.relationType === 3);
     assert.equal(brotherRemarks.relationName, '兄弟');
-    assert.deepEqual(brotherRemarks.options, ['兄弟', '老弟', '好厚米', '义父', '逆子']);
-    // 未确证的关系类型没有称谓选项，前端会显示「暂无可用称谓」。
-    assert.equal(options.remarks.find((item) => item.relationType === 1), undefined);
+    assert.deepEqual(brotherRemarks.options, ['兄弟', '老弟', '好厚米', '义父', '逆子', '哥儿们', '老铁', '狐朋狗友']);
+    // 等级表来自 FriendIntimacyLevel：100 / 400 / 700 / 1000，Lv4 解锁帮收帮种。
+    assert.deepEqual(options.levels.map((item) => item.intimacyNeed), [100, 400, 700, 1000]);
+    assert.ok(options.levels[3].unlockDesc.includes('帮收'));
 });
 
 test('服务层：互动记录事件文案', async () => {
@@ -284,7 +291,7 @@ test('写操作：申请/解除/拒绝/改称谓/标记已读 的请求字节与
     assert.equal(captured.at(-1).method, 'ApplyCloseFriend');
     assert.equal(captured.at(-1).body.toString('hex'), '08f5effbc7041003');
 
-    // 四种关系类型都只改 f2 的值：1 恋人 / 2 农友 / 3 兄弟 / 4 姐妹。
+    // 四种关系类型都只改 f2 的值：1 恋人 / 2 姐妹 / 3 兄弟 / 4 农友。
     for (const relationType of [1, 2, 4]) {
         await closeFriend.applyCloseFriend('1224669173', relationType);
         assert.equal(
@@ -311,13 +318,52 @@ test('写操作：申请/解除/拒绝/改称谓/标记已读 的请求字节与
     await closeFriend.markApplicationsViewed(['1220537209']);
     assert.equal(captured.at(-1).body.toString('hex'), '0a05f9d6ffc504');
 
+    // 领奖：与抓包明文逐字节一致（08f5effbc704 1000 1801 = gid + f2=0 + event_type=1）
+    replies.set('ClaimCloseFriendReward', '');
+    await closeFriend.claimCloseFriendReward('1224669173');
+    assert.equal(captured.at(-1).method, 'ClaimCloseFriendReward');
+    assert.equal(captured.at(-1).body.toString('hex'), '08f5effbc70410001801');
+
     replies.set('AcceptCloseFriend', FRIENDS_FEIXIAN);
     await closeFriend.acceptCloseFriend('1220537209');
     assert.equal(captured.at(-1).body.toString('hex'), '08f9d6ffc504');
 });
 
-test('写操作：非法 GID 与关系类型在本地就被拒绝，不发请求', async () => {
+test('领奖：请求体为 gid + 事件类型，f2 默认 0 被省略，非法 GID 本地拒绝', async () => {
+    replies.set('ClaimCloseFriendReward', '');
     captured.length = 0;
+    const result = await closeFriend.claimCloseFriendReward('1224669173', 1);
+    const sent = captured.at(-1);
+    assert.equal(sent.service, 'gamepb.closefriendpb.CloseFriendService');
+    assert.equal(sent.method, 'ClaimCloseFriendReward');
+    // 抓包两例：08f5effbc704 1000 1801 / 08f9d6ffc504 1000 1801，逐字节对齐。
+    assert.equal(sent.body.toString('hex'), '08f5effbc70410001801');
+    assert.equal(result.ok, true);
+    assert.equal(result.gid, '1224669173');
+    assert.equal(result.eventType, 1);
+    // 不传事件类型时默认 1（等级提升）
+    await closeFriend.claimCloseFriendReward('1220537209');
+    assert.equal(captured.at(-1).body.toString('hex'), '08f9d6ffc50410001801');
+    await assert.rejects(() => closeFriend.claimCloseFriendReward(''), /有效的 GID/);
+});
+
+test('互动记录已读：请求体按页标记（抓包 08 01），页码非法时兜底为 1', async () => {
+    replies.set('MarkCloseFriendInteractionsViewed', '');
+    captured.length = 0;
+    const result = await closeFriend.markInteractionsViewed(1);
+    assert.equal(captured.at(-1).service, 'gamepb.closefriendpb.CloseFriendService');
+    assert.equal(captured.at(-1).method, 'MarkCloseFriendInteractionsViewed');
+    assert.equal(captured.at(-1).body.toString('hex'), '0801');
+    assert.equal(result.ok, true);
+    assert.equal(result.page, 1);
+    // 不传 / 传 0 时兜底为第 1 页，与抓包一致
+    await closeFriend.markInteractionsViewed();
+    assert.equal(captured.at(-1).body.toString('hex'), '0801');
+    await closeFriend.markInteractionsViewed(0);
+    assert.equal(captured.at(-1).body.toString('hex'), '0801');
+});
+
+test('写操作：非法 GID 与关系类型在本地就被拒绝，不发请求', async () => {    captured.length = 0;
     await assert.rejects(() => closeFriend.applyCloseFriend('abc', 3), /有效的 GID/);
     await assert.rejects(() => closeFriend.applyCloseFriend('1224669173', 9), /关系类型/);
     await assert.rejects(() => closeFriend.rejectCloseFriend('0'), /有效的 GID/);
@@ -383,15 +429,19 @@ test('密友接线：proto / 类型 / 路由 / worker / provider 全部到位', 
 
     const protoSource = read('core/src/proto/closefriendpb.proto');
     assert.match(protoSource, /package gamepb\.closefriendpb;/);
-    assert.match(protoSource, /service CloseFriendService|CheckIntimacyWeeklyLimitRequest/);
+    // 领奖 3 字段（抓包 08f5effbc704 1000 1801）、互动已读按页（08 01）
+    assert.match(protoSource, /int64 page_index = 2;/);
+    assert.match(protoSource, /int64 event_type = 3;/);
+    assert.match(protoSource, /message MarkCloseFriendInteractionsViewedRequest \{\s*int64 page = 1;\s*\}/);
 
     const protoLoader = read('core/src/utils/proto.ts');
     assert.match(protoLoader, /'closefriendpb\.proto'/);
     assert.match(protoLoader, /gamepb\.closefriendpb\.\$\{name\}/);
-    assert.match(protoLoader, /types\.FarmSocialEvent = root\.lookupType\('gamepb\.plantpb\.FarmSocialEvent'\)/);
+    assert.match(protoLoader, /'MarkCloseFriendInteractionsViewedRequest'/);
+    assert.match(protoLoader, /'ClaimCloseFriendRewardRequest'/);
 
     const routes = read('core/src/controllers/admin/close-friend-routes.ts');
-    for (const endpoint of ['/api/close-friend/options', '/api/close-friend/apply', '/api/close-friend/accept', '/api/close-friend/reject', '/api/close-friend/dissolve', '/api/close-friend/remark', '/api/close-friend/applications/viewed']) {
+    for (const endpoint of ['/api/close-friend/options', '/api/close-friend/apply', '/api/close-friend/accept', '/api/close-friend/reject', '/api/close-friend/dissolve', '/api/close-friend/remark', '/api/close-friend/claim-reward', '/api/close-friend/interactions/viewed', '/api/close-friend/applications/viewed']) {
         assert.ok(routes.includes(endpoint), `缺少路由 ${endpoint}`);
     }
 
@@ -399,22 +449,25 @@ test('密友接线：proto / 类型 / 路由 / worker / provider 全部到位', 
     assert.match(adminIndex, /mountCloseFriendRoutes\(app, ctx\)/);
 
     const workerApi = read('core/src/core/worker-api.ts');
-    for (const command of ['getCloseFriendOverview', 'applyCloseFriend', 'acceptCloseFriend', 'rejectCloseFriend', 'dissolveCloseFriend', 'setCloseFriendRemark', 'markCloseFriendApplicationsViewed']) {
+    for (const command of ['getCloseFriendOverview', 'applyCloseFriend', 'acceptCloseFriend', 'rejectCloseFriend', 'dissolveCloseFriend', 'setCloseFriendRemark', 'claimCloseFriendReward', 'markCloseFriendInteractionsViewed', 'markCloseFriendApplicationsViewed']) {
         assert.ok(workerApi.includes(`'${command}'`), `worker 缺少命令 ${command}`);
     }
 
     const provider = read('core/src/runtime/data-provider.ts');
-    for (const method of ['getCloseFriendOverview', 'applyCloseFriend', 'acceptCloseFriend', 'rejectCloseFriend', 'dissolveCloseFriend', 'setCloseFriendRemark', 'markCloseFriendApplicationsViewed']) {
+    for (const method of ['getCloseFriendOverview', 'applyCloseFriend', 'acceptCloseFriend', 'rejectCloseFriend', 'dissolveCloseFriend', 'setCloseFriendRemark', 'claimCloseFriendReward', 'markCloseFriendInteractionsViewed', 'markCloseFriendApplicationsViewed']) {
         assert.ok(provider.includes(`${method}:`), `provider 缺少 ${method}`);
     }
-
-    const service = read('core/src/services/close-friend.ts');
-    assert.match(service, /function getCloseFriendOverview/);
-    assert.match(service, /function applyCloseFriend/);
-    assert.match(service, /function setCloseFriendRemark/);
-    assert.match(service, /networkEvents\.on\('disconnected', resetCloseFriendCache\)/);
 
     const options = read('core/src/config/closeFriendOptions.ts');
     assert.match(options, /RELATION_CATALOG/);
     assert.match(options, /REMARK_CATALOG/);
+    assert.match(options, /maxCount/);
+    assert.match(options, /minIntimacy/);
+    assert.match(options, /levels/);
+
+    const service = read('core/src/services/close-friend.ts');
+    for (const fn of ['getCloseFriendOverview', 'applyCloseFriend', 'acceptCloseFriend', 'rejectCloseFriend', 'dissolveCloseFriend', 'setCloseFriendRemark', 'claimCloseFriendReward', 'markInteractionsViewed', 'markApplicationsViewed']) {
+        assert.match(service, new RegExp(`function ${fn}`), `服务缺少 ${fn}`);
+    }
+    assert.match(service, /networkEvents\.on\('disconnected', resetCloseFriendCache\)/);
 });
