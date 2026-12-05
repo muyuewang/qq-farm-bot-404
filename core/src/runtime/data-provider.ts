@@ -163,6 +163,28 @@ function createDataProvider(options: DataProviderOptions) {
         getFriendsCache: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getFriendsCache'),
         clearFriendsCache: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'clearFriendsCache'),
         getInteractRecords: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getInteractRecords'),
+        // 密友：读概览与写操作都走同一账号进程，避免主进程直接持有连接。
+        getCloseFriendOverview: (accountRef: string, force?: boolean) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'getCloseFriendOverview', force === true)
+        ),
+        applyCloseFriend: (accountRef: string, gid: unknown, relationType?: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'applyCloseFriend', gid, relationType)
+        ),
+        acceptCloseFriend: (accountRef: string, gid: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'acceptCloseFriend', gid)
+        ),
+        rejectCloseFriend: (accountRef: string, gid: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'rejectCloseFriend', gid)
+        ),
+        dissolveCloseFriend: (accountRef: string, gid: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'dissolveCloseFriend', gid)
+        ),
+        setCloseFriendRemark: (accountRef: string, gid: unknown, remark: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'setCloseFriendRemark', gid, remark)
+        ),
+        markCloseFriendApplicationsViewed: (accountRef: string, gids: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'markCloseFriendApplicationsViewed', gids)
+        ),
         getFriendLands: (accountRef: string, gid: number) => callWorkerApi(resolveAccountRefId(accountRef), 'getFriendLands', gid, true),
         getFriendInteractionItems: (accountRef: string) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'getFriendInteractionItems', true)
@@ -178,6 +200,12 @@ function createDataProvider(options: DataProviderOptions) {
         ),
         useSelfInteractionItemBatch: (accountRef: string, itemId: unknown, landIds: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'useSelfInteractionItemBatch', itemId, landIds, true)
+        ),
+        useSelfFarmPlacementItem: (accountRef: string, itemId: unknown, options: unknown = {}) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'useSelfFarmPlacementItem', itemId, true, options)
+        ),
+        cleanOwnFarmPlacementItems: (accountRef: string, itemId: unknown = 0) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'cleanOwnFarmPlacementItems', itemId)
         ),
         doFriendOp: (accountRef: string, gid: number, opType: string) => callWorkerApi(resolveAccountRefId(accountRef), 'doFriendOp', gid, opType, true),
         delFriend: (accountRef: string, gid: number) => callWorkerApi(resolveAccountRefId(accountRef), 'delFriend', gid),

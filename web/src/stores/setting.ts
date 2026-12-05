@@ -100,6 +100,7 @@ export interface AutomationConfig {
   friend_help_exp_limit?: boolean
   golden_bug_clear?: boolean
   skip_own_weed_bug?: boolean
+  skip_auto_social_cleanup?: boolean
 }
 
 export interface IntervalsConfig {

@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import type { InteractionAttempt, InteractionItem } from '@/stores/interaction'
+import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useFarmStore } from '@/stores/farm'
 import { useInteractionStore } from '@/stores/interaction'
 import { useToastStore } from '@/stores/toast'
+import { formatDateTime, toMillis } from '@/utils/ranch'
 
 /**
  * 特殊互动道具操作面板。
@@ -33,7 +36,9 @@ const emit = defineEmits<{
 }>()
 
 const interactionStore = useInteractionStore()
+const farmStore = useFarmStore()
 const toastStore = useToastStore()
+const { socialEvents } = storeToRefs(farmStore)
 
 const expanded = ref(props.defaultExpanded)
 const selectedItemId = ref('')
@@ -47,6 +52,9 @@ const confirm = ref({
   mode: 'land' as 'land' | 'farm',
   itemId: '',
 })
+/** 放置前是否先清掉农场里已有的同类互动道具（服务端同种道具同时在场上限 1）。 */
+const cleanExisting = ref(false)
+const cleanConfirm = ref({ show: false, loading: false })
 
 const isFriendMode = computed(() => props.mode === 'friend')
 
@@ -55,6 +63,9 @@ const loading = computed(() => (isFriendMode.value ? interactionStore.friendItem
 const loadError = computed(() => (isFriendMode.value ? interactionStore.friendItemsError : interactionStore.selfItemsError))
 
 const selectedItem = computed<InteractionItem | null>(() => items.value.find(item => item.itemId === selectedItemId.value) || null)
+
+/** 自己农场里已放置、农场主可以点燃/清理的农场级道具（烟花桶、小兔子等）。 */
+const placedFarmItems = computed(() => (isFriendMode.value ? [] : (socialEvents.value || []).filter((event: any) => event?.cleanable)))
 
 /** 可点选的地块：未解锁与主人占用的地块后端会拒绝，这里不显示以免误导。 */
 const landOptions = computed(() => {
@@ -140,6 +151,11 @@ async function execute() {
         ? await interactionStore.useFriendFarmItem(props.accountId, props.gid, item.itemId)
         : await interactionStore.useFriendLandBatch(props.accountId, props.gid, item.itemId, landIds)
     }
+    else if (confirm.value.mode === 'farm') {
+      data = await interactionStore.useSelfFarmItem(props.accountId, item.itemId, {
+        cleanExisting: cleanExisting.value,
+      })
+    }
     else {
       data = await interactionStore.useSelfLandBatch(props.accountId, item.itemId, landIds)
     }
@@ -147,6 +163,7 @@ async function execute() {
     results.value = Array.isArray(data?.results) ? data.results : []
     resultMessage.value = String(data?.message || '')
     const successCount = Number(data?.successCount) || 0
+    // 业务失败也可能返回 HTTP 200（successCount=0 + limitReached），不能一律当成功提示。
     if (successCount > 0)
       toastStore.success(resultMessage.value || `已使用 ${successCount} 个${item.name}`)
     else
@@ -161,6 +178,31 @@ async function execute() {
   }
   finally {
     confirm.value.show = false
+  }
+}
+
+async function cleanPlaced(itemId = 0) {
+  if (!props.accountId || cleanConfirm.value.loading)
+    return
+  cleanConfirm.value.loading = true
+  try {
+    const data = await interactionStore.cleanOwnFarmItems(props.accountId, itemId)
+    const cleaned = Number(data?.cleanedCount) || 0
+    const message = String(data?.message || '')
+    if (cleaned > 0)
+      toastStore.success(message || `已清理 ${cleaned} 种互动道具`)
+    else
+      toastStore.warning(message || '自己农场当前没有已放置的互动道具')
+    resultMessage.value = message
+    results.value = []
+    emit('used')
+  }
+  catch (error: any) {
+    toastStore.error(String(error?.response?.data?.error || error?.message || '清理互动道具失败'))
+  }
+  finally {
+    cleanConfirm.value.loading = false
+    cleanConfirm.value.show = false
   }
 }
 
@@ -292,6 +334,31 @@ if (props.defaultExpanded)
             </div>
           </template>
 
+          <template v-else>
+            <!-- 农场级道具：服务端对「同种道具同时在场上限」有约束，撞上限必须由农场主先点燃/清理。 -->
+            <div v-if="!isFriendMode && placedFarmItems.length > 0" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs dark:border-amber-700/50 dark:bg-amber-900/20">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-amber-700 dark:text-amber-300">
+                  农场已有 {{ placedFarmItems.length }} 个互动道具，同种道具同时在场上限 1 个
+                </span>
+                <BaseButton variant="ghost" size="sm" :loading="cleanConfirm.loading" @click="cleanConfirm.show = true">
+                  去清理
+                </BaseButton>
+              </div>
+              <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-gray-500 dark:text-gray-400">
+                <span v-for="(event, index) in placedFarmItems" :key="`${event.itemId}-${index}`">
+                  {{ event.itemName || `道具${event.itemId}` }}
+                  <span v-if="toMillis(event.expiresAt)"> · {{ formatDateTime(toMillis(event.expiresAt)) }} 消失</span>
+                </span>
+              </div>
+            </div>
+
+            <label v-if="!isFriendMode && placedFarmItems.length > 0" class="flex cursor-pointer items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+              <input v-model="cleanExisting" type="checkbox" class="h-3.5 w-3.5 accent-amber-500">
+              放置前先清掉同类道具（点燃烟花还会回经验）
+            </label>
+          </template>
+
           <div class="flex flex-wrap items-center gap-2">
             <BaseButton
               variant="primary"
@@ -299,7 +366,7 @@ if (props.defaultExpanded)
               :disabled="selectedItem.targetKind === 'land' && selectedCount === 0"
               @click="openConfirm"
             >
-              {{ interactionStore.submitting ? '提交中…' : selectedItem.targetKind === 'farm' ? '使用到该农场' : `使用到 ${selectedCount} 块地` }}
+              {{ interactionStore.submitting ? '提交中…' : selectedItem.targetKind === 'farm' ? (isFriendMode ? '使用到该农场' : '放置到我的农场') : `使用到 ${selectedCount} 块地` }}
             </BaseButton>
             <BaseButton variant="secondary" @click="refresh">
               刷新库存
@@ -321,6 +388,22 @@ if (props.defaultExpanded)
           </p>
         </div>
       </template>
+
+      <!-- 已放置的农场级道具：常驻入口，农场刚刷新或刚清完时也能点，不依赖库存里是否有同类道具。
+           服务端同种道具同时在场上限为 1，撞上限（1033011）不能继续放，必须先清理。 -->
+      <div v-if="!isFriendMode" class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-gray-700">
+        <span class="text-xs text-gray-500 dark:text-gray-400">
+          <template v-if="placedFarmItems.length > 0">
+            农场里已放置 {{ placedFarmItems.length }} 个互动道具
+          </template>
+          <template v-else>
+            农场里暂无已放置的互动道具
+          </template>
+        </span>
+        <BaseButton variant="secondary" size="sm" :loading="cleanConfirm.loading" @click="cleanConfirm.show = true">
+          {{ placedFarmItems.length > 0 ? `清理互动道具（${placedFarmItems.length}）` : '检查并清理' }}
+        </BaseButton>
+      </div>
     </div>
 
     <ConfirmModal
@@ -335,6 +418,20 @@ if (props.defaultExpanded)
       @confirm="execute"
       @close="confirm.show = false"
       @cancel="confirm.show = false"
+    />
+
+    <ConfirmModal
+      :show="cleanConfirm.show"
+      title="清理农场互动道具"
+      :message="placedFarmItems.length > 0
+        ? `确认点燃/清理农场里已放置的 ${placedFarmItems.length} 个互动道具？\n清理后同种道具可以再次放置，点燃烟花还会获得经验。`
+        : '农场里暂未检测到已放置的互动道具。\n仍可执行一次检查，服务端会返回最新状态。'"
+      type="primary"
+      :loading="cleanConfirm.loading"
+      confirm-text="清理"
+      @confirm="cleanPlaced(0)"
+      @close="cleanConfirm.show = false"
+      @cancel="cleanConfirm.show = false"
     />
   </div>
 </template>

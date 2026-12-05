@@ -207,10 +207,13 @@ message AllLandsRequest {
 }
 
 // 农场级社交事件。实机已确认 5005=青蛙使坏瓶；它不绑定某一块土地。
+// 2026-12-05 抓包补充：烟花桶 6001、小兔子 6011、发疯大葱一类放置道具同样走这个字段。
 message FarmSocialEvent {
     int64 item_id = 1;
     int64 visitor_gid = 2;
     int64 timestamp = 3;
+    // 抓包确认（2026-12-05）：道具实体的过期时间，秒级绝对时间戳。
+    int64 expire_time = 4;
 }
 
 message AllLandsReply {

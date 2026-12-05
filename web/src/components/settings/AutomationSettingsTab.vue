@@ -64,6 +64,7 @@ interface AutomationSettings {
     rare_shop_purchase_notify: boolean
     fertilizer: string
     skip_own_weed_bug: boolean
+    skip_auto_social_cleanup: boolean
     fertilizer_multi_season: boolean
     fertilizer_land_types: string[]
     fertilizer_smart_seconds: number
@@ -236,6 +237,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
           </button>
         </div>
         <BaseSwitch v-model="settings.automation.skip_own_weed_bug" label="不除自己草虫" />
+        <BaseSwitch v-model="settings.automation.skip_auto_social_cleanup" label="巡田时保留农场放置道具" />
         <BaseSwitch v-model="settings.automation.golden_bug_clear" label="自动清除黄金虫" />
       </div>
 

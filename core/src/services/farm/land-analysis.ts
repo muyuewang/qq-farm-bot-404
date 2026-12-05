@@ -116,8 +116,20 @@ function getPlantCollectionMutations(plant: any, currentPhase: any): any[] {
 // 乌云必须以 interaction_uses / interaction_targets 的实时记录为准；field_40={8,1} 只是清理后仍保留的历史。
 const OWNER_CLEANABLE_INTERACTION_ITEM_IDS = new Set(['301101', '301102', '5006']);
 
-// 5005 青蛙是农场级事件，不绑定某一块土地；清理时通过 FarmingRequest.field 5 发送。
-const OWNER_CLEANABLE_FARM_SOCIAL_EVENT_ITEM_IDS = new Set(['5005']);
+// 农场级事件（青蛙、烟花桶、小兔子、发疯大葱等）不绑定某一块土地；
+// 它们出现在 AllLandsReply.social_events 里，清理时通过 FarmingRequest.field 5 发送。
+// 2026-12-05 抓包证实：小兔子 6011 同样走这条通道（social_events.item_id=6011，
+// 农场主点击后 FarmingRequest.social_event_item_ids=[6011]）。
+// 判定改为跟随物品表：type=23、可使用、且没有 interaction_type（地块级道具才有该字段）。
+function isOwnerCleanableFarmSocialItem(itemId: string): boolean {
+    const info = getItemById(Number(itemId));
+    if (!info) return false;
+    if (Number(info.type) !== 23 || Number(info.can_use) <= 0) return false;
+    const interactionType = String(info.interaction_type || '').trim();
+    if (interactionType) return false;
+    const text = `${String(info.desc || '')} ${String(info.effectDesc || '')}`;
+    return /放置|放出/.test(text);
+}
 
 const QIXI_DEW_ITEM_ID = '301103';
 const QIXI_MUTANT_CONFIG_ID = '13';
@@ -155,7 +167,7 @@ function getCleanableFarmSocialEventItemIds(eventsOrReply: any): number[] {
         : (Array.isArray(eventsOrReply?.social_events) ? eventsOrReply.social_events : []);
     return [...new Set(events
         .map((event: any) => normalizePositiveId(event?.item_id))
-        .filter((itemId: string) => OWNER_CLEANABLE_FARM_SOCIAL_EVENT_ITEM_IDS.has(itemId))
+        .filter((itemId: string) => isOwnerCleanableFarmSocialItem(itemId))
         .map((itemId: string) => Number(itemId)))];
 }
 
@@ -173,7 +185,8 @@ function buildFarmSocialEventDetails(eventsOrReply: any): any[] {
             activityId: metadata.activityId,
             visitorGid: normalizePositiveId(event?.visitor_gid),
             occurredAt: int64String(event?.timestamp),
-            cleanable: OWNER_CLEANABLE_FARM_SOCIAL_EVENT_ITEM_IDS.has(itemId),
+            expiresAt: int64String(event?.expire_time),
+            cleanable: isOwnerCleanableFarmSocialItem(itemId),
         };
     }).filter(Boolean);
 }
@@ -1135,6 +1148,7 @@ module.exports = {
     getPlantInteractionEffects,
     hasOwnerCleanableInteraction,
     getCleanableFarmSocialEventItemIds,
+    isOwnerCleanableFarmSocialItem,
     buildFarmSocialEventDetails,
     buildLandDetail,
     getOrganicFertilizerTargetsFromLands,

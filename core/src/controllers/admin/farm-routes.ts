@@ -151,6 +151,38 @@ function mountFarmRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
+    // API: 在自己农场放置农场级道具（烟花桶 / 小兔子 / 发疯大葱），无需选地块。
+    // 农场同时存在的互动道具数量有服务端上限，撞上限时要么先清理（cleanExisting），
+    // 要么由服务端拒绝后自动清理重试一次（autoRetryAfterClean，默认开）。
+    app.post('/api/farm/interaction-items/use-farm', async (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+
+        try {
+            const data = await ctx.provider.useSelfFarmPlacementItem(id, req.body?.itemId, {
+                cleanExisting: req.body?.cleanExisting === true,
+                autoRetryAfterClean: req.body?.autoRetryAfterClean !== false,
+            });
+            res.json({ ok: true, data });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
+    // API: 清理自己农场已放置的农场级互动道具（点燃烟花 / 点掉兔子），腾出同时存在名额。
+    // 抓包：农场主清理 = Farming{2: 一块作物地, 5:[item_id]}，回包带点燃奖励（6001 → 经验 1101×30）。
+    app.post('/api/farm/interaction-items/clean-farm', async (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+
+        try {
+            const data = await ctx.provider.cleanOwnFarmPlacementItems(id, req.body?.itemId ?? 0);
+            res.json({ ok: true, data });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
     // API: 蔬菜黑名单
     app.get('/api/plant-blacklist', authRequired, (req: Request, res: Response) => {
         try {

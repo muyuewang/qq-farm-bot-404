@@ -6,6 +6,7 @@ import { computed, ref, watch } from 'vue'
 import api from '@/api'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import FriendsFriendList from '@/components/friends/FriendsFriendList.vue'
+import CloseFriendPanel from '@/components/friends/CloseFriendPanel.vue'
 import FriendsPageHeader from '@/components/friends/FriendsPageHeader.vue'
 import FriendsSyncSettings from '@/components/friends/FriendsSyncSettings.vue'
 import FriendsTabs from '@/components/friends/FriendsTabs.vue'
@@ -46,6 +47,7 @@ const { status, loading: statusLoading, realtimeConnected, currentStatusReady } 
 
 const TABS = [
   { key: 'friends', label: '好友列表', icon: 'i-carbon-user-multiple' },
+  { key: 'closefriends', label: '密友', icon: 'i-carbon-friendship' },
   { key: 'blacklist', label: '好友黑名单', icon: 'i-carbon-list-blocked' },
   { key: 'visitors', label: '最近访客', icon: 'i-carbon-user-activity' },
 ] as const
@@ -871,6 +873,11 @@ async function handleBatchAddKnownFriendGids() {
               </button>
             </div>
           </div>
+        </div>
+
+        <!-- 密友：独立页签，面板自带概览条与刷新，不共用好友列表的空操作栏。 -->
+        <div v-else-if="activeTab === 'closefriends'" class="space-y-4">
+          <CloseFriendPanel />
         </div>
 
         <div v-else-if="activeTab === 'visitors'" class="space-y-4">
