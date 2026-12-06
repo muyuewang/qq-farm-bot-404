@@ -113,7 +113,9 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         20060,
         20061,
     ],
+    stealBlacklist: [],
     stealDelaySeconds: 1,
+    stealMatureDelayMinutes: 0,
     plantOrderRandom: true,
     plantDelaySeconds: 2,
     fertilizerBuyOrganicCount: 1,
@@ -325,6 +327,9 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
     const friendsListCacheTtlSec = normalizeFriendsListCacheTtlSec(base.friendsListCacheTtlSec);
 
     const rawPlantBlacklist: number[] = Array.isArray(base.plantBlacklist) ? base.plantBlacklist : [];
+    // 不偷名单与 friendBlacklist 同层，但要按 normalizeKnownFriendGids 的循环写法去重：
+    // friendBlacklist 那套 map(Number).filter 只过滤不去重，会留下重复 gid。
+    const stealBlacklist = normalizeKnownFriendGids(base.stealBlacklist, []);
 
     return {
         ...DEFAULT_ACCOUNT_CONFIG,
@@ -344,7 +349,9 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
         prioritizeGrowthTasks: base.prioritizeGrowthTasks !== undefined ? !!base.prioritizeGrowthTasks : DEFAULT_ACCOUNT_CONFIG.prioritizeGrowthTasks,
         preferredSeedId: Math.max(0, Number.parseInt(String(base.preferredSeedId), 10) || 0),
         plantBlacklist: rawPlantBlacklist.map(Number).filter(n => Number.isFinite(n) && n > 0),
+        stealBlacklist,
         stealDelaySeconds: Math.max(0, Math.min(300, Number(base.stealDelaySeconds) || 0)),
+        stealMatureDelayMinutes: Math.max(0, Math.min(1440, Number(base.stealMatureDelayMinutes) || 0)),
         plantOrderRandom: !!(base.plantOrderRandom),
         plantDelaySeconds: Math.max(0, Math.min(60, Number(base.plantDelaySeconds) || 0)),
         fertilizerBuyOrganicCount: Math.max(0, Math.min(10000, Number(base.fertilizerBuyOrganicCount) || 0)),
@@ -483,8 +490,16 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
         cfg.plantBlacklist = src.plantBlacklist.map(Number).filter((n: number) => Number.isFinite(n) && n > 0);
     }
 
+    if (Array.isArray(src.stealBlacklist)) {
+        cfg.stealBlacklist = normalizeKnownFriendGids(src.stealBlacklist, []);
+    }
+
     if (src.stealDelaySeconds !== undefined && src.stealDelaySeconds !== null) {
         cfg.stealDelaySeconds = Math.max(0, Math.min(300, Number(src.stealDelaySeconds) || 0));
+    }
+
+    if (src.stealMatureDelayMinutes !== undefined && src.stealMatureDelayMinutes !== null) {
+        cfg.stealMatureDelayMinutes = Math.max(0, Math.min(1440, Number(src.stealMatureDelayMinutes) || 0));
     }
 
     if (src.plantOrderRandom !== undefined && src.plantOrderRandom !== null) {

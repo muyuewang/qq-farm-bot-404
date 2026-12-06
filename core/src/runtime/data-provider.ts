@@ -416,6 +416,7 @@ function createDataProvider(options: DataProviderOptions) {
                 'intervals',
                 'friendQuietHours',
                 'stealDelaySeconds',
+                'stealMatureDelayMinutes',
                 'plantOrderRandom',
                 'plantDelaySeconds',
                 'fertilizerBuyOrganicCount',

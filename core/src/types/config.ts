@@ -126,7 +126,11 @@ export interface AccountConfig {
   friendBlacklist: number[];
   ranchFriendBlacklist: number[];
   plantBlacklist: number[];
+  /** 不自动偷的好友 gid 名单：只停偷菜，帮助与捣乱照旧，手动偷取不受影响。 */
+  stealBlacklist: number[];
   stealDelaySeconds: number;
+  /** 成熟后延迟 N 分钟才偷（0 = 成熟即偷）；范围 0–1440，上限一天。 */
+  stealMatureDelayMinutes: number;
   plantOrderRandom: boolean;
   plantDelaySeconds: number;
   fertilizerBuyOrganicCount: number;

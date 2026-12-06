@@ -8,6 +8,7 @@ const {
     isAutomationOn,
     getFriendQuietHours,
     getFriendBlacklist,
+    getStealBlacklist,
     getPlantBlacklist,
     getFriendsListCacheTtlSec,
 } = require('../../models/store');
@@ -855,7 +856,18 @@ export async function visitFriend(
     }
 
     // 2. 偷菜操作
-    if (stealEnabled && status.stealable.length > 0) {
+    // 名单新鲜度复核（复核点二）：进农场之后还 await 过一次帮忙，worker 可能已同步新配置，
+    // 而 stealEnabled 是进农场前捕获的局部量、不会跟着变。命中即不偷，帮忙与捣乱照旧。
+    // 只查一次：批量失败后的逐地重试在同一个分支里，入口一次即覆盖整段。读配置异常按命中处理。
+    let stealAllowedNow = stealEnabled;
+    if (stealAllowedNow) {
+        try {
+            if (getStealBlacklist(accountId).includes(gid)) stealAllowedNow = false;
+        } catch {
+            stealAllowedNow = false;
+        }
+    }
+    if (stealAllowedNow && status.stealable.length > 0) {
         const targetLands: number[] = status.stealable;
 
         let ok: number = 0;

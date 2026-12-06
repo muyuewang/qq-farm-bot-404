@@ -1,5 +1,5 @@
 <script setup lang="ts">
-export type FriendTabKey = 'friends' | 'closefriends' | 'blacklist' | 'visitors'
+export type FriendTabKey = 'friends' | 'closefriends' | 'blacklist' | 'visitors' | 'stealblacklist'
 
 export interface FriendTabItem {
   key: FriendTabKey
@@ -10,6 +10,7 @@ export interface FriendTabItem {
 defineProps<{
   tabs: readonly FriendTabItem[]
   blacklistCount: number
+  stealBlacklistCount: number
 }>()
 
 const activeTab = defineModel<FriendTabKey>('activeTab', { required: true })
@@ -34,6 +35,12 @@ const activeTab = defineModel<FriendTabKey>('activeTab', { required: true })
         class="rounded-full bg-red-100 px-1.5 py-0.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-400"
       >
         {{ blacklistCount }}
+      </span>
+      <span
+        v-if="tab.key === 'stealblacklist' && stealBlacklistCount > 0"
+        class="rounded-full bg-red-100 px-1.5 py-0.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-400"
+      >
+        {{ stealBlacklistCount }}
       </span>
     </button>
   </div>

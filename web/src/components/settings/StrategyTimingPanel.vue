@@ -7,6 +7,8 @@ interface StrategyTimingSettings {
   intervals: {
     farmMin: number
     farmMax: number
+    friendMin: number
+    friendMax: number
     helpMin: number
     helpMax: number
   }
@@ -39,8 +41,8 @@ function intervalModel(key: IntervalKey) {
 
 const farmMin = intervalModel('farmMin')
 const farmMax = intervalModel('farmMax')
-const helpMin = intervalModel('helpMin')
-const helpMax = intervalModel('helpMax')
+const friendMin = intervalModel('friendMin')
+const friendMax = intervalModel('friendMax')
 </script>
 
 <template>
@@ -62,14 +64,14 @@ const helpMax = intervalModel('helpMax')
 
     <div v-if="section === 'all' || section === 'friends'" class="grid grid-cols-2 gap-3 md:grid-cols-2">
       <BaseInput
-        v-model.number="helpMin"
-        label="帮助巡查最小 (秒)"
+        v-model.number="friendMin"
+        label="好友巡查最小 (秒)"
         type="number"
         min="1"
       />
       <BaseInput
-        v-model.number="helpMax"
-        label="帮助巡查最大 (秒)"
+        v-model.number="friendMax"
+        label="好友巡查最大 (秒)"
         type="number"
         min="1"
       />

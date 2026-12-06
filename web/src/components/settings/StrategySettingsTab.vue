@@ -19,6 +19,8 @@ interface StrategySettings {
   intervals: {
     farmMin: number
     farmMax: number
+    friendMin: number
+    friendMax: number
     helpMin: number
     helpMax: number
   }

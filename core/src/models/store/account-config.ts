@@ -87,7 +87,9 @@ function getConfigSnapshot(accountId?: unknown): AccountConfig & { ui: typeof gl
         friendBlacklist: [...(cfg.friendBlacklist || [])],
         ranchFriendBlacklist: [...(cfg.ranchFriendBlacklist || [])],
         plantBlacklist: [...(cfg.plantBlacklist || [])],
+        stealBlacklist: [...(cfg.stealBlacklist || [])],
         stealDelaySeconds: Math.max(0, Math.min(300, Number(cfg.stealDelaySeconds) || 0)),
+        stealMatureDelayMinutes: Math.max(0, Math.min(1440, Number(cfg.stealMatureDelayMinutes) || 0)),
         plantOrderRandom: !!cfg.plantOrderRandom,
         plantDelaySeconds: Math.max(0, Math.min(60, Number(cfg.plantDelaySeconds) || 0)),
         fertilizerBuyOrganicCount: Math.max(0, Math.min(10000, Number(cfg.fertilizerBuyOrganicCount) || 0)),
@@ -317,6 +319,23 @@ function getStealDelaySeconds(accountId?: unknown): number {
     return Math.max(0, Math.min(300, Number(getAccountConfigSnapshot(accountId).stealDelaySeconds) || 0));
 }
 
+function getStealBlacklist(accountId?: unknown): number[] {
+    return [...(getAccountConfigSnapshot(accountId).stealBlacklist || [])];
+}
+
+function setStealBlacklist(accountId: unknown, list: unknown[]): number[] {
+    const current = getAccountConfigSnapshot(accountId);
+    const next = normalizeAccountConfig(current, sharedState.accountFallbackConfig);
+    // 与 cloneAccountConfig 的归一规则一致：去重 + 过滤非正数（normalizeKnownFriendGids 的循环写法）。
+    next.stealBlacklist = normalizeKnownFriendGids(Array.isArray(list) ? list : [], []);
+    setAccountConfigSnapshot(accountId, next);
+    return [...next.stealBlacklist];
+}
+
+function getStealMatureDelayMinutes(accountId?: unknown): number {
+    return Math.max(0, Math.min(1440, Number(getAccountConfigSnapshot(accountId).stealMatureDelayMinutes) || 0));
+}
+
 function getRanchFriendBlacklist(accountId?: unknown): number[] {
     return [...(getAccountConfigSnapshot(accountId).ranchFriendBlacklist || [])];
 }
@@ -436,6 +455,9 @@ module.exports = {
     setRanchFriendBlacklist,
     addRanchFriendToBlacklist,
     getStealDelaySeconds,
+    getStealBlacklist,
+    setStealBlacklist,
+    getStealMatureDelayMinutes,
     getPlantOrderRandom,
     getPlantDelaySeconds,
     getFertilizerBuyOrganicCount,

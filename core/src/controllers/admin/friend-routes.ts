@@ -279,6 +279,101 @@ function mountFriendRoutes(app: Application, ctx: AdminContext): void {
         res.json({ ok: true, data: saved });
     });
 
+    // API: 不偷的好友名单 —— 只停自动偷菜，不影响帮助、捣乱与手动偷取。
+    // 与 /api/friend-blacklist 并列、形状逐字一致，但语义不相邻，因此不复用同一个端点。
+    app.get('/api/steal-blacklist', async (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+
+        const gids = store.getStealBlacklist ? store.getStealBlacklist(id) : [];
+
+        let friendsList: any[] = [];
+        try {
+            if (ctx.provider && typeof ctx.provider.getFriends === 'function') {
+                friendsList = await ctx.provider.getFriends(id) || [];
+            }
+        } catch {
+            // 名单是本地数据，昵称/头像只是尽力补全：资料查询失败不影响返回已保存的名单。
+            friendsList = [];
+        }
+
+        const friendMap = new Map<number, { name: string; avatarUrl: string }>();
+        for (const f of friendsList) {
+            const gid = Number(f && f.gid);
+            if (gid > 0) {
+                friendMap.set(gid, {
+                    name: f.name || f.remark || '',
+                    avatarUrl: f.avatarUrl || f.avatar_url || '',
+                });
+            }
+        }
+
+        const list = gids.map((gid: any) => {
+            const info = friendMap.get(Number(gid)) || { name: '', avatarUrl: '' };
+            return {
+                gid: Number(gid),
+                name: info.name || '',
+                avatarUrl: info.avatarUrl || '',
+            };
+        });
+
+        res.json({ ok: true, data: list });
+    });
+
+    app.post('/api/steal-blacklist/toggle', async (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+
+        const gid = Number((req.body || {}).gid);
+        if (!Number.isFinite(gid) || gid <= 0) return res.status(400).json({ ok: false, error: 'Missing gid' });
+        const current = store.getStealBlacklist ? store.getStealBlacklist(id) : [];
+        let next: number[];
+        if (current.includes(gid)) {
+            next = current.filter((g: number) => g !== gid);
+        } else {
+            next = [...current, gid];
+        }
+        const savedGids = store.setStealBlacklist ? store.setStealBlacklist(id, next) : next;
+
+        // 同步配置到 worker 进程（与 friend-blacklist/toggle 同一时机：保存后广播）
+        if (ctx.provider && typeof ctx.provider.broadcastConfig === 'function') {
+            ctx.provider.broadcastConfig(id);
+        }
+
+        let friendsList: any[] = [];
+        try {
+            if (ctx.provider && typeof ctx.provider.getFriends === 'function') {
+                friendsList = await ctx.provider.getFriends(id) || [];
+            }
+        } catch {
+            // 切换已经落盘：昵称/头像只是尽力补全，资料查询失败也要返回已保存的整份名单，
+            // 否则前端会以为切换失败、再点一次把结果反转回去。
+            friendsList = [];
+        }
+
+        const friendMap = new Map<number, { name: string; avatarUrl: string }>();
+        for (const f of friendsList) {
+            const fGid = Number(f && f.gid);
+            if (fGid > 0) {
+                friendMap.set(fGid, {
+                    name: f.name || f.remark || '',
+                    avatarUrl: f.avatarUrl || f.avatar_url || '',
+                });
+            }
+        }
+
+        const saved = savedGids.map((g: any) => {
+            const info = friendMap.get(Number(g)) || { name: '', avatarUrl: '' };
+            return {
+                gid: Number(g),
+                name: info.name || '',
+                avatarUrl: info.avatarUrl || '',
+            };
+        });
+
+        res.json({ ok: true, data: saved });
+    });
+
     // ============ 好友GID管理 API ============
 
     // 获取已知好友GID设置

@@ -22,6 +22,8 @@ interface FriendVisitPlanInput {
     friends: any[];
     myGid: number;
     blacklist: Set<number> | null;
+    /** 不自动偷的好友 gid 集合：命中时 wantSteal 恒为 false，帮助与捣乱的判定不变。必填。 */
+    stealBlacklist: Set<number>;
     stealEnabled: boolean;
     helpEnabled: boolean;
     badEnabled: boolean;
@@ -35,6 +37,12 @@ interface FriendVisitPlanInput {
     badBudget: number;
     /** 纯捣乱访问的数量上限（按等级降序取前 N 位）。 */
     maxBadOnlyVisits: number;
+    /** 成熟后延迟秒数；0 = 成熟即偷（与今天逐位一致）。 */
+    matureDelaySec: number;
+    /** 本轮观测时刻（epoch 秒），与建立起算点同一来源。 */
+    nowSec: number;
+    /** 读取该好友的成熟观测记录（cropKey / firstRipeSeenSec）；查不到返回 null。 */
+    resolveRipe: (gid: number) => { cropKey: number; firstRipeSeenSec: number } | null;
 }
 
 interface FriendVisitTarget {
@@ -56,6 +64,8 @@ interface FriendVisitPlan {
     stealCount: number;
     helpCount: number;
     badOnlyCount: number;
+    /** 因成熟后延迟未到点而本轮不偷的好友数（不含名单命中与开关关闭）。 */
+    stealDelayed: number;
     /** 经验已满而被跳过（未进农场）的好友数。 */
     skippedExpLimit: number;
     /** 其中因为「宠物还没同步」无法确认护主犬的好友数。 */
@@ -68,12 +78,25 @@ function toInt(value: any): number {
 }
 
 function buildFriendVisitPlan(input: FriendVisitPlanInput): FriendVisitPlan {
+    // 不替调用方设默认参数：四个新入参缺失时直接抛出，而不是悄悄兜底吞掉
+    // （调度层调用点与测试夹具都已显式传入）。数字项要求是有限数，避免 NaN 静默改变判定。
+    if (!input
+        || !(input.stealBlacklist instanceof Set)
+        || typeof input.resolveRipe !== 'function'
+        || !Number.isFinite(input.matureDelaySec)
+        || !Number.isFinite(input.nowSec)) {
+        throw new Error('buildFriendVisitPlan 缺少必填入参：stealBlacklist / matureDelaySec / nowSec / resolveRipe');
+    }
     const friends: any[] = Array.isArray(input && input.friends) ? input.friends : [];
     const myGid: number = toInt(input && input.myGid);
     const blacklist: Set<number> = input && input.blacklist ? input.blacklist : new Set<number>();
+    const stealBlacklist: Set<number> = input.stealBlacklist;
     const getDogState: (gid: number) => string = typeof input.getDogState === 'function'
         ? input.getDogState
         : () => 'unknown';
+    const resolveRipe: (gid: number) => { cropKey: number; firstRipeSeenSec: number } | null = input.resolveRipe;
+    const matureDelaySec: number = Math.max(0, toInt(input.matureDelaySec));
+    const nowSec: number = toInt(input.nowSec);
     const badBudget: number = toInt(input && input.badBudget);
     const maxBadOnlyVisits: number = Math.max(0, toInt(input && input.maxBadOnlyVisits));
     const badAllowed: boolean = !!input.badEnabled && badBudget > 0 && maxBadOnlyVisits > 0;
@@ -83,6 +106,7 @@ function buildFriendVisitPlan(input: FriendVisitPlanInput): FriendVisitPlan {
     const seen: Set<number> = new Set();
     let skippedExpLimit: number = 0;
     let skippedUnknownDog: number = 0;
+    let stealDelayed: number = 0;
 
     for (const friend of friends) {
         const gid: number = toInt(friend && friend.gid);
@@ -100,7 +124,24 @@ function buildFriendVisitPlan(input: FriendVisitPlanInput): FriendVisitPlan {
         const insectNum: number = plant ? toInt(plant.insect_num) : 0;
         const helpNum: number = dryNum + weedNum + insectNum;
 
-        const wantSteal: boolean = !!input.stealEnabled && stealNum > 0;
+        // 偷菜判定：名单命中优先于延迟的任何分支（含 delay === 0）。
+        // 延迟只在计划层判，执行层不重复判；零延迟不读起算点、不做时间比较（时钟回拨会误判）。
+        let wantSteal: boolean = false;
+        if (!!input.stealEnabled && stealNum > 0 && !stealBlacklist.has(gid)) {
+            if (matureDelaySec <= 0) {
+                wantSteal = true;
+            } else {
+                const record: { cropKey: number; firstRipeSeenSec: number } | null = resolveRipe(gid);
+                const firstRipeSeenSec: number = record ? toInt(record.firstRipeSeenSec) : 0;
+                if (firstRipeSeenSec <= 0) {
+                    // 没有起算点：本轮不偷，本轮观测会建立起算点（不计入延迟计数）
+                } else if (nowSec >= firstRipeSeenSec + matureDelaySec) {
+                    wantSteal = true;
+                } else {
+                    stealDelayed += 1;
+                }
+            }
+        }
         let wantHelp: boolean = !!input.helpEnabled && helpNum > 0;
         if (wantHelp && !input.helpAllowedForAll) {
             // 经验已满：只有「护主犬无视经验上限」开着、且当天缓存已确认是护主犬时才值得进农场。
@@ -152,6 +193,7 @@ function buildFriendVisitPlan(input: FriendVisitPlanInput): FriendVisitPlan {
         stealCount: primary.filter(item => item.wantSteal).length,
         helpCount: primary.filter(item => item.wantHelp).length,
         badOnlyCount: badTargets.length,
+        stealDelayed,
         skippedExpLimit,
         skippedUnknownDog,
     };

@@ -124,7 +124,7 @@ const moduleInfo: Record<ModuleKey, { title: string, description: string, icon: 
   planting: { title: '种植与收获', description: '选种、收获、出售和巡田节奏', icon: 'i-carbon-sprout', image: '/game-config/module_icons/planting.png', tone: 'emerald' },
   fertilizer: { title: '土地与施肥', description: '土地升级、施肥和化肥补充', icon: 'i-carbon-soil-moisture', image: '/game-config/module_icons/fertilizer.png', tone: 'amber' },
   friends: { title: '好友', description: '帮助、捣乱和好友申请', icon: 'i-carbon-user-multiple', image: '/game-config/module_icons/friends-friendship.png', tone: 'sky' },
-  steal: { title: '偷菜', description: '巡查频率和操作延迟', icon: 'i-carbon-crop-health', image: '/game-config/module_icons/steal.png', tone: 'lime' },
+  steal: { title: '偷菜', description: '偷菜对象、成熟后延迟与好友间隔', icon: 'i-carbon-crop-health', image: '/game-config/module_icons/steal.png', tone: 'lime' },
   merchant: { title: '神秘商人', description: '商品购买和货币范围', icon: 'i-carbon-store', image: '/game-config/module_icons/merchant.png', tone: 'orange' },
   activity: { title: '日常与活动', description: '日常任务、活动奖励和活动道具', icon: 'i-carbon-events', image: '/game-config/module_icons/activity-task.png', tone: 'violet' },
   ranch: { title: '牧场', description: '栏舍养殖、牧草罐头、好友牧场与每日奖励', icon: 'i-carbon-wheat', image: '/game-config/module_icons/ranch.png', tone: 'lime' },
@@ -203,13 +203,16 @@ function summaryTags(key: ModuleKey) {
       automation.value.automation.friend_help ? '帮助好友' : '不帮助',
       automation.value.automation.friend_auto_accept ? `自动通过 ${automation.value.autoAcceptFriendMinLevel || 0} 级+` : '不自动通过',
       strategy.value.friendQuietHours?.enabled ? '静默时段' : '无静默',
-      `帮助 ${intervalTag(strategy.value.intervals.helpMin, strategy.value.intervals.helpMax)}`,
+      `好友巡查 ${intervalTag(strategy.value.intervals.friendMin, strategy.value.intervals.friendMax)}`,
     ]
   }
   if (key === 'steal') {
+    const blacklistCount = Array.isArray(automation.value.stealBlacklist) ? automation.value.stealBlacklist.length : 0
+    const delayMinutes = Number(automation.value.stealMatureDelayMinutes) || 0
     return [
       automation.value.automation.friend_steal ? '偷菜开启' : '偷菜关闭',
-      '巡查节奏自动跟随好友作物成熟时间',
+      `不偷名单 ${blacklistCount} 位`,
+      delayMinutes > 0 ? `成熟后延迟 ${delayMinutes} 分钟` : '无延迟',
     ]
   }
   if (key === 'merchant') {
@@ -753,12 +756,31 @@ watch(() => props.currentAccountId, loadQixiFriends)
               </section>
             </div>
             <div v-else-if="activeModule === 'steal'" class="space-y-5">
-              <section class="border border-gray-100 rounded-lg bg-gray-50/70 p-4 space-y-2 dark:border-gray-700 dark:bg-gray-900/25">
+              <section class="border border-gray-100 rounded-lg bg-gray-50/70 p-4 space-y-3 dark:border-gray-700 dark:bg-gray-900/25">
                 <div class="text-sm text-gray-700 font-medium dark:text-gray-300">
                   巡查节奏说明
                 </div>
                 <p class="text-xs text-gray-500 dark:text-gray-400">
-                  偷菜巡查不再使用固定的巡查间隔或延迟设置。系统会根据已知好友农场的作物成熟时间动态计算下一次巡查的时机，成熟越近巡查越勤，避免固定间隔造成的空跑或错过窗口。开启右上角的开关即可自动运行。
+                  偷菜沿用「好友」卡片里的巡查间隔。本卡片决定自动偷谁、什么时候偷：自动偷菜会跳过不偷名单里的好友，手动「偷取」按钮不受该名单影响；设了成熟后延迟时，作物成熟后要等够这段时间，再等下一次巡查来，所以实际偷取会晚于成熟 —— 晚多少取决于这段延迟、当轮巡查跑多久和下一轮的排期，静默时段另算。开关打开即自动运行。
+                </p>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <BaseInput
+                    v-model.number="automation.stealMatureDelayMinutes"
+                    label="成熟后延迟（分钟）"
+                    type="number"
+                    min="0"
+                    max="1440"
+                  />
+                  <BaseInput
+                    v-model.number="automation.stealDelaySeconds"
+                    label="同一轮两位好友之间的偷菜间隔（秒）"
+                    type="number"
+                    min="0"
+                    max="300"
+                  />
+                </div>
+                <p class="text-xs text-gray-500 dark:text-gray-400">
+                  成熟后延迟：作物成熟后要等够这段时间、再等下一次巡查来才偷（0 = 成熟即偷，上限 1440 分钟）。偷菜间隔只把同一轮里连续偷菜摊开，不影响成熟后延迟（0–300 秒）。
                 </p>
               </section>
             </div>

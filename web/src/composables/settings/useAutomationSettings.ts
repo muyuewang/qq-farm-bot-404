@@ -136,6 +136,9 @@ export function useAutomationSettings({
     fertilizerBuyCheckIntervalMinutes: 30,
     goldenBugKeepCount: 0,
     goldenBugRoundLimit: 24,
+    stealDelaySeconds: 0,
+    stealMatureDelayMinutes: 0,
+    stealBlacklist: [] as number[],
   })
 
   const automationSaving = ref(false)
@@ -199,6 +202,9 @@ export function useAutomationSettings({
       localAutomationSettings.value.fertilizerBuyCheckIntervalMinutes = settings.value.fertilizerBuyCheckIntervalMinutes ?? 30
       localAutomationSettings.value.goldenBugKeepCount = settings.value.goldenBugKeepCount ?? 0
       localAutomationSettings.value.goldenBugRoundLimit = settings.value.goldenBugRoundLimit ?? 24
+      localAutomationSettings.value.stealDelaySeconds = settings.value.stealDelaySeconds ?? 0
+      localAutomationSettings.value.stealMatureDelayMinutes = settings.value.stealMatureDelayMinutes ?? 0
+      localAutomationSettings.value.stealBlacklist = Array.isArray(settings.value.stealBlacklist) ? settings.value.stealBlacklist : []
     }
   }
 
@@ -226,6 +232,8 @@ export function useAutomationSettings({
         fertilizerBuyCheckIntervalMinutes: localAutomationSettings.value.fertilizerBuyCheckIntervalMinutes,
         goldenBugKeepCount: localAutomationSettings.value.goldenBugKeepCount,
         goldenBugRoundLimit: localAutomationSettings.value.goldenBugRoundLimit,
+        stealDelaySeconds: localAutomationSettings.value.stealDelaySeconds,
+        stealMatureDelayMinutes: localAutomationSettings.value.stealMatureDelayMinutes,
       }
       const res = await settingStore.saveSettings(accountId, fullSettings)
       if (res.ok) {

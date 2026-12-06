@@ -6,6 +6,7 @@ defineProps<{
   friendsCount: number
   filteredFriendsCount: number
   blacklistCount: number
+  stealBlacklistCount: number
   interactRecordsCount: number
   filteredInteractRecordsCount: number
 }>()
@@ -36,6 +37,9 @@ const searchKeyword = defineModel<string>('searchKeyword', { required: true })
       </div>
       <div v-if="activeTab === 'blacklist'" class="text-sm text-gray-500">
         共 {{ blacklistCount }} 人
+      </div>
+      <div v-if="activeTab === 'stealblacklist'" class="text-sm text-gray-500">
+        共 {{ stealBlacklistCount }} 人
       </div>
       <div v-if="activeTab === 'visitors' && interactRecordsCount" class="text-sm text-gray-500">
         共 {{ filteredInteractRecordsCount }}/{{ interactRecordsCount }} 条记录

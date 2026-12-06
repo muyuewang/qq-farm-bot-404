@@ -11,6 +11,7 @@ const props = defineProps<{
   totalPages: number
   pageSize: number
   blacklistGidSet: Set<number>
+  stealBlacklistGidSet: Set<number>
   knownFriendGidSet: Set<number>
   expandedFriends: Set<string>
   friendLands: Record<string, any[]>
@@ -29,6 +30,7 @@ const emit = defineEmits<{
   (e: 'toggleFriend', friendId: string): void
   (e: 'operate', friendId: string, type: FriendActionType, event: Event): void
   (e: 'toggleBlacklist', friend: any, event: Event): void
+  (e: 'toggleStealBlacklist', friend: any, event: Event): void
   (e: 'removeKnownFriendGid', friend: any, event: Event): void
   (e: 'friendAvatarError', friend: any): void
   (e: 'deleteFriend', friend: any, event: Event): void
@@ -139,6 +141,16 @@ function goToPage(page: number) {
           @click="emit('toggleBlacklist', friend, $event)"
         >
           {{ blacklistGidSet.has(Number(friend.gid)) ? '移出黑名单' : '加入黑名单' }}
+        </button>
+        <button
+          class="rounded px-3 py-2 text-sm transition"
+          :class="stealBlacklistGidSet.has(Number(friend.gid))
+            ? 'bg-amber-200 text-amber-800 hover:bg-amber-300 dark:bg-amber-900/40 dark:text-amber-300 dark:hover:bg-amber-900/60'
+            : 'bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-900/20 dark:text-amber-300 dark:hover:bg-amber-900/40'"
+          title="只停自动偷菜；帮助、捣乱与手动偷取不受影响"
+          @click="emit('toggleStealBlacklist', friend, $event)"
+        >
+          {{ stealBlacklistGidSet.has(Number(friend.gid)) ? '恢复偷取' : '不偷此好友' }}
         </button>
         <button
           v-if="isQqAccount && knownFriendGidSet.has(Number(friend.gid))"
