@@ -108,6 +108,9 @@ test('wall-clock jumps cannot disconnect a recently active connection or conceal
     assert.equal(h.api.snapshot().onlineAgeMs, 20000);
     h.advance(20000);
     h.jumpWall(-172800000);
+    // 判死阈值放宽到 5 次（miss=1 起业务出站已被退避压住，多等两次心跳不会攒超时请求），
+    // 所以这里要发满 5 次失败心跳才会判死；墙钟回跳不改写单调钟，静默读数不受影响。
+    await heartbeat();
     await heartbeat();
     assert.equal(disconnects.length, 1);
     assert.equal(disconnects[0].source, 'heartbeat_timeout');
