@@ -3,7 +3,6 @@ import type { RareShopSlot } from '@/stores/shop'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import ConfirmModal from '@/components/ConfirmModal.vue'
 import PurchaseQuantityModal from '@/components/shop/PurchaseQuantityModal.vue'
 import ShopEmptyState from '@/components/shop/ShopEmptyState.vue'
 import { useAccountStore } from '@/stores/account'
@@ -15,9 +14,8 @@ const accountStore = useAccountStore()
 const shopStore = useShopStore()
 const toast = useToastStore()
 const { currentAccountId } = storeToRefs(accountStore)
-const { rare, rareLoading, rareRefreshing, rarePurchasingIndex, rareError } = storeToRefs(shopStore)
+const { rare, rareLoading, rarePurchasingIndex, rareError } = storeToRefs(shopStore)
 
-const refreshConfirmVisible = ref(false)
 const selected = ref<RareShopSlot | null>(null)
 const quantityVisible = ref(false)
 
@@ -27,7 +25,7 @@ const L = {
   unavailable: '暂不可购买',
   unknownBalance: '余额未确认',
   buy: '购买',
-  empty: '当前没有稀有种子，看一次广告刷新货架后再试。',
+  empty: '当前没有稀有种子，可在游戏内看广告换架后再来购买。',
   noAccount: '请先选择账号，再查看稀有商店。',
 }
 
@@ -75,23 +73,6 @@ function statusLabel(slot: RareShopSlot) {
   return L.buy
 }
 
-function openRefreshConfirm() {
-  if (!rareRefreshing.value)
-    refreshConfirmVisible.value = true
-}
-
-async function confirmRefresh() {
-  const accountId = String(currentAccountId.value || '')
-  if (!accountId)
-    return
-  const result = await shopStore.refreshRareShop(accountId)
-  refreshConfirmVisible.value = false
-  if (result.ok)
-    toast.success('已提交广告奖励领取，稀有货架已刷新')
-  else
-    toast.error(result.error || '广告刷新失败，请稍后重试')
-}
-
 function choose(slot: RareShopSlot) {
   if (!canBuy(slot))
     return
@@ -124,7 +105,6 @@ async function confirmPurchase(quantity: number) {
 }
 
 watch(currentAccountId, () => {
-  refreshConfirmVisible.value = false
   quantityVisible.value = false
   selected.value = null
 })
@@ -150,17 +130,26 @@ watch(currentAccountId, () => {
           已购买的种子会保留；未购买的货架在刷新后会被替换。
         </p>
       </div>
-      <BaseButton
-        class="shrink-0"
-        size="sm"
-        variant="outline"
-        :loading="rareRefreshing"
-        :disabled="!currentAccountId || rareRefreshing || rarePurchasingIndex !== null"
-        @click="openRefreshConfirm"
+      <span
+        class="shrink-0 cursor-not-allowed"
+        title="看广告刷新暂不可用：服务端只认手机端真实播放的广告回执，本工具无法代看广告；请在游戏内看完广告换架后点「重新读取」。"
       >
-        <span class="i-carbon-video" />
-        看广告刷新
-      </BaseButton>
+        <BaseButton
+          size="sm"
+          variant="outline"
+          disabled
+        >
+          <span class="i-carbon-video" />
+          看广告刷新
+        </BaseButton>
+      </span>
+    </div>
+
+    <div class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-gray-600 dark:border-amber-800/50 dark:bg-amber-900/15 dark:text-gray-300">
+      <span class="i-carbon-warning-alt mt-0.5 shrink-0 text-sm text-amber-600 dark:text-amber-400" />
+      <span>
+        看广告刷新<strong class="text-gray-900 font-semibold dark:text-gray-100">暂不可用</strong>：服务端只认手机端真实播放的广告回执，本工具无法代看。需要换架时请在<strong class="text-gray-900 font-semibold dark:text-gray-100">游戏内看完广告</strong>，回来点「重新读取」即可同步最新货架；自动购买不受影响。
+      </span>
     </div>
 
     <div v-if="!currentAccountId" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
@@ -245,17 +234,6 @@ watch(currentAccountId, () => {
         </article>
       </div>
     </template>
-
-    <ConfirmModal
-      :show="refreshConfirmVisible"
-      title="看广告刷新稀有货架"
-      :message="`本架还有未购买的稀有种子，刷新后会被替换。确定提交广告奖励领取并刷新吗？`"
-      confirm-text="看广告刷新"
-      :loading="rareRefreshing"
-      @confirm="confirmRefresh"
-      @cancel="refreshConfirmVisible = false"
-      @close="refreshConfirmVisible = false"
-    />
 
     <PurchaseQuantityModal
       :show="quantityVisible"

@@ -4,9 +4,8 @@ export {};
  *
  * 协议来自 2026-12-04 抓包：
  * - ShopService.RefreshShopInfo({ shop_id: 8 }) 读当前 4 格货架；
- * - IaaService.RequestAd({ ad_unit_id: 10002, scene: 0 }) 领广告凭据；
- * - IaaService.ReportAd({ token, result: 0 }) 领取奖励；服务端以广告平台回执判定
- *   「已观看」，纯协议客户端没有真实播放，等待多久都不会换架，故不做人为等待；
+ * - IaaService.RequestAd / ReportAd：看广告刷新链路。服务端以广告平台回执判定「已观看」，
+ *   纯协议客户端无法真实播放，该入口暂不可用（refreshWithAd 直接返回友好提示）；
  * - ShopService.RefreshShopBuy({ shop_id: 8, source: 1, index, count }) 购买。
  *
  * 所有写操作串行，避免并发请求撞上同一份货架状态。
@@ -14,7 +13,7 @@ export {};
 
 const { sendMsgAsync } = require('../utils/network');
 const { types } = require('../utils/proto');
-const { toLong, toNum, sleep } = require('../utils/utils');
+const { toLong, toNum, log } = require('../utils/utils');
 
 const SHOP_SERVICE = 'gamepb.shoppb.ShopService';
 const IAA_SERVICE = 'gamepb.iaapb.IaaService';
@@ -92,25 +91,22 @@ async function reportAd(token: string): Promise<void> {
     if (reply?.success !== true) throw businessError('RARE_SHOP_AD_REPORT_FAILED', '广告观看未确认，稀有商店尚未刷新');
 }
 
-function goodsSignature(shop: any): string {
-    return (Array.isArray(shop?.goods) ? shop.goods : [])
-        .map((item: any) => `${item.index}:${item.itemId}:${item.remaining}:${item.priceId}:${item.price}`)
-        .sort()
-        .join('|');
-}
-
-/** 领取广告奖励后重读货架；上报回包可能早于服务端换架，未变化时短暂等待再读一次。 */
+/**
+ * 看广告刷新：目前不可用，直接返回友好提示，不再发起注定失败的协议请求。
+ *
+ * 背景（Issue #61 + 实测）：真实客户端流程是 RequestAd → 真看激励视频 →
+ * 广告平台 S2S 回调游戏服 → 服务端推送 RefreshShopRefreshedNotify。纯协议客户端没有
+ * 真实播放，拿不到广告平台回执：ReportAd 要么被网关以 1044006 拒绝，要么返回成功
+ * 但服务端同样不换架。重试、等待、修改 result / ad_unit_id 都无效。
+ */
 async function refreshWithAd(): Promise<any> {
     return serialize(async () => {
-        const before = await getShopInfo();
-        const token = await requestAd();
-        await reportAd(token);
-        let after = await getShopInfo();
-        if (goodsSignature(before) === goodsSignature(after)) {
-            await sleep(400);
-            after = await getShopInfo();
-        }
-        return after;
+        log('稀有商店', '看广告刷新不可用：纯协议客户端无法真实播放广告，服务端只认广告平台回执', {
+            module: 'shop', event: '稀有商店广告刷新', result: 'skipped',
+        });
+        throw businessError('RARE_SHOP_AD_UNAVAILABLE',
+            '看广告刷新暂不可用：服务端只认手机端真实播放的广告回执，本工具无法代看广告。'
+            + '请在游戏内看完广告完成换架，回来点击「重新读取」即可同步最新货架；自动购买不受影响。');
     });
 }
 

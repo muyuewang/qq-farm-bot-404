@@ -199,9 +199,18 @@ async function checkRareShopTick(options: StateOptions & {
                 module: 'shop', event: '稀有商店广告刷新', result: 'success',
             });
         } catch (error: any) {
-            logWarn('商城', `稀有商店广告刷新失败: ${error.message}`, {
+            // Issue #61：纯协议客户端拿不到广告平台回执，看广告刷新是确定性失败。
+            // 标记为当日已处理，避免每 30 分钟重试一次无效请求刷 warn 日志；自动购买不受影响。
+            const unavailable = error?.code === 'RARE_SHOP_AD_UNAVAILABLE';
+            logWarn('商城', unavailable
+                ? '看广告刷新暂不可用（需在游戏内真实看完广告），今日不再重试；自动购买继续正常执行'
+                : `稀有商店广告刷新失败: ${error.message}`, {
                 module: 'shop', event: '稀有商店广告刷新', result: 'error',
             });
+            if (unavailable) {
+                state.refreshed = true;
+                state.refreshedAt = getServerTimeSec() * 1000;
+            }
         }
     }
 

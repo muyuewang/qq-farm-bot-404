@@ -121,23 +121,65 @@ test('已售罄的货架不再下单', async () => {
     }
 });
 
-test('看广告刷新：RequestAd 后立即 ReportAd，无人为等待', async () => {
+test('看广告刷新不可用：直接快速失败并给出友好提示，不发任何协议请求', async () => {
     await loadProto();
     captured.length = 0;
     const startedAt = Date.now();
-    await rareShop.refreshWithAd();
-    assert.ok(Date.now() - startedAt < 2000, '纯协议无法播放广告，不应再空等 35 秒');
-    assert.deepEqual(captured.map(item => item.method), [
-        'RefreshShopInfo', 'RequestAd', 'ReportAd', 'RefreshShopInfo', 'RefreshShopInfo',
-    ]);
-    assert.equal(captured[1].service, 'gamepb.iaapb.IaaService');
-    const adReq = types.RequestAdRequest.decode(captured[1].body);
-    assert.equal(Number(adReq.ad_unit_id), 10002);
-    const reportReq = types.ReportAdRequest.decode(captured[2].body);
-    assert.equal(reportReq.token, 'test-ad-token');
-    const infoReq = types.RefreshShopInfoRequest.decode(captured[3].body);
-    assert.equal(Number(infoReq.shop_id), 8);
-    network.sendMsgAsync = originalSend;
+    await assert.rejects(() => rareShop.refreshWithAd(), (error) => {
+        assert.equal(error.code, 'RARE_SHOP_AD_UNAVAILABLE');
+        const message = String(error?.message || '');
+        assert.match(message, /暂不可用/);
+        assert.match(message, /真实播放的广告回执/);
+        assert.match(message, /游戏内看完广告/);
+        assert.match(message, /自动购买不受影响/);
+        return true;
+    });
+    assert.ok(Date.now() - startedAt < 2000, '应立即失败，不空等');
+    assert.deepEqual(captured, [], '广告刷新不可用时不应发出 RequestAd / ReportAd / RefreshShopInfo 请求');
+});
+
+test('广告刷新确定性失败当日不再重试，自动购买照常执行', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const { getSystemDateKey } = require('../dist/utils/utils');
+    const filePath = path.join(os.tmpdir(), `rare-shop-ad-unavailable-${process.pid}-${Date.now()}.json`);
+    fs.rmSync(filePath, { force: true });
+
+    const shop = {
+        goods: [
+            { index: 1, remaining: 2, totalLimit: 2, reward: { id: 21353, name: '紫薇种子' }, price: { id: 1001, name: '金币', count: 100, balance: 1000 }, available: true, affordable: true },
+        ],
+    };
+    const refreshError = Object.assign(new Error('看广告刷新暂不可用：服务端只认手机端真实播放的广告回执'), { code: 'RARE_SHOP_AD_UNAVAILABLE' });
+    let refreshCalls = 0;
+    const buyCalls = [];
+    const common = {
+        automation: { rare_shop_auto_refresh: true, rare_shop_allow_gold: true, rare_shop_allow_diamond: false },
+        accountId: 'test',
+        filePath,
+        getShop: async () => shop,
+        refresh: async () => {
+            refreshCalls++;
+            throw refreshError;
+        },
+        buy: async (index, count) => {
+            buyCalls.push([index, count]);
+            return { purchase: { reward: { name: '种子', count } } };
+        },
+    };
+
+    const first = await rareAuto.checkRareShopTick(common);
+    assert.equal(first.refreshed, false);
+    assert.deepEqual(buyCalls, [[1, 2]], '刷新不可用不影响自动购买');
+
+    const second = await rareAuto.checkRareShopTick(common);
+    assert.equal(second.refreshed, false);
+    assert.equal(refreshCalls, 1, '看广告刷新不可用时同日只尝试一次');
+    assert.deepEqual(buyCalls, [[1, 2]], '已购买的货架不重复买');
+
+    const saved = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    assert.equal(saved.test.refreshed, true, '不可用状态应落盘，防止轮询反复重试');
+    fs.rmSync(filePath, { force: true });
 });
 
 test('每日一次：同日已刷新不再刷新，买过的货架不重复买', () => {
