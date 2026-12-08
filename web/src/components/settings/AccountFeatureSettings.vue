@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { storeToRefs } from 'pinia'
 import api from '@/api'
 import RanchCubPriority from '@/components/settings/RanchCubPriority.vue'
 import StrategySettingsTab from '@/components/settings/StrategySettingsTab.vue'
@@ -10,6 +11,7 @@ import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSwitch from '@/components/ui/BaseSwitch.vue'
 import { CHARITY_FLOWER_ACTIVITY_WINDOW, isWithinActivityWindowMs, MILK_TEA_ACTIVITY_WINDOW, MILK_TEA_BUSINESS_WINDOW, PET_DIARY_ACTIVITY_WINDOW, RAIN_POEM_ACTIVITY_WINDOW, SHARE_REWARD_ACTIVITY_WINDOW, WISH_SIGN_ACTIVITY_WINDOW, YISHU_HUANFU_ACTIVITY_WINDOW } from '@/constants/activity-windows'
 import { useRanchStore } from '@/stores/ranch'
+import { useFriendStore } from '@/stores/friend'
 import { isRanchFeedStage, isRanchSwitchDefaultOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal } from '@/utils/ranch'
 
 type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'activity' | 'ranch'
@@ -348,10 +350,52 @@ async function loadQixiFriends() {
   }
   catch { qixiFriends.value = [] }
 }
+// ==================== 好友互动自动化（密友玩法） ====================
+// 放道具的目标从好友列表勾选，普通好友即可，不必先成为密友；密友关系只影响亲密度额度查询。
+const friendStore = useFriendStore()
+const { friends: friendList } = storeToRefs(friendStore)
+const closeFriendFriendsLoading = ref(false)
+const closeFriendFriendsError = ref('')
+const closeFriendFriendOptions = computed(() => (friendList.value || [])
+  .map((friend: any) => ({
+    gid: Number(friend?.gid) || 0,
+    label: `${friend?.name || `GID:${friend?.gid}`}（${friend?.gid}）`,
+  }))
+  .filter(item => item.gid > 0))
+/** 拉列表用的账号：优先用设置页传进来的当前账号，避免只认 props 时点了没反应。 */
+const closeFriendAccountId = computed(() => String(props.currentAccountId || ''))
+function needsCloseFriendList(): boolean {
+  return automation.value?.automation?.close_friend_auto_enabled === true
+    && automation.value?.automation?.close_friend_auto_place_item === true
+}
+async function reloadCloseFriendFriends(forceSync = false): Promise<void> {
+  if (!needsCloseFriendList()) return
+  const accountId = closeFriendAccountId.value
+  if (!accountId) {
+    closeFriendFriendsError.value = '请先选择账号'
+    return
+  }
+  closeFriendFriendsLoading.value = true
+  closeFriendFriendsError.value = ''
+  try {
+    const result = await friendStore.fetchFriends(accountId, forceSync)
+    if (!result?.ok)
+      closeFriendFriendsError.value = result?.error || '读取好友列表失败'
+    else if (!closeFriendFriendOptions.value.length)
+      closeFriendFriendsError.value = '好友列表为空，确认该账号已登录后再刷新'
+  }
+  catch (error: any) {
+    closeFriendFriendsError.value = error?.message || '读取好友列表失败'
+  }
+  finally {
+    closeFriendFriendsLoading.value = false
+  }
+}
+watch([closeFriendAccountId, needsCloseFriendList], () => { void reloadCloseFriendFriends() })
+
 function finish() {
   if (!activeModule.value)
-    return
-  emit('save', activeModule.value, true)
+    return  emit('save', activeModule.value, true)
   editSnapshot.value = null
   activeModule.value = null
 }
@@ -387,6 +431,7 @@ function cancel() {
 
 onMounted(() => {
   loadQixiFriends()
+  void reloadCloseFriendFriends()
   nowTimer = window.setInterval(() => {
     nowMs.value = Date.now()
   }, 60000)
@@ -629,6 +674,77 @@ watch(() => props.currentAccountId, loadQixiFriends)
                   <BaseInput v-model.number="automation.goldenBugKeepCount" label="黄金虫保留数量" type="number" min="0" />
                   <BaseInput v-model.number="automation.goldenBugRoundLimit" label="黄金虫单轮上限" type="number" min="1" />
                 </div>
+              </section>
+
+              <section class="border border-gray-100 rounded-lg p-4 space-y-3 dark:border-gray-700">
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <div class="text-sm text-gray-700 font-medium dark:text-gray-300">
+                      好友互动自动化
+                    </div>
+                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                      对选定好友放农场级互动道具，并领取密友互动与等级提升奖励。
+                    </p>
+                  </div>
+                  <BaseSwitch v-model="automation.automation.close_friend_auto_enabled" label="开启" />
+                </div>
+
+                <template v-if="automation.automation.close_friend_auto_enabled">
+                  <div class="grid gap-3 rounded bg-gray-50 p-3 sm:grid-cols-2 dark:bg-gray-900/40">
+                    <BaseSwitch v-model="automation.automation.close_friend_auto_place_item" label="自动对选定好友放互动道具" />
+                    <BaseSwitch v-model="automation.automation.close_friend_auto_claim_reward" label="自动领取互动 / 等级提升奖励" />
+                    <BaseInput
+                      v-model.number="automation.automation.close_friend_auto_interval_minutes"
+                      label="执行间隔（分钟）"
+                      type="number"
+                      min="5"
+                      max="1440"
+                    />
+                  </div>
+
+                  <div v-if="automation.automation.close_friend_auto_place_item" class="space-y-2">
+                    <div class="flex items-center justify-between gap-3">
+                      <span class="text-xs text-gray-600 font-medium dark:text-gray-400">
+                        选定好友（只有勾选的才会放道具，普通好友即可）
+                      </span>
+                      <BaseButton
+                        size="sm"
+                        variant="ghost"
+                        :loading="closeFriendFriendsLoading"
+                        @click="reloadCloseFriendFriends(true)"
+                      >
+                        刷新好友
+                      </BaseButton>
+                    </div>
+                    <div
+                      v-if="closeFriendFriendOptions.length"
+                      class="grid max-h-56 grid-cols-1 gap-1 overflow-auto rounded border border-gray-100 p-2 sm:grid-cols-2 dark:border-gray-700"
+                    >
+                      <label
+                        v-for="option in closeFriendFriendOptions"
+                        :key="option.gid"
+                        class="flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-xs text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700/60"
+                      >
+                        <input
+                          v-model="automation.automation.close_friend_auto_gids"
+                          :value="option.gid"
+                          type="checkbox"
+                          class="h-3.5 w-3.5"
+                        >
+                        <span class="truncate">{{ option.label }}</span>
+                      </label>
+                    </div>
+                    <p v-else-if="closeFriendFriendsError" class="text-xs text-rose-500 dark:text-rose-400">
+                      {{ closeFriendFriendsError }}
+                    </p>
+                    <p v-else class="text-xs text-gray-500 dark:text-gray-400">
+                      没有读到好友列表，点「刷新好友」重试。
+                    </p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400">
+                      每个好友每种道具每轮最多放一个，单轮最多 8 个；放置前会查该好友的每周亲密度额度，额度为 0 或已达同时在场上限就跳过。
+                    </p>
+                  </div>
+                </template>
               </section>
 
               <section class="border border-gray-100 rounded-lg p-4 dark:border-gray-700">

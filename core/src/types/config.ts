@@ -46,6 +46,15 @@ export interface AutomationConfig extends RanchAutomationConfig {
   rare_shop_allow_gold: boolean;
   rare_shop_allow_diamond: boolean;
   rare_shop_purchase_notify: boolean;
+  /**
+   * 好友互动自动化（密友玩法）：对选定好友放农场级互动道具、领取密友互动与等级的奖励。
+   * 默认关闭；即便开启，放道具也只针对 close_friend_auto_gids 里显式勾选的好友，不遍历全部好友。
+   */
+  close_friend_auto_enabled: boolean;
+  close_friend_auto_interval_minutes: number;
+  close_friend_auto_place_item: boolean;
+  close_friend_auto_claim_reward: boolean;
+  close_friend_auto_gids: number[];
   sell: boolean;
   fertilizer: FertilizerMode;
   fertilizer_multi_season: boolean;

@@ -98,9 +98,13 @@ export const useFriendStore = defineStore('friend', () => {
     }
   }
 
-  async function fetchFriends(accountId: string, forceSync = false) {
+  /**
+   * 拉取好友列表。返回结果而不是只写状态：设置页「刷新好友」需要区分
+   * 「成功拿到空列表」和「后端明确拒绝」，否则按钮点了看起来什么都没发生。
+   */
+  async function fetchFriends(accountId: string, forceSync = false): Promise<{ ok: boolean, error?: string }> {
     if (!accountId)
-      return
+      return { ok: false, error: '请先选择账号' }
     const requestedId = String(accountId)
     loading.value = true
     try {
@@ -109,10 +113,12 @@ export const useFriendStore = defineStore('friend', () => {
         params: forceSync ? { forceSync: 'true' } : {},
       })
       if (!isCurrentAccount(requestedId))
-        return
+        return { ok: false, error: '账号已切换' }
       if (res.data.ok) {
         friends.value = res.data.data || []
+        return { ok: true }
       }
+      return { ok: false, error: res.data.error || '读取好友列表失败' }
     }
     finally {
       loading.value = false

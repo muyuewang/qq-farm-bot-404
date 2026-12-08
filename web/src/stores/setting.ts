@@ -71,6 +71,12 @@ export interface AutomationConfig {
   rare_shop_allow_gold?: boolean
   rare_shop_allow_diamond?: boolean
   rare_shop_purchase_notify?: boolean
+  // 好友互动自动化：主开关 + 子开关 + 选定好友的 GID 列表（普通好友即可）。
+  close_friend_auto_enabled?: boolean
+  close_friend_auto_interval_minutes?: number
+  close_friend_auto_place_item?: boolean
+  close_friend_auto_claim_reward?: boolean
+  close_friend_auto_gids?: number[]
   fertilizer?: string
   fertilizer_multi_season?: boolean
   fertilizer_land_types?: string[]

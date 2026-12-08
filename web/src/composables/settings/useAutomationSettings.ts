@@ -87,6 +87,12 @@ const defaultAutomation = {
   rare_shop_allow_gold: true,
   rare_shop_allow_diamond: false,
   rare_shop_purchase_notify: false,
+  // 好友互动自动化默认关闭；开启后也只对勾选的好友放道具。
+  close_friend_auto_enabled: false,
+  close_friend_auto_interval_minutes: 30,
+  close_friend_auto_place_item: true,
+  close_friend_auto_claim_reward: true,
+  close_friend_auto_gids: [] as number[],
   fertilizer: 'none',
   skip_own_weed_bug: false,
   fertilizer_multi_season: false,

@@ -46,6 +46,12 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         rare_shop_allow_gold: true,
         rare_shop_allow_diamond: false,
         rare_shop_purchase_notify: false,
+        // 好友互动自动化：主开关默认关；开开关也只对用户勾选的好友放道具，不遍历全部好友。
+        close_friend_auto_enabled: false,
+        close_friend_auto_interval_minutes: 30,
+        close_friend_auto_place_item: true,
+        close_friend_auto_claim_reward: true,
+        close_friend_auto_gids: [],
         sell: true,
         // 新账号默认不施肥：催熟模式拆分后，'smart' 语义变成「普通 + 临熟有机」，
         // 会真的消耗化肥，保持保守默认交给用户主动开启。
@@ -160,6 +166,16 @@ function normalizeFriendsListCacheTtlSec(input: unknown, fallback: number = DEFA
 
 function normalizeEmailClaimHour(input: unknown, fallback: number = DEFAULT_ACCOUNT_CONFIG.emailClaimHour): number {
     return parseHourOfDay(input) ?? parseHourOfDay(fallback) ?? DEFAULT_ACCOUNT_CONFIG.emailClaimHour;
+}
+
+// 好友互动自动化的执行间隔（分钟）：太短会把网关打满，太长则放着道具一直不执行。
+const CLOSE_FRIEND_AUTO_INTERVAL_MIN_MINUTES = 5;
+const CLOSE_FRIEND_AUTO_INTERVAL_MAX_MINUTES = 1440;
+
+function normalizeCloseFriendAutoIntervalMinutes(input: unknown, fallback: number = DEFAULT_ACCOUNT_CONFIG.automation.close_friend_auto_interval_minutes): number {
+    const value = Number.parseInt(input as string, 10);
+    const base = Number.isFinite(value) ? value : fallback;
+    return Math.max(CLOSE_FRIEND_AUTO_INTERVAL_MIN_MINUTES, Math.min(CLOSE_FRIEND_AUTO_INTERVAL_MAX_MINUTES, base));
 }
 
 function normalizeAutoAcceptFriendMinLevel(input: unknown, fallback: number = 0): number {
@@ -293,6 +309,11 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
             automation[key] = [...((srcAutomation as any)[key] ?? automation[key])];
             continue;
         }
+        // 选定好友同样是数组，且必须只保留合法 GID。
+        if (key === 'close_friend_auto_gids') {
+            automation[key] = normalizeKnownFriendGids((srcAutomation as any)[key], []);
+            continue;
+        }
         if (srcAutomation[key] !== undefined) (automation as any)[key] = (srcAutomation as any)[key];
     }
 
@@ -384,6 +405,11 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
             } else if (k === 'yishu_sell_after_time') {
                 // 时间字段需独立归一化；落入布尔兜底会使时间闸门失效。
                 (cfg.automation as any)[k] = normalizeYishuSellAfterTime(v);
+            } else if (k === 'close_friend_auto_interval_minutes') {
+                // 数值档位同样不能落布尔兜底，否则间隔会被写成 true。
+                (cfg.automation as any)[k] = normalizeCloseFriendAutoIntervalMinutes(v);
+            } else if (k === 'close_friend_auto_gids') {
+                (cfg.automation as any)[k] = normalizeKnownFriendGids(v, []);
             } else {
                 (cfg.automation as any)[k] = !!v;
             }
