@@ -137,3 +137,27 @@ test('calendar only claims configured, unclaimed season rewards', async () => {
     await assert.rejects(h.service.operateSolarCalendar('season', { id: 4 }));
     await assert.rejects(h.service.operateSolarCalendar('unknown', { id: 4 }));
 });
+
+test('calendar question bank covers the tail terms with official answers', () => {
+    const fs = require('node:fs');
+    const rootPath = path.resolve(__dirname, '../..');
+    const read = relative => JSON.parse(fs.readFileSync(path.join(rootPath, relative), 'utf8'));
+    const source = read('core/src/activity-data/solar-calendar.json');
+    const compiled = read('core/dist/activity-data/solar-calendar.json');
+    const tail = source.events.filter(entry => entry.id >= 406);
+    assert.deepEqual(tail.map(entry => entry.name), ['冬至', '小寒', '腊八', '大寒']);
+    const expectedAnswer = { 406: '汤圆', 407: '梅花', 408: '腊八粥', 409: '最后一个' };
+    for (const entry of tail) {
+        const options = entry.answer.split(';');
+        assert.equal(options.length, 4, `${entry.name} 应提供 4 个选项`);
+        assert.ok(Number.isInteger(entry.answer_index) && entry.answer_index >= 0 && entry.answer_index < options.length,
+            `${entry.name} 的 answer_index 应落在选项范围内`);
+        assert.ok(options[entry.answer_index].includes(expectedAnswer[entry.id]),
+            `${entry.name} 的 answer_index 应指向「${expectedAnswer[entry.id]}」`);
+        assert.ok(entry.help.includes(entry.name), `${entry.name} 的 help 应写明节令名称`);
+    }
+    const ids = source.events.map(entry => entry.id);
+    assert.equal(new Set(ids).size, ids.length, '节令题目的 id 不应重复');
+    // 题库随源码提交，运行时读取编译产物，src 变更后未编译会导致线上仍用旧题目。
+    assert.deepEqual(compiled.events, source.events, 'core/dist 题库落后于 src，请执行 npm run build:ts');
+});
