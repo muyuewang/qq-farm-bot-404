@@ -111,6 +111,22 @@ async function sendMeowMessage(payload: any): Promise<any> {
     return data;
 }
 
+// 各渠道成功码并不统一：bark 回 { code: 200, message: 'success' }，pushplus 回 { code: 200 }，
+// Server酱 回 { code: 0 }，钉钉回 { errcode: 0 }，MeoW 回 { status: 200 }。
+// 把这些统一视作成功，避免「通知已收到却提示失败」。
+const PUSH_SUCCESS_CODES = new Set(['', 'ok', '0', '200', 'success', 'true']);
+
+/** 判断推送渠道返回值是否表示成功。raw.error 存在即视为失败。 */
+function isPushResultSuccess(raw: any): boolean {
+    if (!raw || typeof raw !== 'object') return false;
+    if (raw.error) return false;
+    // 渠道若给了显式状态字段，以它为准，避免 status=500 之类被空 code 兜成成功
+    const status = String(raw.status ?? '').trim().toLowerCase();
+    if (status) return PUSH_SUCCESS_CODES.has(status);
+    const code = String(raw.code ?? raw.errcode ?? '').trim().toLowerCase();
+    return PUSH_SUCCESS_CODES.has(code);
+}
+
 /**
  * 发送推送
  * @param payload
@@ -153,7 +169,7 @@ async function sendPushooMessage(payload: any = {}): Promise<{ ok: boolean; code
     const hasError: boolean = !!(raw && raw.error);
     const code: string = String(raw.code || raw.errcode || (hasError ? 'error' : 'ok'));
     const message: string = String(raw.msg || raw.errmsg || raw.message || (hasError ? (raw.error.message || 'push failed') : 'ok'));
-    const ok: boolean = !hasError && (code === 'ok' || code === '0' || code === '' || String(raw.status || '').toLowerCase() === 'success');
+    const ok: boolean = isPushResultSuccess(raw);
 
     return {
         ok,
@@ -166,6 +182,7 @@ async function sendPushooMessage(payload: any = {}): Promise<{ ok: boolean; code
 module.exports = {
     buildDingTalkWebhook,
     createDingTalkSign,
+    isPushResultSuccess,
     sendMeowMessage,
     sendPushooMessage,
 };
