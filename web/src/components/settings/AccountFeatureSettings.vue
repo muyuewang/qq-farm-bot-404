@@ -395,7 +395,8 @@ watch([closeFriendAccountId, needsCloseFriendList], () => { void reloadCloseFrie
 
 function finish() {
   if (!activeModule.value)
-    return  emit('save', activeModule.value, true)
+    return
+  emit('save', activeModule.value, true)
   editSnapshot.value = null
   activeModule.value = null
 }
