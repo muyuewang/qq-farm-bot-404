@@ -23,21 +23,17 @@ const toast = useToastStore()
 const { currentAccountId } = storeToRefs(accountStore)
 const { loading, loaded, acting, error, catalogError, refreshRequired, snapshot, catalog } = storeToRefs(collectionsStore)
 
-type SeriesFilter = 'all' | 'activatable' | 'upgradeable' | 'activated' | 'locked'
+/**
+ * 筛选与顶部工具栏都由父页面统一渲染，这里只负责按档位裁剪内容，
+ * 避免两本书各写一套头部导致切页签时整块上移下移。
+ */
+const props = defineProps<{ filter: string }>()
 
-const filter = ref<SeriesFilter>('all')
 const expanded = ref<Record<number, boolean>>({})
+/** 档位明细默认收起：首屏高度要和图鉴页接近，切页签才不会整页塌陷。 */
+const milestonesOpen = ref(false)
 /** 待确认的操作：upgrade 会真实消耗藏品本体与材料，display 会改写展台，都要先看清单再提交。 */
 const pending = ref<{ kind: 'upgrade' | 'display', item: CollectionItemDto, body: Record<string, unknown>, displayed?: boolean } | null>(null)
-
-const filterTabs: Array<{ value: SeriesFilter, label: string }> = [
-  { value: 'all', label: '全部' },
-  // 与卡片状态一一对应：未解锁 / 可激活 / 已激活，外加升星可操作性。
-  { value: 'activatable', label: '可激活' },
-  { value: 'upgradeable', label: '可升星' },
-  { value: 'activated', label: '已激活' },
-  { value: 'locked', label: '未解锁' },
-]
 
 const progress = computed(() => collectionsProgress(snapshot.value))
 const seriesList = computed(() => snapshot.value?.series || [])
@@ -52,13 +48,13 @@ const visibleSeries = computed(() => seriesList.value
   .map(series => ({
     ...series,
     items: series.items.filter((item) => {
-      if (filter.value === 'all')
+      if (props.filter === 'all')
         return true
-      if (filter.value === 'activated')
+      if (props.filter === 'activated')
         return item.activated
-      if (filter.value === 'locked')
+      if (props.filter === 'locked')
         return !item.unlocked
-      if (filter.value === 'activatable')
+      if (props.filter === 'activatable')
         return item.unlocked && !item.activated
       return item.canUpgrade
     }),
@@ -67,6 +63,16 @@ const visibleSeries = computed(() => seriesList.value
 
 /** 过滤后一个都不剩时给出原因，避免整页空白看起来像读取失败。 */
 const emptyByFilter = computed(() => seriesList.value.length > 0 && visibleSeries.value.length === 0)
+
+/** 收起态摘要：已达档位与可领取数量，替掉整排档位卡省下的高度。 */
+const milestoneSummary = computed(() => {
+  const all = snapshot.value?.milestones || []
+  return {
+    reached: all.filter(milestone => milestone.reached).length,
+    total: all.length,
+    claimable: all.filter(milestone => milestone.reached && !milestone.claimed).length,
+  }
+})
 
 const dialogTitle = computed(() => {
   const request = pending.value
@@ -101,23 +107,6 @@ function seriesOpen(id: number) {
 
 function toggleSeries(id: number) {
   expanded.value = { ...expanded.value, [id]: !seriesOpen(id) }
-}
-
-async function refresh() {
-  if (!currentAccountId.value)
-    return
-  await collectionsStore.fetchSnapshot(currentAccountId.value)
-}
-
-async function claimMilestones() {
-  if (!currentAccountId.value || acting.value)
-    return
-  const result = await collectionsStore.operate(currentAccountId.value, 'claim')
-  if (!result.ok)
-    return toast.error(result.error || '领取收藏分数奖励失败')
-  if (result.status === 'skipped')
-    return toast.info(result.message || '当前没有可达成的分数档位')
-  toast.success(result.message || '收藏分数奖励已领取')
 }
 
 function askUpgrade(item: CollectionItemDto) {
@@ -157,63 +146,19 @@ async function confirmPending() {
 watch(currentAccountId, () => {
   collectionsStore.clearCollectionsData()
   pending.value = null
-  refresh()
+  if (currentAccountId.value)
+    collectionsStore.fetchSnapshot(currentAccountId.value)
 })
 
 onMounted(() => {
-  refresh()
+  if (currentAccountId.value)
+    collectionsStore.fetchSnapshot(currentAccountId.value)
   void collectionsStore.fetchCatalog()
 })
 </script>
 
 <template>
   <div class="space-y-4">
-    <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-      <div class="min-w-0 flex flex-wrap items-center gap-2 text-sm">
-        <span class="h-8 flex items-center rounded-lg bg-blue-50 px-3 text-xs text-blue-700 dark:bg-blue-900/20 dark:text-blue-300">
-          {{ progress?.text || '收藏分未读取' }}
-        </span>
-        <span class="h-8 flex items-center rounded-lg bg-emerald-50 px-3 text-xs text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">
-          已激活 {{ snapshot?.activatedCount ?? 0 }}/{{ snapshot?.totalCount ?? 0 }}
-        </span>
-        <span class="h-8 flex items-center rounded-lg bg-amber-50 px-3 text-xs text-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
-          可升星 {{ collectionsStore.upgradableCount }}
-        </span>
-        <span class="h-8 flex items-center rounded-lg bg-gray-50 px-3 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-          展台：{{ displayedName || '未设置' }}
-        </span>
-      </div>
-      <div class="flex shrink-0 flex-wrap items-center gap-2">
-        <div class="inline-flex max-w-full flex-wrap gap-0.5 border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
-          <button
-            v-for="tab in filterTabs"
-            :key="tab.value"
-            class="shrink-0 whitespace-nowrap rounded-md px-3 text-sm font-medium transition"
-            :class="filter === tab.value
-              ? 'text-white shadow-sm'
-              : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'"
-            :style="filter === tab.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
-            @click="filter = tab.value"
-          >
-            {{ tab.label }}
-          </button>
-        </div>
-        <BaseButton
-          size="sm"
-          class="shrink-0 whitespace-nowrap"
-          variant="primary"
-          :loading="acting"
-          :disabled="!currentAccountId || collectionsStore.claimableMilestones.length === 0"
-          @click="claimMilestones"
-        >
-          领取分数奖励（{{ collectionsStore.claimableMilestones.length }}）
-        </BaseButton>
-        <BaseButton size="sm" class="shrink-0" variant="primary" :loading="loading" @click="refresh">
-          刷新
-        </BaseButton>
-      </div>
-    </div>
-
     <div v-if="!currentAccountId" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
       请先选择账号，再查看蓝晶藏品册。
     </div>
@@ -238,16 +183,29 @@ onMounted(() => {
         后端未返回操作后的藏品快照，请点击刷新确认星级与分数，不要重复提交同一条操作。
       </div>
 
-      <div class="border border-gray-200 rounded-xl p-4 dark:border-gray-700">
-        <div class="flex items-center justify-between gap-3 text-xs text-gray-500 dark:text-gray-400">
-          <span>收藏分数进度</span>
-          <span>{{ snapshot?.nextRewardScore === null ? '全部档位已达成' : `下一档 ${snapshot?.nextRewardScore ?? '—'} 分` }}</span>
+      <div class="border border-gray-200 rounded-xl px-4 py-3 dark:border-gray-700">
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span class="text-gray-700 font-semibold dark:text-gray-200">收藏分数进度</span>
+            <span>{{ snapshot?.nextRewardScore === null ? '全部档位已达成' : `下一档 ${snapshot?.nextRewardScore ?? '—'} 分` }}</span>
+            <span v-if="milestoneSummary.total" class="text-gray-400 dark:text-gray-500">
+              已达 {{ milestoneSummary.reached }}/{{ milestoneSummary.total }} 档<template v-if="milestoneSummary.claimable"> · 可领 {{ milestoneSummary.claimable }} 档</template>
+            </span>
+          </div>
+          <button
+            v-if="milestoneSummary.total"
+            class="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-gray-500 transition hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"
+            @click="milestonesOpen = !milestonesOpen"
+          >
+            档位明细 {{ milestonesOpen ? '▴' : '▾' }}
+          </button>
         </div>
         <div class="mt-2 h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-900/50">
           <div class="h-full rounded-full bg-blue-500 transition-all" :style="{ width: `${progress?.percent ?? 0}%` }" />
         </div>
 
-        <div class="mt-4 flex gap-2 overflow-x-auto pb-1">
+        <!-- 档位明细默认收起，展开才铺开整排卡片，保证两本书首屏高度一致 -->
+        <div v-if="milestonesOpen" class="mt-3 flex gap-2 overflow-x-auto pb-1">
           <div
             v-for="milestone in snapshot?.milestones || []"
             :key="milestone.level"
@@ -285,7 +243,7 @@ onMounted(() => {
           </div>
         </div>
 
-        <div v-if="(snapshot?.currentBuffs || []).length" class="mt-3 flex flex-wrap gap-2 text-[11px]">
+        <div v-if="(snapshot?.currentBuffs || []).length" class="mt-2 flex flex-wrap gap-2 text-[11px]">
           <span class="text-gray-500 dark:text-gray-400">生效中的藏品加成：</span>
           <span
             v-for="buff in snapshot?.currentBuffs || []"

@@ -158,8 +158,10 @@ test('牧场活动与图鉴卡片统一为等宽栅格和贴底动作区', () =>
 
 test('藏品栅格与宠物页不再钉死视口高度', () => {
   assert.doesNotMatch(collectionsPanel, /h-9 inline-flex[^\n]*overflow-hidden/)
-  assert.match(collectionsPanel, /inline-flex max-w-full flex-wrap gap-0\.5/, '藏品筛选页签仍用固定宽壳')
-  assert.match(collectionsPanel, /grid mt-3 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6/, '藏品栅格仍靠 auto-fill 留白')
+  // 筛选工具栏随统一头部移到图鉴页，两本书共用同一套段控件
+  assert.match(illustratedPage, /inline-flex max-w-full flex-wrap gap-0\.5/, '藏品筛选页签仍用固定宽壳')
+  assert.match(collectionsPanel, /grid mt-3 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6/, '藏品栅格必须与图鉴页列数一致')
+  assert.match(illustratedPage, /grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6/, '图鉴页栅格必须与藏品册列数一致')
   assert.match(collectionItemCard, /h-full min-h-\[228px\]/, '藏品卡片未撑满栅格')
   assert.doesNotMatch(petPage, /lg:h-full|lg:flex-1|lg:overflow-hidden/, '宠物页仍把自己钉死在视口高度')
   assert.match(petPage, /max-h-\[420px\]/, '宠物与狗粮列表应有固定可视高度')
