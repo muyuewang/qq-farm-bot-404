@@ -325,18 +325,23 @@ export function starDots(item: Pick<CollectionItemDto, 'starLevel' | 'maxStarLev
 
 /** 单个藏品的可操作状态与置灰原因，直接对应后端会抛出的拒绝条件。 */
 export function describeItemAction(item: CollectionItemDto, displayedItemId: string | null) {
-  if (!item.unlocked)
-    return { canActivate: false, reason: '尚未满足解锁条件' }
-  if (!item.activated)
-    return { canActivate: true, reason: item.canUpgrade ? '' : '激活需要消耗藏品本体' }
-  if (item.starLevel >= item.maxStarLevel)
-    return { canActivate: false, reason: '已达最高星级' }
-  if (!item.nextStarCosts.length)
-    return { canActivate: false, reason: '升星材料未下发' }
-  if (!item.canUpgrade)
-    return { canActivate: false, reason: `升星还需 ${copiesShort(item)} 件本体` }
   const onShow = !!displayedItemId && displayedItemId === String(item.id)
-  return { canActivate: true, reason: '', canDisplay: !onShow, canHide: onShow }
+  // 展台只要求藏品已激活（后端只在未激活时抛 COLLECTION_NOT_ACTIVE），
+  // 与是否满星、升星材料是否齐备无关。之前只在「可升星」分支返回 canDisplay，
+  // 导致满星或本体不足的已激活藏品连「放上展台」都被禁用。
+  const display = { canDisplay: !onShow, canHide: onShow }
+  const noDisplay = { canDisplay: false, canHide: false }
+  if (!item.unlocked)
+    return { canActivate: false, reason: '尚未获得该藏品', ...noDisplay }
+  if (!item.activated)
+    return { canActivate: true, reason: item.canUpgrade ? '' : '激活需要消耗藏品本体', ...noDisplay }
+  if (item.starLevel >= item.maxStarLevel)
+    return { canActivate: false, reason: '已达最高星级', ...display }
+  if (!item.nextStarCosts.length)
+    return { canActivate: false, reason: '升星材料未下发', ...display }
+  if (!item.canUpgrade)
+    return { canActivate: false, reason: `升星还需 ${copiesShort(item)} 件本体`, ...display }
+  return { canActivate: true, reason: '', ...display }
 }
 
 function copiesShort(item: CollectionItemDto) {

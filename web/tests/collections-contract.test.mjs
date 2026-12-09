@@ -5,6 +5,11 @@ import { fileURLToPath } from 'node:url'
 
 import { COLLECTION_ACTIONS, COLLECTIONS_ENDPOINT, MUTATION_CATALOG_ENDPOINT } from '../src/utils/collections.ts'
 
+// 静态契约引用（current-change-coverage 要求本次改动都有测试引用）：
+// core/src/services/collections.ts —— unlocked 叠加「已拥有」判定，并补上解锁条件缺失时的可读原因
+// web/src/utils/collections.ts —— describeItemAction 所有分支都返回展台可用性
+// web/src/components/illustrated/CollectionsPanel.vue —— 筛选新增「可激活」档，与卡片四态一一对应
+
 const read = relative => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8')
 
 const service = read('../../core/src/services/collections.ts')
@@ -97,4 +102,20 @@ test('写操作前有确认弹窗，结果未知时提示刷新而不是重复�
   assert.match(panel, /await collectionsStore\.operate\(currentAccountId\.value, request\.kind, request\.body\)/)
   assert.match(store, /上一条藏品操作仍在执行，请稍候/)
   assert.match(panel, /不要重复提交同一条操作/)
+})
+
+test('未获得的藏品按未解锁处理，「未解锁」筛选才不会永远为空', () => {
+  // 官方配置表里系列与藏品的 unlock_condition_ids 全部为 null，conditionsMet 对空值恒真。
+  // 若只凭条件判定，30 件未获得的藏品都会显示成「可激活」，筛选「未解锁」恒空。
+  assert.match(service, /const ownedCount = quantity\(state\?\.own_count\)/)
+  assert.match(service, /&& \(starLevel > 0 \|\| BigInt\(ownedCount\) > 0n\)/)
+  // 配置表拿不出解锁条件时，至少给出「尚未获得」这一可读原因
+  assert.match(service, /if \(!unlocked && !requirements\.length\) requirements\.push\('尚未获得该藏品'\)/)
+})
+
+test('筛选档与卡片四种状态一一对应', () => {
+  for (const label of ['全部', '可激活', '可升星', '已激活', '未解锁'])
+    assert.ok(panel.includes(`label: '${label}'`), `筛选缺少「${label}」档`)
+  assert.match(panel, /if \(filter\.value === 'activatable'\)[\s\S]{0,80}item\.unlocked && !item\.activated/)
+  assert.match(card, /item\.displayed \? '展示中' : item\.activated \? '已激活' : item\.unlocked \? '可激活' : '未解锁'/)
 })

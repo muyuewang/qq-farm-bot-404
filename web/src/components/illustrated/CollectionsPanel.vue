@@ -23,7 +23,7 @@ const toast = useToastStore()
 const { currentAccountId } = storeToRefs(accountStore)
 const { loading, loaded, acting, error, catalogError, refreshRequired, snapshot, catalog } = storeToRefs(collectionsStore)
 
-type SeriesFilter = 'all' | 'upgradeable' | 'activated' | 'locked'
+type SeriesFilter = 'all' | 'activatable' | 'upgradeable' | 'activated' | 'locked'
 
 const filter = ref<SeriesFilter>('all')
 const expanded = ref<Record<number, boolean>>({})
@@ -32,6 +32,8 @@ const pending = ref<{ kind: 'upgrade' | 'display', item: CollectionItemDto, body
 
 const filterTabs: Array<{ value: SeriesFilter, label: string }> = [
   { value: 'all', label: '全部' },
+  // 与卡片状态一一对应：未解锁 / 可激活 / 已激活，外加升星可操作性。
+  { value: 'activatable', label: '可激活' },
   { value: 'upgradeable', label: '可升星' },
   { value: 'activated', label: '已激活' },
   { value: 'locked', label: '未解锁' },
@@ -56,6 +58,8 @@ const visibleSeries = computed(() => seriesList.value
         return item.activated
       if (filter.value === 'locked')
         return !item.unlocked
+      if (filter.value === 'activatable')
+        return item.unlocked && !item.activated
       return item.canUpgrade
     }),
   }))

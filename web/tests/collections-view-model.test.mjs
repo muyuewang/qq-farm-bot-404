@@ -166,7 +166,7 @@ function mappedItem(overrides = {}) {
 
 test('操作状态逐项对应后端的拒绝条件', () => {
   const displayId = '90002'
-  assert.equal(describeItemAction(mappedItem({ unlocked: false }), displayId).reason, '尚未满足解锁条件')
+  assert.equal(describeItemAction(mappedItem({ unlocked: false }), displayId).reason, '尚未获得该藏品')
   assert.equal(describeItemAction(mappedItem({ activated: false }), displayId).canActivate, true)
   assert.equal(describeItemAction(mappedItem({ starLevel: 5 }), displayId).reason, '已达最高星级')
   assert.equal(describeItemAction(mappedItem({ nextStarCosts: [] }), displayId).reason, '升星材料未下发')
@@ -178,6 +178,15 @@ test('操作状态逐项对应后端的拒绝条件', () => {
   const hidden = describeItemAction(mappedItem(), '90003')
   assert.equal(hidden.canDisplay, true)
   assert.equal(hidden.canHide, false)
+})
+
+test('展台可用性只取决于是否已激活，与升星状态无关', () => {
+  // 满星、升星材料未下发、本体不足时仍应能放上展台：后端只在未激活时拒绝 display。
+  for (const overrides of [{ starLevel: 5 }, { nextStarCosts: [] }, { canUpgrade: false }])
+    assert.equal(describeItemAction(mappedItem(overrides), null).canDisplay, true, JSON.stringify(overrides))
+  // 未激活、未获得时不给展台入口
+  assert.equal(describeItemAction(mappedItem({ activated: false }), null).canDisplay, false)
+  assert.equal(describeItemAction(mappedItem({ unlocked: false, activated: false }), null).canDisplay, false)
 })
 
 test('材料未知时给出「未知数量」而不是 0 件', () => {

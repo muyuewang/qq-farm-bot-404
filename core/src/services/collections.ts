@@ -79,19 +79,27 @@ function normalizeCollections(reply: any): any {
                     const definition = getItemById(item.item_id);
                     const nextStar = starConfig.find((entry: any) => entry.series_id === row.series_id && entry.star_level === starLevel + 1);
                     const scores = scoreConfig.find((entry: any) => entry.star_level === starLevel && Number(entry.category) === CATEGORY);
-                    const unlocked = conditionsMet(row.unlock_condition_ids, owned) && conditionsMet(item.unlock_condition_ids, owned);
+                    const ownedCount = quantity(state?.own_count);
+                    // 官方配置表里系列与藏品的 unlock_condition_ids 全部为 null，conditionsMet 对空值恒真。
+                    // 只看条件会把从未获得的藏品也判成已解锁：界面满屏「可激活」，筛选「未解锁」永远为空。
+                    // 未获得（无星级且持有量为 0）按未解锁处理；已激活过的藏品 starLevel > 0，
+                    // 不会因为激活消耗掉本体而退回未解锁。
+                    const unlocked = conditionsMet(row.unlock_condition_ids, owned) && conditionsMet(item.unlock_condition_ids, owned)
+                        && (starLevel > 0 || BigInt(ownedCount) > 0n);
+                    const requirements = [...conditionText(row.unlock_condition_ids), ...conditionText(item.unlock_condition_ids)];
+                    // 配置表没有可展示的解锁条件时，至少要告诉玩家原因是还没拿到，而不是留空。
+                    if (!unlocked && !requirements.length) requirements.push('尚未获得该藏品');
                     const nextStarCosts = rewards(nextStar?.items_need || null, item.item_id);
                     const copiesNeeded = nextStarCosts.find(cost => cost.itemId === item.item_id)?.count;
                     return {
                         id: item.item_id, name: definition?.name || `藏品${item.item_id}`, description: definition?.desc || '',
                         image: getItemImageById(item.item_id), starLevel, maxStarLevel: 5,
-                        ownCount: quantity(state?.own_count), activated: starLevel > 0, isNew: state?.is_new === true,
+                        ownCount: ownedCount, activated: starLevel > 0, isNew: state?.is_new === true,
                         score: scores ? Number(scores.score.split(';')[row.series_rarity - 1]) : 0,
                         displayed: quantity(display?.item_id) === String(item.item_id),
                         wished: (detail.wished || []).some((wish: any) => quantity(wish.collection_id) === String(item.item_id)),
-                        requirements: [...conditionText(row.unlock_condition_ids), ...conditionText(item.unlock_condition_ids)],
-                        nextStarCosts, unlocked,
-                        canUpgrade: unlocked && starLevel < 5 && !!copiesNeeded && BigInt(quantity(state?.own_count)) >= BigInt(copiesNeeded),
+                        requirements, nextStarCosts, unlocked,
+                        canUpgrade: unlocked && starLevel < 5 && !!copiesNeeded && BigInt(ownedCount) >= BigInt(copiesNeeded),
                     };
                 });
             return { id: row.series_id, name: row.series_name, rarity: row.series_rarity, rarityName: rarityNames[row.series_rarity],
