@@ -18,6 +18,13 @@ export interface Land {
   needWater?: boolean
   needWeed?: boolean
   needBug?: boolean
+  /** 列表视图用到的展示字段，均由 /api/lands 下发。 */
+  currentSeason?: number
+  totalSeason?: number
+  plantSize?: number
+  /** 2x2 作物在协议里占 4 个地块条目，从地块会带 occupiedByMaster=true。 */
+  occupiedByMaster?: boolean
+  masterLandId?: number
   [key: string]: any
 }
 
