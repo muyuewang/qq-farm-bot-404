@@ -611,7 +611,7 @@ onMounted(() => load(false))
     </template>
 
     <!-- 建立关系：表单类弹窗沿用项目内自建弹层（ConfirmModal 只承载确认文案，不承载输入） -->
-    <div v-if="relationModal.show" class="fixed inset-0 z-50 grid place-items-center bg-gray-950/45 p-4 backdrop-blur-[2px]" @click.self="relationModal = { ...relationModal, show: false }">
+    <div v-if="relationModal.show" class="fixed inset-0 z-50 grid place-items-center bg-gray-950/45 p-4" @click.self="relationModal = { ...relationModal, show: false }">
       <div class="max-w-md w-full overflow-hidden border border-gray-200 rounded-2xl bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-800">
         <div class="flex items-center gap-2 border-b border-gray-100 px-5 py-4 dark:border-gray-700">
           <span class="i-carbon-user-multiple text-lg text-blue-500" />
@@ -663,7 +663,7 @@ onMounted(() => load(false))
     </div>
 
     <!-- 改称谓 -->
-    <div v-if="remarkModal.show" class="fixed inset-0 z-50 grid place-items-center bg-gray-950/45 p-4 backdrop-blur-[2px]" @click.self="remarkModal = { ...remarkModal, show: false }">
+    <div v-if="remarkModal.show" class="fixed inset-0 z-50 grid place-items-center bg-gray-950/45 p-4" @click.self="remarkModal = { ...remarkModal, show: false }">
       <div class="max-w-md w-full overflow-hidden border border-gray-200 rounded-2xl bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-800">
         <div class="flex items-center gap-2 border-b border-gray-100 px-5 py-4 dark:border-gray-700">
           <span class="i-carbon-edit text-lg text-pink-500" />
