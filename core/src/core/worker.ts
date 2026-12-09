@@ -1136,18 +1136,27 @@ function syncStatus(force: boolean = false): void {
     const visitStrategy = require('../services/friend/visit-strategy');
     const friendQuiet = !!visitStrategy.inFriendQuietHours();
     const farmQuiet = !!visitStrategy.inFarmQuietHours();
+    const auto = getAutomation();
+    // 偷菜、帮助关掉以后好友班次仍然在跑（放虫放草、密友互动还挂在同一轮），
+    // 但首页不该继续给一个「马上要检查」的倒计时——那会让人以为关掉的开关没生效。
+    // 关闭态统一用 -1 下发，前端据此显示「已关闭」，也不再让计时器往前走。
+    const friendOff = auto.friend === false;
+    const helpOff = friendOff || auto.friend_help === false;
+    const stealOff = friendOff || auto.friend_steal === false;
     fullStats.nextChecks = {
         farmRemainSec,
-        helpRemainSec: friendRemainSec,
-        stealRemainSec: friendRemainSec,
+        helpRemainSec: helpOff ? -1 : friendRemainSec,
+        stealRemainSec: stealOff ? -1 : friendRemainSec,
         friendRemainSec,
         farmQuiet,
         friendQuiet,
-        helpQuiet: friendQuiet,
-        stealQuiet: friendQuiet,
+        helpQuiet: helpOff ? false : friendQuiet,
+        stealQuiet: stealOff ? false : friendQuiet,
+        helpDisabled: helpOff,
+        stealDisabled: stealOff,
     };
 
-    fullStats.automation = getAutomation();
+    fullStats.automation = auto;
     fullStats.preferredSeed = getPreferredSeed();
     fullStats.levelProgress = expProgress;
     fullStats.levelForecast = require('../services/level-forecast').getLevelForecast(
