@@ -161,3 +161,25 @@ test('calendar question bank covers the tail terms with official answers', () =>
     // 题库随源码提交，运行时读取编译产物，src 变更后未编译会导致线上仍用旧题目。
     assert.deepEqual(compiled.events, source.events, 'core/dist 题库落后于 src，请执行 npm run build:ts');
 });
+
+test('活动中心节令名称以本地题库为准，不再显示「节令 406」', () => {
+    // 节令名称/题目/答案都不在协议里：SolarTermInfo 虽定义了 bytes name = 6，
+    // 但官方回包不填充，靠它取名字整页会退化成「节令 40x」。
+    // core/src/services/activity-center/stellar.ts 必须以从客户端缓存导出的题库为准。
+    const fs = require('node:fs');
+    const rootPath = path.resolve(__dirname, '../..');
+    const stellar = fs.readFileSync(path.join(rootPath, 'core/src/services/activity-center/stellar.ts'), 'utf8');
+    assert.match(stellar, /import solarCalendar from '\.\.\/\.\.\/activity-data\/solar-calendar\.json'/, '活动中心未引入本地节令题库');
+    assert.match(stellar, /const SOLAR_TERM_NAMES: Map<number, string> = new Map/, '缺少 id→名称 的配置表');
+    assert.match(stellar, /name: SOLAR_TERM_NAMES\.get\(Number\(id\)\) \|\| bytesToText\(term\.name\)/, '名称必须以配置表为准，协议字段只作补充');
+
+    const config = JSON.parse(fs.readFileSync(path.join(rootPath, 'core/src/activity-data/solar-calendar.json'), 'utf8'));
+    const names = new Map(config.events.map(entry => [Number(entry.id), entry.name]));
+    // 截图里出问题的正是 402-409 这一段，配置表必须整段覆盖
+    assert.equal(names.get(402), '霜降');
+    assert.equal(names.get(406), '冬至');
+    assert.equal(names.get(409), '大寒');
+    for (let id = 402; id <= 409; id += 1) {
+        assert.ok(names.get(id), `本地题库缺少节令 ${id} 的名称`);
+    }
+});

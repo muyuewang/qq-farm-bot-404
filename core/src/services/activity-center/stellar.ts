@@ -1,7 +1,17 @@
 import constellationCatalog from '../../activity-data/constellation-2026072701.json';
+import solarCalendar from '../../activity-data/solar-calendar.json';
 export {};
 
 type Int64Like = any;
+
+/**
+ * 节令名称、题目、答案都不在协议里：SolarTermInfo 虽然定义了 bytes name = 6，
+ * 但官方回包实际不填充该字段，靠它取名字整页只会退化成「节令 406」。
+ * 名称的唯一真源是从客户端缓存导出的 core/src/activity-data/solar-calendar.json。
+ */
+const SOLAR_TERM_NAMES: Map<number, string> = new Map(
+    ((solarCalendar as any)?.events || []).map((event: any) => [Number(event.id), String(event.name || '')]),
+);
 
 interface ConstellationStateIdentity {
     seasonId: string;
@@ -98,9 +108,11 @@ function createStellarActivityService(deps: any) {
     function solarTermDto(term: any) {
         if (!term) return null;
         const statusCode = int64String(term.status);
+        const id = int64String(term.term_id);
         return {
-            id: int64String(term.term_id),
-            name: bytesToText(term.name),
+            id,
+            // 配置表是权威名称，协议 name 只作补充：官方回包该字段为空，不能反过来等它。
+            name: SOLAR_TERM_NAMES.get(Number(id)) || bytesToText(term.name) || '',
             statusCode,
             canClaim: statusCode === '2',
             startTime: int64String(term.begin_time),
