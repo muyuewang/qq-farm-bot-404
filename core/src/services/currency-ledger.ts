@@ -47,11 +47,52 @@ const NAMESPACE = 'currency-ledger';
 const RETENTION_DAYS = 30;
 const RECENT_WINDOW_MS = 2000;
 const MAX_QUERY_LIMIT = 500;
-const READ_ONLY_METHOD = /^(Get|All|Query|List|Fetch|Load|Check|Heartbeat|Sync|Ping|Bag|ShopInfo|TaskInfo|CareerInfoGet)/;
+/**
+ * 不可能引起货币变化的方法：只读查询、心跳、上报、标记已读、设置与清除标记。
+ * `AntiData` 是 ACE 心跳，`Mark*` / `Set*` / `Clear*` / `Report*` / `Refresh*` 都是纯状态写入，
+ * 都不能拿来解释余额变化——把它们当变动原因只会让流水页出现与实际无关的条目。
+ */
+const READ_ONLY_METHOD = /^(Get|All|Query|List|Fetch|Load|Check|Heartbeat|Sync|Ping|Bag|ShopInfo|TaskInfo|CareerInfoGet|AntiData|Mark|Set|Clear|Report|Refresh|ClientReport|Request)/;
 
 const ATTRIBUTION_LOGIN_SYNC: LedgerAttribution = { key: 'login_sync', label: '登录校准（离线期间的变化）' };
 const ATTRIBUTION_BALANCE_REFRESH: LedgerAttribution = { key: 'balance_refresh', label: '余额刷新（未收到推送的变化）' };
 const ATTRIBUTION_SERVER_PUSH: LedgerAttribution = { key: 'server_push', label: '服务端推送（无对应请求）' };
+/** 兜底：只读请求不可能解释余额变化，命中也只能说明「没找到写操作」。 */
+const ATTRIBUTION_READ_ONLY_FALLBACK: LedgerAttribution = { key: 'read_only_fallback', label: '其他变动（未匹配到对应请求）' };
+
+/** 服务名到中文，用于未登记写方法的兜底文案，避免把 `XxxService.Method` 直接露给用户。 */
+const SERVICE_LABELS: Record<string, string> = {
+    ItemService: '道具',
+    PlantService: '种植',
+    ShopService: '商店',
+    MallService: '商城',
+    TaskService: '任务',
+    EmailService: '邮件',
+    ShareService: '分享',
+    ActivityService: '活动',
+    DogService: '狗狗',
+    VisitService: '好友农场',
+    RanchService: '牧场',
+    AnimalService: '牧场动物',
+    HomesteadService: '牧场建筑',
+    FeedMachineService: '牧场饲料机',
+    IllustratedService: '图鉴',
+    CollectionService: '藏品',
+    CloseFriendService: '密友',
+    FriendService: '好友',
+    GiftCodeService: '兑换码',
+    GuideService: '引导',
+    QQVipService: 'QQ 会员',
+    SeasonService: '赛季',
+    SolarTermsService: '节气',
+    CareerService: '生涯',
+    InteractService: '互动',
+    WeatherService: '天气',
+    UserService: '账号设置',
+    GlobalSceneService: '场景',
+    RandomDropService: '随机掉落',
+    AceService: 'ACE 防护',
+};
 
 const METHOD_LABELS: Record<string, string> = {
     'ShopService.BuyGoods': '商店购买',
@@ -84,6 +125,48 @@ const METHOD_LABELS: Record<string, string> = {
     'DogService.ClaimSkillGifts': '狗狗技能礼物',
     'VisitService.Enter': '访问好友农场',
     'VisitService.Leave': '离开好友农场',
+    'VisitService.EnterHomestead': '访问好友牧场',
+    'VisitService.LeaveHomestead': '离开好友牧场',
+    // 牧场：建筑、动物、清洁。放牧类操作会消耗饲料或产出物品，必须能单独归因。
+    'HomesteadService.UpgradeBuilding': '升级牧场建筑',
+    'HomesteadService.ActivateFacility': '激活牧场设施',
+    'HomesteadService.SpeedUpBuildingUpgrade': '沙漏加速建筑',
+    'HomesteadService.CompleteBuildingUpgrade': '完成建筑升级',
+    'FeedMachineService.AddFeed': '饲料机加料',
+    'AnimalService.PlaceAnimal': '放置动物',
+    'AnimalService.FeedAnimal': '喂养动物',
+    'AnimalService.TriggerProduce': '牧场催产',
+    'AnimalService.HarvestRanch': '收获牧场产出',
+    'AnimalService.StealProduce': '偷取好友产出',
+    'AnimalService.DonateAnimal': '放生动物',
+    'RanchService.CleanAllRanch': '清理牧场',
+    'RanchService.StrokeAnimal': '抚摸动物',
+    'RanchService.PutHazard': '放置蚊虫',
+    // 图鉴与藏品
+    'IllustratedService.ClaimAllRewardsV2': '图鉴奖励',
+    'IllustratedService.ClaimRanchWeightScoreRewardV2': '牧场重量奖励',
+    'CollectionService.UpgradeCollection': '藏品升星',
+    'CollectionService.ClaimCollectionReward': '藏品奖励',
+    'CollectionService.SwitchSceneDisplay': '更换展台藏品',
+    // 商店
+    'ShopService.RotationBuyGoods': '集市购买',
+    // 任务
+    'TaskService.BatchClaimTaskReward': '批量任务奖励',
+    // 道具与邮件
+    'ItemService.LockItems': '锁定道具',
+    'ItemService.UnlockItems': '解锁道具',
+    'EmailService.BatchDeleteEmail': '批量删除邮件',
+    // 好友与密友
+    'FriendService.AcceptFriends': '通过好友申请',
+    'FriendService.RejectFriends': '拒绝好友申请',
+    'FriendService.DelFriend': '删除好友',
+    'CloseFriendService.ApplyCloseFriend': '申请密友',
+    'CloseFriendService.AcceptCloseFriend': '通过密友申请',
+    'CloseFriendService.RejectCloseFriend': '拒绝密友申请',
+    'CloseFriendService.DissolveCloseFriend': '解除密友关系',
+    'CloseFriendService.ClaimCloseFriendReward': '密友奖励',
+    // 其他
+    'GiftCodeService.RedeemGiftCode': '兑换码',
 };
 
 // ============ 公共工具 ============
@@ -94,26 +177,45 @@ function isCurrency(value: unknown): value is LedgerCurrency {
     return CURRENCIES.includes(value as LedgerCurrency);
 }
 
+/** 是否为不可能引起货币变化的方法（只读查询、心跳、上报、标记已读等）。 */
+function isNonMonetaryMethod(methodName: string): boolean {
+    return READ_ONLY_METHOD.test(String(methodName || ''));
+}
+
+/**
+ * 方法名转中文归因。未登记的方法不再把 `XxxService.Method` 露给用户：
+ * 只读与心跳归为「其他变动」，真写操作按服务名给「XX操作」兜底。
+ */
 function describeMethod(serviceName: string, methodName: string): LedgerAttribution {
     const svc = String(serviceName || '').split('.').pop() || '';
     const method = `${svc}.${methodName || ''}`;
-    return { key: method, label: METHOD_LABELS[method] || method, method };
+    const known = METHOD_LABELS[method];
+    if (known) return { key: method, label: known, method };
+    if (isNonMonetaryMethod(methodName)) return { ...ATTRIBUTION_READ_ONLY_FALLBACK, method };
+    const service = SERVICE_LABELS[svc];
+    return { key: method, label: service ? `${service}操作` : ATTRIBUTION_READ_ONLY_FALLBACK.label, method };
 }
 
 /**
  * 推送不带原因，只能看它到达时网关上在处理哪些请求：服务端通常先推送物品变化再回包，
- * 所以优先取仍在等待回包的请求，其次取 2 秒内刚完成的请求；同一批里写操作优先于只读查询。
+ * 所以优先取仍在等待回包的请求，其次取 2 秒内刚完成的请求。
+ *
+ * 写操作优先于只读查询，且两个来源合并判断：后台巡检（AllLands / AllCells /
+ * GetIllustratedListV2 / AntiData）常常一直在 pending 里，若只按「pending 非空就取 pending」，
+ * 刚完成的收获、出售、领奖会被误记成「查询土地」。两者都没有写操作时才降级为服务端推送。
  */
 function pickAttribution(pending: RequestTrace[], recent: RequestTrace[], now: number): LedgerAttribution {
     const rank = (list: RequestTrace[]) => list
         .filter(item => item && item.methodName)
         .sort((a, b) => {
-            const readA = READ_ONLY_METHOD.test(a.methodName) ? 1 : 0;
-            const readB = READ_ONLY_METHOD.test(b.methodName) ? 1 : 0;
+            const readA = isNonMonetaryMethod(a.methodName) ? 1 : 0;
+            const readB = isNonMonetaryMethod(b.methodName) ? 1 : 0;
             return readA - readB || b.at - a.at;
         });
-    let chosen = rank(pending || []);
-    if (chosen.length === 0) chosen = rank((recent || []).filter(item => now - item.at <= RECENT_WINDOW_MS));
+    const writesOf = (list: RequestTrace[]) => rank(list).filter(item => !isNonMonetaryMethod(item.methodName));
+    const pendingWrites = writesOf(pending || []);
+    const recentWrites = writesOf((recent || []).filter(item => now - item.at <= RECENT_WINDOW_MS));
+    const chosen = pendingWrites.length > 0 ? pendingWrites : recentWrites;
     if (chosen.length === 0) return { ...ATTRIBUTION_SERVER_PUSH };
     const primary = describeMethod(chosen[0].serviceName, chosen[0].methodName);
     const candidates = chosen.slice(1, 4).map(item => describeMethod(item.serviceName, item.methodName).method!);
@@ -265,6 +367,21 @@ function summarize(entries: LedgerEntry[]): Record<string, CurrencySummary> {
     return summary;
 }
 
+/**
+ * 历史流水里可能存了裸英文方法名（旧兜底逻辑直接写 label = method）。
+ * 读取时按当前映射重新解析一次，避免修复后页面仍把 `XxxService.Yyy` 展示给用户；
+ * 同时把 reasonKey 归并到兜底键，防止多个只读接口在汇总里各占一行同名条目。
+ */
+function friendlyReason(entry: LedgerEntry): LedgerEntry {
+    const label = String(entry.reason || '');
+    if (!label || /[\u4e00-\u9fa5]/.test(label)) return entry;
+    const match = /^([A-Za-z0-9]+Service)\.([A-Za-z0-9_]+)$/.exec(label);
+    if (!match) return entry;
+    const resolved = describeMethod(match[1], match[2]);
+    if (resolved.label === label) return entry;
+    return { ...entry, reasonKey: resolved.key, reason: resolved.label };
+}
+
 function readLedger(accountId: string, query: LedgerQuery = {}) {
     const now = Number.isFinite(Number(query.now)) ? Number(query.now) : Date.now();
     const days = ledgerStore.clampInt(query.days, 1, RETENTION_DAYS, 1);
@@ -274,6 +391,7 @@ function readLedger(accountId: string, query: LedgerQuery = {}) {
 
     let entries: LedgerEntry[] = ledgerStore.readEntries(NAMESPACE, accountId, startKey, (entry: any) => isCurrency(entry.currency));
     if (currency) entries = entries.filter(entry => entry.currency === currency);
+    entries = entries.map(friendlyReason);
     entries.sort((a, b) => (b.ts - a.ts) || (b.id < a.id ? -1 : b.id > a.id ? 1 : 0));
 
     // 游标失效（超出保留期被清理、筛选范围变化等）时返回空页并标记 cursorInvalid，
@@ -299,6 +417,8 @@ module.exports = {
     accountKey,
     dateKeyOf,
     describeMethod,
+    friendlyReason,
+    isNonMonetaryMethod,
     observeBalance,
     observeDelta,
     pickAttribution,

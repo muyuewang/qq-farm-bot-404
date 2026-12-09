@@ -1,3 +1,5 @@
+// 货币流水账本：覆盖 core/src/services/currency-ledger.ts 的归因推断（写操作优先、只读与心跳忽略）
+// 与中文兜底（不再把 XxxService.Method 露给用户），对应 Issue #67。
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -13,6 +15,8 @@ const {
     accountKey,
     dateKeyOf,
     describeMethod,
+    friendlyReason,
+    isNonMonetaryMethod,
     observeBalance,
     observeDelta,
     pickAttribution,
@@ -188,17 +192,87 @@ test('推断原因：等待回包的写请求优先，其次 2 秒内完成的�
     const fromPending = pickAttribution(pending, [], 1100);
     assert.equal(fromPending.key, 'PlantService.Harvest');
     assert.equal(fromPending.label, '收获');
-    assert.deepEqual(fromPending.candidates, ['ShopService.BuyGoods', 'ItemService.Bag']);
+    // 只读的 Bag 不进候选：候选只列同批写操作，避免页面上出现无关接口
+    assert.deepEqual(fromPending.candidates, ['ShopService.BuyGoods']);
 
     const recent = [{ serviceName: 'gamepb.plantpb.PlantService', methodName: 'UpgradeLand', at: 1000 }];
     assert.equal(pickAttribution([], recent, 2900).label, '升级土地');
     assert.equal(pickAttribution([], recent, 3100).key, 'server_push');
 });
 
-test('未登记的方法原样显示服务与方法名', () => {
+test('后台巡检与心跳在 pending 时不能抢占刚完成的写操作', () => {
+    // Issue #67：延迟到达的推送正好撞上巡检，旧逻辑「pending 非空就取 pending」会把它记成查询土地
+    const pending = [
+        { serviceName: 'gamepb.acepb.AceService', methodName: 'AntiData', at: 1060 },
+        { serviceName: 'gamepb.plantpb.PlantService', methodName: 'AllLands', at: 1050 },
+        { serviceName: 'gamepb.illustratedpb.IllustratedService', methodName: 'GetIllustratedListV2', at: 1040 },
+        { serviceName: 'gamepb.homesteadpb.HomesteadService', methodName: 'AllCells', at: 1030 },
+    ];
+    const recent = [{ serviceName: 'gamepb.plantpb.PlantService', methodName: 'Harvest', at: 1000 }];
+    const attribution = pickAttribution(pending, recent, 1100);
+    assert.equal(attribution.key, 'PlantService.Harvest');
+    assert.equal(attribution.label, '收获');
+    assert.equal(attribution.candidates, undefined, '只剩唯一的写操作，不该再列只读候选');
+});
+
+test('只有只读请求与心跳时归为服务端推送，不暴露接口名', () => {
+    const pending = [
+        { serviceName: 'gamepb.acepb.AceService', methodName: 'AntiData', at: 1060 },
+        { serviceName: 'gamepb.plantpb.PlantService', methodName: 'AllLands', at: 1050 },
+    ];
+    const attribution = pickAttribution(pending, [], 1100);
+    assert.equal(attribution.key, 'server_push');
+    assert.equal(attribution.label, '服务端推送（无对应请求）');
+    assert.equal(attribution.method, undefined);
+});
+
+test('未登记的写方法给中文兜底，不再显示英文接口名', () => {
     assert.deepEqual(describeMethod('gamepb.ranchpb.RanchService', 'BuyAnimal'), {
-        key: 'RanchService.BuyAnimal', label: 'RanchService.BuyAnimal', method: 'RanchService.BuyAnimal',
+        key: 'RanchService.BuyAnimal', label: '牧场操作', method: 'RanchService.BuyAnimal',
     });
+    // 已登记的方法仍然使用精确名称
+    assert.equal(describeMethod('gamepb.illustratedpb.IllustratedService', 'ClaimAllRewardsV2').label, '图鉴奖励');
+    assert.equal(describeMethod('gamepb.collectionpb.CollectionService', 'UpgradeCollection').label, '藏品升星');
+    // 连服务名都没映射的未知服务退回统一兜底
+    assert.equal(describeMethod('gamepb.unknownpb.UnknownService', 'DoSomething').label, '其他变动（未匹配到对应请求）');
+});
+
+test('只读与心跳判定覆盖 Issue 列出的接口', () => {
+    for (const method of ['AllLands', 'GetIllustratedListV2', 'AllCells', 'AntiData',
+        'MarkCloseFriendInteractionsViewed', 'SetCloseFriendRemark', 'ClientReportProgress', 'RequestAd']) {
+        assert.equal(isNonMonetaryMethod(method), true, `${method} 不应作为货币变动原因`);
+    }
+    for (const method of ['Harvest', 'BuyGoods', 'Purchase', 'ClaimCollectionReward', 'RedeemGiftCode']) {
+        assert.equal(isNonMonetaryMethod(method), false, `${method} 是写操作，应参与归因`);
+    }
+});
+
+test('历史流水里的裸英文方法名读取时换成中文', () => {
+    reset();
+    const now = Date.now();
+    const legacy = method => ({ key: method, label: method, method });
+    observeBalance(ACCOUNT, 'gold', 1000, BUY, now);
+    observeBalance(ACCOUNT, 'gold', 900, legacy('PlantService.AllLands'), now);
+    observeBalance(ACCOUNT, 'gold', 800, legacy('AceService.AntiData'), now);
+    observeBalance(ACCOUNT, 'gold', 700, legacy('RanchService.BuyAnimal'), now);
+
+    const { entries, summary } = readLedger(ACCOUNT, { now });
+    assert.equal(entries[0].reason, '牧场操作');
+    assert.equal(entries[1].reason, '其他变动（未匹配到对应请求）');
+    assert.equal(entries[2].reason, '其他变动（未匹配到对应请求）');
+
+    // 多个只读接口要合并成一条汇总，而不是各占一行同名条目
+    const reasons = summary.gold.reasons;
+    assert.equal(reasons.filter(item => item.reason === '其他变动（未匹配到对应请求）').length, 1);
+    assert.equal(reasons.find(item => item.reason === '其他变动（未匹配到对应请求）').count, 2);
+    assert.ok(reasons.some(item => item.reason === '牧场操作'));
+
+    // 已经是中文的条目原样返回，不做二次改写
+    const modern = {
+        id: 'x', ts: now, currency: 'gold', delta: 1, balanceBefore: 1, balanceAfter: 2,
+        reasonKey: 'server_push', reason: '服务端推送（无对应请求）',
+    };
+    assert.equal(friendlyReason(modern), modern);
 });
 
 test('账号目录名只接受安全字符，其余哈希化', () => {

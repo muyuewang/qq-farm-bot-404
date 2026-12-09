@@ -57,7 +57,7 @@ function formatTime(ts: number) {
 
 function entryTitle(entry: LedgerEntry) {
   const lines = [`${entry.balanceBefore} → ${entry.balanceAfter}`]
-  // 未登记中文名的方法 reason 就等于 method，避免提示框里重复同一段文字
+  // 主列表显示中文归因，真实接口名只放在悬停提示里，便于排查但不再占据版面
   if (entry.method && entry.method !== entry.reason)
     lines.push(`请求: ${entry.method}`)
   if (entry.candidates?.length)
