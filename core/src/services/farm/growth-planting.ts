@@ -1,11 +1,12 @@
+import catalog from '../../gameConfig/GrowthPlantingTasks.json';
+
 const { toNum } = require('../../utils/utils');
 export {};
-const catalog = require('../../gameConfig/GrowthPlantingTasks.json');
 
 // Only explicitly verified planting tasks are eligible; never infer actions from live text.
 const definitions = new Map<number, { seedId: number; total: number }>(
     (Array.isArray(catalog && catalog.tasks) ? catalog.tasks : [])
-        .map((task: any) => [toNum(task && task.taskId), { seedId: toNum(task && task.seedId), total: toNum(task && task.total) }])
+        .map((task: any): [number, { seedId: number; total: number }] => [toNum(task && task.taskId), { seedId: toNum(task && task.seedId), total: toNum(task && task.total) }])
         .filter(([id, def]: [number, any]) => id > 0 && def.seedId > 0),
 );
 
