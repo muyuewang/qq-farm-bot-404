@@ -153,65 +153,58 @@ defineExpose({ refresh, switchView })
 
 <template>
   <section class="space-y-4">
-    <div class="rounded-lg bg-white p-4 shadow-sm dark:bg-gray-800">
-      <div class="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div class="min-w-0 flex flex-wrap items-center gap-3">
-          <div class="flex items-center gap-2">
-            <div class="text-2xl" :class="[icon]" :style="{ color: 'var(--theme-primary)' }" />
-            <h1 class="text-xl font-bold">
-              {{ title }}
-            </h1>
-          </div>
-          <slot
-            name="badges"
-            :state="state"
-            :unlocked="unlocked"
-            :resources="resources"
-          />
-        </div>
-
-        <div class="flex shrink-0 flex-wrap items-center gap-2">
-          <slot name="actions" :loading="loading" :disabled="!currentAccountId" />
-          <BaseButton class="w-24" variant="primary" :loading="loading" :disabled="!currentAccountId" @click="refresh()">
-            刷新
-          </BaseButton>
-        </div>
+    <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+      <div class="min-w-0 flex flex-wrap items-center gap-2">
+        <slot
+          name="badges"
+          :state="state"
+          :unlocked="unlocked"
+          :resources="resources"
+        />
       </div>
 
-      <div v-if="!currentAccountId" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
-        请先选择账号，再查看{{ title }}。
+      <div class="flex shrink-0 flex-wrap items-center gap-2">
+        <slot name="actions" :loading="loading" :disabled="!currentAccountId" />
+        <BaseButton variant="secondary" size="sm" :loading="loading" :disabled="!currentAccountId" @click="refresh()">
+          刷新
+        </BaseButton>
       </div>
+    </div>
 
-      <div v-else-if="loading && !loaded" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
-        正在进入牧场场景读取{{ viewLabel }}数据…
-      </div>
+    <div v-if="!currentAccountId" class="ui-subtle-panel p-8 text-center text-sm text-[var(--text-3)]">
+      请先选择账号，再查看{{ title }}。
+    </div>
 
-      <div v-else-if="error && !loaded" class="rounded-lg bg-red-50 p-8 text-center text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
+    <div v-else-if="loading && !loaded" class="ui-subtle-panel p-8 text-center text-sm text-[var(--text-3)]">
+      正在进入牧场场景读取{{ viewLabel }}数据…
+    </div>
+
+    <div v-else-if="error && !loaded" class="rounded-lg bg-[color-mix(in_srgb,var(--danger)_9%,transparent)] p-8 text-center text-sm text-[var(--danger)]">
+      {{ error }}
+    </div>
+
+    <div v-else-if="!loaded" class="ui-subtle-panel p-8 text-center text-sm text-[var(--text-3)]">
+      暂无{{ title }}数据，请点击刷新重新读取。
+    </div>
+
+    <div v-else-if="state && !unlocked" class="rounded-lg bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] p-8 text-center text-sm text-[var(--warning)]">
+      {{ state.reason || '牧场尚未解锁，请先在游戏中完成开启条件。' }}
+    </div>
+
+    <template v-else>
+      <div v-if="error" class="mb-3 rounded-lg bg-[color-mix(in_srgb,var(--danger)_9%,transparent)] px-4 py-3 text-sm text-[var(--danger)]">
         {{ error }}
       </div>
 
-      <div v-else-if="!loaded" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
-        暂无{{ title }}数据，请点击刷新重新读取。
+      <div v-if="refreshRequired" class="mb-3 rounded-lg bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] px-4 py-3 text-sm text-[var(--warning)]">
+        操作已完成，但后端未能回读最新牧场快照，请点击刷新核对结果。
       </div>
 
-      <div v-else-if="state && !unlocked" class="rounded-lg bg-amber-50 p-8 text-center text-sm text-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
-        {{ state.reason || '牧场尚未解锁，请先在游戏中完成开启条件。' }}
-      </div>
-
-      <template v-else>
-        <div v-if="error" class="mb-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
-          {{ error }}
-        </div>
-
-        <div v-if="refreshRequired" class="mb-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
-          操作已完成，但后端未能回读最新牧场快照，请点击刷新核对结果。
-        </div>
-
-        <div
-          v-if="pending.length"
-          class="mb-3 border border-amber-200 rounded-xl bg-amber-50 px-4 py-3 space-y-2 dark:border-amber-900/60 dark:bg-amber-900/20"
-        >
-          <p class="text-sm text-amber-800 font-medium dark:text-amber-200">
+      <div
+        v-if="pending.length"
+        class="mb-3 border border-amber-200 rounded-xl bg-amber-50 px-4 py-3 space-y-2 dark:border-amber-900/60 dark:bg-amber-900/20"
+      >
+        <p class="text-sm text-amber-800 font-medium dark:text-amber-200">
             {{ pending.length }} 笔操作结果待核对
           </p>
           <p class="text-xs text-amber-700 leading-5 dark:text-amber-300">
@@ -262,7 +255,6 @@ defineExpose({ refresh, switchView })
           />
         </div>
       </template>
-    </div>
 
     <RanchQuoteDialog
       :show="!!request"

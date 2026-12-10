@@ -30,10 +30,10 @@ function balanceText(item: any) {
 <template>
   <article class="min-h-[216px] min-w-0 flex flex-col overflow-hidden border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
     <div class="relative grid h-24 place-items-center bg-gray-50 dark:bg-gray-900/40">
-      <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[10px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">
+      <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">
         #{{ item.itemId }}
       </span>
-      <span class="absolute right-0 top-0 rounded-bl-lg bg-purple-50 px-2 py-0.5 text-[10px] text-purple-700 font-semibold dark:bg-purple-900/20 dark:text-purple-300">
+      <span class="absolute right-0 top-0 rounded-bl-lg bg-purple-50 px-2 py-0.5 text-[11px] text-purple-700 font-semibold dark:bg-purple-900/20 dark:text-purple-300">
         {{ statusLabel }}
       </span>
       <img v-if="item.image" :src="item.image" :alt="item.name" class="max-h-14 max-w-14 object-contain">
@@ -49,10 +49,10 @@ function balanceText(item: any) {
       <div class="mt-1 text-center text-xs text-amber-600 font-semibold dark:text-amber-400">
         {{ item.isFree ? L.free : `${formatCurrencyAmountByLabel(item.price, item.currencyName)} ${item.currencyName}` }}
       </div>
-      <div v-if="item.originalPrice && item.originalPrice > item.price" class="text-center text-[11px] text-gray-400 line-through">
+      <div v-if="item.originalPrice && item.originalPrice > item.price" class="text-center text-[12px] text-gray-400 line-through">
         {{ formatCurrencyAmountByLabel(item.originalPrice, item.currencyName) }}
       </div>
-      <div class="mt-2 text-[11px] text-gray-500 leading-5 dark:text-gray-400">
+      <div class="mt-2 text-[12px] text-gray-500 leading-5 dark:text-gray-400">
         <div class="truncate">
           {{ item.currencyName }}余额 {{ balanceText(item) }}
         </div>
@@ -60,7 +60,7 @@ function balanceText(item: any) {
           限购 {{ item.limitCount }} · 剩余 {{ item.remainingPurchaseCount }}
         </div>
       </div>
-      <p class="line-clamp-2 mt-1 text-[11px] text-gray-500 leading-5 dark:text-gray-400">
+      <p class="line-clamp-2 mt-1 text-[12px] text-gray-500 leading-5 dark:text-gray-400">
         {{ hint }}
       </p>
       <BaseButton

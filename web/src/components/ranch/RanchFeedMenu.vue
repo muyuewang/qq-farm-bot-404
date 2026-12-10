@@ -166,7 +166,7 @@ function submit() {
       <div class="feed-control-cell feed-control-cell--hint min-w-0">
         <span class="feed-control-label text-sm font-medium text-gray-700 dark:text-gray-300">{{ bucketLabel }}罐头使用时机</span>
         <BaseSelect v-model="feedStage" :options="RANCH_FEED_STAGE_OPTIONS" :disabled="busy" :placeholder="`${bucketLabel}罐头使用时机`" />
-        <p class="feed-control-hint truncate text-[11px]" :title="stageHint" :style="{ color: 'var(--muted-text)' }">
+        <p class="feed-control-hint truncate text-[12px]" :title="stageHint" :style="{ color: 'var(--muted-text)' }">
           {{ stageHint }}
         </p>
       </div>
@@ -185,7 +185,7 @@ function submit() {
       >
         喂养 {{ feedable.length }} 只
       </BaseButton>
-      <span v-if="limitedBlocked && bucketKind === 'normal'" class="rounded bg-blue-50 px-2 py-0.5 text-[11px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">
+      <span v-if="limitedBlocked && bucketKind === 'normal'" class="rounded bg-blue-50 px-2 py-0.5 text-[12px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">
         {{ limitedBlocked }} 只仅限有机罐头，已排除
       </span>
       <span v-if="feedHint" class="text-xs text-amber-600 dark:text-amber-400">

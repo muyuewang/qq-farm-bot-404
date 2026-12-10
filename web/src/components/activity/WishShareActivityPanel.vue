@@ -247,7 +247,7 @@ function milestoneState(state: number) {
             <img v-if="reward.image" :src="reward.image" :alt="reward.itemName" class="h-9 w-9 shrink-0 object-contain">
             <span v-else class="i-carbon-gift text-xl text-gray-400" />
             <div class="min-w-0">
-              <div class="text-[11px] text-gray-500 dark:text-gray-400">
+              <div class="text-[12px] text-gray-500 dark:text-gray-400">
                 第 {{ reward.dayId }} 日
               </div>
               <div class="truncate text-xs text-gray-800 font-medium dark:text-gray-200" :title="itemText(reward)">

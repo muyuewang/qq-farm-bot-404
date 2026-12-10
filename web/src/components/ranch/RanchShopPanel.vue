@@ -77,13 +77,13 @@ function requestBuy(good: any) {
 
     <template v-else>
       <div class="flex flex-wrap items-center gap-2">
-        <div class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+        <div class="segmented">
           <button
             v-for="tab in SHOP_TABS"
             :key="tab.value"
-            class="min-w-24 rounded-md px-3 text-sm font-medium transition"
-            :class="shopId === tab.value ? 'text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'"
-            :style="shopId === tab.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
+            class="segmented-item"
+            :class="{ 'is-active': shopId === tab.value }"
+            :aria-pressed="shopId === tab.value"
             @click="emit('shopId', tab.value)"
           >
             {{ tab.label }}
@@ -120,7 +120,7 @@ function requestBuy(good: any) {
             </div>
           </div>
 
-          <div class="mt-2 flex min-h-5 flex-wrap content-start items-center gap-1.5 text-[11px]">
+          <div class="mt-2 flex min-h-5 flex-wrap content-start items-center gap-1.5 text-[12px]">
             <span v-if="good.requiredLevel !== null" class="rounded bg-gray-50 px-1.5 py-0.5 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
               需 Lv.{{ good.requiredLevel }}
             </span>
@@ -158,7 +158,7 @@ function requestBuy(good: any) {
             <BaseButton variant="primary" size="sm" :disabled="!canBuy(good)" @click="requestBuy(good)">
               购买
             </BaseButton>
-            <span class="rounded-md bg-gray-50 px-2 py-1 text-[11px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+            <span class="rounded-md bg-gray-50 px-2 py-1 text-[12px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
               共 {{ unitTotal(good, countOf(good.id, maxCount(good))) }} {{ good.price.name }}
             </span>
           </div>

@@ -92,7 +92,13 @@ test('牧场概览随主内容区滚动，卡片与背包保持整齐栅格', ()
   assert.match(bagPanel, /sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4/, '背包卡片必须用等宽栅格对齐')
 })
 
-test('三处工具栏页签不再用固定宽度和截断外壳', () => {
+test('工具栏页签统一成分段控件，不再用固定宽度和截断外壳', () => {
+  // 换行、不收缩、不截断这三条现在由 tokens.css 的 .segmented / .segmented-item 保证，
+  // 页面只负责套用同一套类名，不再各自拼一份衬壳。
+  const tokens = read('../src/styles/tokens.css')
+  assert.match(tokens, /\.segmented \{[^}]*flex-wrap: wrap/, '分段控件壳必须允许换行')
+  assert.match(tokens, /\.segmented-item \{[^}]*flex: 0 0 auto/, '分段项必须自适应宽度')
+  assert.match(tokens, /\.segmented-item \{[^}]*white-space: nowrap/, '分段项不能截断文字')
   for (const [name, source] of [
     ['Illustrated.vue', illustratedPage],
     ['ShopTabToolbar.vue', shopToolbar],
@@ -100,8 +106,10 @@ test('三处工具栏页签不再用固定宽度和截断外壳', () => {
   ]) {
     assert.doesNotMatch(source, /h-9 inline-flex[^\n]*overflow-hidden/, `${name} 页签壳仍会截断`)
     assert.doesNotMatch(source, /class="w-(24|28|32)"/, `${name} 仍有固定宽度按钮`)
-    assert.match(source, /inline-flex max-w-full flex-wrap gap-0\.5/, `${name} 页签壳未改成可换行`)
-    assert.match(source, /shrink-0 whitespace-nowrap/, `${name} 按钮未改成自适应宽度`)
+    assert.ok(
+      /class="segmented"/.test(source) || /<SegmentedTabs/.test(source),
+      `${name} 未使用统一分段控件`,
+    )
   }
 })
 
@@ -153,13 +161,13 @@ test('牧场活动与图鉴卡片统一为等宽栅格和贴底动作区', () =>
   assert.match(ranchActivitiesPanel, /mt-auto w-full pt-2/, '活动页按钮未贴底')
   assert.equal((ranchIllustratedPanel.match(/mt-auto min-h-5 flex flex-wrap/g) || []).length, 2, '巨大与动物图鉴都要预留标签行')
   assert.doesNotMatch(ranchIllustratedPanel, /h-9 inline-flex[^\n]*overflow-hidden/, '图鉴页签仍会截断')
-  assert.match(ranchIllustratedPanel, /inline-flex max-w-full flex-wrap gap-0\.5/)
+  assert.match(ranchIllustratedPanel, /class="segmented"/)
 })
 
 test('藏品栅格与宠物页不再钉死视口高度', () => {
   assert.doesNotMatch(collectionsPanel, /h-9 inline-flex[^\n]*overflow-hidden/)
-  // 筛选工具栏随统一头部移到图鉴页，两本书共用同一套段控件
-  assert.match(illustratedPage, /inline-flex max-w-full flex-wrap gap-0\.5/, '藏品筛选页签仍用固定宽壳')
+  // 筛选工具栏随统一头部移到图鉴页，两本书共用同一个分段控件组件
+  assert.match(illustratedPage, /<SegmentedTabs/, '藏品筛选页签未复用统一分段控件')
   assert.match(collectionsPanel, /grid mt-3 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6/, '藏品栅格必须与图鉴页列数一致')
   assert.match(illustratedPage, /grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6/, '图鉴页栅格必须与藏品册列数一致')
   assert.match(collectionItemCard, /h-full min-h-\[228px\]/, '藏品卡片未撑满栅格')
@@ -182,8 +190,8 @@ test('场景是全局状态，菜单和页面一起切', () => {
   assert.doesNotMatch(sceneSwitch, /api\.|\$fetch|axios/)
   assert.match(layout, /<SceneSwitch \/>/)
 
-  // 换场景时整站换皮，避免用户以为还停在原来那个助手里。
-  assert.match(layout, /SCENE_BRAND\.ranch\.title/)
+  // 换场景时整站换皮：品牌在侧栏，顶栏跟着菜单换成当前页标题。
+  assert.match(layout, /menuRoutes\.find/, '顶栏标题应来自菜单定义')
   assert.match(sidebar, /SCENE_BRAND/)
 
   for (const [name, source] of SCENE_PAGES) {

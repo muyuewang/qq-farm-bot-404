@@ -95,7 +95,7 @@ function previewRewards(items?: HeluDrawReward[]) {
       >
         <div class="relative grid h-24 place-items-center bg-gray-50 dark:bg-gray-900/40">
           <span
-            class="absolute left-0 top-0 rounded-br-lg px-2 py-1 text-[10px] font-semibold"
+            class="absolute left-0 top-0 rounded-br-lg px-2 py-1 text-[11px] font-semibold"
             :class="term.claimable ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-300'"
           >
             {{ term.statusLabel }}
@@ -115,7 +115,7 @@ function previewRewards(items?: HeluDrawReward[]) {
           <div class="truncate text-sm text-gray-900 font-semibold dark:text-gray-100">
             {{ term.title || `${T.termPrefix} ${term.id}` }}
           </div>
-          <div class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+          <div class="mt-1 text-[12px] text-gray-500 dark:text-gray-400">
             {{ formatTime(term.startTime) }} - {{ formatTime(term.endTime) }}
           </div>
 
@@ -131,11 +131,11 @@ function previewRewards(items?: HeluDrawReward[]) {
                 :alt="rewardName(item)"
                 class="h-4 w-4 object-contain"
               >
-              <span v-else class="text-[10px] text-gray-500">{{ rewardName(item).slice(0, 1) }}</span>
+              <span v-else class="text-[11px] text-gray-500">{{ rewardName(item).slice(0, 1) }}</span>
             </span>
           </div>
 
-          <div class="line-clamp-2 mt-2 text-[11px] text-gray-500 leading-5 dark:text-gray-400">
+          <div class="line-clamp-2 mt-2 text-[12px] text-gray-500 leading-5 dark:text-gray-400">
             {{ T.reward }}: {{ rewardSummary(term.rewards) }}
           </div>
 

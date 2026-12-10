@@ -75,14 +75,14 @@ function secondsOf(good: any) {
         :key="bucket.key"
         class="border border-gray-200 rounded-xl bg-white px-3 py-2 shadow-sm dark:border-gray-700 dark:bg-gray-800"
       >
-        <p class="text-[11px] text-gray-500 dark:text-gray-400">
+        <p class="text-[12px] text-gray-500 dark:text-gray-400">
           {{ bucket.label }}
         </p>
         <p class="mt-0.5 truncate text-sm font-semibold" :style="{ color: 'var(--theme-primary)' }">
           {{ bucket.value }}
         </p>
       </div>
-      <div class="col-span-2 border border-gray-200 rounded-xl bg-gray-50 px-3 py-2 text-[11px] text-gray-500 leading-5 lg:col-span-4 sm:col-span-4 dark:border-gray-700 dark:bg-gray-900/40">
+      <div class="col-span-2 border border-gray-200 rounded-xl bg-gray-50 px-3 py-2 text-[12px] text-gray-500 leading-5 lg:col-span-4 sm:col-span-4 dark:border-gray-700 dark:bg-gray-900/40">
         罐头桶记录的是可加速总时长：投喂动物时只扣除它当前阶段的剩余生长时间，精确到秒；限制罐头的动物只能用有机罐头。
       </div>
     </div>
@@ -93,13 +93,13 @@ function secondsOf(good: any) {
 
     <template v-else>
       <div class="flex flex-wrap items-center gap-2">
-        <div class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+        <div class="segmented">
           <button
             v-for="tab in SLOT_TABS"
             :key="tab.value"
-            class="min-w-28 rounded-md px-3 text-sm font-medium transition"
-            :class="slotType === tab.value ? 'text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'"
-            :style="slotType === tab.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
+            class="segmented-item"
+            :class="{ 'is-active': slotType === tab.value }"
+            :aria-pressed="slotType === tab.value"
             @click="emit('slotType', tab.value)"
           >
             {{ tab.label }}
@@ -134,7 +134,7 @@ function secondsOf(good: any) {
             </div>
           </div>
 
-          <div class="mt-2 flex min-h-5 flex-wrap content-start items-center gap-1.5 text-[11px]">
+          <div class="mt-2 flex min-h-5 flex-wrap content-start items-center gap-1.5 text-[12px]">
             <span class="rounded bg-gray-50 px-1.5 py-0.5 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
               {{ good.free ? '限免领取' : `${formatQuantity(good.price.count)} ${good.price.name}` }}
             </span>

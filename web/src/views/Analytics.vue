@@ -3,6 +3,8 @@ import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import api from '@/api'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
+import EmptyState from '@/components/ui/EmptyState.vue'
+import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
 import { useAccountStore } from '@/stores/account'
 import { usePlantBlacklistStore } from '@/stores/plant-blacklist'
 import { useStatusStore } from '@/stores/status'
@@ -25,6 +27,11 @@ const batchLoading = ref(false)
 let analyticsRequestId = 0
 
 const activeTab = ref('crops')
+const tabOptions = computed(() => [
+  { value: 'crops', label: '全部作物', icon: 'i-carbon-sprout', count: list.value.length },
+  { value: 'blacklist', label: '黑名单', icon: 'i-carbon-subtract-alt', count: blacklist.value.length },
+  { value: 'strategy', label: '种植策略', icon: 'i-carbon-chart-line', count: 0 },
+])
 
 const strategyLevel = ref(1)
 
@@ -328,63 +335,26 @@ function formatGrowTime(seconds: any) {
 
 <template>
   <div class="space-y-4">
-    <div class="flex gap-2 border-b border-gray-200 dark:border-gray-700">
-      <button
-        class="border-b-2 px-4 py-2 text-sm font-medium transition-colors"
-        :class="activeTab === 'crops'
-          ? 'border-blue-500 text-blue-600 dark:border-blue-400 dark:text-blue-400'
-          : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"
-        @click="activeTab = 'crops'"
-      >
-        <div class="flex items-center space-x-2">
-          <div class="i-carbon-sprout h-6 w-6 flex items-center justify-center text-lg" />
-          <span>全部作物</span>
-          <span v-if="list.length" class="ml-1 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700 dark:bg-green-900/50 dark:text-green-300">
-            {{ list.length }}
-          </span>
-        </div>
-      </button>
-      <button
-        class="border-b-2 px-4 py-2 text-sm font-medium transition-colors"
-        :class="activeTab === 'blacklist'
-          ? 'border-blue-500 text-blue-600 dark:border-blue-400 dark:text-blue-400'
-          : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"
-        @click="activeTab = 'blacklist'"
-      >
-        <div class="flex items-center space-x-2">
-          <div class="i-carbon-subtract-alt h-6 w-6 flex items-center justify-center text-lg" />
-          <span>黑名单</span>
-          <span v-if="blacklist.length" class="ml-1 rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700 dark:bg-red-900/50 dark:text-red-300">
-            {{ blacklist.length }}
-          </span>
-        </div>
-      </button>
-      <button
-        class="border-b-2 px-4 py-2 text-sm font-medium transition-colors"
-        :class="activeTab === 'strategy'
-          ? 'border-blue-500 text-blue-600 dark:border-blue-400 dark:text-blue-400'
-          : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"
-        @click="activeTab = 'strategy'"
-      >
-        <div class="flex items-center space-x-2">
-          <div class="i-carbon-chart-line h-6 w-6 flex items-center justify-center text-lg" />
-          <span>种植策略</span>
-        </div>
-      </button>
-    </div>
+    <SegmentedTabs v-model="activeTab" :options="tabOptions" aria-label="分析分区" />
 
     <div>
       <div v-if="loading" class="flex justify-center py-12">
-        <div class="i-svg-spinners-90-ring-with-bg text-4xl text-blue-500" />
+        <div class="i-svg-spinners-90-ring-with-bg text-4xl text-[var(--theme-primary)]" />
       </div>
 
-      <div v-else-if="!currentAccountId" class="rounded-lg bg-white p-8 text-center text-gray-500 shadow dark:bg-gray-800">
-        请选择账号后查看数据分析
-      </div>
+      <EmptyState
+        v-else-if="!currentAccountId"
+        icon="i-carbon-user-avatar"
+        title="请选择账号"
+        description="选择账号后查看数据分析。"
+      />
 
-      <div v-else-if="list.length === 0" class="rounded-lg bg-white p-8 text-center text-gray-500 shadow dark:bg-gray-800">
-        暂无数据
-      </div>
+      <EmptyState
+        v-else-if="list.length === 0"
+        icon="i-carbon-chart-column"
+        title="暂无数据"
+        description="运行账号并完成一轮巡查后，这里会展示作物与收益统计。"
+      />
 
       <div v-else-if="activeTab === 'crops'" class="space-y-4">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -406,7 +376,7 @@ function formatGrowTime(seconds: any) {
                 v-model="searchKeyword"
                 type="text"
                 placeholder="搜索作物..."
-                class="w-full border border-gray-300 rounded-lg bg-white py-2 pl-10 pr-4 text-sm sm:w-64 dark:border-gray-600 focus:border-blue-500 dark:bg-gray-700 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                class="w-full border border-gray-300 rounded-lg bg-white py-2 pl-10 pr-4 text-sm sm:w-64 dark:border-gray-600 focus:border-[var(--theme-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--theme-primary)]"
               >
             </div>
             <div v-if="list.length" class="text-sm text-gray-500">
@@ -542,8 +512,8 @@ function formatGrowTime(seconds: any) {
                             <span v-if="blacklist.includes(item.seedId)" class="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-400">黑名单</span>
                           </div>
                           <div class="mt-0.5 flex items-center gap-1.5">
-                            <span class="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 font-medium dark:bg-gray-700">Lv{{ formatLv(item.level) }}</span>
-                            <span class="text-[10px] text-gray-400">ID:{{ item.seedId }}</span>
+                            <span class="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-500 font-medium dark:bg-gray-700">Lv{{ formatLv(item.level) }}</span>
+                            <span class="text-[11px] text-gray-400">ID:{{ item.seedId }}</span>
                           </div>
                         </div>
                       </div>
@@ -693,7 +663,7 @@ function formatGrowTime(seconds: any) {
                 type="number"
                 min="1"
                 max="100"
-                class="w-16 border border-gray-300 rounded-lg bg-white px-3 py-1.5 text-center text-sm outline-none dark:border-gray-600 focus:border-blue-400 dark:bg-gray-700 dark:text-gray-200"
+                class="w-16 border border-gray-300 rounded-lg bg-white px-3 py-1.5 text-center text-sm outline-none dark:border-gray-600 focus:border-[var(--theme-primary)]"
               >
             </div>
           </div>

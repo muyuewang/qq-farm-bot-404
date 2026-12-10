@@ -82,7 +82,7 @@ useModalFocus(() => updateStore.modalOpen, surface, close)
           <span class="text-sm font-medium tabular-nums" :class="{ 'text-emerald-600 dark:text-emerald-400': hasUpdate }">
             {{ status.latestShort || '未知' }}
           </span>
-          <span class="ml-auto text-[11px] text-gray-400">检查于 {{ checkedText }}</span>
+          <span class="ml-auto text-[12px] text-gray-400">检查于 {{ checkedText }}</span>
         </div>
 
         <div v-if="running" class="mt-4">
@@ -126,7 +126,7 @@ useModalFocus(() => updateStore.modalOpen, surface, close)
                 {{ item }}
               </li>
             </ul>
-            <p class="mt-3 text-[11px] text-amber-700 leading-5 dark:text-amber-300">
+            <p class="mt-3 text-[12px] text-amber-700 leading-5 dark:text-amber-300">
               更新会重建容器并短暂中断服务。微信账号的登录 Code 是一次性的，更新后需要重新扫码。
             </p>
           </template>

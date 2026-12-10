@@ -112,21 +112,25 @@ onBeforeUnmount(() => clearInterval(countdown))
 </script>
 
 <template>
-  <div class="login-root h-full w-full overflow-auto" :style="{ color: 'var(--theme-text)' }">
-    <div class="mx-auto max-w-md min-h-full flex flex-col justify-center gap-6 px-5 py-10">
+  <div class="login-root h-full w-full overflow-auto">
+    <div class="login-halo" aria-hidden="true" />
+
+    <div class="relative mx-auto max-w-sm min-h-full flex flex-col justify-center gap-7 px-5 py-10">
       <header class="flex flex-col items-center gap-3 text-center">
-        <div class="h-14 w-14 flex items-center justify-center overflow-hidden rounded-2xl shadow-sm ring-1 ring-white/40">
+        <div class="login-mark">
           <img src="/icon.png" :alt="`${brandTitle}图标`" class="h-full w-full object-cover">
         </div>
-        <h1 class="text-xl font-bold sm:text-2xl">
-          {{ brandTitle }}
-        </h1>
-        <p class="text-sm" :style="{ color: 'var(--muted-text)' }">
-          登录后可继续管理农场账号与自动化任务
-        </p>
+        <div>
+          <h1 class="text-[1.375rem] text-[var(--text-1)] font-semibold tracking-tight">
+            {{ brandTitle }}
+          </h1>
+          <p class="mt-1.5 text-[var(--text-meta)] text-[var(--text-3)]">
+            登录后管理农场账号与自动化任务
+          </p>
+        </div>
       </header>
 
-      <section class="ui-card-elevated rounded-2xl p-5 sm:p-6">
+      <section class="ui-card-elevated p-5 sm:p-6">
         <form class="flex flex-col gap-4" @submit.prevent="submit">
           <BaseInput
             v-model="username"
@@ -144,32 +148,31 @@ onBeforeUnmount(() => clearInterval(countdown))
             :disabled="submitting"
           />
 
-          <p v-if="errorMessage" role="alert" class="text-sm text-red-600 dark:text-red-400">
+          <p v-if="errorMessage" role="alert" class="rounded-lg bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-3 py-2 text-[0.8125rem] text-[var(--danger)]">
             {{ errorMessage }}{{ blockedRemaining > 0 ? `（剩余 ${blockedText}）` : '' }}
           </p>
-          <p v-else-if="changeMessage" class="text-sm text-green-700 dark:text-green-400">
+          <p v-else-if="changeMessage" class="rounded-lg bg-[color-mix(in_srgb,var(--success)_10%,transparent)] px-3 py-2 text-[0.8125rem] text-[var(--success)]">
             {{ changeMessage }}
           </p>
 
-          <BaseButton type="submit" :loading="submitting" :disabled="!canSubmit" block>
+          <BaseButton type="submit" size="lg" :loading="submitting" :disabled="!canSubmit" block>
             登录
           </BaseButton>
           <button
             v-if="!showPasswordForm"
             type="button"
-            class="text-sm"
-            :style="{ color: 'var(--theme-primary)' }"
+            class="text-[0.8125rem] text-[var(--theme-primary)] hover:underline"
             @click="showPasswordForm = true; changeMessage = ''"
           >
             修改密码
           </button>
         </form>
 
-        <form v-if="showPasswordForm" class="mt-5 flex flex-col gap-4 border-t border-gray-100 pt-5 dark:border-gray-700" @submit.prevent="changePassword">
-          <p class="text-sm font-medium">
+        <form v-if="showPasswordForm" class="mt-5 flex flex-col gap-4 border-t border-[var(--surface-border)] pt-5" @submit.prevent="changePassword">
+          <p class="text-sm text-[var(--text-1)] font-medium">
             修改登录密码
           </p>
-          <p v-if="!changeMessage" class="text-xs -mt-2" :style="{ color: 'var(--muted-text)' }">
+          <p v-if="!changeMessage" class="text-xs text-[var(--text-3)] -mt-2">
             首次登录默认仍是出厂密码，建议先修改；修改成功后需要用新密码重新登录。
           </p>
           <BaseInput
@@ -197,12 +200,37 @@ onBeforeUnmount(() => clearInterval(countdown))
           </div>
         </form>
       </section>
+
+      <p class="text-center text-xs text-[var(--text-3)]">
+        登录凭证只保存在本机浏览器
+      </p>
     </div>
   </div>
 </template>
 
 <style scoped>
 .login-root {
+  position: relative;
   background: var(--app-bg);
+}
+
+.login-halo {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 32rem at 50% -12%, color-mix(in srgb, var(--theme-primary) 16%, transparent), transparent 70%);
+}
+
+.login-mark {
+  display: flex;
+  height: 3.5rem;
+  width: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--theme-gradient);
+  box-shadow: var(--shadow-2);
 }
 </style>

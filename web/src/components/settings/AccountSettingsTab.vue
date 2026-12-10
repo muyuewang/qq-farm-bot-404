@@ -52,7 +52,7 @@ function accountAvatar(acc: any) {
 <template>
   <div class="space-y-4">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <h3 class="text-lg text-gray-900 font-bold dark:text-gray-100">
+      <h3 class="t-section-title">
         账号管理
       </h3>
       <div class="flex flex-wrap gap-2">
@@ -128,7 +128,7 @@ function accountAvatar(acc: any) {
               <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
                 <span
                   v-if="acc.platform"
-                  class="rounded px-1.5 py-0.5 text-[10px] font-medium leading-tight"
+                  class="rounded px-1.5 py-0.5 text-[11px] font-medium leading-tight"
                   :class="getPlatformClass(acc.platform)"
                 >
                   {{ getPlatformLabel(acc.platform) }}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/api'
 import AdminSystemPanel from '@/components/admin/AdminSystemPanel.vue'
@@ -9,6 +9,7 @@ import AccountSettingsTab from '@/components/settings/AccountSettingsTab.vue'
 import OfflineReminderCard from '@/components/settings/OfflineReminderCard.vue'
 import WxKickoutReloginCard from '@/components/settings/WxKickoutReloginCard.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
 import { useAccountSettings } from '@/composables/settings/useAccountSettings'
 import { useAutomationSettings } from '@/composables/settings/useAutomationSettings'
 import { useStrategySettings } from '@/composables/settings/useStrategySettings'
@@ -44,17 +45,9 @@ function getInitialSettingsTab(): SettingsTabKey {
 }
 
 const activeTab = ref<SettingsTabKey>(getInitialSettingsTab())
-const settingsTabsNav = ref<HTMLElement | null>(null)
-
-async function scrollActiveTabIntoView() {
-  await nextTick()
-  const button = settingsTabsNav.value?.querySelector<HTMLElement>(`[data-settings-tab="${activeTab.value}"]`)
-  button?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
-}
 
 watch(activeTab, (newTab) => {
   localStorage.setItem('settings-active-tab', newTab)
-  void scrollActiveTabIntoView()
 })
 
 const tabs = [
@@ -63,6 +56,14 @@ const tabs = [
   { key: 'notification', label: '离线设置', icon: 'i-carbon-notification' },
   { key: 'system', label: '系统配置', icon: 'i-carbon-settings-services' },
 ] as const
+
+const tabOptions = tabs.map(tab => ({ value: tab.key, label: tab.label, icon: tab.icon }))
+const activeTabModel = computed({
+  get: () => activeTab.value,
+  set: (value: string | number) => {
+    activeTab.value = value as SettingsTabKey
+  },
+})
 
 const modalVisible = ref(false)
 const modalConfig = ref({
@@ -248,39 +249,19 @@ onMounted(async () => {
     syncLocalAutomationSettings()
     syncLocalOfflineSettings()
   }
-  await scrollActiveTabIntoView()
 })
 </script>
 
 <template>
-  <div class="settings-page">
-    <div class="mb-4">
-      <h1 class="text-2xl text-gray-900 font-bold dark:text-gray-100">
-        设置
-      </h1>
-    </div>
+  <div class="space-y-4">
+    <SegmentedTabs
+      v-model="activeTabModel"
+      :options="tabOptions"
+      aria-label="设置分区"
+    />
 
-    <div class="border border-gray-200 rounded-lg bg-white shadow dark:border-gray-700 dark:bg-gray-800">
-      <div class="border-b border-gray-200 dark:border-gray-700">
-        <nav ref="settingsTabsNav" class="flex gap-1 overflow-x-auto p-2">
-          <button
-            v-for="tab in tabs"
-            :key="tab.key"
-            :data-settings-tab="tab.key"
-            class="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-medium transition-all"
-            :class="activeTab === tab.key
-              ? 'text-white shadow-sm'
-              : 'text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700'"
-            :style="activeTab === tab.key ? { backgroundColor: 'var(--theme-primary)' } : {}"
-            @click="activeTab = tab.key"
-          >
-            <div :class="tab.icon" />
-            {{ tab.label }}
-          </button>
-        </nav>
-      </div>
-
-      <div class="p-4">
+    <div class="ui-card overflow-hidden">
+      <div class="p-4 sm:p-5">
         <!-- 账号管理 -->
         <AccountSettingsTab
           v-if="activeTab === 'account'"
@@ -333,10 +314,10 @@ onMounted(async () => {
         <div v-else-if="activeTab === 'notification'" class="space-y-4">
           <div class="flex items-center justify-between">
             <div>
-              <h3 class="text-lg text-gray-900 font-bold dark:text-gray-100">
+              <h3 class="t-section-title">
                 离线设置
               </h3>
-              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              <p class="mt-1 text-[var(--text-meta)] text-[var(--text-3)]">
                 配置账号离线后的通知渠道、消息内容与自动连回策略。
               </p>
             </div>
@@ -364,12 +345,12 @@ onMounted(async () => {
         </div>
 
         <div v-else-if="activeTab === 'system'" class="space-y-5">
-          <div class="sticky top-0 z-10 flex items-center justify-between border border-gray-200 rounded-xl bg-white/95 p-4 shadow-sm backdrop-blur dark:border-gray-700 dark:bg-gray-800/95">
+          <div class="sticky top-0 z-10 flex items-center justify-between border border-[var(--surface-border)] rounded-xl bg-[var(--surface-1)] p-4 shadow-[var(--shadow-1)]">
             <div>
-              <h3 class="text-lg text-gray-900 font-bold dark:text-gray-100">
+              <h3 class="t-section-title">
                 系统配置
               </h3>
-              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              <p class="mt-1 text-[var(--text-meta)] text-[var(--text-3)]">
                 统一管理全局连接参数。
               </p>
             </div>

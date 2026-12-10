@@ -73,7 +73,7 @@ function formatDateTime(seconds?: number) {
             <div class="truncate font-semibold">
               {{ activity?.weather?.rainstorm ? '雷雨中' : '非雷雨' }}
             </div>
-            <div v-if="activity?.weather?.endTime" class="truncate text-[11px] text-white/55">
+            <div v-if="activity?.weather?.endTime" class="truncate text-[12px] text-white/55">
               至 {{ formatDateTime(activity.weather.endTime) }}
             </div>
           </div>

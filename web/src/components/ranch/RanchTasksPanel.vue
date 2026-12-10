@@ -80,13 +80,13 @@ function noteOf(task: any) {
 
     <template v-else>
       <div class="flex flex-wrap items-center gap-2">
-        <div class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+        <div class="segmented">
           <button
             v-for="row in TABS"
             :key="row.value"
-            class="min-w-20 rounded-md px-3 text-sm font-medium transition"
-            :class="tab === row.value ? 'text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'"
-            :style="tab === row.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
+            class="segmented-item"
+            :class="{ 'is-active': tab === row.value }"
+            :aria-pressed="tab === row.value"
             @click="tab = row.value"
           >
             {{ row.label }}
@@ -137,13 +137,13 @@ function noteOf(task: any) {
                 <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
                   <div class="h-full rounded-full" :style="{ width: `${task.percent}%`, backgroundColor: 'var(--theme-primary)' }" />
                 </div>
-                <span class="shrink-0 text-[11px] text-gray-500">
+                <span class="shrink-0 text-[12px] text-gray-500">
                   {{ task.known ? `${task.progress} / ${task.total}` : `${task.progress} / 分母未下发` }}
                 </span>
               </div>
             </div>
             <span
-              class="shrink-0 rounded-lg px-2 py-1 text-[11px] font-medium"
+              class="shrink-0 rounded-lg px-2 py-1 text-[12px] font-medium"
               :class="{
                 idle: 'bg-gray-100 text-gray-500 dark:bg-gray-900/40',
                 ready: 'bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300',

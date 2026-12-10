@@ -2,6 +2,7 @@
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
 import { useAccountStore } from '@/stores/account'
 import { usePetStore } from '@/stores/pet'
 import { useToastStore } from '@/stores/toast'
@@ -20,6 +21,7 @@ const tabs: { key: PetTab, label: string, icon: string }[] = [
   { key: 'pets', label: '宠物管理', icon: 'i-carbon-dog-walker' },
   { key: 'logs', label: '守护记录', icon: 'i-carbon-security' },
 ]
+const tabOptions = tabs.map(item => ({ value: item.key, label: item.label, icon: item.icon }))
 const sortedDogs = computed(() => [...overview.value.dogs].sort((a, b) => Number(b.deployed) - Number(a.deployed) || Number(b.owned) - Number(a.owned) || Number(b.activatable) - Number(a.activatable) || b.rarity - a.rarity))
 const ownedCount = computed(() => overview.value.dogs.filter(dog => dog.owned).length)
 const deployed = computed(() => overview.value.dogs.find(dog => dog.deployed))
@@ -86,41 +88,14 @@ onMounted(load)
 
 <template>
   <section class="pet-page flex flex-col gap-3">
-    <header class="flex shrink-0 flex-wrap items-center justify-between gap-3">
-      <div class="min-w-0 flex items-center gap-3">
-        <div class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[color-mix(in_srgb,var(--theme-primary)_12%,transparent)] text-[var(--theme-primary)]">
-          <span class="i-fas-paw text-xl" />
-        </div>
-        <div class="min-w-0">
-          <h1 class="text-xl text-gray-900 font-bold sm:text-2xl dark:text-gray-100">
-            宠物犬
-          </h1>
-          <p class="truncate text-xs text-gray-500 dark:text-gray-400">
-            管理守护伙伴与狗粮补给
-          </p>
-        </div>
-      </div>
+    <div class="flex shrink-0 flex-wrap items-center justify-between gap-3">
+      <SegmentedTabs v-model="tab" :options="tabOptions" aria-label="宠物功能" />
       <BaseButton variant="secondary" size="sm" :loading="loading" :disabled="mutating || !currentAccountId" aria-label="刷新宠物数据" @click="load">
         <span v-if="!loading" class="i-carbon-renew mr-1" />刷新
       </BaseButton>
-    </header>
+    </div>
 
-    <nav class="flex shrink-0 gap-1 border-b border-gray-200 dark:border-gray-700" aria-label="宠物功能">
-      <button
-        v-for="item in tabs"
-        :key="item.key"
-        type="button"
-        class="relative flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium transition-colors sm:px-4"
-        :class="tab === item.key ? 'text-[var(--theme-primary)]' : 'text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'"
-        :aria-current="tab === item.key ? 'page' : undefined"
-        @click="tab = item.key"
-      >
-        <span :class="item.icon" />{{ item.label }}
-        <span v-if="tab === item.key" class="absolute bottom-0 left-2 right-2 h-0.5 rounded-full bg-[var(--theme-primary)]" />
-      </button>
-    </nav>
-
-    <div v-if="!currentAccountId" class="ui-card min-h-72 flex flex-1 flex-col items-center justify-center rounded-lg p-8 text-center">
+    <div v-if="!currentAccountId" class="ui-card min-h-72 flex flex-1 flex-col items-center justify-center p-8 text-center">
       <span class="i-carbon-user-avatar mb-3 text-4xl text-gray-300 dark:text-gray-600" />
       <h2 class="text-base text-gray-800 font-semibold dark:text-gray-100">
         请选择农场账号
@@ -130,7 +105,7 @@ onMounted(load)
       </p>
     </div>
 
-    <div v-else-if="loading && !overview.dogs.length" class="ui-card min-h-72 flex flex-1 flex-col items-center justify-center rounded-lg p-8 text-center" role="status">
+    <div v-else-if="loading && !overview.dogs.length" class="ui-card min-h-72 flex flex-1 flex-col items-center justify-center p-8 text-center" role="status">
       <span class="i-svg-spinners-ring-resize mb-3 text-3xl text-[var(--theme-primary)]" />
       <p class="text-sm text-gray-500 dark:text-gray-400">
         正在加载宠物信息
@@ -139,7 +114,7 @@ onMounted(load)
 
     <template v-else-if="tab === 'pets'">
       <div class="pet-workspace flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1.5fr)_minmax(300px,0.85fr)] lg:items-start">
-        <section class="ui-card flex flex-col rounded-lg">
+        <section class="ui-card flex flex-col">
           <div class="guardian-strip flex shrink-0 flex-wrap items-center gap-3 border-b border-gray-200 p-3 sm:flex-nowrap dark:border-gray-700 sm:p-4">
             <div class="grid h-16 w-16 shrink-0 place-items-center rounded-lg bg-gray-50 dark:bg-gray-700/60">
               <img v-if="deployed?.image" :src="deployed.image" :alt="deployed.name" class="h-14 w-14 object-contain">
@@ -148,7 +123,7 @@ onMounted(load)
             <div class="min-w-0 flex-1">
               <div class="mb-1 flex flex-wrap items-center gap-2">
                 <span class="text-xs text-gray-500 dark:text-gray-400">当前守护</span>
-                <span class="rounded px-1.5 py-0.5 text-[11px] font-medium" :class="deployed ? 'bg-green-50 text-green-600 dark:bg-green-900/25 dark:text-green-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'">
+                <span class="rounded px-1.5 py-0.5 text-[12px] font-medium" :class="deployed ? 'bg-green-50 text-green-600 dark:bg-green-900/25 dark:text-green-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'">
                   {{ deployed ? '守护中' : '未派出' }}
                 </span>
               </div>
@@ -200,9 +175,9 @@ onMounted(load)
                     <h3 class="truncate text-sm text-gray-900 font-semibold dark:text-gray-100" :title="dog.name">
                       {{ dog.name }}
                     </h3>
-                    <span v-if="dog.owned" class="shrink-0 text-[11px] text-gray-400">Lv.{{ dog.level || 1 }}</span>
+                    <span v-if="dog.owned" class="shrink-0 text-[12px] text-gray-400">Lv.{{ dog.level || 1 }}</span>
                   </div>
-                  <p class="dog-description line-clamp-2 mt-1 text-[11px] text-gray-500 leading-4 dark:text-gray-400" :title="dog.desc || undefined">
+                  <p class="dog-description line-clamp-2 mt-1 text-[12px] text-gray-500 leading-4 dark:text-gray-400" :title="dog.desc || undefined">
                     {{ dog.desc || (dog.owned ? '农场守护伙伴' : dog.activatable ? '背包中有宠物卡，可激活' : '尚未获得该宠物') }}
                   </p>
                 </div>
@@ -227,7 +202,7 @@ onMounted(load)
           </div>
         </section>
 
-        <section class="ui-card flex flex-col rounded-lg">
+        <section class="ui-card flex flex-col">
           <div class="shrink-0 border-b border-gray-200 p-3 dark:border-gray-700 sm:p-4">
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
@@ -272,7 +247,7 @@ onMounted(load)
                     </h3>
                     <span class="shrink-0 text-xs text-gray-500 dark:text-gray-400">库存 <b class="text-gray-900 dark:text-gray-100">{{ food.count }}</b></span>
                   </div>
-                  <p class="food-duration mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                  <p class="food-duration mt-0.5 text-[12px] text-gray-500 dark:text-gray-400">
                     每份延长 {{ food.days }} 天
                   </p>
                 </div>
@@ -307,7 +282,7 @@ onMounted(load)
       </div>
     </template>
 
-    <section v-else-if="tab === 'logs'" class="ui-card flex flex-col rounded-lg">
+    <section v-else-if="tab === 'logs'" class="ui-card flex flex-col">
       <div class="flex shrink-0 items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 dark:border-gray-700">
         <div>
           <h2 class="flex items-center gap-2 text-base text-gray-900 font-semibold dark:text-gray-100">
@@ -342,7 +317,7 @@ onMounted(load)
           </div>
           <div class="shrink-0 text-right">
             <strong class="block text-sm text-amber-600 font-semibold font-mono dark:text-amber-400">{{ item.protectedGold }}</strong>
-            <span class="text-[11px] text-gray-400">守护金币</span>
+            <span class="text-[12px] text-gray-400">守护金币</span>
           </div>
         </article>
       </div>

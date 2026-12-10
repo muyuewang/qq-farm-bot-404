@@ -4,7 +4,6 @@ import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import CollectionItemCard from '@/components/illustrated/CollectionItemCard.vue'
-import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
 import { useCollectionsStore } from '@/stores/collections'
 import { useToastStore } from '@/stores/toast'
@@ -37,12 +36,6 @@ const pending = ref<{ kind: 'upgrade' | 'display', item: CollectionItemDto, body
 
 const progress = computed(() => collectionsProgress(snapshot.value))
 const seriesList = computed(() => snapshot.value?.series || [])
-const displayedName = computed(() => {
-  const id = snapshot.value?.display?.itemId
-  if (!id)
-    return ''
-  return seriesList.value.flatMap(s => s.items).find(item => String(item.id) === id)?.name || `藏品 ${id}`
-})
 
 const visibleSeries = computed(() => seriesList.value
   .map(series => ({
@@ -194,7 +187,7 @@ onMounted(() => {
           </div>
           <button
             v-if="milestoneSummary.total"
-            class="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-gray-500 transition hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"
+            class="shrink-0 rounded px-1.5 py-0.5 text-[12px] text-gray-500 transition hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"
             @click="milestonesOpen = !milestonesOpen"
           >
             档位明细 {{ milestonesOpen ? '▴' : '▾' }}
@@ -219,7 +212,7 @@ onMounted(() => {
             <div class="flex items-center justify-between">
               <span class="text-gray-900 font-semibold dark:text-gray-100">Lv.{{ milestone.level }} · {{ milestone.score }} 分</span>
               <span
-                class="rounded px-1.5 py-0.5 text-[10px]"
+                class="rounded px-1.5 py-0.5 text-[11px]"
                 :class="{
                   'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300': milestoneState(milestone) === 'claimed',
                   'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300': milestoneState(milestone) === 'claimable',
@@ -243,7 +236,7 @@ onMounted(() => {
           </div>
         </div>
 
-        <div v-if="(snapshot?.currentBuffs || []).length" class="mt-2 flex flex-wrap gap-2 text-[11px]">
+        <div v-if="(snapshot?.currentBuffs || []).length" class="mt-2 flex flex-wrap gap-2 text-[12px]">
           <span class="text-gray-500 dark:text-gray-400">生效中的藏品加成：</span>
           <span
             v-for="buff in snapshot?.currentBuffs || []"
@@ -270,10 +263,10 @@ onMounted(() => {
               <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
                 {{ series.name }}
               </h3>
-              <span class="rounded bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 dark:bg-gray-900/50 dark:text-gray-300">
+              <span class="rounded bg-gray-100 px-2 py-0.5 text-[12px] text-gray-600 dark:bg-gray-900/50 dark:text-gray-300">
                 {{ series.rarityName }}
               </span>
-              <span class="rounded bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">
+              <span class="rounded bg-emerald-50 px-2 py-0.5 text-[12px] text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">
                 {{ series.activatedCount }}/{{ series.totalCount }} 已激活
               </span>
             </div>
@@ -283,7 +276,7 @@ onMounted(() => {
             <p v-if="series.requirements.length" class="mt-1 text-xs text-amber-600 dark:text-amber-400">
               系列解锁：{{ series.requirements.join('；') }}
             </p>
-            <div v-if="series.mutationRules.length" class="mt-1.5 flex flex-wrap gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+            <div v-if="series.mutationRules.length" class="mt-1.5 flex flex-wrap gap-1.5 text-[12px] text-gray-500 dark:text-gray-400">
               <span
                 v-for="rule in series.mutationRules"
                 :key="rule.name"
@@ -323,13 +316,13 @@ onMounted(() => {
               : 'border-dashed border-gray-200 opacity-70 dark:border-gray-700'"
           >
             <img v-if="pedestal.image" :src="pedestal.image" :alt="pedestal.name" class="mx-auto h-10 w-10 object-contain">
-            <div v-else class="grid mx-auto h-10 w-10 place-items-center rounded bg-white text-[10px] text-gray-400 dark:bg-gray-800">
+            <div v-else class="grid mx-auto h-10 w-10 place-items-center rounded bg-white text-[11px] text-gray-400 dark:bg-gray-800">
               无图
             </div>
             <div class="mt-1 truncate text-gray-700 dark:text-gray-200">
               {{ pedestal.name }}
             </div>
-            <div class="mt-0.5 text-[10px]" :class="pedestal.owned ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400'">
+            <div class="mt-0.5 text-[11px]" :class="pedestal.owned ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400'">
               {{ pedestal.owned ? '已拥有' : '未获得' }}
             </div>
           </div>
@@ -341,7 +334,7 @@ onMounted(() => {
           <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
             官方公示的系列概率
           </h3>
-          <span class="text-[11px] text-gray-500 dark:text-gray-400">来自客户端配置表，不含本账号进度</span>
+          <span class="text-[12px] text-gray-500 dark:text-gray-400">来自客户端配置表，不含本账号进度</span>
         </div>
         <div v-if="catalogError" class="mt-2 text-xs text-amber-600 dark:text-amber-400">
           {{ catalogError }}
@@ -354,7 +347,7 @@ onMounted(() => {
           >
             <div class="flex items-center justify-between gap-2">
               <span class="truncate text-gray-800 font-medium dark:text-gray-200">{{ entry.name }}</span>
-              <span class="shrink-0 text-[10px] text-gray-500 dark:text-gray-400">{{ entry.rarityName }}</span>
+              <span class="shrink-0 text-[11px] text-gray-500 dark:text-gray-400">{{ entry.rarityName }}</span>
             </div>
             <div v-if="entry.mutationRules.length" class="mt-1 truncate text-gray-500 dark:text-gray-400">
               {{ entry.mutationRules.map(rule => `${rule.name} ${rule.probability}%`).join('、') }}

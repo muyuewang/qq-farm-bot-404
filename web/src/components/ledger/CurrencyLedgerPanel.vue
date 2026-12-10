@@ -27,12 +27,6 @@ function currencyIcon(c: string) {
   return CURRENCY_META[c]?.icon ?? ''
 }
 
-function segmentedClasses(active: boolean) {
-  return active
-    ? 'text-white shadow-sm'
-    : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'
-}
-
 const summaryCards = computed(() => CURRENCIES
   .filter(c => !store.currency || store.currency === c.value)
   .map((c) => {
@@ -68,13 +62,13 @@ function entryTitle(entry: LedgerEntry) {
 
 <template>
   <div class="space-y-4">
-    <div class="h-9 max-w-full inline-flex overflow-x-auto border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+    <div class="segmented overflow-x-auto">
       <button
         v-for="opt in CURRENCY_OPTIONS"
         :key="opt.value"
-        class="flex shrink-0 items-center gap-1 rounded-md px-3 text-sm font-medium transition"
-        :class="segmentedClasses(store.currency === opt.value)"
-        :style="store.currency === opt.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
+        class="segmented-item"
+        :class="{ 'is-active': store.currency === opt.value }"
+        :aria-pressed="store.currency === opt.value"
         @click="store.setCurrency(opt.value)"
       >
         <img v-if="opt.icon" :src="opt.icon" :alt="opt.label" class="h-4 w-4 object-contain">
@@ -86,14 +80,14 @@ function entryTitle(entry: LedgerEntry) {
       <div
         v-for="card in summaryCards"
         :key="card.currency"
-        class="border border-gray-200 rounded-xl bg-white px-3 py-2.5 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+        class="ui-card px-3 py-2.5"
       >
         <div class="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
           <img :src="card.icon" :alt="card.label" class="h-4 w-4 object-contain">
           {{ card.label }}
           <span class="ml-auto text-gray-400">{{ card.count }} 笔</span>
         </div>
-        <div class="mt-1 text-lg font-bold" :class="card.net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'">
+        <div class="mt-1 text-lg font-bold" :class="card.net >= 0 ? 'text-[var(--success)]' : 'text-[var(--danger)]'">
           {{ signed(card.net) }}
         </div>
         <div class="text-xs text-gray-400 dark:text-gray-500">
@@ -102,7 +96,7 @@ function entryTitle(entry: LedgerEntry) {
         <div v-if="card.reasons.length" class="mt-2 border-t border-gray-100 pt-1.5 space-y-0.5 dark:border-gray-700">
           <div v-for="reason in card.reasons" :key="reason.reasonKey" class="flex items-center justify-between gap-2 text-xs">
             <span class="truncate text-gray-500 dark:text-gray-400">{{ reason.reason }}</span>
-            <span class="shrink-0 tabular-nums" :class="reason.income >= reason.expense ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'">
+            <span class="shrink-0 tabular-nums" :class="reason.income >= reason.expense ? 'text-[var(--success)]' : 'text-[var(--danger)]'">
               {{ signed(reason.income - reason.expense) }}
             </span>
           </div>
@@ -142,7 +136,7 @@ function entryTitle(entry: LedgerEntry) {
           </div>
         </div>
         <div class="shrink-0 text-right">
-          <div class="text-sm font-semibold tabular-nums" :class="entry.delta >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'">
+          <div class="text-sm font-semibold tabular-nums" :class="entry.delta >= 0 ? 'text-[var(--success)]' : 'text-[var(--danger)]'">
             {{ signed(entry.delta) }}
           </div>
           <div class="text-xs text-gray-400 tabular-nums">

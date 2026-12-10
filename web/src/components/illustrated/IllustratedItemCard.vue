@@ -30,11 +30,11 @@ const L = {
       class="relative grid h-24 place-items-center"
       :class="item.unlocked ? 'bg-gray-50 dark:bg-gray-900/40' : 'bg-gray-100 dark:bg-gray-900/60'"
     >
-      <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[10px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">
+      <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">
         #{{ item.seedId }}
       </span>
       <span
-        class="absolute right-0 top-0 rounded-bl-lg px-2 py-0.5 text-[10px] font-semibold"
+        class="absolute right-0 top-0 rounded-bl-lg px-2 py-0.5 text-[11px] font-semibold"
         :class="item.unlocked
           ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300'
           : 'bg-gray-200/80 text-gray-500 dark:bg-gray-700 dark:text-gray-400'"
@@ -67,7 +67,7 @@ const L = {
       >
         {{ item.name }}
       </div>
-      <div class="mt-2 text-[11px] leading-5" :class="item.unlocked ? 'text-gray-500 dark:text-gray-400' : 'text-gray-400 dark:text-gray-500'">
+      <div class="mt-2 text-[12px] leading-5" :class="item.unlocked ? 'text-gray-500 dark:text-gray-400' : 'text-gray-400 dark:text-gray-500'">
         <div class="truncate">
           {{ L.progress }} {{ item.progress }}
         </div>

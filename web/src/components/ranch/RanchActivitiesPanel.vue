@@ -67,11 +67,11 @@ function isCurrent(activity: any) {
             <p class="min-w-0 flex-1 truncate text-sm font-medium">
               {{ activity.name }}
             </p>
-            <span class="shrink-0 rounded-lg px-2 py-1 text-[11px] font-medium" :class="statusTone(activity.status.state)">
+            <span class="shrink-0 rounded-lg px-2 py-1 text-[12px] font-medium" :class="statusTone(activity.status.state)">
               {{ activity.status.label }}
             </span>
           </div>
-          <p class="mt-1 truncate text-[11px] text-gray-500 dark:text-gray-400">
+          <p class="mt-1 truncate text-[12px] text-gray-500 dark:text-gray-400">
             活动 ID {{ activity.id }}
           </p>
           <dl class="mt-2 text-xs text-gray-600 space-y-1 dark:text-gray-300">

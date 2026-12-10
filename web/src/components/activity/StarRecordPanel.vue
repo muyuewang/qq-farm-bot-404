@@ -66,7 +66,7 @@ function stateLabel(item: StarActivityData['starRecord']['records'][number]) {
         <div class="relative flex items-center justify-between gap-2">
           <span class="text-sm text-gray-900 font-semibold dark:text-gray-100">{{ item.title }}</span>
           <span
-            class="rounded px-1.5 py-0.5 text-[10px]"
+            class="rounded px-1.5 py-0.5 text-[11px]"
             :class="item.claimed
               ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
               : item.claimable
@@ -86,7 +86,7 @@ function stateLabel(item: StarActivityData['starRecord']['records'][number]) {
           <span
             v-for="reward in item.rewards"
             :key="`${item.id}-${reward.itemId}`"
-            class="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-[10px] text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+            class="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-[11px] text-gray-600 dark:bg-gray-800 dark:text-gray-300"
           >
             <img v-if="reward.image" :src="reward.image" :alt="reward.itemName" class="h-4 w-4 object-contain">
             {{ reward.itemName }} ×{{ reward.itemCount }}

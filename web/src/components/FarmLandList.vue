@@ -186,7 +186,7 @@ function seasonText(land: any) {
             <span class="i-carbon-grid text-[13px]" />
             {{ land.id }}
           </span>
-          <span class="flex-none rounded bg-black/5 px-1 py-0.5 text-[10px] text-gray-600 dark:bg-white/10 dark:text-gray-300">
+          <span class="flex-none rounded bg-black/5 px-1 py-0.5 text-[11px] text-gray-600 dark:bg-white/10 dark:text-gray-300">
             {{ stageText(land) }}
           </span>
         </div>
@@ -210,7 +210,7 @@ function seasonText(land: any) {
           <span class="truncate">{{ land.plantName || '空地' }}</span>
           <span
             v-if="Number(land.plantSize) > 1"
-            class="flex-none rounded bg-amber-100 px-1 text-[10px] text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+            class="flex-none rounded bg-amber-100 px-1 text-[11px] text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
           >2x2</span>
         </p>
 
@@ -236,13 +236,13 @@ function seasonText(land: any) {
         </div>
 
         <!-- 土地等级 + 季 -->
-        <p class="mt-1.5 flex items-center justify-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-300">
+        <p class="mt-1.5 flex items-center justify-center gap-1.5 text-[12px] text-gray-600 dark:text-gray-300">
           <span class="rounded bg-amber-50 px-1 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">{{ levelName(land) }}</span>
           <span class="text-gray-400">{{ seasonText(land) }}</span>
         </p>
 
         <!-- 标签：需求 / 变异 / 状态（自家地块不显示偷取相关标签） -->
-        <div class="mt-1.5 min-h-9 flex flex-wrap content-start items-start justify-center gap-1 text-[10px]">
+        <div class="mt-1.5 min-h-9 flex flex-wrap content-start items-start justify-center gap-1 text-[11px]">
           <span v-if="land.needWater" class="rounded-full bg-sky-50 px-1.5 py-0.5 text-sky-600 dark:bg-sky-950/40 dark:text-sky-300">需要浇水</span>
           <span v-if="land.needWeed" class="rounded-full bg-emerald-50 px-1.5 py-0.5 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300">需要除草</span>
           <span v-if="land.needBug" class="rounded-full bg-rose-50 px-1.5 py-0.5 text-rose-600 dark:bg-rose-950/40 dark:text-rose-300">需要除虫</span>

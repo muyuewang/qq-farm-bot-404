@@ -25,22 +25,22 @@ const componentTag = computed(() => {
   return 'button'
 })
 
-const baseClasses = 'inline-flex items-center justify-center rounded-lg font-medium base-button transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 active:scale-[0.98]'
+const baseClasses = 'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium base-button transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 active:scale-[0.99]'
 
 const variantClasses = computed(() => {
   switch (props.variant) {
     case 'primary':
-      return 'text-white shadow-sm hover:brightness-105 focus:ring-[var(--theme-primary)]'
+      return 'text-white shadow-sm hover:brightness-110 focus:ring-[var(--theme-primary)]'
     case 'secondary':
-      return 'border border-gray-200 bg-white/70 text-gray-700 shadow-sm hover:bg-gray-50 focus:ring-gray-400 dark:border-gray-700 dark:bg-gray-800/70 dark:text-gray-200 dark:hover:bg-gray-700'
+      return 'border border-[var(--surface-border)] bg-[var(--surface-1)] text-[var(--text-1)] shadow-sm hover:bg-[var(--surface-2)] focus:ring-[var(--theme-primary)]'
     case 'success':
       return 'bg-green-600 text-white hover:bg-green-700 focus:ring-green-500 shadow-sm dark:bg-green-600 dark:hover:bg-green-500'
     case 'danger':
       return 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-500 shadow-sm dark:bg-red-600 dark:hover:bg-red-500'
     case 'ghost':
-      return 'text-gray-600 hover:bg-gray-100/80 dark:text-gray-400 dark:hover:bg-gray-800/80'
+      return 'text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text-1)]'
     case 'outline':
-      return 'border border-gray-200 bg-transparent text-gray-700 hover:bg-gray-50 focus:ring-gray-400 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800'
+      return 'border border-[var(--surface-border)] bg-transparent text-[var(--text-1)] hover:bg-[var(--surface-2)] focus:ring-[var(--theme-primary)]'
     case 'text':
       return 'hover:underline p-0 bg-transparent shadow-none hover:bg-transparent'
     default:
@@ -54,11 +54,11 @@ const sizeClasses = computed(() => {
 
   switch (props.size) {
     case 'sm':
-      return 'px-3 py-1.5 text-sm'
+      return 'h-8 px-3 text-[0.8125rem]'
     case 'lg':
-      return 'px-6 py-3 text-lg'
+      return 'h-11 px-5 text-base'
     default:
-      return 'px-4 py-2 text-sm'
+      return 'h-9 px-3.5 text-sm'
   }
 })
 

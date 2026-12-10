@@ -224,7 +224,7 @@ watch(currentAccountId, (id) => {
           :disabled="submitting"
           @click="toggle(String(account.id))"
         >
-          <span v-if="platformOf(String(account.id))" class="rounded px-1.5 py-0.5 text-[10px] font-medium" :class="platformClassOf(String(account.id))">
+          <span v-if="platformOf(String(account.id))" class="rounded px-1.5 py-0.5 text-[11px] font-medium" :class="platformClassOf(String(account.id))">
             {{ platformOf(String(account.id)) }}
           </span>
           <span class="font-medium">{{ nameOf(String(account.id)) }}</span>

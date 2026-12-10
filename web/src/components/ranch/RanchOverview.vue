@@ -383,7 +383,7 @@ onBeforeUnmount(() => {
               <div class="truncate text-xl text-amber-600 font-bold dark:text-amber-400" :title="asset.value">
                 {{ asset.value }}
               </div>
-              <div v-if="asset.locked && asset.locked !== '0'" class="truncate text-[10px] text-gray-400">
+              <div v-if="asset.locked && asset.locked !== '0'" class="truncate text-[11px] text-gray-400">
                 锁定 {{ formatQuantity(asset.locked) }}
               </div>
             </div>
@@ -570,7 +570,7 @@ onBeforeUnmount(() => {
                 </div>
                 <div class="mt-1 flex items-center justify-between gap-2">
                   <span class="text-sm font-bold">{{ facility.ranch?.count ?? 0 }} / {{ facility.ranch?.capacity ?? 0 }}</span>
-                  <span v-if="facility.summary.hazardCount" class="shrink-0 rounded bg-red-50 px-1.5 py-0.5 text-[10px] text-red-600 dark:bg-red-950/40 dark:text-red-300">
+                  <span v-if="facility.summary.hazardCount" class="shrink-0 rounded bg-red-50 px-1.5 py-0.5 text-[11px] text-red-600 dark:bg-red-950/40 dark:text-red-300">
                     {{ facility.summary.hazardCount }} 待清理
                   </span>
                 </div>
@@ -590,7 +590,7 @@ onBeforeUnmount(() => {
                 </div>
                 <div class="mt-1 flex items-center justify-between gap-2">
                   <span class="text-sm font-bold">{{ formatQuantity(facility.feed?.count) }} / {{ formatQuantity(facility.capacity) }}</span>
-                  <span class="shrink-0 text-[10px] text-gray-400">{{ formatSeconds(facility.feed?.remainingSec) }}</span>
+                  <span class="shrink-0 text-[11px] text-gray-400">{{ formatSeconds(facility.feed?.remainingSec) }}</span>
                 </div>
                 <div class="mt-1 h-1 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
                   <div class="h-full rounded-full bg-lime-500" :style="{ width: `${grassFillPercent(facility)}%` }" />

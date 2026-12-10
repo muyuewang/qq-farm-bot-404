@@ -120,7 +120,7 @@ watch(() => [props.show, props.request] as const, ([show]) => {
               <span class="truncate">{{ itemLine(item) }}</span>
             </div>
           </div>
-          <p class="text-[11px] text-gray-500 leading-5 dark:text-gray-400">
+          <p class="text-[12px] text-gray-500 leading-5 dark:text-gray-400">
             价格与奖励由服务端当场核算，确认后按这份报价执行；若期间状态变化，后端会拒绝并要求重新确认。
           </p>
           <div v-if="summary.skipped" class="rounded-lg bg-amber-50 p-3 text-xs text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">

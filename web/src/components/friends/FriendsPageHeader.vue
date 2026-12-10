@@ -15,35 +15,30 @@ const searchKeyword = defineModel<string>('searchKeyword', { required: true })
 </script>
 
 <template>
-  <div class="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-    <div>
-      <h2 class="flex items-center gap-2 text-2xl font-bold">
-        <div class="i-carbon-user-multiple" />
-        好友
-      </h2>
+  <!-- 页面标题已经移到顶栏，这里只保留搜索和计数，避免同一页出现两个"好友" -->
+  <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div v-if="activeTab === 'friends'" class="relative min-w-0 flex-1 sm:max-w-xs">
+      <div class="i-carbon-search absolute left-3 top-1/2 text-[var(--text-3)] -translate-y-1/2" />
+      <input
+        v-model="searchKeyword"
+        type="text"
+        placeholder="搜索好友..."
+        class="h-9 w-full border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] py-2 pl-9 pr-3 text-sm text-[var(--text-1)] outline-none transition-colors placeholder:text-[var(--text-3)] focus:border-[var(--theme-primary)]"
+      >
     </div>
-    <div class="flex items-center gap-3">
-      <div v-if="activeTab === 'friends'" class="relative">
-        <div class="i-carbon-search absolute left-3 top-1/2 text-gray-400 -translate-y-1/2" />
-        <input
-          v-model="searchKeyword"
-          type="text"
-          placeholder="搜索好友..."
-          class="w-full border border-gray-300 rounded-lg bg-white py-2 pl-10 pr-4 text-sm sm:w-64 dark:border-gray-600 focus:border-blue-500 dark:bg-gray-700 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
-        >
-      </div>
-      <div v-if="activeTab === 'friends' && friendsCount" class="text-sm text-gray-500">
+    <div class="flex flex-wrap items-center gap-3 text-[var(--text-meta)] text-[var(--text-3)]">
+      <span v-if="activeTab === 'friends' && friendsCount">
         共 {{ filteredFriendsCount }}/{{ friendsCount }} 名好友
-      </div>
-      <div v-if="activeTab === 'blacklist'" class="text-sm text-gray-500">
+      </span>
+      <span v-if="activeTab === 'blacklist'">
         共 {{ blacklistCount }} 人
-      </div>
-      <div v-if="activeTab === 'stealblacklist'" class="text-sm text-gray-500">
+      </span>
+      <span v-if="activeTab === 'stealblacklist'">
         共 {{ stealBlacklistCount }} 人
-      </div>
-      <div v-if="activeTab === 'visitors' && interactRecordsCount" class="text-sm text-gray-500">
+      </span>
+      <span v-if="activeTab === 'visitors' && interactRecordsCount">
         共 {{ filteredInteractRecordsCount }}/{{ interactRecordsCount }} 条记录
-      </div>
+      </span>
     </div>
   </div>
 </template>

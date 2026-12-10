@@ -115,7 +115,7 @@ watch(
 <template>
   <div
     v-if="hasActiveMysteryOffer"
-    class="mx-2 mt-2 overflow-hidden border border-amber-300/80 rounded-lg bg-amber-50 shadow-sm md:mx-4 dark:border-amber-500/40 dark:bg-amber-950/35"
+    class="overflow-hidden border border-amber-300/70 rounded-xl bg-[color-mix(in_srgb,#f59e0b_8%,var(--surface-1))] shadow-[var(--shadow-1)] dark:border-amber-500/35"
   >
     <div class="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="min-w-0 flex items-center gap-3">

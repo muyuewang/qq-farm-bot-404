@@ -129,13 +129,13 @@ function giantText(animal: any) {
 
     <template v-else>
       <div class="flex flex-wrap items-center gap-2">
-        <div class="inline-flex max-w-full flex-wrap gap-0.5 border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+        <div class="segmented">
           <button
             v-for="row in TABS"
             :key="row.value"
-            class="shrink-0 whitespace-nowrap rounded-md px-3 text-sm font-medium transition"
-            :class="tab === row.value ? 'text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'"
-            :style="tab === row.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
+            class="segmented-item"
+            :class="{ 'is-active': tab === row.value }"
+            :aria-pressed="tab === row.value"
             @click="tab = row.value"
           >
             {{ row.label }}
@@ -205,7 +205,7 @@ function giantText(animal: any) {
                 <span class="shrink-0 font-medium">需 {{ formatQuantity(level.score) }} 分</span>
                 <span class="min-w-0 flex-1 truncate text-gray-500 dark:text-gray-400">{{ itemListLine(level.rewards) }}</span>
                 <span
-                  class="shrink-0 rounded px-1.5 py-0.5 text-[11px]"
+                  class="shrink-0 rounded px-1.5 py-0.5 text-[12px]"
                   :class="level.claimed ? 'bg-gray-100 text-gray-500 dark:bg-gray-700' : (level.canClaim ? 'bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300')"
                 >
                   {{ level.claimed ? '已领取' : (level.canClaim ? '可领取' : '未达标') }}
@@ -237,16 +237,16 @@ function giantText(animal: any) {
                 <p class="truncate text-sm font-medium">
                   {{ entry.name }}
                 </p>
-                <p class="mt-0.5 truncate text-[11px] text-gray-500">
+                <p class="mt-0.5 truncate text-[12px] text-gray-500">
                   巨大化产物 · 进度 {{ formatQuantity(entry.progress) }}
                 </p>
               </div>
-              <span v-if="entry.giant?.isNew" class="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">NEW</span>
+              <span v-if="entry.giant?.isNew" class="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">NEW</span>
             </div>
-            <p class="mt-2 truncate text-[11px] text-gray-500 dark:text-gray-400">
+            <p class="mt-2 truncate text-[12px] text-gray-500 dark:text-gray-400">
               {{ entry.unlocked ? (entry.giant ? giantText(entry) : '已获得巨大化个体') : '未收录' }}
             </p>
-            <div class="mt-auto min-h-5 flex flex-wrap items-center gap-1.5 pt-1.5 text-[11px]">
+            <div class="mt-auto min-h-5 flex flex-wrap items-center gap-1.5 pt-1.5 text-[12px]">
               <span v-if="entry.giant" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">
                 {{ entry.giant.unlocked ? `巨大化 ${entry.giant.tierName || `T${entry.giant.tier}`}` : '巨大化未解锁' }}
               </span>
@@ -269,7 +269,7 @@ function giantText(animal: any) {
               <p class="truncate text-sm font-medium">
                 {{ row.name }}
               </p>
-              <span class="shrink-0 rounded bg-gray-50 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+              <span class="shrink-0 rounded bg-gray-50 px-1.5 py-0.5 text-[12px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
                 基础概率 {{ row.baseProbabilityPercent }}%
               </span>
             </div>
@@ -298,16 +298,16 @@ function giantText(animal: any) {
                 <p class="truncate text-sm font-medium">
                   {{ animal.name }}
                 </p>
-                <p class="mt-0.5 truncate text-[11px] text-gray-500">
+                <p class="mt-0.5 truncate text-[12px] text-gray-500">
                   稀有度 {{ animal.rarity }} · 层级 {{ animal.layer }} · 进度 {{ formatQuantity(animal.progress) }}
                 </p>
               </div>
-              <span v-if="animal.giant?.isNew" class="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">NEW</span>
+              <span v-if="animal.giant?.isNew" class="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">NEW</span>
             </div>
-            <p class="mt-2 truncate text-[11px] text-gray-500 dark:text-gray-400">
+            <p class="mt-2 truncate text-[12px] text-gray-500 dark:text-gray-400">
               {{ animal.unlocked ? (animal.giant ? giantText(animal) : '尚未获得巨大化个体') : '未收录' }}
             </p>
-            <div class="mt-auto min-h-5 flex flex-wrap items-center gap-1.5 pt-1.5 text-[11px]">
+            <div class="mt-auto min-h-5 flex flex-wrap items-center gap-1.5 pt-1.5 text-[12px]">
               <span v-if="animal.giant" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">
                 {{ animal.giant.unlocked ? `巨大化 ${animal.giant.tierName || `T${animal.giant.tier}`}` : '巨大化未解锁' }}
               </span>

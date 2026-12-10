@@ -1,4 +1,4 @@
-import { defineConfig, presetAttributify, presetIcons, presetUno, presetWebFonts } from 'unocss'
+import { defineConfig, presetAttributify, presetIcons, presetUno } from 'unocss'
 
 export default defineConfig({
   content: {
@@ -42,12 +42,7 @@ export default defineConfig({
         'svg-spinners': () => import('@iconify-json/svg-spinners/icons.json').then(i => i.default),
       },
     }),
-    presetWebFonts({
-      fonts: {
-        sans: 'DM Sans',
-        serif: 'DM Serif Display',
-        mono: 'DM Mono',
-      },
-    }),
+    // 不再从 Google Fonts 拉 DM Sans：中文本来就回落系统字体，外链只会拖慢首屏。
+    // 字体族由 tokens.css 的 --font-sans / --font-mono 统一决定。
   ],
 })

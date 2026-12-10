@@ -59,7 +59,7 @@ function updateModel(event: Event) {
         :min="min"
         :max="max"
         :step="step"
-        class="base-input w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none transition-colors duration-150 dark:border-gray-700 disabled:bg-gray-50 dark:text-white disabled:text-gray-400 focus:ring-2 dark:disabled:bg-gray-800/50"
+        class="base-input w-full border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] px-3 py-2 text-sm text-[var(--text-1)] outline-none transition-colors duration-150 placeholder:text-[var(--text-3)] disabled:bg-[var(--surface-2)] disabled:text-[var(--text-3)] focus:border-[var(--theme-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--theme-primary)_22%,transparent)]"
         :class="{ 'pr-10': type === 'password' || (clearable && model) }"
         @input="updateModel"
       >

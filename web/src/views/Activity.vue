@@ -535,25 +535,18 @@ onUnmounted(() => {
 
     <section v-if="!selectedActivity" class="space-y-4">
       <header class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="flex items-baseline gap-2">
-            <h1 class="text-lg text-gray-900 font-semibold dark:text-white">
-              活动中心
-            </h1>
-            <span class="text-xs text-gray-400">{{ activityCards.length }} 个活动</span>
-          </div>
-          <div class="inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-gray-800" role="group" aria-label="活动状态筛选">
-            <button
-              v-for="filter in activityStatusFilters"
-              :key="filter.key"
-              class="rounded-md px-2.5 py-1 text-xs transition"
-              :class="activityStatusFilter === filter.key ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
-              :aria-pressed="activityStatusFilter === filter.key"
-              @click="activityStatusFilter = filter.key"
-            >
-              {{ filter.label }}
-            </button>
-          </div>
+        <span class="text-[var(--text-meta)] text-[var(--text-3)]">{{ activityCards.length }} 个活动</span>
+        <div class="segmented" role="group" aria-label="活动状态筛选">
+          <button
+            v-for="filter in activityStatusFilters"
+            :key="filter.key"
+            class="segmented-item"
+            :class="{ 'is-active': activityStatusFilter === filter.key }"
+            :aria-pressed="activityStatusFilter === filter.key"
+            @click="activityStatusFilter = filter.key"
+          >
+            {{ filter.label }}
+          </button>
         </div>
       </header>
 
@@ -561,7 +554,7 @@ onUnmounted(() => {
         <button
           v-for="card in filteredActivityCards"
           :key="card.key"
-          class="group relative min-h-52 overflow-hidden rounded-lg text-left text-white shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-cyan-500"
+          class="group relative min-h-52 overflow-hidden rounded-xl text-left text-white shadow-[var(--shadow-1)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--theme-primary)]"
           :class="card.status === 'ended' ? 'cursor-not-allowed grayscale saturate-0' : 'hover:-translate-y-0.5 hover:shadow-lg'"
           :disabled="card.status === 'ended'"
           @click="selectedActivity = card.key"
@@ -785,7 +778,7 @@ onUnmounted(() => {
               <code v-for="id in selectedActivityCard.activityIds" :key="id" class="rounded bg-gray-50 px-2 py-1 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">{{ id }}</code>
             </div>
             <div v-if="selectedActivityCard.gameplayLabels.length" class="mt-3 flex flex-wrap gap-1.5">
-              <span v-for="label in selectedActivityCard.gameplayLabels" :key="label" class="rounded bg-cyan-50 px-1.5 py-0.5 text-[11px] text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-200">{{ label }}</span>
+              <span v-for="label in selectedActivityCard.gameplayLabels" :key="label" class="rounded bg-cyan-50 px-1.5 py-0.5 text-[12px] text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-200">{{ label }}</span>
             </div>
             <p v-else class="mt-3 text-xs text-gray-400">
               服务端仅登记活动名称与开放时间，玩法节点尚未下发。

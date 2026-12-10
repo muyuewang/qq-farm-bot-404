@@ -32,11 +32,11 @@ const upgradeLabel = computed(() => (props.item.activated ? '升星' : '激活')
       class="relative grid h-24 place-items-center"
       :class="item.unlocked ? 'bg-gray-50 dark:bg-gray-900/40' : 'bg-gray-100 dark:bg-gray-900/60'"
     >
-      <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[10px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">
+      <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">
         #{{ item.id }}
       </span>
       <span
-        class="absolute right-0 top-0 flex items-center gap-1 rounded-bl-lg px-2 py-0.5 text-[10px] font-semibold"
+        class="absolute right-0 top-0 flex items-center gap-1 rounded-bl-lg px-2 py-0.5 text-[11px] font-semibold"
         :class="item.displayed
           ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300'
           : item.unlocked
@@ -80,10 +80,10 @@ const upgradeLabel = computed(() => (props.item.activated ? '升星' : '激活')
           class="text-xs"
           :class="index <= stars.filled ? 'text-amber-400' : 'text-gray-300 dark:text-gray-600'"
         >★</span>
-        <span class="ml-1 text-[11px] text-gray-500 dark:text-gray-400">持有 {{ item.ownCount }}</span>
+        <span class="ml-1 text-[12px] text-gray-500 dark:text-gray-400">持有 {{ item.ownCount }}</span>
       </div>
 
-      <div class="mt-2 text-[11px] leading-5 space-y-1" :class="item.unlocked ? 'text-gray-500 dark:text-gray-400' : 'text-gray-400 dark:text-gray-500'">
+      <div class="mt-2 text-[12px] leading-5 space-y-1" :class="item.unlocked ? 'text-gray-500 dark:text-gray-400' : 'text-gray-400 dark:text-gray-500'">
         <div v-if="!item.unlocked" class="line-clamp-2">
           {{ item.requirements.join('；') || '解锁条件待确认' }}
         </div>

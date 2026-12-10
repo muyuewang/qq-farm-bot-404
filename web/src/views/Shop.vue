@@ -94,12 +94,6 @@ function onRanchCansSlot(slotType: number) {
   ranchCansSlot.value = slotType
 }
 
-function segmentedButtonClasses(active: boolean) {
-  return active
-    ? 'text-white shadow-sm'
-    : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'
-}
-
 const showConfirm = ref(false)
 const confirmTitle = ref('确认购买')
 const confirmMessage = ref('')
@@ -409,8 +403,8 @@ onMounted(() => {
 
 <template>
   <section class="space-y-4">
-    <div v-if="scene === 'farm'" class="rounded-lg bg-white p-4 shadow-sm dark:bg-gray-800">
-      <div class="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+    <div v-if="scene === 'farm'" class="space-y-4">
+      <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <ShopAccountHeader
           :account-name="currentAccount?.name"
           :level="currentLevel"
@@ -496,7 +490,7 @@ onMounted(() => {
               神秘商人自动购买{{ mysteryAutoBuyEnabled ? '已开启' : '未开启' }}
             </span>
           </div>
-          <button class="shrink-0 text-sm text-blue-600 font-medium dark:text-blue-400 hover:underline" type="button" @click="openMysteryAutoBuySettings">
+          <button class="shrink-0 text-sm text-[var(--theme-primary)] font-medium hover:underline" type="button" @click="openMysteryAutoBuySettings">
             前往设置
           </button>
         </div>
@@ -521,13 +515,13 @@ onMounted(() => {
       icon="i-carbon-store"
     >
       <template #tabs>
-        <div aria-label="牧场商城分区" class="inline-flex max-w-full flex-wrap gap-0.5 border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+        <div aria-label="牧场商城分区" class="segmented">
           <button
             v-for="item in RANCH_SHOP_VIEWS"
             :key="item.value"
-            class="min-w-24 rounded-md px-3 text-sm font-medium transition"
-            :class="segmentedButtonClasses(ranchView === item.value)"
-            :style="ranchView === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
+            class="segmented-item"
+            :class="{ 'is-active': ranchView === item.value }"
+            :aria-pressed="ranchView === item.value"
             @click="ranchView = item.value"
           >
             {{ item.label }}

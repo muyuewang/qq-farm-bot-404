@@ -6,6 +6,7 @@ import IllustratedItemCard from '@/components/illustrated/IllustratedItemCard.vu
 import RanchIllustratedPanel from '@/components/ranch/RanchIllustratedPanel.vue'
 import RanchSceneHost from '@/components/ranch/RanchSceneHost.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
 import { useAccountStore } from '@/stores/account'
 import { useCollectionsStore } from '@/stores/collections'
 import { CROP_ILLUSTRATED_TYPE, MUTANT_ILLUSTRATED_TYPE, useIllustratedStore } from '@/stores/illustrated'
@@ -96,10 +97,10 @@ const statPills = computed<Array<{ text: string, tone: 'blue' | 'emerald' | 'amb
 })
 
 const PILL_TONE_CLASS: Record<string, string> = {
-  blue: 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-300',
-  emerald: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300',
-  amber: 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300',
-  gray: 'bg-gray-50 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300',
+  blue: 'bg-[color-mix(in_srgb,var(--theme-primary)_10%,transparent)] text-[var(--theme-primary)]',
+  emerald: 'bg-[color-mix(in_srgb,var(--success)_10%,transparent)] text-[var(--success)]',
+  amber: 'bg-[color-mix(in_srgb,var(--warning)_12%,transparent)] text-[var(--warning)]',
+  gray: 'bg-[var(--surface-2)] text-[var(--text-2)]',
 }
 
 /** 页签切换后筛选档位含义不同，统一回到「全部」。 */
@@ -119,12 +120,6 @@ const typeTabs: Array<{ value: number | typeof COLLECTIONS_TAB, label: string }>
   { value: MUTANT_ILLUSTRATED_TYPE, label: '变异图鉴' },
   { value: COLLECTIONS_TAB, label: '蓝晶藏品' },
 ]
-
-function segmentedButtonClasses(active: boolean) {
-  return active
-    ? 'text-white shadow-sm'
-    : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'
-}
 
 function getUnlockHint(item: any) {
   if (item.unlocked)
@@ -237,21 +232,16 @@ onMounted(() => {
 
 <template>
   <section class="space-y-4">
-    <div v-if="scene === 'farm'" class="rounded-lg bg-white p-4 shadow-sm dark:bg-gray-800">
-      <div class="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div class="min-w-0 flex flex-wrap items-center gap-3">
-          <div class="flex shrink-0 items-center gap-2">
-            <div class="i-carbon-book text-2xl text-emerald-500" />
-            <h1 class="text-xl font-bold">
-              图鉴
-            </h1>
-          </div>
-          <!-- 两本书共用一套胶囊：DOM 结构与数量不变，切换页签只换文字，不会把右半区挤到下一行 -->
-          <div class="flex flex-wrap items-center gap-2 text-sm">
+    <div v-if="scene === 'farm'" class="space-y-4">
+      <div class="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
+        <div class="min-w-0 flex flex-col gap-2.5">
+          <SegmentedTabs v-model="illustratedType" :options="typeTabs" aria-label="图鉴类型" />
+          <!-- 统计胶囊跟着当前图鉴换文字，位置固定，不挤动右侧筛选 -->
+          <div class="flex flex-wrap items-center gap-2">
             <span
               v-for="(pill, index) in statPills"
               :key="index"
-              class="h-8 flex items-center rounded-lg px-3 text-xs"
+              class="h-7 flex items-center rounded-lg px-2.5 text-xs"
               :class="PILL_TONE_CLASS[pill.tone]"
             >
               {{ pill.text }}
@@ -259,32 +249,8 @@ onMounted(() => {
           </div>
         </div>
 
-        <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
-          <div class="inline-flex max-w-full flex-wrap gap-0.5 border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
-            <button
-              v-for="item in typeTabs"
-              :key="item.value"
-              class="shrink-0 whitespace-nowrap rounded-md px-3 text-sm font-medium transition"
-              :class="segmentedButtonClasses(illustratedType === item.value)"
-              :style="illustratedType === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
-              @click="illustratedType = item.value"
-            >
-              {{ item.label }}
-            </button>
-          </div>
-          <!-- 筛选段控件位置固定，只替换档位；刷新按钮恒在最右 -->
-          <div class="inline-flex max-w-full flex-wrap gap-0.5 border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
-            <button
-              v-for="item in filterTabs"
-              :key="item.value"
-              class="shrink-0 whitespace-nowrap rounded-md px-3 text-sm font-medium transition"
-              :class="segmentedButtonClasses(activeFilter === item.value)"
-              :style="activeFilter === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
-              @click="activeFilter = item.value"
-            >
-              {{ item.label }}
-            </button>
-          </div>
+        <div class="flex shrink-0 flex-wrap items-center gap-2">
+          <SegmentedTabs v-model="activeFilter" :options="filterTabs" aria-label="筛选" />
           <BaseButton
             v-if="!isCollections"
             size="sm"
@@ -321,7 +287,7 @@ onMounted(() => {
           <BaseButton
             size="sm"
             class="shrink-0 whitespace-nowrap"
-            variant="primary"
+            variant="secondary"
             :loading="isCollections ? collectionsStore.loading : loading"
             @click="refreshActive"
           >

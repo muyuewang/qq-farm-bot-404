@@ -334,7 +334,7 @@ watch(currentAccountId, () => {
       </div>
 
       <template v-if="showBlacklist">
-        <p class="rounded-lg bg-gray-50 px-3 py-2 text-[11px] text-gray-500 leading-5 dark:bg-gray-900/40 dark:text-gray-400">
+        <p class="rounded-lg bg-gray-50 px-3 py-2 text-[12px] text-gray-500 leading-5 dark:bg-gray-900/40 dark:text-gray-400">
           黑名单里的好友不会被自动巡查、偷取或清理；拜访时被服务端判定「不是好友」的对象也会自动加入。
         </p>
         <!-- 名单读取失败时不显示「黑名单为空」，否则会让人误以为已清空。 -->
@@ -362,7 +362,7 @@ watch(currentAccountId, () => {
               <p class="truncate text-sm font-medium">
                 {{ row.name }}
               </p>
-              <p class="truncate text-[11px] text-gray-500">
+              <p class="truncate text-[12px] text-gray-500">
                 GID {{ row.gid }}
               </p>
             </div>
@@ -402,7 +402,7 @@ watch(currentAccountId, () => {
                   <p class="min-w-0 truncate text-sm font-medium">
                     {{ friend.name }}
                   </p>
-                  <p class="shrink-0 text-[11px] text-gray-400">
+                  <p class="shrink-0 text-[12px] text-gray-400">
                     {{ friend.gid }}
                   </p>
                 </div>
@@ -410,21 +410,21 @@ watch(currentAccountId, () => {
                 <div class="mt-1 flex flex-wrap gap-1">
                   <span
                     v-if="blacklistedSet.has(Number(friend.gid))"
-                    class="rounded bg-red-50 px-1.5 py-0.5 text-[10px] text-red-600 dark:bg-red-950/40 dark:text-red-300"
+                    class="rounded bg-red-50 px-1.5 py-0.5 text-[11px] text-red-600 dark:bg-red-950/40 dark:text-red-300"
                   >
                     已拉黑
                   </span>
                   <template v-else>
-                    <span v-if="friend.stealLotCount" class="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                    <span v-if="friend.stealLotCount" class="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
                       可偷 {{ friend.stealLotCount }} 批
                     </span>
-                    <span v-if="friend.canMidwife" class="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">
+                    <span v-if="friend.canMidwife" class="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">
                       可帮生产{{ friend.midwifeCount ? ` ${friend.midwifeCount} 次` : '' }}
                     </span>
-                    <span v-if="friend.helpCount" class="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                    <span v-if="friend.helpCount" class="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
                       可帮 {{ friend.helpCount }} 次
                     </span>
-                    <span v-if="!friend.stealLotCount && !friend.canMidwife && !friend.helpCount" class="rounded bg-gray-50 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+                    <span v-if="!friend.stealLotCount && !friend.canMidwife && !friend.helpCount" class="rounded bg-gray-50 px-1.5 py-0.5 text-[11px] text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
                       暂无互动
                     </span>
                   </template>
@@ -462,19 +462,19 @@ watch(currentAccountId, () => {
 
               <template v-else-if="detailOf(friend.gid)">
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="rounded-lg bg-gray-50 px-2 py-1 text-[11px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+                  <span class="rounded-lg bg-gray-50 px-2 py-1 text-[12px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
                     牧场 Lv.{{ detailOf(friend.gid)!.level }}
                   </span>
                   <span
                     v-if="detailOf(friend.gid)!.feedMachine"
-                    class="rounded-lg bg-gray-50 px-2 py-1 text-[11px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300"
+                    class="rounded-lg bg-gray-50 px-2 py-1 text-[12px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300"
                   >
                     牧草机 {{ formatQuantity(detailOf(friend.gid)!.feedMachine!.count) }} / {{ formatQuantity(detailOf(friend.gid)!.feedMachine!.capacity) }}
                   </span>
-                  <span class="rounded-lg bg-gray-50 px-2 py-1 text-[11px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+                  <span class="rounded-lg bg-gray-50 px-2 py-1 text-[12px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
                     今日抚摸剩余 {{ detailOf(friend.gid)!.strokeRemaining ?? '未下发' }} 次
                   </span>
-                  <span class="rounded-lg bg-gray-50 px-2 py-1 text-[11px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+                  <span class="rounded-lg bg-gray-50 px-2 py-1 text-[12px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
                     今日放蚊剩余 {{ detailOf(friend.gid)!.mosquitoRemaining ?? '未下发' }} 次
                   </span>
                   <BaseButton variant="ghost" size="sm" :loading="loadingGid === friend.gid" @click="reloadDetail(friend.gid)">
@@ -484,13 +484,13 @@ watch(currentAccountId, () => {
 
                 <!-- 生涯统计是服务端长期累计值；对方没开放或查询失败时整行不出现。 -->
                 <div v-if="detailOf(friend.gid)!.career" class="flex flex-wrap gap-2">
-                  <span class="rounded-lg bg-gray-50 px-2 py-1 text-[11px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+                  <span class="rounded-lg bg-gray-50 px-2 py-1 text-[12px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
                     累计收获 {{ formatQuantity(detailOf(friend.gid)!.career!.harvest) }}
                   </span>
-                  <span class="rounded-lg bg-gray-50 px-2 py-1 text-[11px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+                  <span class="rounded-lg bg-gray-50 px-2 py-1 text-[12px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
                     培养成熟 {{ formatQuantity(detailOf(friend.gid)!.career!.mature) }}
                   </span>
-                  <span class="rounded-lg bg-gray-50 px-2 py-1 text-[11px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+                  <span class="rounded-lg bg-gray-50 px-2 py-1 text-[12px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
                     累计偷取 {{ formatQuantity(detailOf(friend.gid)!.career!.steal) }}
                   </span>
                 </div>
@@ -515,16 +515,16 @@ watch(currentAccountId, () => {
                   >
                     赠送牧草
                   </BaseButton>
-                  <span v-if="!detailOf(friend.gid)!.feedMachine" class="text-[11px] text-gray-400">
+                  <span v-if="!detailOf(friend.gid)!.feedMachine" class="text-[12px] text-gray-400">
                     对方还没有可用的牧草机
                   </span>
-                  <span v-else-if="grassRoomOf(detailOf(friend.gid)) <= 0" class="text-[11px] text-gray-400">
+                  <span v-else-if="grassRoomOf(detailOf(friend.gid)) <= 0" class="text-[12px] text-gray-400">
                     对方牧草机已满
                   </span>
-                  <span v-else-if="!grassLimitOf(detailOf(friend.gid))" class="text-[11px] text-gray-400">
+                  <span v-else-if="!grassLimitOf(detailOf(friend.gid))" class="text-[12px] text-gray-400">
                     背包牧草不足
                   </span>
-                  <span v-else class="text-[11px] text-gray-400">
+                  <span v-else class="text-[12px] text-gray-400">
                     最多可送 {{ formatQuantity(String(grassLimitOf(detailOf(friend.gid)))) }} 份
                   </span>
                   <BaseButton
@@ -569,7 +569,7 @@ watch(currentAccountId, () => {
                       <p class="min-w-0 flex-1 truncate text-sm font-medium">
                         {{ row.name }}
                       </p>
-                      <span class="shrink-0 rounded bg-gray-50 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+                      <span class="shrink-0 rounded bg-gray-50 px-1.5 py-0.5 text-[12px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
                         蚊子 {{ row.mosquitoes }} / {{ row.mosquitoLimit || '未配置' }}
                       </span>
                       <BaseButton
@@ -591,7 +591,7 @@ watch(currentAccountId, () => {
                         <p class="truncate text-xs font-medium">
                           {{ animal.name }}
                         </p>
-                        <p class="truncate text-[11px] text-gray-500">
+                        <p class="truncate text-[12px] text-gray-500">
                           {{ animal.stageName }} · 产物 {{ formatQuantity(animal.produceCount) }}
                         </p>
                         <BaseButton
@@ -617,7 +617,7 @@ watch(currentAccountId, () => {
                     <p class="min-w-0 flex-1 truncate text-sm font-medium">
                       货架产物
                     </p>
-                    <span class="shrink-0 rounded bg-gray-50 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+                    <span class="shrink-0 rounded bg-gray-50 px-1.5 py-0.5 text-[12px] text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
                       可偷 {{ detailOf(friend.gid)!.stealableShelves }} 个
                     </span>
                   </div>
@@ -635,7 +635,7 @@ watch(currentAccountId, () => {
                       <span class="min-w-0 flex-1 truncate text-gray-600 dark:text-gray-300">{{ shelfText(shelf) }}</span>
                       <span
                         v-if="shelf.canSteal"
-                        class="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                        class="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[12px] text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
                       >
                         可偷
                       </span>

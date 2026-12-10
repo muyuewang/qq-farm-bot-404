@@ -365,7 +365,7 @@ function getIsometricBubbleClass(targetLand: any) {
       >
     </div>
 
-    <div class="land-card-id absolute left-1 top-1 text-[10px] text-gray-400 font-mono">
+    <div class="land-card-id absolute left-1 top-1 text-[11px] text-gray-400 font-mono">
       #{{ land.id }}
     </div>
 
@@ -465,7 +465,7 @@ function getIsometricBubbleClass(targetLand: any) {
       {{ land.plantName || '-' }}
     </div>
 
-    <div class="land-card-meta mb-0.5 mt-0.5 w-full shrink-0 text-center text-[10px] text-gray-500">
+    <div class="land-card-meta mb-0.5 mt-0.5 w-full shrink-0 text-center text-[11px] text-gray-500">
       <span v-if="land.matureInSec > 0" class="text-orange-800 font-medium dark:text-orange-300">
         预计 {{ formatTime(land.matureInSec) }} 后成熟
       </span>
@@ -475,12 +475,12 @@ function getIsometricBubbleClass(targetLand: any) {
     </div>
 
     <div class="mb-0.5 mt-0.5 flex shrink-0 items-center justify-center gap-1.5">
-      <span class="land-card-season whitespace-nowrap text-[10px] text-gray-800 font-medium dark:text-gray-200">
+      <span class="land-card-season whitespace-nowrap text-[11px] text-gray-800 font-medium dark:text-gray-200">
         季数 {{ land.totalSeason > 0 ? (`${land.currentSeason}/${land.totalSeason}`) : '-/-' }}
       </span>
     </div>
 
-    <div class="land-card-flags min-h-4 flex shrink-0 origin-bottom scale-90 gap-0.5 text-[10px]">
+    <div class="land-card-flags min-h-4 flex shrink-0 origin-bottom scale-90 gap-0.5 text-[11px]">
       <span v-if="land.needWater" class="rounded bg-blue-100 px-0.5 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400" title="需要浇水"><span v-if="isometric" class="i-carbon-rain-drop" /><template v-else>水</template></span>
       <span v-if="land.needWeed" class="rounded bg-green-100 px-0.5 text-green-700 dark:bg-green-900/30 dark:text-green-400" title="需要除草"><span v-if="isometric" class="i-carbon-sprout" /><template v-else>草</template></span>
       <span v-if="land.needBug" class="rounded bg-red-100 px-0.5 text-red-700 dark:bg-red-900/30 dark:text-red-400" title="需要除虫"><span v-if="isometric" class="i-carbon-warning-alt" /><template v-else>虫</template></span>
@@ -519,19 +519,19 @@ function getIsometricBubbleClass(targetLand: any) {
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
-            <div class="text-[10px] text-gray-500 dark:text-gray-400">
+            <div class="text-[11px] text-gray-500 dark:text-gray-400">
               土地 #{{ land.id }}
             </div>
             <div class="truncate text-sm text-gray-900 font-bold dark:text-gray-100">
               {{ land.plantName || '未种植' }}
             </div>
           </div>
-          <span class="shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold shadow-sm" :class="statusBadgeClass">{{ statusLabel }}</span>
+          <span class="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold shadow-sm" :class="statusBadgeClass">{{ statusLabel }}</span>
         </div>
 
         <div class="grid grid-cols-2 mt-2 gap-2 text-xs">
           <div class="rounded-lg bg-gray-100 p-2 dark:bg-gray-900/60">
-            <div class="text-[10px] text-gray-500 dark:text-gray-400">
+            <div class="text-[11px] text-gray-500 dark:text-gray-400">
               成熟倒计时
             </div>
             <div class="mt-0.5 text-gray-900 font-semibold tabular-nums dark:text-gray-100">
@@ -539,7 +539,7 @@ function getIsometricBubbleClass(targetLand: any) {
             </div>
           </div>
           <div class="rounded-lg bg-gray-100 p-2 dark:bg-gray-900/60">
-            <div class="text-[10px] text-gray-500 dark:text-gray-400">
+            <div class="text-[11px] text-gray-500 dark:text-gray-400">
               生长季数
             </div>
             <div class="mt-0.5 text-gray-900 font-semibold dark:text-gray-100">
@@ -549,7 +549,7 @@ function getIsometricBubbleClass(targetLand: any) {
         </div>
 
         <div v-if="phaseProgress" class="mt-2 rounded-lg bg-emerald-50 p-2 dark:bg-emerald-950/30">
-          <div class="flex items-center justify-between gap-2 text-[11px]">
+          <div class="flex items-center justify-between gap-2 text-[12px]">
             <span class="truncate text-emerald-700 font-medium dark:text-emerald-300">
               {{ land.phaseName || '当前阶段' }}
             </span>
@@ -563,35 +563,35 @@ function getIsometricBubbleClass(targetLand: any) {
               :style="{ width: `${phaseProgress.percent}%` }"
             />
           </div>
-          <div v-if="phaseProgress.duration > 0" class="mt-1 flex justify-between text-[10px] text-gray-500 tabular-nums dark:text-gray-400">
+          <div v-if="phaseProgress.duration > 0" class="mt-1 flex justify-between text-[11px] text-gray-500 tabular-nums dark:text-gray-400">
             <span>已进行 {{ formatTime(phaseProgress.elapsed) }}</span>
             <span>本阶段 {{ formatTime(phaseProgress.duration) }}</span>
           </div>
         </div>
 
         <div v-if="mutantEffects.length > 0" class="mt-2 rounded-lg bg-pink-50 p-2 dark:bg-pink-950/30">
-          <div class="mb-1 text-[10px] text-pink-600 font-medium dark:text-pink-300">
+          <div class="mb-1 text-[11px] text-pink-600 font-medium dark:text-pink-300">
             变异效果
           </div>
           <div class="flex flex-wrap gap-1.5">
             <div
               v-for="effect in mutantEffects"
               :key="`bubble-${land.id}-${effect.id}-${effect.icon}`"
-              class="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-[11px] text-pink-700 shadow-sm dark:bg-gray-900 dark:text-pink-200"
+              class="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-[12px] text-pink-700 shadow-sm dark:bg-gray-900 dark:text-pink-200"
             >
               <img :src="effect.image" :alt="effect.name" class="h-4 w-4 object-contain">
               <span class="font-medium">{{ effect.name }}</span>
-              <span v-if="effect.tag && effect.tag !== '无'" class="text-[10px] text-pink-400">· {{ effect.tag }}</span>
+              <span v-if="effect.tag && effect.tag !== '无'" class="text-[11px] text-pink-400">· {{ effect.tag }}</span>
             </div>
           </div>
-          <div class="mt-2 rounded-md bg-white/85 px-2 py-1.5 text-[11px] text-pink-700 shadow-sm space-y-1 dark:bg-gray-900/85 dark:text-pink-200">
+          <div class="mt-2 rounded-md bg-white/85 px-2 py-1.5 text-[12px] text-pink-700 shadow-sm space-y-1 dark:bg-gray-900/85 dark:text-pink-200">
             <div v-for="effect in mutantEffects" :key="`description-${effect.id}-${effect.icon}`">
               {{ effect.description || effect.name }}
             </div>
           </div>
         </div>
 
-        <div v-if="land.needWater || land.needWeed || land.needBug" class="mt-2 flex flex-wrap gap-1 text-[10px]">
+        <div v-if="land.needWater || land.needWeed || land.needBug" class="mt-2 flex flex-wrap gap-1 text-[11px]">
           <span v-if="land.needWater" class="rounded-full bg-blue-100 px-2 py-0.5 text-blue-700">需要浇水</span>
           <span v-if="land.needWeed" class="rounded-full bg-green-100 px-2 py-0.5 text-green-700">需要除草</span>
           <span v-if="land.needBug" class="rounded-full bg-red-100 px-2 py-0.5 text-red-700">需要除虫</span>

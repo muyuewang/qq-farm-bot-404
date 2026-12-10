@@ -108,7 +108,7 @@ function getCurrencyLabel(item: ExchangeItem) {
         class="min-h-[232px] min-w-0 flex flex-col overflow-hidden border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800"
       >
         <div class="relative grid h-28 place-items-center overflow-hidden bg-gray-50 dark:bg-gray-900/40">
-          <span class="absolute left-0 top-0 rounded-br-lg bg-white/90 px-2 py-0.5 text-[10px] text-gray-500 font-semibold dark:bg-gray-800/90 dark:text-gray-300">
+          <span class="absolute left-0 top-0 rounded-br-lg bg-white/90 px-2 py-0.5 text-[11px] text-gray-500 font-semibold dark:bg-gray-800/90 dark:text-gray-300">
             {{ getExchangeState(item).label }}
           </span>
           <img

@@ -10,6 +10,7 @@ import RanchFacilitiesPanel from '@/components/ranch/RanchFacilitiesPanel.vue'
 import RanchSceneHost from '@/components/ranch/RanchSceneHost.vue'
 import RanchTasksPanel from '@/components/ranch/RanchTasksPanel.vue'
 import TaskPanel from '@/components/TaskPanel.vue'
+import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
 import { useSceneStore } from '@/stores/scene'
 
 const sceneStore = useSceneStore()
@@ -49,6 +50,11 @@ const tabs = computed(() => [...(scene.value === 'ranch' ? RANCH_TABS : FARM_TAB
 const activeTab = computed(() => giftcodeActive.value
   ? GIFTCODE_TAB.value
   : (scene.value === 'ranch' ? ranchTab.value : farmTab.value))
+const tabOptions = computed(() => tabs.value.map(tab => ({ value: tab.value, label: tab.label, icon: tab.icon })))
+const activeTabModel = computed({
+  get: () => activeTab.value,
+  set: (value: string | number) => selectTab(String(value)),
+})
 const ranchMeta = computed(() => RANCH_TAB_META[ranchTab.value])
 
 function selectTab(value: string) {
@@ -66,24 +72,12 @@ function selectTab(value: string) {
 
 <template>
   <div class="min-w-0 space-y-4">
-    <div>
-      <nav aria-label="个人页面分区" class="flex flex-wrap gap-2">
-        <button
-          v-for="tab in tabs"
-          :key="tab.value"
-          class="rounded-lg px-4 py-2 font-medium transition-colors"
-          :class="activeTab === tab.value
-            ? 'text-white shadow-md'
-            : 'bg-white text-gray-600 hover:bg-gray-100 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'"
-          :style="activeTab === tab.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
-          @click="selectTab(tab.value)"
-        >
-          <div class="flex items-center space-x-2">
-            <div :class="tab.icon" class="text-lg" />
-            <span>{{ tab.label }}</span>
-          </div>
-        </button>
-      </nav>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <SegmentedTabs
+        v-model="activeTabModel"
+        :options="tabOptions"
+        aria-label="个人页面分区"
+      />
     </div>
 
     <div class="min-w-0">

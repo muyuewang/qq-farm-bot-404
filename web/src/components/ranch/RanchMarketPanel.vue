@@ -119,7 +119,7 @@ function requestExchange(good: any) {
               </div>
             </div>
 
-            <div class="mt-2 flex min-h-5 flex-wrap content-start items-center gap-1.5 text-[11px]">
+            <div class="mt-2 flex min-h-5 flex-wrap content-start items-center gap-1.5 text-[12px]">
               <span v-if="good.requiredLevel" class="rounded bg-gray-50 px-1.5 py-0.5 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
                 需 Lv.{{ good.requiredLevel }}
               </span>

@@ -121,7 +121,7 @@ useModalFocus(() => props.show, modalSurface, () => emit('close'))
                 <div class="mt-1 text-2xl text-rose-600 font-bold">
                   {{ formatCompactNumber(totalStealCount) }}
                 </div>
-                <div class="mt-0.5 text-[10px] text-gray-400">
+                <div class="mt-0.5 text-[11px] text-gray-400">
                   官方生涯统计
                 </div>
               </div>

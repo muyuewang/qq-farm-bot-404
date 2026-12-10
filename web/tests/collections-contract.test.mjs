@@ -137,7 +137,7 @@ test('两个页签共用同一套头部骨架，切换时不跨行跳动', () =>
   assert.match(view, /const statPills = computed/)
   assert.match(view, /const filterTabs = computed\(\(\) => \(isCollections\.value \? collectionFilterTabs : illustratedFilterTabs\)\)/)
   assert.match(view, /v-for="\(pill, index\) in statPills"/)
-  assert.match(view, /v-for="item in filterTabs"/)
+  assert.match(view, /:options="filterTabs"/)
   assert.doesNotMatch(panel, /领取分数奖励/, '藏品册不应再自带领取按钮')
   assert.doesNotMatch(panel, /v-for="tab in filterTabs"/, '藏品册不应再自带筛选工具栏')
   // 收藏分数档位默认收起，首屏高度才能和图鉴页接近

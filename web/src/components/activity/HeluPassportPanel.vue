@@ -204,7 +204,7 @@ function progressText(passport?: HeluSeasonPassport | null) {
       >
         <div class="relative grid h-24 place-items-center bg-gray-50 dark:bg-gray-900/40">
           <span
-            class="absolute left-0 top-0 rounded-br-lg px-2 py-1 text-[10px] font-semibold"
+            class="absolute left-0 top-0 rounded-br-lg px-2 py-1 text-[11px] font-semibold"
             :class="tierStateClass(passport, tier.level)"
           >
             {{ tierState(passport, tier.level) }}
@@ -237,11 +237,11 @@ function progressText(passport?: HeluSeasonPassport | null) {
                   :alt="rewardName(item)"
                   class="h-4 w-4 object-contain"
                 >
-                <span v-else class="text-[10px] text-gray-500">{{ rewardName(item).slice(0, 1) }}</span>
+                <span v-else class="text-[11px] text-gray-500">{{ rewardName(item).slice(0, 1) }}</span>
               </span>
             </div>
           </div>
-          <div class="mt-2 text-[11px] text-gray-500 leading-5 space-y-1 dark:text-gray-400">
+          <div class="mt-2 text-[12px] text-gray-500 leading-5 space-y-1 dark:text-gray-400">
             <div class="line-clamp-2">
               {{ rewardSummary(tier.rewards) }}
             </div>

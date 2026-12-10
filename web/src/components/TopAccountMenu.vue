@@ -258,11 +258,11 @@ async function handleAccountSaved() {
       :aria-expanded="showAccountDropdown"
       :aria-controls="dropdownId"
       aria-label="选择和管理账号"
-      class="min-h-11 max-w-[min(40vw,280px)] flex items-center gap-1 rounded-xl px-1.5 py-1 text-left transition sm:gap-3 sm:px-3 sm:py-2 hover:bg-gray-100/70 dark:hover:bg-gray-700/50"
+      class="h-10 max-w-[min(46vw,260px)] flex items-center gap-2 rounded-lg border border-transparent px-1.5 text-left transition sm:px-2 hover:border-[var(--surface-border)] hover:bg-[var(--surface-2)]"
       @keydown.escape="closeDropdown"
       @click="toggleDropdown"
     >
-      <div class="h-9 w-9 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 ring-1 ring-gray-200 transition dark:bg-gray-700 hover:ring-2 dark:ring-gray-600 hover:ring-[var(--theme-primary)]">
+      <div class="h-8 w-8 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--surface-2)] ring-1 ring-[var(--surface-border)] transition hover:ring-[var(--theme-primary)]">
         <img
           v-if="shouldShowAvatar(currentAccount)"
           :src="currentAvatarSrc"
@@ -270,18 +270,18 @@ async function handleAccountSaved() {
           class="h-full w-full object-cover"
           @error="markAvatarFailed(currentAccount)"
         >
-        <span v-else class="text-sm text-gray-500 font-semibold dark:text-gray-300">
+        <span v-else class="text-xs text-[var(--text-2)] font-semibold">
           {{ avatarInitial(currentAccount) }}
         </span>
       </div>
       <div class="min-w-0 flex flex-col">
-        <span class="truncate text-sm text-gray-900 font-semibold dark:text-gray-100">
+        <span class="truncate text-sm text-[var(--text-1)] font-semibold">
           {{ displayName }}
         </span>
-        <span class="mt-0.5 flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-300">
+        <span class="mt-px flex items-center gap-1.5 text-xs text-[var(--text-3)]">
           <span
             v-if="platform"
-            class="rounded px-1 py-0.2 text-xs font-medium leading-tight"
+            class="rounded px-1 py-px text-[0.625rem] font-medium leading-tight"
             :class="getPlatformClass(currentAccount?.platform)"
           >
             {{ platform }}
@@ -290,7 +290,7 @@ async function handleAccountSaved() {
         </span>
       </div>
       <div
-        class="i-carbon-chevron-down shrink-0 text-gray-400 transition-transform duration-200"
+        class="i-carbon-chevron-down shrink-0 text-[var(--text-3)] transition-transform duration-200"
         :class="{ 'rotate-180': showAccountDropdown }"
       />
     </button>
@@ -308,7 +308,7 @@ async function handleAccountSaved() {
         ref="menuSurface"
         role="region"
         aria-label="账号列表与管理"
-        class="account-menu-surface fixed z-[9999] overflow-y-auto border border-gray-200/70 rounded-xl bg-white/95 py-1 shadow-xl backdrop-blur-sm dark:border-gray-700/70 dark:bg-gray-900/95"
+        class="account-menu-surface fixed z-[9999] overflow-y-auto border border-[var(--surface-border-strong)] rounded-xl bg-[var(--surface-1)] py-1 shadow-[var(--shadow-3)]"
         :style="{ top: `${dropdownPos.top}px`, left: `${dropdownPos.left}px`, width: `${dropdownPos.width}px`, maxHeight: `${dropdownPos.maxHeight}px` }"
         @keydown.escape.stop.prevent="closeDropdown"
         @focusout="onMenuFocusout"
@@ -353,7 +353,7 @@ async function handleAccountSaved() {
               <button
                 type="button"
                 :aria-label="`修改 ${accountDisplayName(acc)} 的备注`"
-                class="rounded-full p-1 text-gray-400 transition-colors hover:bg-blue-50/50 hover:text-blue-500 dark:hover:bg-blue-900/20"
+                class="rounded-full p-1 text-[var(--text-3)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--theme-primary)]"
                 title="修改备注"
                 @click.stop="openRemarkModal(acc)"
               >

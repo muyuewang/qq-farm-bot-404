@@ -179,17 +179,17 @@ watch(currentAccountId, () => {
           :class="slot.remaining > 0 ? 'border-gray-200 dark:border-gray-700' : 'border-gray-200 opacity-65 dark:border-gray-700'"
         >
           <div class="relative grid h-28 place-items-center bg-gradient-to-br from-amber-50 to-white dark:from-amber-950/20 dark:to-gray-900/30">
-            <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[10px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">
+            <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">
               货架 {{ slot.index }}
             </span>
             <span
               v-if="slot.discountText"
-              class="absolute right-0 top-0 rounded-bl-lg bg-red-50 px-2 py-0.5 text-[10px] text-red-600 font-semibold dark:bg-red-900/30 dark:text-red-300"
+              class="absolute right-0 top-0 rounded-bl-lg bg-red-50 px-2 py-0.5 text-[11px] text-red-600 font-semibold dark:bg-red-900/30 dark:text-red-300"
             >
               {{ slot.discountText }}
             </span>
             <span
-              class="absolute bottom-1.5 right-2 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+              class="absolute bottom-1.5 right-2 rounded-full px-2 py-0.5 text-[11px] font-semibold"
               :class="slot.remaining > 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300'"
             >
               剩 {{ slot.remaining }} 颗
@@ -211,14 +211,14 @@ watch(currentAccountId, () => {
               </span>
               <span class="ml-0.5 text-xs text-gray-500 dark:text-gray-400">{{ slot.price.name }}</span>
             </div>
-            <div class="mt-1 text-center text-[11px] text-gray-500 dark:text-gray-400">
+            <div class="mt-1 text-center text-[12px] text-gray-500 dark:text-gray-400">
               整格 {{ formatCurrencyAmountByLabel(slotTotal(slot), slot.price.name) }} {{ slot.price.name }}
             </div>
-            <div class="mt-1.5 flex items-center justify-center gap-2 text-[11px] text-gray-500 dark:text-gray-400">
+            <div class="mt-1.5 flex items-center justify-center gap-2 text-[12px] text-gray-500 dark:text-gray-400">
               <span>限购 {{ slot.boughtCount }}/{{ slot.totalLimit }}</span>
               <span v-if="slot.price.balance !== null">余额 {{ formatCurrencyAmountByLabel(slot.price.balance, slot.price.name) }}</span>
             </div>
-            <p v-if="slot.status !== 'available'" class="mt-1 text-center text-[11px] text-amber-600 dark:text-amber-400">
+            <p v-if="slot.status !== 'available'" class="mt-1 text-center text-[12px] text-amber-600 dark:text-amber-400">
               {{ statusLabel(slot) }}
             </p>
             <BaseButton

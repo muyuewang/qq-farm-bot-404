@@ -241,9 +241,9 @@ onUnmounted(() => {
         :aria-labelledby="label ? `${selectId}-label` : undefined"
         :aria-label="!label ? placeholder || '请选择' : undefined"
         :aria-activedescendant="isOpen && activeIndex >= 0 ? `${selectId}-option-${activeIndex}` : undefined"
-        class="base-select-trigger w-full flex cursor-pointer items-center justify-between border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none transition-colors duration-150 dark:border-gray-700 dark:text-white"
+        class="base-select-trigger w-full flex cursor-pointer items-center justify-between border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] px-3 py-2 text-sm text-[var(--text-1)] outline-none transition-colors duration-150"
         :class="{
-          'bg-gray-50 text-gray-400 cursor-not-allowed dark:bg-gray-800/50': disabled,
+          'bg-[var(--surface-2)] text-[var(--text-3)] cursor-not-allowed': disabled,
           'is-open': isOpen,
         }"
         @keydown="onKeydown"

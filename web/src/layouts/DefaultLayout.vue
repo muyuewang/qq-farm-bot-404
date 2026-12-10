@@ -8,17 +8,21 @@ import TopAccountMenu from '@/components/TopAccountMenu.vue'
 import SceneSwitch from '@/components/ui/SceneSwitch.vue'
 import { menuRoutes } from '@/router/menu'
 import { useAppStore } from '@/stores/app'
-import { SCENE_BRAND, useSceneStore } from '@/stores/scene'
+import { useSceneStore } from '@/stores/scene'
 
 const appStore = useAppStore()
 const sceneStore = useSceneStore()
 const router = useRouter()
-const { loginPageConfig, sidebarOpen } = storeToRefs(appStore)
+const { sidebarOpen } = storeToRefs(appStore)
 const { scene } = storeToRefs(sceneStore)
 
-const brandTitle = computed(() => (scene.value === 'ranch'
-  ? SCENE_BRAND.ranch.title
-  : loginPageConfig.value.title || SCENE_BRAND.farm.title))
+// 顶栏标题直接来自菜单定义，页面内不再各写一份 h1，避免字号和位置每页都不一样。
+const currentMenuItem = computed(() => {
+  const path = router.currentRoute.value.path.replace(/^\/+/, '')
+  return menuRoutes.find(item => item.path === path)
+})
+const pageTitle = computed(() => currentMenuItem.value?.label || '概览')
+const pageDescription = computed(() => currentMenuItem.value?.description || '')
 
 // 宠物和分析只有农场有，切到牧场场景后停在原路由会看到与场景对不上的页面，
 // 所以跟着菜单一起回到两个场景都有的个人页。
@@ -39,78 +43,170 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="w-screen flex overflow-hidden bg-gray-50 dark:bg-gray-900" style="height: 100dvh;">
+  <div class="app-shell">
     <!-- Mobile Sidebar Overlay -->
     <div
       v-if="sidebarOpen"
-      class="fixed inset-0 z-40 bg-gray-950/55 backdrop-blur-md transition-opacity lg:hidden"
+      class="fixed inset-0 z-40 bg-gray-950/50 transition-opacity lg:hidden"
       @click="appStore.closeSidebar"
     />
 
     <Sidebar />
 
-    <main class="relative h-full min-h-0 min-w-0 flex flex-1 flex-col overflow-hidden">
-      <header class="glass-panel relative z-30 mx-2 mt-2 min-h-14 flex shrink-0 items-center justify-between gap-1 rounded-lg px-2 sm:min-h-16 sm:gap-3 sm:px-4 md:mx-4 md:mt-4 md:px-5">
-        <div class="min-w-0 flex flex-1 items-center gap-1.5 sm:gap-3">
-          <button
-            type="button"
-            :aria-label="sidebarOpen ? '关闭导航' : '打开导航'"
-            aria-controls="app-sidebar"
-            :aria-expanded="sidebarOpen"
-            class="h-11 w-11 flex shrink-0 items-center justify-center rounded-lg text-gray-500 transition lg:hidden hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"
-            @click="appStore.toggleSidebar"
-          >
-            <div class="i-carbon-menu text-xl" />
-          </button>
-          <div class="h-8 w-8 flex flex-none items-center justify-center overflow-hidden rounded-full ring-1 ring-gray-200 dark:ring-gray-700">
-            <img
-              src="/icon.png"
-              :alt="`${loginPageConfig.title || 'QQ农场智能助手'}图标`"
-              class="h-full w-full object-cover"
-            >
-          </div>
-          <div class="truncate text-base text-gray-900 font-semibold md:text-lg dark:text-gray-100">
-            {{ brandTitle }}
-          </div>
+    <div class="app-main">
+      <header class="app-topbar">
+        <button
+          type="button"
+          :aria-label="sidebarOpen ? '关闭导航' : '打开导航'"
+          aria-controls="app-sidebar"
+          :aria-expanded="sidebarOpen"
+          class="app-icon-button lg:hidden"
+          @click="appStore.toggleSidebar"
+        >
+          <div class="i-carbon-menu text-xl" />
+        </button>
+
+        <!-- 桌面端的品牌在侧栏，移动端抽屉收起时用一个最小化的角标保留身份 -->
+        <img
+          src="/icon.png"
+          alt=""
+          class="h-7 w-7 shrink-0 rounded-md object-cover lg:hidden"
+        >
+
+        <div class="app-topbar-title">
+          <h1 class="t-page-title truncate">
+            {{ pageTitle }}
+          </h1>
+          <p class="app-topbar-sub truncate">
+            {{ pageDescription }}
+          </p>
         </div>
 
-        <div class="flex shrink-0 items-center gap-1">
+        <div class="app-topbar-actions">
           <SceneSwitch />
           <TopAccountMenu />
         </div>
       </header>
 
       <!-- Main Content Area -->
-      <div class="min-h-0 flex flex-1 flex-col overflow-hidden">
-        <MysteryMerchantBanner />
-        <div class="custom-scrollbar min-h-0 flex flex-1 flex-col overflow-y-auto p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] md:p-6 sm:p-4 md:pb-6 sm:pb-[calc(1rem+env(safe-area-inset-bottom))]">
+      <div class="app-scroll custom-scrollbar">
+        <main class="app-content">
+          <MysteryMerchantBanner class="mb-4" />
           <RouterView v-slot="{ Component, route }">
             <component :is="Component" :key="route.path" />
           </RouterView>
-        </div>
+        </main>
       </div>
-    </main>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+.app-shell {
+  display: flex;
+  height: 100dvh;
+  width: 100vw;
+  overflow: hidden;
+  background: var(--app-bg);
 }
+
+.app-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app-topbar {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  height: var(--topbar-h);
+  flex: none;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 var(--shell-gutter);
+  border-bottom: 1px solid var(--surface-border);
+  background: color-mix(in srgb, var(--surface-1) 86%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.app-icon-button {
+  display: inline-flex;
+  height: 2.5rem;
+  width: 2.5rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.app-icon-button:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.app-topbar-title {
+  min-width: 0;
+  flex: 1;
+}
+
+.app-topbar-sub {
+  margin-top: 1px;
+  color: var(--text-3);
+  font-size: var(--text-meta);
+}
+
+.app-topbar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.app-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.app-content {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 1.25rem var(--shell-gutter) calc(1.5rem + env(safe-area-inset-bottom));
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
 .custom-scrollbar::-webkit-scrollbar-track {
   background: transparent;
 }
+
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background-color: rgba(156, 163, 175, 0.3);
-  border-radius: 3px;
-}
-.custom-scrollbar:hover::-webkit-scrollbar-thumb {
-  background-color: rgba(156, 163, 175, 0.5);
+  background-color: color-mix(in srgb, var(--text-3) 35%, transparent);
+  border: 2px solid transparent;
+  border-radius: var(--r-pill);
+  background-clip: content-box;
 }
 
-.custom-scrollbar {
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
+.custom-scrollbar:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--text-3) 55%, transparent);
+}
+
+@media (max-width: 640px) {
+  .app-topbar-sub {
+    display: none;
+  }
+  .app-topbar {
+    gap: 0.5rem;
+  }
 }
 </style>

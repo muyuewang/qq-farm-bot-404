@@ -290,7 +290,7 @@ function getCountdownRingStyle(remain: number, total: number, color: string) {
 
 /** 关闭态不画进度：一圈中性灰，和「检查中」的彩色环区分开。 */
 function getDisabledRingStyle() {
-  return { background: 'conic-gradient(#9ca3af 0%, #e5e7eb 0)' }
+  return { background: 'conic-gradient(var(--text-3) 0%, var(--surface-3) 0)' }
 }
 
 const OP_META: Record<string, { label: string, icon: string, color: string }> = {
@@ -735,96 +735,96 @@ useIntervalFn(updateCountdowns, 1000)
 
 <template>
   <RanchOverview v-if="isRanchScene" />
-  <div v-else class="flex flex-col gap-5 pt-1 sm:pt-2">
+  <div v-else class="flex flex-col gap-4 sm:gap-5">
     <div class="grid grid-cols-1 shrink-0 gap-4 lg:grid-cols-3 sm:grid-cols-2">
-      <div class="ui-card metric-card min-h-[150px] flex flex-col rounded-lg p-4">
+      <div class="ui-card metric-card min-h-[150px] flex flex-col p-4">
         <div class="mb-2 flex items-start justify-between">
-          <div class="flex items-center gap-1.5 text-sm text-gray-500">
+          <div class="flex items-center gap-1.5 text-sm text-[var(--text-2)]">
             <div class="i-fas-user-circle" />
             账号
           </div>
-          <div class="rounded-lg bg-blue-100 px-2 py-0.5 text-xs text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
+          <div class="rounded-md bg-[color-mix(in_srgb,var(--theme-primary)_10%,transparent)] px-2 py-0.5 text-xs text-[var(--theme-primary)] font-medium">
             Lv.{{ status?.status?.level || 0 }}
           </div>
         </div>
-        <div class="mb-1 truncate text-xl font-bold" :title="displayName">
+        <div class="mb-1 truncate text-xl text-[var(--text-1)] font-bold" :title="displayName">
           {{ displayName }}
         </div>
         <div class="mt-auto">
-          <div class="mb-1 flex justify-between text-xs text-gray-500">
+          <div class="mb-1 flex justify-between text-xs text-[var(--text-2)]">
             <div class="flex items-center gap-1">
-              <div class="i-fas-bolt text-blue-400" />
+              <div class="i-fas-bolt text-[var(--data-exp)]" />
               <span>EXP</span>
             </div>
-            <span>{{ status?.levelProgress?.current || 0 }} / {{ status?.levelProgress?.needed || '?' }}</span>
+            <span class="tabular">{{ status?.levelProgress?.current || 0 }} / {{ status?.levelProgress?.needed || '?' }}</span>
           </div>
-          <div class="h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
+          <div class="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-3)]">
             <div
-              class="h-full rounded-full bg-blue-500 transition-all duration-500"
+              class="h-full rounded-full bg-[var(--data-exp)] transition-all duration-500"
               :style="{ width: `${getExpPercent(status?.levelProgress)}%` }"
             />
           </div>
-          <div class="mt-2 flex justify-between text-xs text-gray-400">
+          <div class="mt-2 flex justify-between text-xs text-[var(--text-3)]">
             <span>效率: {{ expRate }}</span>
             <span>{{ timeToLevel }}</span>
           </div>
         </div>
       </div>
 
-      <div class="ui-card metric-card min-h-[150px] flex flex-col justify-between rounded-lg p-4">
+      <div class="ui-card metric-card min-h-[150px] flex flex-col justify-between p-4">
         <div class="grid grid-cols-4 gap-3">
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 text-xs text-gray-500">
               <img src="/game-config/resource-icons/gold.png" alt="金币" class="h-5 w-5 shrink-0 object-contain">
               金币
             </div>
-            <div class="text-2xl text-yellow-600 font-bold dark:text-yellow-500">
+            <div class="text-2xl text-[var(--data-gold)] font-bold">
               {{ formatGoldAmount(status?.status?.gold || 0) }}
             </div>
             <div
               v-if="(status?.sessionGoldGained || 0) !== 0"
-              class="text-[10px]"
-              :class="(status?.sessionGoldGained || 0) > 0 ? 'text-green-500' : 'text-red-500'"
+              class="text-[11px]"
+              :class="(status?.sessionGoldGained || 0) > 0 ? 'text-[var(--success)]' : 'text-[var(--danger)]'"
             >
               {{ (status?.sessionGoldGained || 0) > 0 ? '+' : '' }}{{ formatGoldAmount(status?.sessionGoldGained || 0) }}
             </div>
           </div>
-          <div class="min-w-0 text-center">
-            <div class="flex items-center justify-center gap-1.5 text-xs text-gray-500">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 text-xs text-gray-500">
               <img src="/game-config/resource-icons/coupon.png" alt="点券" class="h-5 w-5 shrink-0 object-contain">
               点券
             </div>
-            <div class="text-2xl text-emerald-500 font-bold dark:text-emerald-400">
+            <div class="text-2xl text-[var(--data-coupon)] font-bold">
               {{ formatCouponAmount(status?.status?.coupon || 0) }}
             </div>
             <div
               v-if="(status?.sessionCouponGained || 0) !== 0"
-              class="text-[10px]"
-              :class="(status?.sessionCouponGained || 0) > 0 ? 'text-green-500' : 'text-red-500'"
+              class="text-[11px]"
+              :class="(status?.sessionCouponGained || 0) > 0 ? 'text-[var(--success)]' : 'text-[var(--danger)]'"
             >
               {{ (status?.sessionCouponGained || 0) > 0 ? '+' : '' }}{{ formatCouponAmount(status?.sessionCouponGained || 0) }}
             </div>
           </div>
-          <div class="min-w-0 text-center">
-            <div class="flex items-center justify-center gap-1.5 text-xs text-gray-500">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 text-xs text-gray-500">
               <img src="/game-config/resource-icons/diamond.png" alt="钻石" class="h-5 w-5 shrink-0 object-contain">
               钻石
             </div>
-            <div class="text-2xl text-cyan-600 font-bold dark:text-cyan-400">
+            <div class="text-2xl text-[var(--data-diamond)] font-bold">
               {{ diamondBalance === null ? '--' : formatCouponAmount(diamondBalance) }}
             </div>
           </div>
-          <div class="min-w-0 text-right">
-            <div class="flex items-center justify-end gap-1.5 text-xs text-gray-500">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 text-xs text-gray-500">
               <img src="/game-config/resource-icons/gold-bean.png" alt="金豆豆" class="h-5 w-5 shrink-0 object-contain">
               金豆
             </div>
-            <div class="text-2xl text-amber-500 font-bold dark:text-amber-400">
+            <div class="text-2xl text-[var(--data-bean)] font-bold">
               {{ formatGoldBeanAmount(status?.status?.goldBean || 0) }}
             </div>
           </div>
         </div>
-        <div class="mt-4 border-t border-gray-100/80 pt-3 dark:border-gray-700/80">
+        <div class="mt-4 border-t border-[var(--surface-border)] pt-3">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
               <div class="h-2.5 w-2.5 rounded-full" :class="status?.connection?.connected ? 'bg-green-500' : currentStatusReady ? 'bg-red-500' : 'bg-gray-300'" />
@@ -838,45 +838,53 @@ useIntervalFn(updateCountdowns, 1000)
         </div>
       </div>
 
-      <div class="ui-card metric-card min-h-[150px] flex flex-col justify-between rounded-lg p-4">
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <div class="flex items-center gap-1 text-xs text-gray-400">
-              <img src="/game-config/resource-icons/fertilizer-normal.png" alt="普通化肥" class="h-5 w-5 shrink-0 object-contain">
-              普通
-            </div>
-            <div class="font-bold">
-              {{ formatBucketTime(fertilizerNormal) }}
+      <div class="ui-card metric-card min-h-[150px] flex flex-col justify-between p-4">
+        <div class="grid grid-cols-2 gap-x-6 gap-y-3">
+          <div class="min-w-0 flex items-center gap-2.5">
+            <img src="/game-config/resource-icons/fertilizer-normal.png" alt="普通化肥" class="h-7 w-7 shrink-0 object-contain">
+            <div class="min-w-0">
+              <div class="text-[0.8125rem] text-[var(--text-3)]">
+                普通化肥
+              </div>
+              <div class="tabular text-[0.9375rem] text-[var(--text-1)] font-semibold">
+                {{ formatBucketTime(fertilizerNormal) }}
+              </div>
             </div>
           </div>
-          <div>
-            <div class="flex items-center gap-1 text-xs text-gray-400">
-              <img src="/game-config/resource-icons/fertilizer-organic.png" alt="有机化肥" class="h-5 w-5 shrink-0 object-contain">
-              有机
-            </div>
-            <div class="font-bold">
-              {{ formatBucketTime(fertilizerOrganic) }}
+          <div class="min-w-0 flex items-center gap-2.5">
+            <img src="/game-config/resource-icons/fertilizer-organic.png" alt="有机化肥" class="h-7 w-7 shrink-0 object-contain">
+            <div class="min-w-0">
+              <div class="text-[0.8125rem] text-[var(--text-3)]">
+                有机化肥
+              </div>
+              <div class="tabular text-[0.9375rem] text-[var(--text-1)] font-semibold">
+                {{ formatBucketTime(fertilizerOrganic) }}
+              </div>
             </div>
           </div>
         </div>
-        <div class="my-3 border-t border-gray-100/80 dark:border-gray-700/80" />
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <div class="flex items-center gap-1 text-xs text-gray-400">
-              <img src="/game-config/resource-icons/illustrated-crop.png" alt="作物图鉴" class="h-6 w-6 shrink-0 object-contain">
-              作物图鉴
-            </div>
-            <div class="font-bold">
-              Lv.{{ illustratedLevels.crop ?? '—' }}
+        <div class="my-3 border-t border-[var(--surface-border)]" />
+        <div class="grid grid-cols-2 gap-x-6 gap-y-3">
+          <div class="min-w-0 flex items-center gap-2.5">
+            <img src="/game-config/resource-icons/illustrated-crop.png" alt="作物图鉴" class="h-7 w-7 shrink-0 object-contain">
+            <div class="min-w-0">
+              <div class="text-[0.8125rem] text-[var(--text-3)]">
+                作物图鉴
+              </div>
+              <div class="tabular text-[0.9375rem] text-[var(--text-1)] font-semibold">
+                Lv.{{ illustratedLevels.crop ?? '—' }}
+              </div>
             </div>
           </div>
-          <div>
-            <div class="flex items-center gap-1 text-xs text-gray-400">
-              <img src="/game-config/resource-icons/illustrated-mutant.png" alt="超变图鉴" class="h-6 w-6 shrink-0 object-contain">
-              超变图鉴
-            </div>
-            <div class="font-bold">
-              Lv.{{ illustratedLevels.mutant ?? '—' }}
+          <div class="min-w-0 flex items-center gap-2.5">
+            <img src="/game-config/resource-icons/illustrated-mutant.png" alt="超变图鉴" class="h-7 w-7 shrink-0 object-contain">
+            <div class="min-w-0">
+              <div class="text-[0.8125rem] text-[var(--text-3)]">
+                超变图鉴
+              </div>
+              <div class="tabular text-[0.9375rem] text-[var(--text-1)] font-semibold">
+                Lv.{{ illustratedLevels.mutant ?? '—' }}
+              </div>
             </div>
           </div>
         </div>
@@ -885,10 +893,10 @@ useIntervalFn(updateCountdowns, 1000)
 
     <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(280px,1fr)]">
       <div class="min-w-0">
-        <div class="ui-card-elevated rounded-lg p-3 sm:p-4">
+        <div class="ui-card-elevated p-3.5 sm:p-4">
           <div class="mb-4 flex flex-col gap-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
-              <h3 class="flex items-center gap-2 text-lg font-medium">
+              <h3 class="t-section-title flex items-center gap-2">
                 <div class="i-carbon-document" />
                 <span>运行日志</span>
                 <span class="text-xs text-gray-400 font-normal">{{ visibleLogs.length }} 条</span>
@@ -959,10 +967,10 @@ useIntervalFn(updateCountdowns, 1000)
             </div>
           </div>
 
-          <div ref="logContainer" class="ui-subtle-panel relative max-h-[360px] min-h-[180px] overflow-x-hidden overflow-y-auto rounded-lg p-1.5 text-sm sm:p-2" @scroll="onLogScroll">
+          <div ref="logContainer" class="ui-subtle-panel relative max-h-[360px] min-h-[180px] overflow-x-hidden overflow-y-auto p-1.5 text-sm sm:p-2" @scroll="onLogScroll">
             <div v-if="!visibleLogs.length" class="py-8 text-center text-gray-400">
               <div class="i-carbon-document-blank mx-auto mb-3 text-3xl text-gray-300" />
-              <div class="text-sm text-gray-500 dark:text-gray-400">
+              <div class="text-sm text-[var(--text-2)]">
                 {{ hasActiveLogFilter ? '没有符合条件的日志' : '暂无日志' }}
               </div>
               <div class="mt-1 text-xs text-gray-400">
@@ -972,15 +980,15 @@ useIntervalFn(updateCountdowns, 1000)
             <div
               v-for="log in visibleLogs"
               :key="log.id"
-              class="grid grid-cols-1 mb-0.5 gap-x-2 gap-y-1 border rounded-md px-2.5 py-1.5 transition-colors sm:grid-cols-[auto_1fr] sm:gap-y-0"
+              class="grid grid-cols-1 mb-1 gap-x-2.5 gap-y-1 border rounded-md px-3 py-2 transition-colors sm:grid-cols-[auto_1fr] sm:gap-y-0"
               :class="getLogRowClass(log)"
             >
-              <span class="select-none whitespace-nowrap pt-0.5 text-xs text-gray-400 font-mono">{{ formatLogTimeRange(log) }}</span>
+              <span class="select-none whitespace-nowrap pt-0.5 text-xs text-[var(--text-3)] font-mono">{{ formatLogTimeRange(log) }}</span>
               <div class="min-w-0">
                 <div class="flex flex-wrap items-start gap-1">
                   <span class="shrink-0 rounded px-1.5 py-0.5 text-xs font-bold" :class="getLogTagClass(log.tag)">{{ log.tag }}</span>
                   <span v-if="log.event && log.source !== 'account'" class="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-500 dark:bg-blue-900/20 dark:text-blue-400">{{ getEventLabel(log.event) }}</span>
-                  <span class="min-w-0 break-words leading-5" :class="getLogMsgClass(log.tag)">{{ log.msg }}</span>
+                  <span class="tabular min-w-0 break-words leading-6" :class="getLogMsgClass(log.tag)">{{ log.msg }}</span>
                   <span v-if="(log.repeatCount || 1) > 1" class="shrink-0 rounded-full bg-gray-200 px-2 py-0.5 text-xs text-gray-600 font-medium dark:bg-gray-700 dark:text-gray-300">×{{ log.repeatCount }}</span>
                 </div>
               </div>
@@ -1000,8 +1008,8 @@ useIntervalFn(updateCountdowns, 1000)
       </div>
 
       <div class="min-w-0 space-y-4">
-        <div class="ui-card flex shrink-0 flex-col rounded-lg p-3.5">
-          <h3 class="mb-3 flex items-center gap-2 text-base font-medium 2xl:text-lg">
+        <div class="ui-card flex shrink-0 flex-col p-3.5">
+          <h3 class="t-section-title mb-3 flex items-center gap-2">
             <div class="i-carbon-hourglass" />
             <span>下次检查倒计时</span>
           </h3>
@@ -1011,9 +1019,9 @@ useIntervalFn(updateCountdowns, 1000)
                 class="h-18 w-18 flex items-center justify-center rounded-full p-1"
                 :style="getCountdownRingStyle(localNextFarmRemainSec, farmCountdownTotal, '#22c55e')"
               >
-                <div class="h-full w-full flex flex-col items-center justify-center rounded-full bg-white dark:bg-gray-800">
+                <div class="h-full w-full flex flex-col items-center justify-center rounded-full bg-[var(--surface-1)]">
                   <div class="i-carbon-sprout text-xl text-green-500" />
-                  <span class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">农场</span>
+                  <span class="mt-0.5 text-xs text-[var(--text-2)]">农场</span>
                 </div>
               </div>
               <div class="mt-1.5 w-full truncate text-sm font-bold font-mono 2xl:text-base" :title="nextFarmCheck">
@@ -1023,11 +1031,11 @@ useIntervalFn(updateCountdowns, 1000)
             <div class="min-w-0 flex flex-col items-center text-center">
               <div
                 class="h-18 w-18 flex items-center justify-center rounded-full p-1"
-                :style="helpDisabled ? getDisabledRingStyle() : getCountdownRingStyle(localNextHelpRemainSec, helpCountdownTotal, '#3b82f6')"
+                :style="helpDisabled ? getDisabledRingStyle() : getCountdownRingStyle(localNextHelpRemainSec, helpCountdownTotal, 'var(--theme-primary)')"
               >
-                <div class="h-full w-full flex flex-col items-center justify-center rounded-full bg-white dark:bg-gray-800" :class="helpDisabled ? 'opacity-45' : ''">
-                  <div class="i-carbon-user-multiple text-xl text-blue-500" />
-                  <span class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">帮助</span>
+                <div class="h-full w-full flex flex-col items-center justify-center rounded-full bg-[var(--surface-1)]" :class="helpDisabled ? 'opacity-45' : ''">
+                  <div class="i-carbon-user-multiple text-xl text-[var(--theme-primary)]" />
+                  <span class="mt-0.5 text-xs text-[var(--text-2)]">帮助</span>
                 </div>
               </div>
               <div class="mt-1.5 w-full flex items-center justify-center gap-1 text-sm font-bold font-mono 2xl:text-base" :class="helpDisabled ? 'text-gray-400' : ''" :title="nextHelpCheck">
@@ -1040,9 +1048,9 @@ useIntervalFn(updateCountdowns, 1000)
                 class="h-18 w-18 flex items-center justify-center rounded-full p-1"
                 :style="stealDisabled ? getDisabledRingStyle() : getCountdownRingStyle(localNextStealRemainSec, stealCountdownTotal, '#f97316')"
               >
-                <div class="h-full w-full flex flex-col items-center justify-center rounded-full bg-white dark:bg-gray-800" :class="stealDisabled ? 'opacity-45' : ''">
+                <div class="h-full w-full flex flex-col items-center justify-center rounded-full bg-[var(--surface-1)]" :class="stealDisabled ? 'opacity-45' : ''">
                   <div class="i-carbon-run text-xl text-orange-500" />
-                  <span class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">偷菜</span>
+                  <span class="mt-0.5 text-xs text-[var(--text-2)]">偷菜</span>
                 </div>
               </div>
               <div class="mt-1.5 w-full flex items-center justify-center gap-1 text-sm font-bold font-mono 2xl:text-base" :class="stealDisabled ? 'text-gray-400' : ''" :title="nextStealCheck">
@@ -1053,8 +1061,8 @@ useIntervalFn(updateCountdowns, 1000)
           </div>
         </div>
 
-        <div class="ui-card rounded-lg p-4">
-          <h3 class="mb-3 flex items-center gap-2 text-base font-medium 2xl:text-lg">
+        <div class="ui-card p-4">
+          <h3 class="t-section-title mb-3 flex items-center gap-2">
             <div class="i-carbon-chart-column" />
             <span>今日统计</span>
           </h3>

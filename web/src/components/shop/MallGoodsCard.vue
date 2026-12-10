@@ -36,10 +36,10 @@ function currencyIcon(item: any) {
 <template>
   <article class="min-h-[216px] min-w-0 flex flex-col overflow-hidden border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
     <div class="relative grid h-24 place-items-center bg-gray-50 dark:bg-gray-900/40">
-      <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[10px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">
+      <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">
         #{{ item.goodsId }}
       </span>
-      <span class="absolute right-0 top-0 rounded-bl-lg bg-blue-50 px-2 py-0.5 text-[10px] text-blue-700 font-semibold dark:bg-blue-900/20 dark:text-blue-300">
+      <span class="absolute right-0 top-0 rounded-bl-lg bg-blue-50 px-2 py-0.5 text-[11px] text-blue-700 font-semibold dark:bg-blue-900/20 dark:text-blue-300">
         <span v-if="item.isFree">{{ L.free }}</span>
         <img v-else-if="currencyIcon(item)" :src="currencyIcon(item)" :alt="item.currencyName || L.coupon" :title="item.currencyName || L.coupon" class="h-5 w-5 object-contain">
         <span v-else>{{ item.currencyName || L.coupon }}</span>
@@ -63,10 +63,10 @@ function currencyIcon(item: any) {
       <p v-if="item.endTime" class="mt-1 text-xs text-gray-500">
         截止 {{ new Date(item.endTime * 1000).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) }}
       </p>
-      <p v-if="item.discount" class="line-clamp-2 mt-2 text-[11px] text-blue-500 leading-5 dark:text-blue-400">
+      <p v-if="item.discount" class="line-clamp-2 mt-2 text-[12px] text-blue-500 leading-5 dark:text-blue-400">
         {{ item.discount }}
       </p>
-      <p class="line-clamp-2 mt-2 text-[11px] text-gray-500 leading-5 dark:text-gray-400">
+      <p class="line-clamp-2 mt-2 text-[12px] text-gray-500 leading-5 dark:text-gray-400">
         {{ hint }}
       </p>
       <BaseButton

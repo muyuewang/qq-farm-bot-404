@@ -480,7 +480,7 @@ useIntervalFn(loadBag, 60000)
       <div class="i-svg-spinners-90-ring-with-bg text-4xl text-blue-500" />
     </div>
 
-    <div v-else-if="!currentAccountId" class="rounded-lg bg-white p-8 text-center text-gray-500 shadow dark:bg-gray-800">
+    <div v-else-if="!currentAccountId" class="ui-card p-8 text-center text-[var(--text-3)]">
       请选择账号后查看背包
     </div>
 
@@ -493,7 +493,7 @@ useIntervalFn(loadBag, 60000)
       </div>
     </div>
 
-    <div v-else-if="currentStatusReady && !status?.connection?.connected && items.length === 0" class="flex flex-col items-center justify-center gap-4 rounded-lg bg-white p-12 text-center text-gray-500 shadow dark:bg-gray-800">
+    <div v-else-if="currentStatusReady && !status?.connection?.connected && items.length === 0" class="flex flex-col items-center justify-center gap-4 ui-card p-12 text-center text-[var(--text-3)]">
       <div class="i-carbon-connection-signal-off text-4xl text-gray-400" />
       <div>
         <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
@@ -505,7 +505,7 @@ useIntervalFn(loadBag, 60000)
       </div>
     </div>
 
-    <div v-else-if="items.length === 0" class="rounded-lg bg-white p-8 text-center text-gray-500 shadow dark:bg-gray-800">
+    <div v-else-if="items.length === 0" class="ui-card p-8 text-center text-[var(--text-3)]">
       无可展示物品
     </div>
 
@@ -591,16 +591,16 @@ useIntervalFn(loadBag, 60000)
           }"
           @click="lockMode ? toggleLockSelection(item) : (batchMode && canBatchSell(item) && handleSellClick(item))"
         >
-          <div class="absolute left-2 top-2 text-[10px] text-gray-400 font-mono">
+          <div class="absolute left-2 top-2 text-[11px] text-gray-400 font-mono">
             #{{ item.id }}
           </div>
 
           <div
             v-if="item.locked"
-            class="absolute right-2 top-2 flex items-center gap-0.5 border border-amber-300 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700 font-semibold leading-none dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+            class="absolute right-2 top-2 flex items-center gap-0.5 border border-amber-300 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700 font-semibold leading-none dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
             title="已锁定：自动出售与自动使用会跳过该堆栈"
           >
-            <div class="i-carbon-locked text-[10px]" />
+            <div class="i-carbon-locked text-[11px]" />
             已锁
           </div>
 
@@ -669,14 +669,14 @@ useIntervalFn(loadBag, 60000)
             <span class="truncate">{{ item.name || `物品${item.id}` }}</span>
             <span
               v-if="getItemCategory(item) === 'seed' && Number(item.plantSize) === 2"
-              class="shrink-0 border border-emerald-300 rounded bg-emerald-50 px-1 py-0.5 text-[10px] text-emerald-700 font-semibold leading-none dark:border-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
+              class="shrink-0 border border-emerald-300 rounded bg-emerald-50 px-1 py-0.5 text-[11px] text-emerald-700 font-semibold leading-none dark:border-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
               title="四格作物，占用 2×2 土地"
             >
               &lt;2x2&gt;
             </span>
           </div>
 
-          <div class="mb-1 flex flex-col items-center gap-0.5 text-[11px] text-gray-400">
+          <div class="mb-1 flex flex-col items-center gap-0.5 text-[12px] text-gray-400">
             <span v-if="item.uid">UID: {{ item.uid }}</span>
             <span>
               类型: {{ itemType(item) }}

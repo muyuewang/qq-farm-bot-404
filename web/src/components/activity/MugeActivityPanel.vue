@@ -259,21 +259,20 @@ onUnmounted(() => {
       </div>
 
       <!-- 页签：带待办角标 -->
-      <div class="inline-flex max-w-full flex-wrap gap-0.5 border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+      <div class="segmented">
         <button
           v-for="row in SECTIONS"
           :key="row.value"
-          class="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md px-3 text-sm font-medium transition"
-          :class="section === row.value ? 'text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'"
-          :style="section === row.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
+          class="segmented-item"
+          :class="{ 'is-active': section === row.value }"
+          :aria-pressed="section === row.value"
           @click="section = row.value"
         >
           <span :class="row.icon" class="text-sm" />
           {{ row.label }}
           <span
             v-if="sectionBadges[row.value]"
-            class="rounded-full px-1.5 text-[10px] font-bold leading-4"
-            :class="section === row.value ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'"
+            class="segmented-count"
           >
             {{ sectionBadges[row.value] }}
           </span>
@@ -314,19 +313,19 @@ onUnmounted(() => {
                   <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
                     <div class="h-full rounded-full transition-all" :style="{ width: `${percentOf(state.celebration.total, tier.threshold)}%`, backgroundColor: 'var(--theme-primary)' }" />
                   </div>
-                  <span class="shrink-0 text-[11px]" :style="{ color: 'var(--muted-text)' }">
+                  <span class="shrink-0 text-[12px]" :style="{ color: 'var(--muted-text)' }">
                     {{ percentOf(state.celebration.total, tier.threshold) }}%
                   </span>
                 </div>
                 <div class="mt-1.5 flex flex-wrap items-center gap-1">
                   <template v-for="reward in tier.rewards" :key="`${tier.id}-${reward.id}`">
                     <img v-if="reward.image" :src="reward.image" :alt="reward.name" :title="`${reward.name} ×${formatQuantity(reward.count)}`" class="h-4 w-4 rounded object-contain">
-                    <span class="text-[11px]" :style="{ color: 'var(--muted-text)' }">{{ reward.name }}×{{ formatQuantity(reward.count) }}</span>
+                    <span class="text-[12px]" :style="{ color: 'var(--muted-text)' }">{{ reward.name }}×{{ formatQuantity(reward.count) }}</span>
                   </template>
                 </div>
               </div>
               <span
-                class="shrink-0 rounded-lg px-2 py-1 text-[11px] font-medium"
+                class="shrink-0 rounded-lg px-2 py-1 text-[12px] font-medium"
                 :class="tier.status === MUGE_TIER_CLAIMED
                   ? 'bg-gray-100 text-gray-500 dark:bg-gray-900/40'
                   : tier.status === MUGE_TIER_READY
@@ -380,19 +379,19 @@ onUnmounted(() => {
                   <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
                     <div class="h-full rounded-full transition-all" :style="{ width: `${percentOf(state.friends.count, tier.threshold)}%`, backgroundColor: 'var(--theme-primary)' }" />
                   </div>
-                  <span class="shrink-0 text-[11px]" :style="{ color: 'var(--muted-text)' }">
+                  <span class="shrink-0 text-[12px]" :style="{ color: 'var(--muted-text)' }">
                     {{ formatQuantity(state.friends.count) }} / {{ formatQuantity(tier.threshold) }}
                   </span>
                 </div>
                 <div class="mt-1.5 flex flex-wrap items-center gap-1">
                   <template v-for="reward in tier.rewards" :key="`${tier.id}-${reward.id}`">
                     <img v-if="reward.image" :src="reward.image" :alt="reward.name" :title="`${reward.name} ×${formatQuantity(reward.count)}`" class="h-4 w-4 rounded object-contain">
-                    <span class="text-[11px]" :style="{ color: 'var(--muted-text)' }">{{ reward.name }}×{{ formatQuantity(reward.count) }}</span>
+                    <span class="text-[12px]" :style="{ color: 'var(--muted-text)' }">{{ reward.name }}×{{ formatQuantity(reward.count) }}</span>
                   </template>
                 </div>
               </div>
               <span
-                class="shrink-0 rounded-lg px-2 py-1 text-[11px] font-medium"
+                class="shrink-0 rounded-lg px-2 py-1 text-[12px] font-medium"
                 :class="tier.status === MUGE_TIER_CLAIMED
                   ? 'bg-gray-100 text-gray-500 dark:bg-gray-900/40'
                   : tier.status === MUGE_TIER_READY
@@ -460,22 +459,22 @@ onUnmounted(() => {
                       <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
                         <div class="h-full rounded-full" :style="{ width: `${percentOf(task.progress, task.target)}%`, backgroundColor: 'var(--theme-primary)' }" />
                       </div>
-                      <span class="shrink-0 text-[11px]" :style="{ color: 'var(--muted-text)' }">
+                      <span class="shrink-0 text-[12px]" :style="{ color: 'var(--muted-text)' }">
                         {{ formatQuantity(task.progress) }} / {{ formatQuantity(task.target) }}
                       </span>
-                      <span v-if="task.points" class="shrink-0 text-[11px]" :style="{ color: 'var(--muted-text)' }">
+                      <span v-if="task.points" class="shrink-0 text-[12px]" :style="{ color: 'var(--muted-text)' }">
                         +{{ task.points }} 积分
                       </span>
                     </div>
                     <div v-if="task.rewards.length" class="mt-1.5 flex flex-wrap items-center gap-1">
                       <template v-for="reward in task.rewards" :key="`${task.id}-${reward.id}`">
                         <img v-if="reward.image" :src="reward.image" :alt="reward.name" :title="`${reward.name} ×${formatQuantity(reward.count)}`" class="h-4 w-4 rounded object-contain">
-                        <span class="text-[11px]" :style="{ color: 'var(--muted-text)' }">{{ reward.name }}×{{ formatQuantity(reward.count) }}</span>
+                        <span class="text-[12px]" :style="{ color: 'var(--muted-text)' }">{{ reward.name }}×{{ formatQuantity(reward.count) }}</span>
                       </template>
                     </div>
                   </div>
                   <span
-                    class="shrink-0 rounded-lg px-2 py-1 text-[11px] font-medium"
+                    class="shrink-0 rounded-lg px-2 py-1 text-[12px] font-medium"
                     :class="task.status === MUGE_TIER_CLAIMED
                       ? 'bg-gray-100 text-gray-500 dark:bg-gray-900/40'
                       : task.status === MUGE_TIER_READY
@@ -514,12 +513,12 @@ onUnmounted(() => {
                   <div class="mt-1 flex flex-wrap items-center gap-1">
                     <template v-for="reward in tier.rewards" :key="`${tier.id}-${reward.id}`">
                       <img v-if="reward.image" :src="reward.image" :alt="reward.name" :title="`${reward.name} ×${formatQuantity(reward.count)}`" class="h-4 w-4 rounded object-contain">
-                      <span class="text-[11px]" :style="{ color: 'var(--muted-text)' }">{{ reward.name }}×{{ formatQuantity(reward.count) }}</span>
+                      <span class="text-[12px]" :style="{ color: 'var(--muted-text)' }">{{ reward.name }}×{{ formatQuantity(reward.count) }}</span>
                     </template>
                   </div>
                 </div>
                 <span
-                  class="shrink-0 rounded px-1.5 py-0.5 text-[11px]"
+                  class="shrink-0 rounded px-1.5 py-0.5 text-[12px]"
                   :class="tier.status === MUGE_TIER_CLAIMED
                     ? 'bg-gray-200 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
                     : tier.status === MUGE_TIER_READY
@@ -605,7 +604,7 @@ onUnmounted(() => {
                   @click="chooseAnswer(question, option.value)"
                 >
                   <span
-                    class="h-4 w-4 flex shrink-0 items-center justify-center border rounded-full text-[10px] font-bold"
+                    class="h-4 w-4 flex shrink-0 items-center justify-center border rounded-full text-[11px] font-bold"
                     :class="selectedAnswer(question.id) === option.value
                       ? 'border-[var(--theme-primary)] bg-[var(--theme-primary)] text-white'
                       : 'border-gray-300 text-gray-400 dark:border-gray-600'"
@@ -638,7 +637,7 @@ onUnmounted(() => {
               提交并生成人格
             </BaseButton>
           </div>
-          <p v-if="!surveyComplete && state.questions.length" class="mt-2 text-right text-[11px]" :style="{ color: 'var(--muted-text)' }">
+          <p v-if="!surveyComplete && state.questions.length" class="mt-2 text-right text-[12px]" :style="{ color: 'var(--muted-text)' }">
             需回答全部 {{ state.questions.length }} 题才能生成人格。
           </p>
         </div>

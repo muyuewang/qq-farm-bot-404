@@ -182,7 +182,7 @@ function pendingText(facility: RanchFacility) {
             </p>
           </div>
         </div>
-        <p class="text-[11px] text-gray-500">
+        <p class="text-[12px] text-gray-500">
           消耗速率 {{ facility.feed?.consumeRate ?? '—' }}、投喂状态码 {{ facility.feed?.status ?? '—' }}：服务端未提供单位与取值释义，此处原样展示。
         </p>
         <div class="flex flex-wrap items-end gap-2">
@@ -212,10 +212,10 @@ function pendingText(facility: RanchFacility) {
             升级
           </BaseButton>
         </div>
-        <p v-if="facility.next.costs.length" class="mt-1 text-[11px] text-gray-500">
+        <p v-if="facility.next.costs.length" class="mt-1 text-[12px] text-gray-500">
           升级消耗：{{ itemListLine(facility.next.costs) }}
         </p>
-        <p v-else-if="facility.next.available" class="mt-1 text-[11px] text-amber-600">
+        <p v-else-if="facility.next.available" class="mt-1 text-[12px] text-amber-600">
           后端未确认升级费用，报价阶段仍会给出实际消耗。
         </p>
       </div>

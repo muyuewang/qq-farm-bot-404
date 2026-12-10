@@ -217,12 +217,12 @@ const grassBlockedCount = computed(() => ranches.value
               <p class="truncate text-sm font-medium">
                 {{ animal.name }}
               </p>
-              <p class="truncate text-[11px] text-gray-500" :title="stageText(animal)">
+              <p class="truncate text-[12px] text-gray-500" :title="stageText(animal)">
                 {{ stageText(animal) }}
               </p>
             </div>
           </div>
-          <div class="mt-2 flex min-h-11 flex-wrap content-start gap-1 text-[11px] text-gray-500">
+          <div class="mt-2 flex min-h-11 flex-wrap content-start gap-1 text-[12px] text-gray-500">
             <span class="rounded bg-white px-1.5 py-0.5 dark:bg-gray-800">产物 {{ animal.produceCount }}{{ animal.maxProduceCount ? ` / ${animal.maxProduceCount}` : '' }}</span>
             <span v-if="animal.mutation" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">巨大变异</span>
             <span v-if="animal.limitedCanUsed" class="rounded bg-blue-50 px-1.5 py-0.5 text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">限有机罐头</span>
@@ -232,7 +232,7 @@ const grassBlockedCount = computed(() => ranches.value
             <button
               v-for="entry in animal.actions"
               :key="entry.action"
-              class="border rounded px-2 py-1 text-[11px] transition disabled:cursor-not-allowed disabled:opacity-50"
+              class="border rounded px-2 py-1 text-[12px] transition disabled:cursor-not-allowed disabled:opacity-50"
               :class="entry.danger
                 ? 'border-red-200 text-red-600 dark:border-red-900 dark:text-red-300'
                 : 'border-gray-200 text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-700'"
