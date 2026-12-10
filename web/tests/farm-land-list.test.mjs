@@ -92,3 +92,21 @@ test('土地列表展示作物名称、图片、状态、阶段与剩余成熟',
   // 只看信息，不暴露操作入口。
   assert.doesNotMatch(list, /@click=/)
 })
+
+test('列表视图的变异作物复用场景动画层', () => {
+  const list = read('web/src/components/FarmLandList.vue')
+  assert.match(list, /import MutantAnimationOverlay from '@\/components\/MutantAnimationOverlay\.vue'/)
+  assert.match(list, /<MutantAnimationOverlay[\s\S]{0,120}:effects="mutants\(land\)"/)
+
+  const overlay = read('web/src/components/MutantAnimationOverlay.vue')
+  // 与 LandCard 同一套判定：id 或 icon 命中即生效。
+  assert.match(overlay, /has\(5, 'golden'\)/)
+  assert.match(overlay, /has\(1, 'frozen'\)/)
+  assert.match(overlay, /has\(4, 'moist'\)/)
+  assert.match(overlay, /has\(12, 'lightning'\)/)
+  assert.match(overlay, /OfficialCrystalMutation/)
+  // 动画本身要在，且尊重系统减弱动效设置。
+  assert.match(overlay, /@keyframes mv-golden-glow/)
+  assert.match(overlay, /@keyframes mv-drop-fall/)
+  assert.match(overlay, /prefers-reduced-motion/)
+})

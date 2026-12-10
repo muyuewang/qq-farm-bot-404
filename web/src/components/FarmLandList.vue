@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import MutantAnimationOverlay from '@/components/MutantAnimationOverlay.vue'
 
 const props = defineProps<{
   lands: any[]
@@ -191,17 +192,21 @@ function seasonText(land: any) {
           </span>
         </div>
 
-        <!-- 作物图 -->
+        <!-- 作物图：变异特效与场景视图共用同一套动画层 -->
         <div class="mt-1.5 flex items-center justify-center" :class="IMAGE_BOX_CLASS[sizeKey]">
-          <img
+          <MutantAnimationOverlay
             v-if="imageUrl(land)"
-            :src="imageUrl(land)"
-            alt=""
-            class="object-contain"
+            :effects="mutants(land)"
             :class="IMAGE_CLASS[sizeKey]"
-            loading="lazy"
-            referrerpolicy="no-referrer"
           >
+            <img
+              :src="imageUrl(land)"
+              alt=""
+              class="h-full w-full object-contain"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+            >
+          </MutantAnimationOverlay>
           <div v-else class="i-carbon-sprout text-3xl text-gray-300" />
         </div>
 
