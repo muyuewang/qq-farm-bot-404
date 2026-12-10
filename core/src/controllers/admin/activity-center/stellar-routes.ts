@@ -17,4 +17,13 @@ export function mountStellarActivityRoutes({ app, ctx, withAccount, mountGet }: 
         }
         return ctx.provider.claimSolarTerm(accountId, termId);
     }));
+    // 手工答题：选项由用户在页面自己选，窗口/限额/题目一致性仍由同一个服务端动作校验。
+    app.post('/api/activity-center/solar-terms/:termId/answer', withAccount((accountId, req: Request, res: Response) => {
+        const termId = String(req.params.termId || '');
+        if (!/^[1-9]\d*$/.test(termId)) {
+            res.status(400).json({ ok: false, error: 'termId 必须是正十进制整数' });
+            return Promise.resolve(undefined);
+        }
+        return ctx.provider.answerSolarTerm(accountId, termId, req.body?.optionIndex, req.body?.expectedQuestion);
+    }));
 }

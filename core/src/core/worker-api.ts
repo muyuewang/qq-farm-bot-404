@@ -326,6 +326,9 @@ export class WorkerApiDispatcher {
                 case 'claimSolarTerm':
                     result = await require('../services/activity-center').claimSolarTerm(String(args[0] || ''));
                     break;
+                case 'answerSolarTerm':
+                    result = await require('../services/activity-center').answerSolarTerm(args[0], args[1], args[2]);
+                    break;
                 case 'getCurrentQingMeiActivity':
                     result = await require('../services/activity-center').getCurrentQingMeiActivity();
                     break;
