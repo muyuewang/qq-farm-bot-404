@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/api'
 
+import SidebarSceneSwitch from '@/components/SidebarSceneSwitch.vue'
 import UpdateModal from '@/components/UpdateModal.vue'
 import { MENU_GROUPS, menuRoutes } from '@/router/menu'
 import type { MenuGroup } from '@/router/menu'
@@ -251,6 +252,9 @@ async function handleLogout() {
       </button>
     </div>
 
+    <!-- 场景切换：农场 / 牧场。放在「概览」之上，切换后整站菜单与标题一起换 -->
+    <SidebarSceneSwitch />
+
     <!-- Navigation -->
     <nav class="sidebar-nav custom-scrollbar" aria-label="主导航">
       <div v-for="group in navGroups" :key="group.key" class="sidebar-group">
@@ -435,7 +439,7 @@ async function handleLogout() {
 .sidebar-nav {
   min-height: 0;
   flex: 1;
-  padding: 0.75rem 0.625rem 1rem;
+  padding: 0.625rem 0.625rem 1rem;
   overflow-y: auto;
 }
 

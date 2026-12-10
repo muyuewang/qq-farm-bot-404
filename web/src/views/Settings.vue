@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import api from '@/api'
 import AdminSystemPanel from '@/components/admin/AdminSystemPanel.vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
+import GiftCodeRedeemPanel from '@/components/GiftCodeRedeemPanel.vue'
 import AccountFeatureSettings from '@/components/settings/AccountFeatureSettings.vue'
 import AccountSettingsTab from '@/components/settings/AccountSettingsTab.vue'
 import OfflineReminderCard from '@/components/settings/OfflineReminderCard.vue'
@@ -21,9 +22,9 @@ import { useSettingStore } from '@/stores/setting'
 const settingStore = useSettingStore()
 const route = useRoute()
 
-type SettingsTabKey = 'account' | 'account-config' | 'notification' | 'system'
+type SettingsTabKey = 'account' | 'account-config' | 'giftcode' | 'notification' | 'system'
 
-const SETTINGS_TAB_KEYS: SettingsTabKey[] = ['account', 'account-config', 'notification', 'system']
+const SETTINGS_TAB_KEYS: SettingsTabKey[] = ['account', 'account-config', 'giftcode', 'notification', 'system']
 const LEGACY_SETTINGS_TABS: Record<string, SettingsTabKey> = {
   strategy: 'account-config',
   automation: 'account-config',
@@ -53,6 +54,9 @@ watch(activeTab, (newTab) => {
 const tabs = [
   { key: 'account', label: '账号管理', icon: 'i-carbon-user-settings' },
   { key: 'account-config', label: '账号设置', icon: 'i-carbon-settings-adjust' },
+  // 口令兑换不属于任何游戏场景，也不属于单个账号的存档配置：一次可以只兑一个账号，
+  // 也可以全选所有账号，所以从个人页挪到设置里单列一个分区。
+  { key: 'giftcode', label: '口令兑换', icon: 'i-carbon-gift' },
   { key: 'notification', label: '离线设置', icon: 'i-carbon-notification' },
   { key: 'system', label: '系统配置', icon: 'i-carbon-settings-services' },
 ] as const
@@ -310,6 +314,8 @@ onMounted(async () => {
           :fertilizer-options="fertilizerOptions"
           @save="saveCurrentAccountSettings"
         />
+
+        <GiftCodeRedeemPanel v-else-if="activeTab === 'giftcode'" />
 
         <div v-else-if="activeTab === 'notification'" class="space-y-4">
           <div class="flex items-center justify-between">

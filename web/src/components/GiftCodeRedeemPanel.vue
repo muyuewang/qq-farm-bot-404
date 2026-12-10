@@ -6,6 +6,13 @@ import { getPlatformClass, getPlatformLabel, useAccountStore } from '@/stores/ac
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 
+/**
+ * 口令码兑换。
+ *
+ * 口令码是账号维度的动作，和当前浏览的是农场还是牧场无关，所以它不放在游戏场景页里，
+ * 也不跟着个人页的「我的农场 / 我的背包 / 我的任务」走：放在设置里单列一个分区，
+ * 一次只兑当前账号、只兑某几个账号、或者全选统一兑，都在同一处完成。
+ */
 interface GiftCodeResult {
   accountId: string
   ok: boolean
@@ -28,6 +35,7 @@ const touched = ref(false)
 
 const accountList = computed(() => accounts.value || [])
 const selectedSet = computed(() => new Set(selectedIds.value.map(String)))
+const allSelected = computed(() => accountList.value.length > 0 && selectedIds.value.length === accountList.value.length)
 
 function accountOf(accountId: string) {
   return accountList.value.find(item => String(item.id) === String(accountId))
@@ -86,12 +94,13 @@ function resultText(result: GiftCodeResult): string {
   return result.message || '兑换失败'
 }
 
+/** 结果色只表达三种含义：成功、结果未知（可能已到账）、失败。 */
 function resultTone(result: GiftCodeResult): string {
   if (result.ok)
-    return 'text-green-600 dark:text-green-400'
+    return 'is-ok'
   if (result.outcomeUnknown)
-    return 'text-amber-600 dark:text-amber-400'
-  return 'text-red-600 dark:text-red-400'
+    return 'is-warn'
+  return 'is-danger'
 }
 
 function errorMessage(reason: unknown): string {
@@ -151,22 +160,17 @@ watch(currentAccountId, (id) => {
 </script>
 
 <template>
-  <section class="min-w-0 space-y-4 rounded-lg bg-white p-4 shadow-sm dark:bg-gray-800">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="flex items-start gap-3">
-        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-900/25 dark:text-rose-400">
-          <span class="i-carbon-gift text-xl" />
-        </div>
-        <div>
-          <h3 class="text-base font-bold text-gray-900 dark:text-gray-100">
-            口令码兑换
-          </h3>
-          <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-            向已选账号发送游戏内口令码，奖励由游戏服务端发放到背包或邮箱
-          </p>
-        </div>
+  <div class="space-y-4">
+    <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div class="min-w-0">
+        <h3 class="t-section-title">
+          口令码兑换
+        </h3>
+        <p class="mt-1 text-[var(--text-meta)] text-[var(--text-3)]">
+          把同一个口令码发给你选中的账号，奖励由游戏服务端发放到背包或邮箱。
+        </p>
       </div>
-      <span class="rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-500 dark:bg-gray-700 dark:text-gray-300">
+      <span class="gift-count" :class="{ 'is-all': allSelected }">
         已选 {{ selectedIds.length }} / {{ accountList.length }} 个账号
       </span>
     </div>
@@ -193,65 +197,211 @@ watch(currentAccountId, (id) => {
       </BaseButton>
     </div>
 
-    <div class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
-      <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <span class="text-xs text-gray-500 dark:text-gray-400">选择要兑换的账号</span>
-        <div class="flex flex-wrap items-center gap-3 text-xs">
-          <button type="button" class="text-[var(--theme-primary)] hover:underline disabled:opacity-40" :disabled="submitting || accountList.length === 0" @click="selectAll">
+    <div class="ui-subtle-panel p-3">
+      <div class="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span class="text-xs text-[var(--text-3)]">选择要兑换的账号</span>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="button" class="gift-link is-primary" :disabled="submitting || accountList.length === 0" @click="selectAll">
             全选
           </button>
-          <button type="button" class="text-gray-600 hover:underline disabled:opacity-40 dark:text-gray-300" :disabled="submitting || !currentAccountId" @click="selectCurrent">
+          <button type="button" class="gift-link" :disabled="submitting || !currentAccountId" @click="selectCurrent">
             仅当前账号
           </button>
-          <button type="button" class="text-gray-500 hover:underline disabled:opacity-40 dark:text-gray-400" :disabled="submitting || selectedIds.length === 0" @click="clearSelection">
+          <button type="button" class="gift-link is-muted" :disabled="submitting || selectedIds.length === 0" @click="clearSelection">
             清空
           </button>
         </div>
       </div>
 
-      <div v-if="accountList.length === 0" class="py-2 text-xs text-gray-400">
-        暂无账号，请先在设置中添加账号。
-      </div>
+      <p v-if="accountList.length === 0" class="py-1 text-xs text-[var(--text-3)]">
+        暂无账号，请先在「账号管理」里添加账号。
+      </p>
       <div v-else class="flex flex-wrap gap-2">
         <button
           v-for="account in accountList"
           :key="String(account.id)"
           type="button"
-          class="flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors"
-          :class="selectedSet.has(String(account.id))
-            ? 'border-[var(--theme-primary)] bg-gray-50 text-[var(--theme-primary)] dark:bg-gray-700/40'
-            : 'border-gray-200 text-gray-600 hover:border-gray-300 dark:border-gray-700 dark:text-gray-300'"
+          class="gift-account"
+          :class="{ 'is-active': selectedSet.has(String(account.id)) }"
+          :aria-pressed="selectedSet.has(String(account.id))"
           :disabled="submitting"
           @click="toggle(String(account.id))"
         >
           <span v-if="platformOf(String(account.id))" class="rounded px-1.5 py-0.5 text-[11px] font-medium" :class="platformClassOf(String(account.id))">
             {{ platformOf(String(account.id)) }}
           </span>
-          <span class="font-medium">{{ nameOf(String(account.id)) }}</span>
+          <span class="gift-account-name">{{ nameOf(String(account.id)) }}</span>
+          <span
+            v-if="selectedSet.has(String(account.id))"
+            class="i-carbon-checkmark gift-account-check"
+            aria-hidden="true"
+          />
         </button>
       </div>
     </div>
 
-    <p class="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+    <p class="text-xs leading-relaxed text-[var(--text-3)]">
       同一口令码在同一账号通常只能使用一次；请求发出后如果没有收到回包，结果会标为「未知」，请先检查背包或邮箱，不要立即重复兑换。
     </p>
 
-    <div v-if="summary" class="rounded-md bg-green-50 px-3 py-2 text-xs text-green-700 dark:bg-green-900/20 dark:text-green-300">
+    <div v-if="summary" class="gift-note is-ok">
       {{ summary }}
     </div>
-    <div v-if="error" class="rounded-md bg-red-50 px-3 py-2 text-xs text-red-600 dark:bg-red-900/20 dark:text-red-300">
+    <div v-if="error" class="gift-note is-danger">
       {{ error }}
     </div>
 
-    <div v-if="results.length" class="divide-y rounded-md border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
-      <div v-for="result in results" :key="String(result.accountId)" class="flex items-start gap-2 px-3 py-2 text-xs">
-        <span class="mt-0.5 shrink-0 font-medium text-gray-700 dark:text-gray-200">
-          {{ platformOf(String(result.accountId)) }} {{ nameOf(String(result.accountId)) }}
+    <div v-if="results.length" class="gift-results">
+      <div v-for="result in results" :key="String(result.accountId)" class="gift-result">
+        <span class="gift-result-account">
+          <span v-if="platformOf(String(result.accountId))">{{ platformOf(String(result.accountId)) }}</span>
+          {{ nameOf(String(result.accountId)) }}
         </span>
-        <span class="min-w-0 flex-1 break-words" :class="resultTone(result)">
+        <span class="gift-result-text" :class="resultTone(result)">
           {{ resultText(result) }}
         </span>
       </div>
     </div>
-  </section>
+  </div>
 </template>
+
+<style scoped>
+.gift-count {
+  flex: none;
+  padding: 0.1875rem 0.625rem;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gift-count.is-all {
+  border-color: color-mix(in srgb, var(--theme-primary) 40%, transparent);
+  background: color-mix(in srgb, var(--theme-primary) 12%, transparent);
+  color: var(--theme-primary);
+}
+
+.gift-link {
+  color: var(--text-2);
+  font-size: 0.75rem;
+  transition: color 120ms ease;
+}
+
+.gift-link:hover:not(:disabled) {
+  color: var(--text-1);
+  text-decoration: underline;
+}
+
+.gift-link.is-primary {
+  color: var(--theme-primary);
+}
+
+.gift-link.is-muted {
+  color: var(--text-3);
+}
+
+.gift-link:disabled {
+  opacity: 0.4;
+}
+
+.gift-account {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  color: var(--text-2);
+  font-size: 0.75rem;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.gift-account:hover:not(:disabled) {
+  border-color: var(--surface-border-strong);
+  color: var(--text-1);
+}
+
+.gift-account.is-active {
+  border-color: var(--theme-primary);
+  background: color-mix(in srgb, var(--theme-primary) 10%, transparent);
+  color: var(--theme-primary);
+}
+
+.gift-account:disabled {
+  opacity: 0.55;
+}
+
+.gift-account-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gift-account-check {
+  flex: none;
+  font-size: 0.8125rem;
+}
+
+.gift-note {
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--r-sm);
+  font-size: var(--text-meta);
+}
+
+.gift-note.is-ok {
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  color: var(--success);
+}
+
+.gift-note.is-danger {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+.gift-results {
+  overflow: hidden;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--r-md);
+}
+
+.gift-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  font-size: var(--text-meta);
+}
+
+.gift-result + .gift-result {
+  border-top: 1px solid var(--surface-border);
+}
+
+.gift-result-account {
+  flex: none;
+  color: var(--text-1);
+  font-weight: 500;
+}
+
+.gift-result-text {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.gift-result-text.is-ok {
+  color: var(--success);
+}
+
+.gift-result-text.is-warn {
+  color: var(--warning);
+}
+
+.gift-result-text.is-danger {
+  color: var(--danger);
+}
+</style>

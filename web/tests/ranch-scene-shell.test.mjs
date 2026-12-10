@@ -183,12 +183,15 @@ test('场景是全局状态，菜单和页面一起切', () => {
   assert.match(sceneStore, /function setScene\(value: GameScene\)/)
   assert.doesNotMatch(sceneStore, /api\.|\$fetch|axios/, '场景只是浏览偏好，不该发请求')
 
-  // 顶栏那一个开关读全局 store，页面不再各带一份 v-model 段控件。
+  // 场景开关读全局 store，页面不再各带一份 v-model 段控件。
   assert.match(sceneSwitch, /useSceneStore\(\)/)
   assert.match(sceneSwitch, /sceneStore\.setScene\(target\.value\)/)
   assert.doesNotMatch(sceneSwitch, /modelValue/)
   assert.doesNotMatch(sceneSwitch, /api\.|\$fetch|axios/)
-  assert.match(layout, /<SceneSwitch \/>/)
+
+  // 主入口是侧栏顶部那两个按钮；顶栏只在抽屉收起（移动端）留一个紧凑兜底开关。
+  assert.match(sidebar, /<SidebarSceneSwitch \/>/)
+  assert.match(layout, /<SceneSwitch class="lg:hidden" \/>/)
 
   // 换场景时整站换皮：品牌在侧栏，顶栏跟着菜单换成当前页标题。
   assert.match(layout, /menuRoutes\.find/, '顶栏标题应来自菜单定义')

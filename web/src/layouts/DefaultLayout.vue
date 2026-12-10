@@ -83,7 +83,8 @@ onUnmounted(() => {
         </div>
 
         <div class="app-topbar-actions">
-          <SceneSwitch />
+          <!-- 桌面端场景切换在侧栏顶部；抽屉收起时看不到侧栏，顶栏留一个紧凑开关 -->
+          <SceneSwitch class="lg:hidden" />
           <TopAccountMenu />
         </div>
       </header>
