@@ -59,9 +59,10 @@ const darkParticleImageUrl = '/game-config/effect_images/mutant/dark-particle.pn
     <div v-if="love" class="mv-layer mv-love-layer" aria-hidden="true">
       <i v-for="index in 5" :key="index">♥</i>
     </div>
+    <div v-if="dark" class="mv-dark-aura" aria-hidden="true" />
     <div v-if="dark" class="mv-layer mv-dark-layer" aria-hidden="true">
-      <img v-for="index in 4" :key="`smoke-${index}`" :src="darkSmokeImageUrl" alt="" class="mv-dark-smoke">
-      <img v-for="index in 5" :key="`particle-${index}`" :src="darkParticleImageUrl" alt="" class="mv-dark-particle">
+      <img v-for="index in 3" :key="`smoke-${index}`" :src="darkSmokeImageUrl" alt="" class="mv-dark-smoke">
+      <img v-for="index in 3" :key="`particle-${index}`" :src="darkParticleImageUrl" alt="" class="mv-dark-particle">
     </div>
     <div v-if="moist" class="mv-layer mv-moist-layer" aria-hidden="true">
       <i v-for="index in 4" :key="index" />
@@ -97,11 +98,11 @@ const darkParticleImageUrl = '/game-config/effect_images/mutant/dark-particle.pn
 }
 
 .mv-golden > :deep(img) {
-  animation: mv-golden-glow 2.4s ease-in-out infinite;
+  animation: mv-golden-glow 3s ease-in-out infinite;
 }
 
 .mv-frozen > :deep(img) {
-  animation: mv-frozen-glow 2.8s ease-in-out infinite;
+  animation: mv-frozen-glow 3s ease-in-out infinite;
 }
 
 .mv-love > :deep(img) {
@@ -109,7 +110,7 @@ const darkParticleImageUrl = '/game-config/effect_images/mutant/dark-particle.pn
 }
 
 .mv-dark > :deep(img) {
-  animation: mv-dark-pulse 3.2s ease-in-out infinite;
+  animation: mv-dark-pulse 3s ease-in-out infinite;
 }
 
 .mv-aura {
@@ -126,7 +127,7 @@ const darkParticleImageUrl = '/game-config/effect_images/mutant/dark-particle.pn
     transparent 74%
   );
   filter: blur(2px);
-  animation: mv-aura-pulse 2.4s ease-in-out infinite;
+  animation: mv-aura-pulse 3s ease-in-out infinite;
 }
 
 .mv-sparkles {
@@ -236,7 +237,7 @@ const darkParticleImageUrl = '/game-config/effect_images/mutant/dark-particle.pn
   text-shadow:
     0 0 2px #fff,
     0 0 4px rgb(244 63 94 / 0.95);
-  animation: mv-heart-rise 2.2s ease-in infinite;
+  animation: mv-heart-rise 3s ease-in infinite;
 }
 
 .mv-love-layer i:nth-child(1) {
@@ -259,71 +260,71 @@ const darkParticleImageUrl = '/game-config/effect_images/mutant/dark-particle.pn
   animation-delay: -2.5s;
 }
 
-.mv-dark-smoke,
-.mv-dark-particle {
+.mv-dark-aura {
   position: absolute;
+  z-index: 0;
+  inset: -12%;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      circle at 50% 58%,
+      rgb(59 7 100 / 0.62) 0 18%,
+      rgb(91 33 182 / 0.38) 38%,
+      rgb(76 29 149 / 0.16) 58%,
+      transparent 74%
+    ),
+    radial-gradient(circle at 38% 42%, rgb(109 40 217 / 0.28) 0 24%, transparent 62%);
+  filter: blur(4px);
+  animation: mv-dark-aura-pulse 3s ease-in-out infinite;
+}
+
+/* 官方 anim_dark 是 30 帧 / 3s 循环的烟团；这里用 3 层错峰烟团还原同样的节奏 */
+.mv-dark-smoke {
+  position: absolute;
+  left: 50%;
+  bottom: 6%;
+  width: 74%;
+  opacity: 0;
   object-fit: contain;
   pointer-events: none;
-}
-
-.mv-dark-smoke {
-  width: 62%;
-  opacity: 0;
-  filter: sepia(1) saturate(2.2) hue-rotate(225deg) brightness(0.48);
+  filter: sepia(1) saturate(2.4) hue-rotate(225deg) brightness(0.42);
   mix-blend-mode: multiply;
-  animation: mv-smoke-drift 3.6s ease-in-out infinite;
+  transform-origin: 50% 78%;
+  animation: mv-dark-puff 3s ease-in-out infinite;
 }
 
-.mv-dark-smoke:nth-child(1) {
-  bottom: 4%;
-  left: -4%;
-}
 .mv-dark-smoke:nth-child(2) {
-  right: -7%;
-  bottom: 8%;
-  animation-delay: -0.9s;
+  animation-delay: -1s;
 }
+
 .mv-dark-smoke:nth-child(3) {
-  top: 12%;
-  left: 5%;
-  animation-delay: -1.8s;
-}
-.mv-dark-smoke:nth-child(4) {
-  top: 4%;
-  right: 2%;
-  animation-delay: -2.7s;
+  animation-delay: -2s;
 }
 
 .mv-dark-particle {
-  width: 14%;
+  position: absolute;
+  width: 12%;
   opacity: 0;
+  object-fit: contain;
+  pointer-events: none;
   filter: sepia(1) saturate(3) hue-rotate(220deg) brightness(0.7);
   animation: mv-particle-flicker 2.4s ease-in-out infinite;
 }
 
+.mv-dark-particle:nth-child(4) {
+  left: 18%;
+  top: 30%;
+}
 .mv-dark-particle:nth-child(5) {
-  left: 10%;
-  top: 24%;
+  right: 14%;
+  bottom: 24%;
+  animation-delay: -0.8s;
 }
 .mv-dark-particle:nth-child(6) {
-  right: 8%;
-  top: 18%;
-  animation-delay: -0.5s;
-}
-.mv-dark-particle:nth-child(7) {
-  bottom: 10%;
-  left: 28%;
-  animation-delay: -1s;
-}
-.mv-dark-particle:nth-child(8) {
-  right: 22%;
-  bottom: 8%;
-  animation-delay: -1.5s;
-}
-.mv-dark-particle:nth-child(9) {
   left: 46%;
-  top: 4%;
-  animation-delay: -2s;
+  bottom: 8%;
+  animation-delay: -1.6s;
 }
 
 .mv-moist-layer i {
@@ -334,7 +335,7 @@ const darkParticleImageUrl = '/game-config/effect_images/mutant/dark-particle.pn
   border-radius: 50% 50% 55% 55%;
   background: rgb(56 189 248 / 0.9);
   box-shadow: 0 0 1px rgb(255 255 255 / 0.85);
-  animation: mv-drop-fall 1.6s linear infinite;
+  animation: mv-drop-fall 2.4s linear infinite;
 }
 
 .mv-moist-layer i:nth-child(1) {
@@ -459,6 +460,37 @@ const darkParticleImageUrl = '/game-config/effect_images/mutant/dark-particle.pn
   }
 }
 
+@keyframes mv-dark-aura-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes mv-dark-puff {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(5px) scale(0.62);
+  }
+  32% {
+    opacity: 0.34;
+    transform: translateX(-50%) translateY(0) scale(0.92);
+  }
+  66% {
+    opacity: 0.16;
+    transform: translateX(-50%) translateY(-5px) scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-9px) scale(1.14);
+  }
+}
+
 @keyframes mv-dark-pulse {
   0%,
   100% {
@@ -535,7 +567,6 @@ const darkParticleImageUrl = '/game-config/effect_images/mutant/dark-particle.pn
   .mv-sparkles i,
   .mv-frozen-layer i,
   .mv-love-layer i,
-  .mv-dark-smoke,
   .mv-dark-particle,
   .mv-moist-layer i,
   .mv-lightning-frame {
@@ -580,25 +611,30 @@ const darkParticleImageUrl = '/game-config/effect_images/mutant/dark-particle.pn
     transform: none;
   }
 
-  /* 烟雾/粒子只留一个，避免静态画面糊成一团 */
+  /* 粒子只留一个，避免静态画面糊成一团 */
   .mv-dark-smoke {
     display: none;
   }
 
   .mv-dark-smoke:nth-child(1) {
     display: block;
-    opacity: 0.22;
-    transform: scale(0.9);
+    opacity: 0.26;
+    transform: translateX(-50%) scale(0.95);
   }
 
   .mv-dark-particle {
     display: none;
   }
 
-  .mv-dark-particle:nth-child(5) {
+  .mv-dark-particle:nth-child(4) {
     display: block;
     opacity: 0.5;
     transform: scale(0.9);
+  }
+
+  .mv-dark-aura {
+    opacity: 0.7;
+    transform: scale(0.95);
   }
 
   .mv-moist-layer i {
