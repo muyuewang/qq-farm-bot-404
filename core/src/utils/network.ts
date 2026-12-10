@@ -144,6 +144,10 @@ const requestQueue: QueuedRequest[] = [];
 // Gateway 是单连接复用，并发预算与班次优先级全部集中在 utils/request-priority.ts。
 // 这里只保留日志里要展示多少条在途请求。
 const MAX_DESCRIBED_PENDING_REQUESTS = 6;
+// 每分钟的常规流量日志只打主指标一行；这两个阈值用来判断要不要附上归因与 TCP 取证。
+// 峰值 8 次/秒以上、或一分钟内出站比入站多 5 个，都是服务端开始限流的前兆。
+const TRAFFIC_ALERT_PEAK_RPS = 8;
+const TRAFFIC_ALERT_BACKLOG = 5;
 let nextRequestId = 1;
 let wsErrorState = { code: 0, at: 0, message: '' };
 let lastRequestPressureLogAt = 0;
@@ -316,32 +320,60 @@ function rejectAllPendingRequests(reason = '请求被中断'): number {
     return entries.length;
 }
 
+/**
+ * 时长换成一位小数的可读单位。
+ *
+ * 原来直接把 performance.now() 的浮点差拼进日志，于是出现
+ * `GetCloseFriends#192:1.9649000000208616ms` 这种尾数，一条日志里三四个这样的数字，
+ * 读的时候要在噪声里找主体。
+ */
+function formatLatency(ms: number): string {
+    if (!Number.isFinite(ms) || ms <= 0) return '0ms';
+    if (ms < 1000) return `${Math.round(ms)}ms`;
+    if (ms < 10000) return `${(ms / 1000).toFixed(2)}s`;
+    return `${Math.round(ms / 1000)}s`;
+}
+
+/** 字节数换成 KB/MB：`read=176884` 这种六位数没人能一眼换算成 173KB。 */
+function formatBytes(bytes: number): string {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return `${n}B`;
+    if (n < 1024 * 1024) return `${Math.round(n / 1024)}KB`;
+    return `${(n / 1024 / 1024).toFixed(1)}MB`;
+}
+
 function describePendingRequests(): string {
-    if (pendingCallbacks.size === 0) return 'none';
+    if (pendingCallbacks.size === 0) return '无';
     const now = performance.now();
     return Array.from(pendingCallbacks.entries())
         .slice(0, MAX_DESCRIBED_PENDING_REQUESTS)
         .map(([seq, pending]) => {
             const method = pending.methodName || 'unknown';
             const ageMs = pending.startedMono !== undefined ? Math.max(0, now - pending.startedMono) : 0;
-            return `${method}#${seq}:${ageMs}ms`;
+            return `${method} ${formatLatency(ageMs)}(#${seq})`;
         })
-        .join(',');
+        .join(' · ');
 }
 
 function describeQueuedRequests(): string {
-    if (requestQueue.length === 0) return 'none';
+    if (requestQueue.length === 0) return '无';
     return requestQueue
         .slice(0, 8)
         .map(request => `${describeRequestClassMarker(request)}${request.methodName || 'unknown'}`)
-        .join(',');
+        .join(' · ');
 }
 
 function logRequestPressure(): void {
     const now = performance.now();
     if (!shouldLogRequestPressure(requestQueue, now, lastRequestPressureLogAt)) return;
     lastRequestPressureLogAt = now;
-    logWarn('系统', `Gateway 请求压力: pending=${pendingCallbacks.size}, queued=${requestQueue.length}, active=${describePendingRequests()}, queuedMethods=${describeQueuedRequests()}`);
+    // 明细为空时整段省略，别在告警里留「在途明细 无」这种占位。
+    const parts: string[] = [`在途 ${pendingCallbacks.size}`, `排队 ${requestQueue.length}`];
+    const active = describePendingRequests();
+    if (active !== '无') parts.push(`在途明细 ${active}`);
+    const queued = describeQueuedRequests();
+    if (queued !== '无') parts.push(`排队明细 ${queued}`);
+    logWarn('系统', `Gateway 请求压力 · ${parts.join(' · ')}`);
 }
 
 // ============ 用户状态 (登录后设置) ============
@@ -1146,15 +1178,23 @@ function startHeartbeat(context: ConnectionContext): void {
         // 恰恰是最需要知道进程有没有被卡住的时刻。
         const stall = stallProbe.tick();
         if (stall) {
-            logWarn('系统', `Gateway 停顿: ${stallProbe.format(stall)}, 在途=${pendingCallbacks.size}, 排队=${requestQueue.length}`, {
+            logWarn('系统', `Gateway 停顿 · ${stallProbe.format(stall)} · 在途 ${pendingCallbacks.size} · 排队 ${requestQueue.length}`, {
                 gid: userState.gid,
             });
         }
         if (!isCurrentConnection(context) || context.phase !== 'online') return;
         const stats = trafficMeter.snapshot(TRAFFIC_STATS_LOG_INTERVAL_MS);
         if (stats.outbound + stats.responseIn + stats.pushIn === 0) return;
-        log('系统', `Gateway 流量: ${trafficMeter.formatWindow(TRAFFIC_STATS_LOG_INTERVAL_MS)}, `
-            + `在途=${pendingCallbacks.size}, 排队=${requestQueue.length}, ${formatTcpSnapshot(context.socket)}`, { gid: userState.gid });
+        // 日常只打主指标；峰值偏高或收包明显落后（限流前兆）时才附上归因和 TCP。
+        // 原来每分钟都带全量，一条两百多字、占三四行，一屏看不到三条。
+        const backlog = stats.outbound - stats.responseIn - stats.pushIn;
+        const suspicious = stats.peakRps >= TRAFFIC_ALERT_PEAK_RPS || backlog >= TRAFFIC_ALERT_BACKLOG;
+        const head = suspicious
+            ? trafficMeter.formatWindow(TRAFFIC_STATS_LOG_INTERVAL_MS)
+            : trafficMeter.formatSummary(TRAFFIC_STATS_LOG_INTERVAL_MS);
+        log('系统', `Gateway 流量 · ${head}`
+            + ` · 在途 ${pendingCallbacks.size} · 排队 ${requestQueue.length}`
+            + `${suspicious ? ` · ${formatTcpSnapshot(context.socket)}` : ''}`, { gid: userState.gid });
     }, { preventOverlap: true });
 
     networkScheduler.setIntervalTask('heartbeat_interval', CONFIG.heartbeatInterval, async () => {
@@ -1177,8 +1217,8 @@ function startHeartbeat(context: ConnectionContext): void {
             const heartbeatOutageMs = heartbeatMonitor.getSilence().heartbeatMs;
             heartbeatMonitor.noteSuccess();
             if (recoveredMisses > 0) {
-                logWarn('心跳', `心跳恢复: 连续 ${recoveredMisses}/${MAX_HEARTBEAT_MISSES} 次未响应后重新收到回包，`
-                    + `静默 ${Math.round(heartbeatOutageMs / 1000)}s, 近60s ${trafficMeter.formatWindow(60000)}`,
+                logWarn('心跳', `心跳恢复 · 连续 ${recoveredMisses}/${MAX_HEARTBEAT_MISSES} 次未响应后重新收到回包`
+                    + ` · 静默 ${Math.round(heartbeatOutageMs / 1000)}s · 近60s ${trafficMeter.formatWindow(60000)}`,
                     { gid: userState.gid, event: 'heartbeat_recovered', misses: recoveredMisses });
             }
             try {
@@ -1192,10 +1232,11 @@ function startHeartbeat(context: ConnectionContext): void {
             const { inboundSilenceMs, heartbeatSilenceMs } = failure;
             logWarn(
                 '心跳',
-                `心跳未响应 (miss=${failure.misses}/${MAX_HEARTBEAT_MISSES}, `
-                + `heartbeat=${Math.round(heartbeatSilenceMs / 1000)}s, inbound=${Math.round(inboundSilenceMs / 1000)}s, `
-                + `pending=${pendingCallbacks.size}, queued=${requestQueue.length}, active=${describePendingRequests()}, `
-                + `近60s ${trafficMeter.formatWindow(60000)}, ${formatTcpSnapshot(context.socket)})`,
+                `心跳未响应 · miss ${failure.misses}/${MAX_HEARTBEAT_MISSES}`
+                + ` · 心跳静默 ${Math.round(heartbeatSilenceMs / 1000)}s · 入站静默 ${Math.round(inboundSilenceMs / 1000)}s`
+                + ` · 在途 ${pendingCallbacks.size} · 排队 ${requestQueue.length}`
+                + ` · 在途明细 ${describePendingRequests()}`
+                + ` · 近60s ${trafficMeter.formatWindow(60000)} · ${formatTcpSnapshot(context.socket)}`,
                 { gid: userState.gid },
             );
             if (!failure.shouldTerminate) return;
@@ -1203,9 +1244,9 @@ function startHeartbeat(context: ConnectionContext): void {
             log('心跳', '连续心跳超时且连接无入站数据，账号将停止运行...');
             finalizeConnection(context, {
                 source: 'heartbeat_timeout',
-                reason: `${Math.round(inboundSilenceMs / 1000)}s 无入站数据，连续 ${failure.misses} 次心跳失败，`
-                    + `掉线前 60s 流量: ${trafficMeter.formatWindow(60000)}，停顿: ${stallProbe.summary()}，`
-                    + `${formatTcpSnapshot(context.socket)}`,
+                reason: `${Math.round(inboundSilenceMs / 1000)}s 无入站数据 · 连续 ${failure.misses} 次心跳失败`
+                    + ` · 掉线前 60s 流量 ${trafficMeter.formatWindow(60000)}`
+                    + ` · 停顿 ${stallProbe.summary()} · ${formatTcpSnapshot(context.socket)}`,
             });
             try { (context.socket as any).terminate(); } catch {}
         }
@@ -1273,9 +1314,10 @@ function getTcpSnapshot(socket: any): Record<string, any> | null {
 
 function formatTcpSnapshot(socket: any): string {
     const tcp = getTcpSnapshot(socket);
-    if (!tcp) return 'tcp=不可用';
-    const queues = tcp.txQueue === undefined ? '' : `,队列=tx=${tcp.txQueue},rx=${tcp.rxQueue}`;
-    return `tcp[read=${tcp.bytesRead},write=${tcp.bytesWritten},缓冲=${tcp.writableLength},peer=${tcp.remote}${queues}]`;
+    if (!tcp) return 'TCP 不可用';
+    const queues = tcp.txQueue === undefined ? '' : ` · 队列 tx=${tcp.txQueue} rx=${tcp.rxQueue}`;
+    return `TCP 收 ${formatBytes(tcp.bytesRead)} 发 ${formatBytes(tcp.bytesWritten)}`
+        + ` · 缓冲 ${formatBytes(tcp.writableLength)} · 对端 ${tcp.remote}${queues}`;
 }
 
 function finalizeConnection(context: ConnectionContext, details: DisconnectDetails): void {

@@ -200,7 +200,7 @@ test('网关取证接线：流量计 / 停顿探针 / TCP 快照 / 心跳恢复 
     assert.match(network, /stallProbe\.tick\(\)/);
     // 心跳恢复事件与取证增强
     assert.match(network, /heartbeat_recovered/);
-    assert.match(network, /掉线前 60s 流量: /);
+    assert.match(network, /掉线前 60s 流量 /);
     assert.match(network, /stallProbe\.summary\(\)/);
     assert.match(network, /function formatTcpSnapshot/);
     // 内核层 keepalive
