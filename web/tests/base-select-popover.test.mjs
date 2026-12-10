@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+// 密友「修改称谓」的选项有 8 个，弹窗卡片是 overflow-hidden：下拉层若留在卡片内会被裁掉底部，
+// 鼠标既滚不到也点不到最后一个（老铁 / 狐朋狗友）。这里锁定「浮层挂到 body、按视口算尺寸、
+// 滚轮与键盘都能走完整个列表」三件事，避免后续重构又把它塞回卡片里。
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const read = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8')
+
+const select = read('web/src/components/ui/BaseSelect.vue')
+
+test('下拉层 Teleport 到 body，不再被弹窗的 overflow-hidden 裁掉', () => {
+    assert.match(select, /<Teleport to="body">/)
+    assert.match(select, /class="glass-panel fixed z-\[80\][^"]*"/)
+    assert.doesNotMatch(select, /class="glass-panel absolute left-0 right-0/, '仍保留卡片内绝对定位的旧实现')
+})
+
+test('尺寸与方向按视口剩余空间现算，不再写死 240px', () => {
+    assert.match(select, /const PREFERRED_HEIGHT = 320/)
+    assert.match(select, /const spaceBelow = viewportHeight - rect\.bottom - TRIGGER_GAP - VIEWPORT_MARGIN/)
+    assert.match(select, /const spaceAbove = rect\.top - TRIGGER_GAP - VIEWPORT_MARGIN/)
+    // 向上展开用 bottom 锚定，内容比 maxHeight 短时才不会和触发器之间留空档。
+    assert.match(select, /bottom: `\$\{Math\.round\(viewportHeight - rect\.top \+ TRIGGER_GAP\)\}px`/)
+    assert.doesNotMatch(select, /dropdownMaxHeight\)px`/)
+})
+
+test('滚轮在浮层内自己算 scrollTop，滚到头再放行给页面', () => {
+    assert.match(select, /function onWheel\(event: WheelEvent\)/)
+    assert.match(select, /event\.preventDefault\(\)\s*\n\s*listbox\.scrollTop \+= delta/)
+    assert.match(select, /@wheel="onWheel"/)
+    assert.match(select, /overscroll-contain/)
+})
+
+test('键盘可走完整个列表：方向键移动、Enter 选中、Esc 关闭', () => {
+    assert.match(select, /\['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', ' '\]\.includes\(event\.key\)/)
+    assert.match(select, /selectOption\(option\.value\)/)
+    assert.match(select, /scrollActiveIntoView\(\)/)
+    assert.match(select, /querySelector<HTMLElement>\(`\[data-index="\$\{activeIndex\.value\}"\]`\)/)
+})
+
+test('打开时先算位置再渲染，列表不会先闪在左上角', () => {
+    const body = select.slice(select.indexOf('async function toggleDropdown'))
+    const fn = body.slice(0, body.indexOf('\n}'))
+    assert.ok(fn.indexOf('updateDropdownPlacement()') < fn.indexOf('isOpen.value = true'), '位置必须在打开前算好')
+})
