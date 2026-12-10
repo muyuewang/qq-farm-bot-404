@@ -17,11 +17,12 @@ const activeTab = defineModel<FriendTabKey>('activeTab', { required: true })
 </script>
 
 <template>
-  <div class="mb-4 flex border-b border-gray-200 dark:border-gray-700">
+  <!-- 五个页签在移动端放不下一行：横向滚动而不是换行，保持 tab 的单行语义 -->
+  <div class="mb-4 flex overflow-x-auto border-b border-gray-200 dark:border-gray-700">
     <button
       v-for="tab in tabs"
       :key="tab.key"
-      class="flex items-center gap-2 px-4 py-3 text-sm font-medium transition-colors"
+      class="shrink-0 flex items-center gap-2 whitespace-nowrap px-4 py-3 text-sm font-medium transition-colors"
       :class="activeTab === tab.key
         ? 'border-b-2'
         : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"

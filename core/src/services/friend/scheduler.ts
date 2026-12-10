@@ -68,6 +68,32 @@ const operationLimits: Map<number, any> = new Map();
 
 let canGetHelpExp: boolean = true;
 let helpAutoDisabledByLimit: boolean = false;
+
+// 「成熟后延迟」是一段持续窗口：窗口内每轮巡查都会命中同一批好友，逐轮打日志会按
+// 12–15 秒一条的速度把实时日志和 ndjson 刷满。人数变化时立即上报，人数不变则 10 分钟补一次。
+const STEAL_DELAYED_LOG_INTERVAL_MS: number = 10 * 60 * 1000;
+let lastStealDelayedLogAt: number = 0;
+let lastStealDelayedLogCount: number = -1;
+
+function logStealDelayedThrottled(count: number): void {
+    if (count <= 0) {
+        // 回到零后清掉计数，下次再有好友进入延迟窗口时能立刻看到第一条。
+        lastStealDelayedLogCount = 0;
+        return;
+    }
+    const now: number = Date.now();
+    const changed: boolean = count !== lastStealDelayedLogCount;
+    if (!changed && now - lastStealDelayedLogAt < STEAL_DELAYED_LOG_INTERVAL_MS) return;
+    lastStealDelayedLogAt = now;
+    lastStealDelayedLogCount = count;
+    log('好友', `成熟后延迟未到点，本轮跳过 ${count} 位好友的偷菜`, {
+        module: 'friend',
+        event: '好友巡查跳过',
+        reason: 'steal_mature_delay',
+        count,
+    });
+}
+
 let badOperationLimitReached: boolean = false;
 
 // Captured PutWeeds/PutInsects replies both consume operation 10003.
@@ -394,14 +420,7 @@ export async function checkFriends(options: CheckFriendsOptions = {}): Promise<b
             });
         }
 
-        if (plan.stealDelayed > 0) {
-            log('好友', `成熟后延迟未到点，本轮跳过 ${plan.stealDelayed} 位好友的偷菜`, {
-                module: 'friend',
-                event: '好友巡查跳过',
-                reason: 'steal_mature_delay',
-                count: plan.stealDelayed,
-            });
-        }
+        logStealDelayedThrottled(plan.stealDelayed);
 
         if (plan.visits.length === 0) return false;
 
