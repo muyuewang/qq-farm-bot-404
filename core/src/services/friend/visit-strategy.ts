@@ -44,6 +44,7 @@ const {
     removeKnownFriendGid,
 } = require('./gid-manager');
 const { PROTECT_DOG_ID, getFriendDogState, getFriendDogId } = require('./pet-cache');
+const { filterCoolingStealLands, markStealLandGone } = require('./steal-gone-cache');
 const { getItemById, getItemImageById } = require('../../config/gameConfig');
 
 // 延迟引用 scheduler 模块，避免循环依赖
@@ -514,32 +515,81 @@ export async function getFriendLandsDetail(friendGid: number, propagateErrors: b
 
 // ============ 批量操作与面板操作 ============
 
-export async function runBatchWithFallback(
-    ids: number[],
-    batchFn: (ids: number[]) => Promise<any>,
-    singleFn: (ids: number[]) => Promise<any>,
+export interface StealRunResult {
+    /** 实际摘到的地块数。 */
+    ok: number;
+    /** 实际摘到的地块 ID。 */
+    okLandIds: number[];
+    /** 被服务端判定「已被摘走」(1001040) 的地块数。 */
+    gone: number;
+}
+
+/**
+ * 偷菜执行：批量优先，失败再降级逐块。
+ *
+ * 关键差别是它能认出 `1001040`（果实已被摘走）——那不是异常，而是正常竞态，
+ * 不再原样重试：命中的地块记进短冷却，下一轮巡查连请求都不发，
+ * 避免快照仍写 `stealable = true` 时每 12~15 秒重发一次注定失败的 Harvest。
+ */
+async function runStealWithFallback(
+    friendGid: number,
+    landIds: number[],
+    plantIdByLand: Map<number, number> | null = null,
     propagateErrors: boolean = false,
-): Promise<number> {
-    const target: number[] = Array.isArray(ids) ? ids.filter(Boolean) : [];
-    if (target.length === 0) return 0;
+): Promise<StealRunResult> {
+    const target: number[] = [...new Set((Array.isArray(landIds) ? landIds : []).map((id: any) => toNum(id)).filter((id: number) => id > 0))];
+    if (target.length === 0) return { ok: 0, okLandIds: [], gone: 0 };
+
+    const plantIdOf = (landId: number): number => (plantIdByLand ? Number(plantIdByLand.get(landId) || 0) : 0);
+    const markGone = (landId: number): void => markStealLandGone(friendGid, landId, plantIdOf(landId));
+
+    const runSingle = async (landId: number): Promise<'ok' | 'gone' | 'failed'> => {
+        try {
+            const outcome = await stealHarvest(friendGid, [landId]);
+            if (outcome.effect === 'confirmed') return 'ok';
+            markGone(landId);
+            return 'gone';
+        } catch (error) {
+            if (propagateErrors) throw error;
+            return 'failed';
+        }
+    };
+
+    let batch: any;
     try {
-        await batchFn(target);
-        return target.length;
+        batch = await stealHarvest(friendGid, target);
     } catch (error) {
         if (propagateErrors) throw error;
+        // 连接异常或未知错误：沿用原有行为，逐块重试一次。
         let ok: number = 0;
+        let gone: number = 0;
+        const okLandIds: number[] = [];
         for (const landId of target) {
-            try {
-                await singleFn([landId]);
-                ok++;
-            } catch (error) {
-                if (propagateErrors) throw error;
-                /* ignore */
-            }
+            const result = await runSingle(landId);
+            if (result === 'ok') { ok++; okLandIds.push(landId); }
+            else if (result === 'gone') gone++;
             await sleep(100);
         }
-        return ok;
+        return { ok, okLandIds, gone };
     }
+
+    if (batch.effect === 'confirmed') {
+        const confirmed: number[] = Array.isArray(batch.landIds) ? batch.landIds : [];
+        return { ok: confirmed.length, okLandIds: confirmed, gone: 0 };
+    }
+
+    // 整批都是「已被摘走」：服务端只回一个错误码、不说是哪块地，逐块确认一次拿到准确清单。
+    // 这一步每块地只会跑一次，之后进冷却，不会像原实现那样每轮都翻倍发请求。
+    let ok: number = 0;
+    let gone: number = 0;
+    const okLandIds: number[] = [];
+    for (const landId of target) {
+        const result = await runSingle(landId);
+        if (result === 'ok') { ok++; okLandIds.push(landId); }
+        else if (result === 'gone') gone++;
+        await sleep(100);
+    }
+    return { ok, okLandIds, gone };
 }
 
 function emptyFarmingOutcome(effect: FarmingOutcome['effect'] = 'noop'): FarmingOutcome {
@@ -647,7 +697,12 @@ export async function doFriendOperation(friendGid: any, opType: string, propagat
         if (opType === 'steal') {
             if (!status.stealable.length) return { ok: true, opType, count: 0, message: '没有可偷取土地' };
             const target: number[] = status.stealable;
-            count = await runBatchWithFallback(target, (ids: number[]) => stealHarvest(gid, ids), (ids: number[]) => stealHarvest(gid, ids), propagateErrors);
+            const plantIdByLand: Map<number, number> = new Map<number, number>(
+                status.stealableInfo.map((info: any) => [toNum(info.landId), toNum(info.plantId)]),
+            );
+            // 手动点击不受短冷却限制：用户明确要试一次，就真的发一次请求。
+            const outcome: StealRunResult = await runStealWithFallback(gid, target, plantIdByLand, propagateErrors);
+            count = outcome.ok;
             if (count > 0) {
                 recordOperation('steal', count);
                 // 手动偷取成功后立即尝试出售一次果实
@@ -662,7 +717,10 @@ export async function doFriendOperation(friendGid: any, opType: string, propagat
                     });
                 }
             }
-            return { ok: true, opType, count, message: `偷取完成 ${count} 块` };
+            const message: string = count > 0
+                ? `偷取完成 ${count} 块`
+                : (outcome.gone > 0 ? '去晚了，果实已被摘走' : '没有偷到果实');
+            return { ok: true, opType, count, message };
         }
 
         if (opType === 'farming' || opType === 'water' || opType === 'weed' || opType === 'bug') {
@@ -868,38 +926,38 @@ export async function visitFriend(
         }
     }
     if (stealAllowedNow && status.stealable.length > 0) {
-        const targetLands: number[] = status.stealable;
+        const plantIdByLand: Map<number, number> = new Map<number, number>(
+            status.stealableInfo.map((info: any) => [toNum(info.landId), toNum(info.plantId)]),
+        );
+        // 刚被 1001040 判过「已被摘走」的地块先剔掉：农场快照仍写着可偷，重发只会再失败一次。
+        // 这里不打日志——判定当时那条「去晚了」已经写过，冷却期内的跳过属于预期行为。
+        const targetLands: number[] = filterCoolingStealLands(gid, status.stealable, plantIdByLand);
 
-        let ok: number = 0;
-        const stolenPlants: string[] = [];
-
-        // 尝试批量偷取
-        try {
-            await stealHarvest(gid, targetLands);
-            ok = targetLands.length;
-            targetLands.forEach((id: number) => {
-                const info: any = status.stealableInfo.find((x: any) => x.landId === id);
-                if (info) stolenPlants.push(info.name);
-            });
-        } catch {
-            // 批量失败，降级为单个
-            for (const landId of targetLands) {
-                try {
-                    await stealHarvest(gid, [landId]);
-                    ok++;
-                    const info: any = status.stealableInfo.find((x: any) => x.landId === landId);
-                    if (info) stolenPlants.push(info.name);
-                } catch { /* ignore */ }
-                await randomDelay(500, 800);
+        if (targetLands.length > 0) {
+            const outcome: StealRunResult = await runStealWithFallback(gid, targetLands, plantIdByLand);
+            if (outcome.ok > 0) {
+                const stolenPlants: string[] = outcome.okLandIds.map((id: number) => {
+                    const info: any = status.stealableInfo.find((x: any) => x.landId === id);
+                    return info ? info.name : '';
+                }).filter(Boolean);
+                const plantNames: string = [...new Set(stolenPlants)].join('/');
+                actions.push(`偷${outcome.ok}${plantNames ? `(${  plantNames  })` : ''}`);
+                totalActions.steal += outcome.ok;
+                recordOperation('steal', outcome.ok);
+                await randomDelay(200, 350);
+            } else if (outcome.gone > 0) {
+                // 用「去晚了」而不是原始协议错误，避免和自家农场被偷混淆。
+                // 这些地块已进短冷却，后续巡查不会再对它们发请求，所以这行最多每个冷却周期出现一次。
+                log('好友', `${name}: 去晚了，果实已被摘走 ${outcome.gone} 块`, {
+                    module: 'friend',
+                    event: '偷菜失败',
+                    result: 'skip',
+                    reason: 'steal_gone',
+                    friendName: name,
+                    friendGid: gid,
+                    count: outcome.gone,
+                });
             }
-        }
-
-        if (ok > 0) {
-            const plantNames: string = [...new Set(stolenPlants)].join('/');
-            actions.push(`偷${ok}${plantNames ? `(${  plantNames  })` : ''}`);
-            totalActions.steal += ok;
-            recordOperation('steal', ok);
-            await randomDelay(200, 350);
         }
     }
 

@@ -232,16 +232,49 @@ export async function helpFarming(friendGid: number, landIds: number[], stopWhen
     }
 }
 
-export async function stealHarvest(friendGid: number, landIds: number[]): Promise<any> {
+/** 偷菜失败码：果实已被摘走。属正常并发竞态，不作为异常上抛。 */
+const STEAL_GONE_CODE: number = 1001040;
+
+export interface StealHarvestOutcome {
+    /** confirmed = 至少摘到一块；gone = 整批都已被摘走（正常竞态，非异常）。 */
+    effect: 'confirmed' | 'gone';
+    /** 实际确认摘到的地块；`gone` 时为空数组。 */
+    landIds: number[];
+    /** 原始回包，仅供调试。 */
+    raw?: any;
+    code?: number;
+}
+
+export async function stealHarvest(friendGid: number, landIds: number[]): Promise<StealHarvestOutcome> {
     const body: Uint8Array = types.HarvestRequest.encode(types.HarvestRequest.create({
         land_ids: landIds,
         host_gid: toLong(friendGid),
         is_all: true,
     })).finish();
-    const { body: replyBody } = await sendMsgAsync('gamepb.plantpb.PlantService', 'Harvest', body);
-    const reply: any = types.HarvestReply.decode(replyBody);
-    schedulerRef().updateOperationLimits(reply.operation_limits);
-    return reply;
+    try {
+        // 1001040 已在底层标记为预期错误：不再打 `[系统] ... code=1001040 果实被人摘走` 的原始协议告警。
+        const { body: replyBody } = await sendMsgAsync('gamepb.plantpb.PlantService', 'Harvest', body, {
+            expectedErrorCodes: [STEAL_GONE_CODE],
+        });
+        const reply: any = types.HarvestReply.decode(replyBody);
+        schedulerRef().updateOperationLimits(reply.operation_limits);
+        // 回包里带了哪些地块就只认可哪些；服务端在某些场景不回 land 列表，此时按请求全部视为成功。
+        const replyLands: any[] = Array.isArray(reply.land) ? reply.land : [];
+        const requested: Set<number> = new Set((landIds || []).map((id: any) => toNum(id)));
+        const confirmed: number[] = [...new Set(replyLands
+            .map((land: any) => toNum(land && land.id))
+            .filter((id: number) => id > 0 && requested.has(id)))];
+        return {
+            effect: 'confirmed',
+            landIds: confirmed.length > 0 ? confirmed : [...requested],
+            raw: reply,
+        };
+    } catch (e: any) {
+        if (e instanceof GatewayError && e.code === STEAL_GONE_CODE) {
+            return { effect: 'gone', landIds: [], code: e.code };
+        }
+        throw e;
+    }
 }
 
 export async function putPlantItems(friendGid: number, landIds: number[], RequestType: any, ReplyType: any, method: string, propagateErrors: boolean = false): Promise<number> {
