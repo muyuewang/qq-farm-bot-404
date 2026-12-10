@@ -71,7 +71,7 @@ test('friend_golden_bug 只在捣乱分支里使用，且走已进入农场的�
     assert.match(items, /useFriendInteractionItemInEnteredFarm,/, '新通道要导出给巡查用');
 });
 
-test('star_solar_claim 有定时任务，且只领服务端明确可领取的节令', () => {
+test('star_solar_claim 有定时任务，领取与答题都走同一开关', () => {
     const worker = read('core/src/core/worker.ts');
     assert.match(worker, /function isSolarTermClaimEnabled/, '开关判断必须集中一处');
     assert.match(worker, /automation\.star_solar_claim/);
@@ -79,10 +79,21 @@ test('star_solar_claim 有定时任务，且只领服务端明确可领取的节
     assert.match(worker, /'solar_term_claim_first_run'/);
     assert.match(worker, /'solar_term_claim_after_save'/, '刚打开开关要给一次立即执行的机会');
     assert.match(worker, /claimClaimableSolarTerms/);
+    assert.match(worker, /节令自动答题/, '答题结果要能在日志里看到');
+    assert.match(worker, /solarQuizSkipNotified/, '题库缺失的提示不能每半小时刷一条');
 
     const stellar = read('core/src/services/activity-center/stellar.ts');
     assert.match(stellar, /async function claimClaimableSolarTerms/);
-    assert.match(stellar, /\.filter\(\(term: any\) => term\?\.canClaim === true\)/, '只领明确可领取的节令，不猜状态');
+    assert.match(stellar, /async function answerSolarQuizzes/);
+    assert.match(stellar, /pickSolarQuizTargets\(calendar\?\.events\)/);
+    // 领取与答题独立：答题失败不能把领取一起丢掉。
+    const claimBlock = stellar.slice(stellar.indexOf('async function claimClaimableSolarTerms'));
+    assert.match(claimBlock, /stage: 'answer'/);
+    assert.match(claimBlock, /filter\(\(term: any\) => term\?\.canClaim === true\)/, '只领明确可领取的节令，不猜状态');
+
+    const quiz = read('core/src/services/activity-center/solar-term-quiz.ts');
+    assert.match(quiz, /event\?\.canAnswer !== true/, '服务端说不能答就不答');
+    assert.match(quiz, /wrongOptions\.includes\(answerIndex\)/, '答案被标成错项时必须跳过');
 });
 
 test('活动中心把自动领取暴露到服务层，worker 才能调用', () => {

@@ -1,6 +1,7 @@
 import constellationCatalog from '../../activity-data/constellation-2026072701.json';
 import solarCalendar from '../../activity-data/solar-calendar.json';
 import { applySolarTermV2State, buildSolarTermV2Index } from './solar-term-state';
+import { pickSolarQuizTargets } from './solar-term-quiz';
 export {};
 
 type Int64Like = any;
@@ -888,18 +889,68 @@ function createStellarActivityService(deps: any) {
     }
 
     /**
+     * 自动答题：只答题库里有明确答案、且答案没被服务端标成错项的题。
+     *
+     * 每天一次机会、答错当天作废（服务端 quiz_wrong_today），所以这里不猜：选题规则全部
+     * 交给 `pickSolarQuizTargets`，答案缺失或有冲突时一律跳过并记录原因。
+     */
+    async function answerSolarQuizzes(): Promise<any> {
+        const { getSolarCalendar, operateSolarCalendar } = require('../solar-calendar');
+        const calendar: any = await getSolarCalendar();
+        const { targets, skipped } = pickSolarQuizTargets(calendar?.events);
+        const answered: any[] = [];
+        const failed: any[] = [];
+        for (const target of targets) {
+            try {
+                // expectedQuestion 让服务端再校验一次题目，题换了就直接失败而不是答错。
+                const result: any = await operateSolarCalendar('answer', {
+                    id: target.id,
+                    optionIndex: target.optionIndex,
+                    expectedQuestion: target.question,
+                });
+                answered.push({
+                    id: String(target.id),
+                    name: target.name,
+                    correct: result?.correct !== false,
+                    rewards: Array.isArray(result?.rewards) ? result.rewards : [],
+                });
+            }
+            catch (e: any) {
+                failed.push({ id: String(target.id), name: target.name, reason: String(e?.message || e) });
+            }
+        }
+        return { answered, failed, skipped };
+    }
+
+    /**
      * 自动领取：只处理服务端明确可领取（V2 窗口开放且未领）的节令。
      *
      * 面板的「可领取」与这里同一套判据，所以不会出现「页面说能领、后台不领」。
+     * 顺序上先答题再领取：答题本身带题奖，答完再读一次日历，领取的判据才是最新的。
      * 同一时间可能挂两个节令（一个结束、一个开始），逐条独立处理：单条失败不影响其它条，
      * 也不对已领取的重复提交。
      */
     async function claimClaimableSolarTerms(): Promise<any> {
+        // 答题失败（V2 查询异常、接口报错）不能拖累直接领取，单独兜住。
+        let answered: any[] = [];
+        let quizSkipped: any[] = [];
+        const failed: any[] = [];
+        try {
+            const quiz: any = await answerSolarQuizzes();
+            answered = Array.isArray(quiz?.answered) ? quiz.answered : [];
+            quizSkipped = Array.isArray(quiz?.skipped) ? quiz.skipped : [];
+            for (const item of Array.isArray(quiz?.failed) ? quiz.failed : []) {
+                failed.push({ ...item, stage: 'answer' });
+            }
+        }
+        catch (e: any) {
+            failed.push({ stage: 'answer', reason: String(e?.message || e) });
+        }
+
         const snapshot: any = await getCurrentSolarTerms();
         const claimable: any[] = (Array.isArray(snapshot?.terms) ? snapshot.terms : [])
             .filter((term: any) => term?.canClaim === true);
         const claimed: any[] = [];
-        const failed: any[] = [];
         for (const term of claimable) {
             const termId = String(term?.id || '');
             try {
@@ -907,10 +958,10 @@ function createStellarActivityService(deps: any) {
                 claimed.push({ id: termId, name: String(term?.name || ''), rewards: result?.rewards || [] });
             }
             catch (e: any) {
-                failed.push({ id: termId, name: String(term?.name || ''), reason: String(e?.message || e) });
+                failed.push({ id: termId, name: String(term?.name || ''), reason: String(e?.message || e), stage: 'claim' });
             }
         }
-        return { claimableCount: claimable.length, claimed, failed };
+        return { claimableCount: claimable.length, claimed, answered, quizSkipped, failed };
     }
 
     function constellationFromSeasonReply(seasonReply: any) {

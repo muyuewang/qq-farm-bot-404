@@ -608,29 +608,59 @@ function isSolarTermClaimEnabled(automation: any): boolean {
     return !!(automation && automation.star_solar_claim);
 }
 
+// 题库缺失导致跳过的节令只提示一次：节令窗口好几天，每半小时重复同一条没有意义。
+const solarQuizSkipNotified = new Set<string>();
+
 function runSolarTermClaimTick(): Promise<void> {
     if (!session.loginReady) return Promise.resolve();
     if (!isSolarTermClaimEnabled(getAutomation())) return Promise.resolve();
     return require('../services/activity-center').claimClaimableSolarTerms()
         .then((result: any) => {
             const claimed: any[] = Array.isArray(result?.claimed) ? result.claimed : [];
+            const answered: any[] = Array.isArray(result?.answered) ? result.answered : [];
             const failed: any[] = Array.isArray(result?.failed) ? result.failed : [];
-            // 没有可领的节令是常态（窗口没开或已领过），不写日志，否则半小时一条噪声。
+            // 没有可领、可答的节令是常态（窗口没开或今天已完成），不写日志，否则半小时一条噪声。
+            if (answered.length > 0) {
+                const names: string = answered.map((item: any) => item.name || `节令${item.id}`).join(' / ');
+                log('活动', `节令自动答题 ${answered.length} 题 · ${names}`, {
+                    module: 'activity',
+                    event: '节令自动领取',
+                    result: 'success',
+                    stage: 'answer',
+                    terms: answered.map((item: any) => item.id),
+                });
+            }
             if (claimed.length > 0) {
                 const names: string = claimed.map((item: any) => item.name || `节令${item.id}`).join(' / ');
                 log('活动', `节令自动领取 ${claimed.length} 个 · ${names}`, {
                     module: 'activity',
                     event: '节令自动领取',
                     result: 'success',
+                    stage: 'claim',
                     terms: claimed.map((item: any) => item.id),
                 });
             }
-            for (const item of failed) {
+            for (const item of Array.isArray(result?.quizSkipped) ? result.quizSkipped : []) {
+                const key = `${item?.id}:${item?.reason}`;
+                if (solarQuizSkipNotified.has(key)) continue;
+                solarQuizSkipNotified.add(key);
                 const name: string = item?.name || `节令${item?.id}`;
-                logWarn('活动', `节令领取失败 · ${name} · ${item?.reason || '未知原因'}`, {
+                logWarn('活动', `节令答题跳过 · ${name} · ${item?.reason || '未知原因'}`, {
+                    module: 'activity',
+                    event: '节令自动领取',
+                    result: 'skip',
+                    stage: 'answer',
+                    termId: item?.id,
+                });
+            }
+            for (const item of failed) {
+                const name: string = item?.name || (item?.id ? `节令${item.id}` : '节令');
+                const stage: string = item?.stage === 'answer' ? '答题' : '领取';
+                logWarn('活动', `节令自动${stage}失败 · ${name} · ${item?.reason || '未知原因'}`, {
                     module: 'activity',
                     event: '节令自动领取',
                     result: 'error',
+                    stage: item?.stage || 'claim',
                     termId: item?.id,
                 });
             }
