@@ -407,7 +407,7 @@ function withFriendPetView(list: any[]): any[] {
 export function cacheFriendsListFromReply(reply: any): any[] {
     const state: any = getUserState();
     const result: any[] = extractReplyFriends(reply)
-        .filter((f: any) => toNum(f.gid) !== state.gid && f.name !== '小小农夫' && f.remark !== '小小农夫')
+        .filter((f: any) => toNum(f.gid) !== state.gid)
         .map((f: any) => ({
             gid: toNum(f.gid),
             name: f.remark || f.name || `GID:${toNum(f.gid)}`,
