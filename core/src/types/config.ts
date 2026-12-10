@@ -62,6 +62,22 @@ export interface AutomationConfig extends RanchAutomationConfig {
   fertilizer_smart_seconds: number;
   skip_own_weed_bug: boolean;
   /**
+   * 巡田自动务农时清掉地里已放置的地块级互动道具（黄金虫 301101、足球 301102、乌云 5006）。
+   * 这三类只有农场主自己能清，好友帮助清不掉；关掉后自动模式留着不处理，手动「一键务农」不受影响。
+   */
+  golden_bug_clear: boolean;
+  /**
+   * 好友捣乱时优先用背包里的黄金虫（301101）代替普通虫。
+   * 受 goldenBugKeepCount（背包保留数量）与 goldenBugRoundLimit（单轮上限）约束，
+   * 且只在「好友捣乱」主开关开启时才会用——不会因为开了这个细分开关就额外去放虫。
+   */
+  friend_golden_bug: boolean;
+  /**
+   * 自动领取节令小札 / 节令奖励。
+   * 只领服务端明确可领取（V2 窗口开放且未领）的那几条，不猜状态、不重复提交。
+   */
+  star_solar_claim: boolean;
+  /**
    * 巡田自动务农时跳过清理农场里已放置的互动道具（烟花 / 小兔子 / 大葱 / 青蛙）。
    * 关掉自动清理后，这些道具会留在场上等农场主手动点燃，方便和朋友互动；
    * 但同种道具同时在场上限为 1，不清理就无法继续放置。

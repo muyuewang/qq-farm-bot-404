@@ -887,6 +887,32 @@ function createStellarActivityService(deps: any) {
         });
     }
 
+    /**
+     * 自动领取：只处理服务端明确可领取（V2 窗口开放且未领）的节令。
+     *
+     * 面板的「可领取」与这里同一套判据，所以不会出现「页面说能领、后台不领」。
+     * 同一时间可能挂两个节令（一个结束、一个开始），逐条独立处理：单条失败不影响其它条，
+     * 也不对已领取的重复提交。
+     */
+    async function claimClaimableSolarTerms(): Promise<any> {
+        const snapshot: any = await getCurrentSolarTerms();
+        const claimable: any[] = (Array.isArray(snapshot?.terms) ? snapshot.terms : [])
+            .filter((term: any) => term?.canClaim === true);
+        const claimed: any[] = [];
+        const failed: any[] = [];
+        for (const term of claimable) {
+            const termId = String(term?.id || '');
+            try {
+                const result: any = await claimSolarTerm(termId);
+                claimed.push({ id: termId, name: String(term?.name || ''), rewards: result?.rewards || [] });
+            }
+            catch (e: any) {
+                failed.push({ id: termId, name: String(term?.name || ''), reason: String(e?.message || e) });
+            }
+        }
+        return { claimableCount: claimable.length, claimed, failed };
+    }
+
     function constellationFromSeasonReply(seasonReply: any) {
         const activity = findSeasonActivity(seasonReply, CONSTELLATION_ACTIVITY_TYPE);
         const identity = activity ? constellationStateIdentity(seasonReply, activity) : null;
@@ -916,6 +942,7 @@ function createStellarActivityService(deps: any) {
         exchangeStarSandGoods,
         lightConstellation,
         claimSolarTerm,
+        claimClaimableSolarTerms,
     };
 }
 

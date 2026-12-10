@@ -6,6 +6,7 @@ const { PlantPhase } = require('../../config/config');
 const { getPlantName, getPlantById } = require('../../config/gameConfig');
 const {
     isAutomationOn,
+    getAutomation,
     getFriendQuietHours,
     getFriendBlacklist,
     getStealBlacklist,
@@ -973,9 +974,42 @@ export async function visitFriend(
 
         if (!schedulerRef().isBadOperationLimitReached() && status.canPutBug.length > 0) {
             const remaining: number = schedulerRef().getRemainingBadOperationTimes();
-            const toProcess: number[] = status.canPutBug.slice(0, remaining);
-            const ok: number = await putInsects(gid, toProcess);
-            if (ok > 0) { actions.push(`放虫${ok}`); totalActions.putBug += ok; }
+            let toProcess: number[] = status.canPutBug.slice(0, remaining);
+
+            // 黄金虫优先。它是背包里的地块级道具（UseRequest），不是普通虫那套 PutInsects，
+            // 收到 friend_bad 主开关 + 背包保留数量 + 单轮上限三重约束；背包数量读不到就不放。
+            if (toProcess.length > 0 && isAutomationOn('friend_golden_bug')) {
+                const { resolveGoldenBugTargets, placeGoldenBugs } = require('./golden-bug');
+                const automation: any = getAutomation();
+                const goldenTargets: number[] = await resolveGoldenBugTargets(
+                    toProcess,
+                    toNum(automation?.goldenBugKeepCount),
+                    toNum(automation?.goldenBugRoundLimit),
+                );
+                if (goldenTargets.length > 0) {
+                    try {
+                        const placed: { applied: number[] } = await placeGoldenBugs(gid, lands, goldenTargets);
+                        if (placed.applied.length > 0) {
+                            actions.push(`黄金虫${placed.applied.length}`);
+                            totalActions.putBug += placed.applied.length;
+                            const done = new Set<number>(placed.applied);
+                            // 已经放了黄金虫的地块不再叠普通虫：同一块地两种虫只会互相覆盖收益。
+                            toProcess = toProcess.filter((id: number) => !done.has(id));
+                        }
+                    }
+                    catch (e: any) {
+                        // 道具不可用、目标失效都退回普通虫，不能因为细分开关整轮巡查失败。
+                        logWarn('好友', `${name}: 放黄金虫失败 ${e.message}`, {
+                            module: 'friend', event: '放黄金虫', result: 'error', friendName: name, friendGid: gid,
+                        });
+                    }
+                }
+            }
+
+            if (toProcess.length > 0) {
+                const ok: number = await putInsects(gid, toProcess);
+                if (ok > 0) { actions.push(`放虫${ok}`); totalActions.putBug += ok; }
+            }
             await randomDelay(500, 800);
         }
     }

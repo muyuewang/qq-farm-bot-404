@@ -237,6 +237,7 @@ const {
     exchangeStarSandGoods,
     lightConstellation,
     claimSolarTerm,
+    claimClaimableSolarTerms,
 } = createStellarActivityService({
     types,
     sendMsgAsync,
@@ -606,6 +607,7 @@ module.exports = {
     exchangeStarSandGoods,
     lightConstellation,
     claimSolarTerm,
+    claimClaimableSolarTerms,
     getCurrentQingMeiActivity,
     claimQingMeiDailySeed,
     startQingMeiBrew,

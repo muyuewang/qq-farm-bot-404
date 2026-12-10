@@ -60,6 +60,12 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         fertilizer_land_types: [...DEFAULT_FERTILIZER_LAND_TYPES],
         fertilizer_smart_seconds: 300,
         skip_own_weed_bug: true,
+        // 默认跟随一键务农清掉黄金虫/足球/乌云：这三类只有农场主自己能清，留着会一直占着地块。
+        golden_bug_clear: true,
+        // 放黄金虫会消耗背包道具，默认关，由用户主动开启并自行设定保留数量。
+        friend_golden_bug: false,
+        // 节令奖励是纯收益，但会让每次刷新多一次查询，默认仍交给用户开启。
+        star_solar_claim: false,
         // 默认跟随一键务农清理别人放置的道具（点燃烟花还能拿经验）；
         // 想留着自己点掉或录屏时再打开这个跳过开关。
         skip_auto_social_cleanup: false,

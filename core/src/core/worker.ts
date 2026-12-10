@@ -317,9 +317,10 @@ function describeGatewayStall(load: any): string {
     const oldest = Number(load && load.oldestPendingAgeMs) || 0;
     if (misses > 0) parts.push(`心跳漏 ${misses} 次`);
     if (oldest > 0) parts.push(`最老在途 ${(oldest / 1000).toFixed(1)}s`);
-    parts.push(`pending=${Number(load && load.pending) || 0}`);
-    parts.push(`queued=${Number(load && load.queued) || 0}`);
-    return parts.join(', ');
+    // 与 network 层日志同一套措辞：「在途 / 排队」两个词不要在同一个面板里换三种写法。
+    parts.push(`在途 ${Number(load && load.pending) || 0}`);
+    parts.push(`排队 ${Number(load && load.queued) || 0}`);
+    return parts.join(' · ');
 }
 
 /**
@@ -345,7 +346,7 @@ function nextBusinessTickDeferMs(kind: string): number {
     const backoffMs = nextBusinessBackoffMs(businessBackoffMs[kind]);
     businessBackoffMs[kind] = backoffMs;
     if (firstDefer) {
-        logWarn('系统', `网关无回包，${BUSINESS_TICK_LABEL[kind]}退避 ${Math.round(backoffMs / 1000)}s (${describeGatewayStall(load)})`, {
+        logWarn('系统', `网关无回包 · ${BUSINESS_TICK_LABEL[kind]}退避 ${Math.round(backoffMs / 1000)}s · ${describeGatewayStall(load)}`, {
             module: 'system',
             event: '网关退避',
             result: 'defer',
@@ -529,6 +530,7 @@ async function runStartupSequence(canContinue: () => boolean = () => session.log
         startMysteryShopTimer();
         startRareShopTimer();
         startCloseFriendTimer();
+        startSolarTermClaimTimer();
         startYishuTimer(workerScheduler, () => session.loginReady);
     } catch (e: any) {
         log('系统', `登录启动序列执行失败: ${e.message}`, { module: 'system', event: '启动序列', result: 'error' });
@@ -590,6 +592,67 @@ function startRareShopTimer(): void {
     workerScheduler.setIntervalTask('rare_shop_interval', RARE_SHOP_CHECK_INTERVAL_MS, () => {
         runExclusiveAutomationTask('rare_shop', runRareShopTick).catch(() => null);
     }, { runImmediately: true });
+}
+
+// 节令窗口通常 6~7 天，半小时查一次足够；开启后先等 20 秒，让登录序列把场景稳定下来。
+const SOLAR_TERM_CLAIM_INTERVAL_MS = 30 * 60 * 1000;
+const SOLAR_TERM_CLAIM_FIRST_RUN_DELAY_MS = 20 * 1000;
+
+function stopSolarTermClaimTimer(): void {
+    workerScheduler.clear('solar_term_claim_interval');
+    workerScheduler.clear('solar_term_claim_first_run');
+    workerScheduler.clear('solar_term_claim_after_save');
+}
+
+function isSolarTermClaimEnabled(automation: any): boolean {
+    return !!(automation && automation.star_solar_claim);
+}
+
+function runSolarTermClaimTick(): Promise<void> {
+    if (!session.loginReady) return Promise.resolve();
+    if (!isSolarTermClaimEnabled(getAutomation())) return Promise.resolve();
+    return require('../services/activity-center').claimClaimableSolarTerms()
+        .then((result: any) => {
+            const claimed: any[] = Array.isArray(result?.claimed) ? result.claimed : [];
+            const failed: any[] = Array.isArray(result?.failed) ? result.failed : [];
+            // 没有可领的节令是常态（窗口没开或已领过），不写日志，否则半小时一条噪声。
+            if (claimed.length > 0) {
+                const names: string = claimed.map((item: any) => item.name || `节令${item.id}`).join(' / ');
+                log('活动', `节令自动领取 ${claimed.length} 个 · ${names}`, {
+                    module: 'activity',
+                    event: '节令自动领取',
+                    result: 'success',
+                    terms: claimed.map((item: any) => item.id),
+                });
+            }
+            for (const item of failed) {
+                const name: string = item?.name || `节令${item?.id}`;
+                logWarn('活动', `节令领取失败 · ${name} · ${item?.reason || '未知原因'}`, {
+                    module: 'activity',
+                    event: '节令自动领取',
+                    result: 'error',
+                    termId: item?.id,
+                });
+            }
+        })
+        .catch((e: any) => {
+            logWarn('活动', `节令自动领取失败: ${e.message}`, {
+                module: 'activity',
+                event: '节令自动领取',
+                result: 'error',
+            });
+        });
+}
+
+function startSolarTermClaimTimer(): void {
+    stopSolarTermClaimTimer();
+    if (!session.loginReady || !isSolarTermClaimEnabled(getAutomation())) return;
+    workerScheduler.setTimeoutTask('solar_term_claim_first_run', SOLAR_TERM_CLAIM_FIRST_RUN_DELAY_MS, () => {
+        runExclusiveAutomationTask('solar_term_claim', runSolarTermClaimTick).catch(() => null);
+    });
+    workerScheduler.setIntervalTask('solar_term_claim_interval', SOLAR_TERM_CLAIM_INTERVAL_MS, () => {
+        runExclusiveAutomationTask('solar_term_claim', runSolarTermClaimTick).catch(() => null);
+    });
 }
 
 // 好友互动自动化首跑延后 2.5 分钟：登录后先让农场主循环跑完一轮，
@@ -694,6 +757,14 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
             startMysteryShopTimer();
             startRareShopTimer();
             startCloseFriendTimer();
+            startSolarTermClaimTimer();
+            if (!!prevAuto?.star_solar_claim !== !!nextAuto?.star_solar_claim) {
+                // 刚打开就查一次：节令窗口只有几天，不该为了等一个半小时的间隔错过可领的。
+                workerScheduler.setTimeoutTask('solar_term_claim_after_save', 800, () => {
+                    if (!session.loginReady || !isSolarTermClaimEnabled(getAutomation())) return;
+                    runExclusiveAutomationTask('solar_term_claim', runSolarTermClaimTick).catch(() => null);
+                });
+            }
             if (require('../services/close-friend-auto').closeFriendAutoConfigChanged(prevAuto, nextAuto)) {
                 // 刚保存配置就给一次立即执行的机会，避免开了开关还要等满一个间隔。
                 workerScheduler.setTimeoutTask('close_friend_after_save', 800, () => {
