@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ActivityLabels, ActivitySection, ActivitySectionKey } from '@/components/activity/types'
+import type { ActivityLabels, ActivitySection, ActivitySectionKey, SolarAnswerResult, SolarAnswerSubmitPayload } from '@/components/activity/types'
 import { storeToRefs } from 'pinia'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import api from '@/api'
@@ -17,6 +17,7 @@ import RanchActivitiesPanel from '@/components/ranch/RanchActivitiesPanel.vue'
 import RanchSceneHost from '@/components/ranch/RanchSceneHost.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { CHARITY_FLOWER_ACTIVITY_WINDOW, isWithinActivityWindowMs, PET_DIARY_ACTIVITY_WINDOW, RAIN_POEM_ACTIVITY_WINDOW, SHARE_REWARD_ACTIVITY_WINDOW, WISH_SIGN_ACTIVITY_WINDOW } from '@/constants/activity-windows'
+import { toActivityReward } from '@/utils/activity-center'
 import { useAccountStore } from '@/stores/account'
 import { useActivityStore } from '@/stores/activity'
 import { useSceneStore } from '@/stores/scene'
@@ -421,6 +422,19 @@ async function claimSolar(term: { id: number, title?: string }) {
   result?.ok
     ? toast.success(`节令小札领取完成：${term.title || term.id}`)
     : toast.error(result?.error || '节令小札领取失败')
+}
+
+/** 星垂野页签里的节令卡片也要能自答：走和自动答题同一个后端动作，选项由用户自己选。 */
+async function answerSolar(payload: SolarAnswerSubmitPayload): Promise<SolarAnswerResult> {
+  if (!currentAccountId.value)
+    return { ok: false, error: '请先选择账号' }
+  const result = await activityStore.answerHeluSolar(currentAccountId.value, payload)
+  if (!result?.ok)
+    return { ok: false, error: result?.error || '答题失败' }
+  const rewards = (Array.isArray(result.data?.rewards) ? result.data.rewards : [])
+    .filter(Boolean)
+    .map((item: any) => toActivityReward(item))
+  return { ok: true, correct: result.data?.correct !== false, rewards }
 }
 
 async function exchangeStarSand(item: { id: number, itemName?: string, name?: string }, count: number) {
@@ -842,6 +856,7 @@ onUnmounted(() => {
         :solar-terms="activity?.solarTerms"
         :loading="solarClaimLoading"
         :labels="L"
+        :submit-answer="answerSolar"
         @claim="claimSolar"
       />
     </template>

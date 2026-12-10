@@ -7,6 +7,7 @@ import {
   mapCharityFlowerActivity,
   mapQixiActivity,
   mapRainPoemActivity,
+  mapSolarTerms,
   mapStarActivity,
 } from '@/utils/activity-center'
 import { mapShareRewardActivity, mapWishSignActivity } from '@/utils/autumn-activity'
@@ -85,6 +86,22 @@ export interface HeluSeasonPassport {
   warning?: string
 }
 
+/**
+ * 节令答题（V2 日历下发）。每天一次机会、答错当日作废，所以页面只照服务端状态展示：
+ * `answerable` 才能进入答题，`answered` / `wrongToday` 只作为状态说明，不提供重答入口。
+ */
+export interface HeluSolarQuiz {
+  question: string
+  options: string[]
+  answerable: boolean
+  answered: boolean
+  wrongToday: boolean
+  /** 服务端已标为错项的选项下标，页面置灰避免白费当天机会。 */
+  wrongOptions: number[]
+  /** 答题奖励（题奖独立于直接领取奖励）。 */
+  rewards: HeluDrawReward[]
+}
+
 export interface HeluSolarTerm {
   id: number
   title: string
@@ -99,12 +116,16 @@ export interface HeluSolarTerm {
   startTime: number
   endTime: number
   rewards: HeluDrawReward[]
+  /** 没有题目或后端取不到 V2 日历时为 null，页面不出现答题入口。 */
+  quiz?: HeluSolarQuiz | null
 }
 
 export interface HeluSolarTerms {
   nowTime?: number
   terms: HeluSolarTerm[]
   claimableCount: number
+  /** 今天还能答题的节令数量（服务端确认 canAnswer），不含已答与答错。 */
+  answerableCount?: number
   nextTerm?: HeluSolarTerm | null
   currentTerm?: HeluSolarTerm | null
   tipsText?: string
@@ -348,6 +369,7 @@ export const useActivityStore = defineStore('activity', () => {
   const exchangeLoading = ref(false)
   const passportClaimLoading = ref(false)
   const solarClaimLoading = ref(false)
+  const solarAnswerLoading = ref(false)
   const starRecordClaimLoading = ref(false)
 
   const heluError = ref('')
@@ -574,6 +596,38 @@ export const useActivityStore = defineStore('activity', () => {
     }
   }
 
+  /**
+   * 手工答题：与自动答题共用同一个后端动作和同一套前置校验（窗口、当日次数、题目一致性）。
+   * 成功后写回服务端刷新后的节令表，卡片状态立刻变成「今日已答」，不依赖下一轮轮询。
+   */
+  async function answerHeluSolar(accountId: string, payload: { termId: number, optionIndex: number, expectedQuestion: string }) {
+    const requestedId = String(accountId)
+    if (!Number.isInteger(Number(payload.termId)) || Number(payload.termId) <= 0)
+      return { ok: false, error: '节令 ID 无效，未发起答题' }
+    if (!Number.isInteger(payload.optionIndex) || payload.optionIndex < 0)
+      return { ok: false, error: '请先选择一个答案' }
+    if (!payload.expectedQuestion)
+      return { ok: false, error: '题目上下文缺失，请刷新后重新答题' }
+    solarAnswerLoading.value = true
+    try {
+      const { data } = await api.post(`/api/activity-center/solar-terms/${payload.termId}/answer`, {
+        optionIndex: payload.optionIndex,
+        expectedQuestion: payload.expectedQuestion,
+      }, {
+        headers: { 'x-account-id': accountId },
+      })
+      if (data?.ok && isCurrentAccount(requestedId) && heluActivity.value) {
+        const mapped = mapSolarTerms(data.data?.solarTerms)
+        if (mapped)
+          heluActivity.value = { ...heluActivity.value, solarTerms: mapped }
+      }
+      return data
+    }
+    finally {
+      solarAnswerLoading.value = false
+    }
+  }
+
   return {
     heluActivity,
     qixiActivity,
@@ -592,6 +646,8 @@ export const useActivityStore = defineStore('activity', () => {
     exchangeLoading,
     passportClaimLoading,
     solarClaimLoading,
+    solarAnswerLoading,
+    answerHeluSolar,
     starRecordClaimLoading,
     heluError,
     clearActivityData,

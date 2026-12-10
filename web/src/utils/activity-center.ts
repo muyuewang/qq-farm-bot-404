@@ -2,6 +2,7 @@ import type {
   CharityFlowerActivityData,
   HeluDrawReward,
   HeluSeasonPassport,
+  HeluSolarQuiz,
   HeluSolarTerms,
   QixiActivityData,
   QixiItem,
@@ -19,6 +20,20 @@ export interface ActivityCenterItem {
   rarity?: number | null
 }
 
+/** 节令答题：由后端 V2 日历归一化后下发，页面只负责展示与提交选项。 */
+export interface ActivityCenterSolarQuiz {
+  question?: string | null
+  options?: unknown[] | null
+  /** 服务端确认今天可以答题（窗口开放、今天未答且未答错）。 */
+  answerable?: boolean | null
+  /** 今天已经答过。 */
+  answered?: boolean | null
+  /** 今天已经答错，当日机会用尽。 */
+  wrongToday?: boolean | null
+  /** 服务端已标为错项的选项下标。 */
+  wrongOptions?: unknown[] | null
+}
+
 export interface ActivityCenterSolarTerm {
   id?: string | number | null
   name?: string | null
@@ -29,6 +44,8 @@ export interface ActivityCenterSolarTerm {
   startTime?: string | number | null
   endTime?: string | number | null
   rewards?: ActivityCenterItem[] | null
+  quiz?: ActivityCenterSolarQuiz | null
+  quizRewards?: ActivityCenterItem[] | null
 }
 
 export interface ActivityCenterSolarTerms {
@@ -40,6 +57,18 @@ export interface ActivityCenterSolarTerms {
 function toNumber(value: unknown, fallback = 0) {
   const raw = Number(value)
   return Number.isFinite(raw) ? raw : fallback
+}
+
+/**
+ * 选项下标：只认整数与十进制字符串。
+ * `Number(null)` 是 0，直接转会把脏数据当成「选项 0 已被判错」，把正确选项置灰。
+ */
+function toOptionIndex(value: unknown): number {
+  if (typeof value === 'number')
+    return Number.isInteger(value) ? value : Number.NaN
+  if (typeof value === 'string' && /^\d+$/.test(value.trim()))
+    return Number(value.trim())
+  return Number.NaN
 }
 
 export function toActivityReward(item?: ActivityCenterItem | null): HeluDrawReward {
@@ -72,6 +101,28 @@ function solarStatusLabel(term: ActivityCenterSolarTerm, serverTime: number) {
   return '暂不可领取'
 }
 
+/** 把后端下发的答题 DTO 收敛成页面模型；缺题或缺选项时返回 null，不显示空答题入口。 */
+function toSolarQuiz(quiz: ActivityCenterSolarQuiz | null | undefined, rewards: ActivityCenterItem[] | null | undefined): HeluSolarQuiz | null {
+  const question = String(quiz?.question || '').trim()
+  const options = (Array.isArray(quiz?.options) ? quiz.options : [])
+    .map(value => String(value ?? '').trim())
+    .filter(value => value.length > 0)
+  if (!question || options.length === 0)
+    return null
+  const wrongOptions = (Array.isArray(quiz?.wrongOptions) ? quiz.wrongOptions : [])
+    .map(toOptionIndex)
+    .filter(value => Number.isInteger(value) && value >= 0 && value < options.length)
+  return {
+    question,
+    options,
+    answerable: quiz?.answerable === true,
+    answered: quiz?.answered === true,
+    wrongToday: quiz?.wrongToday === true,
+    wrongOptions,
+    rewards: (rewards || []).filter(Boolean).map(toActivityReward),
+  }
+}
+
 export function mapSolarTerms(payload?: ActivityCenterSolarTerms | null): HeluSolarTerms | null {
   if (!payload || !Array.isArray(payload.terms))
     return null
@@ -90,6 +141,7 @@ export function mapSolarTerms(payload?: ActivityCenterSolarTerms | null): HeluSo
       startTime: toNumber(term.startTime),
       endTime: toNumber(term.endTime),
       rewards: (term.rewards || []).filter(Boolean).map(toActivityReward),
+      quiz: toSolarQuiz(term.quiz, term.quizRewards),
     }
   })
   const currentTerm = terms.find(term => String(term.id) === currentId)
@@ -100,6 +152,7 @@ export function mapSolarTerms(payload?: ActivityCenterSolarTerms | null): HeluSo
     nowTime: serverTime || undefined,
     terms,
     claimableCount: terms.filter(term => term.claimable).length,
+    answerableCount: terms.filter(term => term.quiz?.answerable).length,
     currentTerm,
     nextTerm: nextTerm && nextTerm !== currentTerm ? nextTerm : null,
   }

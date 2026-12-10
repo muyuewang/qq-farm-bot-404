@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import type { ActivityLabels } from './types'
+import type { ActivityLabels, SolarAnswerResult, SolarAnswerSubmitPayload } from './types'
 import type { HeluSolarTerms } from '@/stores/activity'
 import { storeToRefs } from 'pinia'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import api from '@/api'
 import { useAccountStore } from '@/stores/account'
 import { useToastStore } from '@/stores/toast'
-import { mapSolarTerms } from '@/utils/activity-center'
+import { mapSolarTerms, toActivityReward } from '@/utils/activity-center'
 import HeluSolarTermsPanel from './HeluSolarTermsPanel.vue'
 
 defineProps<{ labels: ActivityLabels }>()
@@ -15,6 +15,7 @@ const { currentAccountId } = storeToRefs(useAccountStore())
 const toast = useToastStore()
 const solar = ref<HeluSolarTerms | null>(null)
 const busy = ref(false)
+const answering = ref(false)
 const error = ref('')
 let generation = 0
 let disposed = false
@@ -73,6 +74,44 @@ async function claim(term: { id: number }) {
       refresh()
   }
 }
+/**
+ * 手工答题：选项由用户在面板上自己选，后端用与自动答题相同的动作和前置校验提交。
+ * 这里只负责发请求、把服务端刷新后的节令表写回，以及把对错结果交给面板呈现。
+ */
+async function answer(payload: SolarAnswerSubmitPayload): Promise<SolarAnswerResult> {
+  if (disposed || !currentAccountId.value)
+    return { ok: false, error: '请先选择账号' }
+  if (answering.value)
+    return { ok: false, error: '上一次答题还在处理中，请稍候' }
+  const version = generation
+  answering.value = true
+  try {
+    const { data } = await api.post(`/api/activity-center/solar-terms/${payload.termId}/answer`, {
+      optionIndex: payload.optionIndex,
+      expectedQuestion: payload.expectedQuestion,
+    })
+    if (version !== generation)
+      return { ok: false, error: '账号已切换，请重新答题' }
+    if (!data?.ok)
+      throw new Error(data?.error || '答题失败')
+    const mapped = mapSolarTerms(data.data?.solarTerms)
+    if (mapped)
+      solar.value = mapped
+    const rewards = (Array.isArray(data.data?.rewards) ? data.data.rewards : [])
+      .filter(Boolean)
+      .map((item: any) => toActivityReward(item))
+    return { ok: true, correct: data.data?.correct !== false, rewards }
+  }
+  catch (e: any) {
+    return { ok: false, error: e.response?.data?.error || e?.message || '答题失败' }
+  }
+  finally {
+    answering.value = false
+    if (version !== generation && currentAccountId.value)
+      refresh()
+  }
+}
+
 function visibility() {
   if (document.visibilityState === 'visible')
     refresh()
@@ -122,6 +161,13 @@ onUnmounted(() => {
     <p v-else-if="!solar">
       {{ busy ? '正在读取节令…' : '暂无节令数据' }}
     </p>
-    <HeluSolarTermsPanel v-else :solar-terms="solar" :loading="busy" :labels="labels" @claim="claim" />
+    <HeluSolarTermsPanel
+      v-else
+      :solar-terms="solar"
+      :loading="busy"
+      :labels="labels"
+      :submit-answer="answer"
+      @claim="claim"
+    />
   </section>
 </template>
