@@ -403,11 +403,15 @@ function withFriendPetView(list: any[]): any[] {
 
 /**
  * 获取好友列表 (供面板)
+ *
+ * 只按 GID 排除自己，不按昵称过滤：微信侧没设昵称的好友会被游戏自动赋名「小小农夫」，
+ * 按名字剔掉会把这类真实好友整批丢掉（面板看不到、也不会去偷菜/帮忙）。
+ * 排除自己本来就靠 GID，昵称那一刀是多余的，而且牧场好友列表从来没有这条判断。
  */
 export function cacheFriendsListFromReply(reply: any): any[] {
     const state: any = getUserState();
     const result: any[] = extractReplyFriends(reply)
-        .filter((f: any) => toNum(f.gid) !== state.gid && f.name !== '小小农夫' && f.remark !== '小小农夫')
+        .filter((f: any) => toNum(f.gid) !== state.gid)
         .map((f: any) => ({
             gid: toNum(f.gid),
             name: f.remark || f.name || `GID:${toNum(f.gid)}`,
