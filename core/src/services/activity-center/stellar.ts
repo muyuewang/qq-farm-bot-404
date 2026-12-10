@@ -1,5 +1,6 @@
 import constellationCatalog from '../../activity-data/constellation-2026072701.json';
 import solarCalendar from '../../activity-data/solar-calendar.json';
+import { applySolarTermV2State, buildSolarTermV2Index } from './solar-term-state';
 export {};
 
 type Int64Like = any;
@@ -115,6 +116,10 @@ function createStellarActivityService(deps: any) {
             name: SOLAR_TERM_NAMES.get(Number(id)) || bytesToText(term.name) || '',
             statusCode,
             canClaim: statusCode === '2',
+            // V1 的 status 只有一个已确证取值（2 = 可领取），「已领取」需要 V2 的 direct_claimed 校准；
+            // 取不到 V2 时保持 false，绝不用时间或猜测补出来。
+            claimed: false,
+            stateSource: 'protocol-v1' as const,
             startTime: int64String(term.begin_time),
             endTime: int64String(term.end_time),
             rewards: (Array.isArray(term.rewards) ? term.rewards : []).map(itemDto),
@@ -331,9 +336,26 @@ function createStellarActivityService(deps: any) {
         };
     }
 
-    function normalizeSolarTerms(reply: any) {
+    /**
+     * 读取 V2 节令日历，按节令 id 建索引，用来校准 V1 `status` 无法表达的「已领取」。
+     * 读不到（未登录、版本不支持、网络失败）返回 null，调用方退回 V1 原判，不阻塞面板加载。
+     */
+    async function queryV2SolarTermStates(): Promise<Map<number, { canClaim: boolean; claimed: boolean }> | null> {
+        try {
+            const { getSolarCalendar } = require('../solar-calendar');
+            const calendar = await getSolarCalendar();
+            return buildSolarTermV2Index(calendar?.events);
+        } catch {
+            return null;
+        }
+    }
+
+    function normalizeSolarTerms(reply: any, v2States: Map<number, { canClaim: boolean; claimed: boolean }> | null = null) {
         const serverTime = int64Number(reply?.server_time);
-        const terms = (Array.isArray(reply?.terms) ? reply.terms : []).map(solarTermDto).filter(Boolean);
+        const terms = (Array.isArray(reply?.terms) ? reply.terms : [])
+            .map(solarTermDto)
+            .filter(Boolean)
+            .map((term: any) => applySolarTermV2State(term, v2States));
         const currentTerm = terms.find((term: any) => {
             const start = Number(term.startTime);
             const end = Number(term.endTime);
@@ -544,7 +566,8 @@ function createStellarActivityService(deps: any) {
     }
 
     async function getCurrentSolarTerms() {
-        const solarTerms = normalizeSolarTerms(await querySolarTerms());
+        const [solarReply, v2States] = await Promise.all([querySolarTerms(), queryV2SolarTermStates()]);
+        const solarTerms = normalizeSolarTerms(solarReply, v2States);
         const actions = buildActions(null, solarTerms);
         return { ...solarTerms, capabilities: { claimSolar: true }, actions };
     }
@@ -553,8 +576,11 @@ function createStellarActivityService(deps: any) {
         const seasonReply = await querySeason();
         const season = normalizeSeason(seasonReply);
         const solarResult = await settleRequest(querySolarTerms);
+        const v2States = await queryV2SolarTermStates();
         const shopResult = await settleRequest(() => queryShopFromSeason(seasonReply));
-        const solarTerms = solarResult.status === 'fulfilled' ? normalizeSolarTerms(solarResult.value) : null;
+        const solarTerms = solarResult.status === 'fulfilled'
+            ? normalizeSolarTerms(solarResult.value, v2States)
+            : null;
         const shop = settledValue(shopResult);
         const constellationActivity = findSeasonActivity(seasonReply, CONSTELLATION_ACTIVITY_TYPE);
         const constellationIdentity = constellationActivity
@@ -812,24 +838,50 @@ function createStellarActivityService(deps: any) {
     async function claimSolarTerm(termId: string) {
         return serializeMutation(async () => {
             if (!/^[1-9]\d*$/.test(termId)) throw new Error('termId 必须是正十进制整数');
-            const solarReply = await querySolarTerms();
+            const [solarReply, v2States] = await Promise.all([querySolarTerms(), queryV2SolarTermStates()]);
             const term = (Array.isArray(solarReply?.terms) ? solarReply.terms : [])
                 .find((entry: any) => int64String(entry?.term_id) === termId);
             if (!term) throw new Error('服务端未发现指定节令');
-            if (int64String(term.status) !== '2') throw new Error('指定节令当前不可领取');
-    
-            const body = Buffer.from(types.ClaimSolarTermsRequest.encode(
-                types.ClaimSolarTermsRequest.create({ term_id: term.term_id })
-            ).finish());
-            const { body: replyBody } = await sendMsgAsync(
-                'gamepb.solartermspb.SolarTermsService',
-                'ClaimSolarTerms',
-                body
-            );
-            const reply = types.ClaimSolarTermsReply.decode(replyBody);
+
+            const v1Claimable: boolean = int64String(term.status) === '2';
+            const v2State = v2States ? v2States.get(Number(termId)) : undefined;
+            if (v2State) {
+                // V2 是现行客户端在用的接口，优先级高于 V1 的 status：先挡掉「已领取」再挡「未开放」。
+                if (v2State.claimed) throw new Error('该节令奖励已领取');
+                if (!v2State.canClaim) throw new Error('指定节令当前不可领取');
+            } else if (!v1Claimable) {
+                throw new Error('指定节令当前不可领取');
+            }
+
+            // V1 明确说可领取时仍走旧接口（保持既有行为）；V1 说不清而 V2 说可领取时用 V2 领取。
+            if (v1Claimable) {
+                const body = Buffer.from(types.ClaimSolarTermsRequest.encode(
+                    types.ClaimSolarTermsRequest.create({ term_id: term.term_id })
+                ).finish());
+                const { body: replyBody } = await sendMsgAsync(
+                    'gamepb.solartermspb.SolarTermsService',
+                    'ClaimSolarTerms',
+                    body
+                );
+                const reply = types.ClaimSolarTermsReply.decode(replyBody);
+                return {
+                    rewards: (Array.isArray(reply.rewards) ? reply.rewards : []).map(itemDto),
+                    term: solarTermDto(reply.term),
+                    snapshot: await getActivityCenterSnapshot(),
+                };
+            }
+
+            const { operateSolarCalendar } = require('../solar-calendar');
+            const result = await operateSolarCalendar('claim', { id: Number(termId) });
+            const refreshed = normalizeSolarTerms(await querySolarTerms(), await queryV2SolarTermStates());
             return {
-                rewards: (Array.isArray(reply.rewards) ? reply.rewards : []).map(itemDto),
-                term: solarTermDto(reply.term),
+                rewards: (Array.isArray(result?.rewards) ? result.rewards : []).map((reward: any) => ({
+                    id: int64String(reward?.itemId),
+                    count: int64String(reward?.itemCount),
+                    name: String(reward?.itemName || ''),
+                    image: String(reward?.image || ''),
+                })),
+                term: refreshed.terms.find((entry: any) => String(entry.id) === termId) || null,
                 snapshot: await getActivityCenterSnapshot(),
             };
         });

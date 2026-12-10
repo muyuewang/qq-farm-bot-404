@@ -24,6 +24,8 @@ export interface ActivityCenterSolarTerm {
   name?: string | null
   statusCode?: string | null
   canClaim?: boolean | null
+  /** 服务端确认已领取（来自 V2 日历 direct_claimed）。缺省表示未知，不推断。 */
+  claimed?: boolean | null
   startTime?: string | number | null
   endTime?: string | number | null
   rewards?: ActivityCenterItem[] | null
@@ -52,7 +54,9 @@ export function toActivityReward(item?: ActivityCenterItem | null): HeluDrawRewa
 
 /**
  * statusCode 只有 '2'（可领取）被协议证实，其余取值不做语义猜测：
- * 未开始与已结束由服务端时间与节令窗口比较得出，其他情况统一显示「暂不可领取」。
+ * 未开始与已结束由服务端时间与节令窗口比较得出；
+ * 「已领取」只认服务端下发的 claimed（由 V2 日历的 direct_claimed 校准），
+ * 既不是可领取、也不在窗口外、又没有已领取证据时，才显示「暂不可领取」。
  */
 function solarStatusLabel(term: ActivityCenterSolarTerm, serverTime: number) {
   if (term.canClaim)
@@ -63,6 +67,8 @@ function solarStatusLabel(term: ActivityCenterSolarTerm, serverTime: number) {
     return '未开始'
   if (serverTime && end && end < serverTime)
     return '已结束'
+  if (term.claimed)
+    return '已领取'
   return '暂不可领取'
 }
 
@@ -79,6 +85,7 @@ export function mapSolarTerms(payload?: ActivityCenterSolarTerms | null): HeluSo
       status: toNumber(term.statusCode),
       statusLabel: solarStatusLabel(term, serverTime),
       claimable: term.canClaim === true,
+      claimed: term.claimed === true,
       claimStatusKnown: true,
       startTime: toNumber(term.startTime),
       endTime: toNumber(term.endTime),

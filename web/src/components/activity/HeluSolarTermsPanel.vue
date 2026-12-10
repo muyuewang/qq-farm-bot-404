@@ -139,7 +139,8 @@ function previewRewards(items?: HeluDrawReward[]) {
             {{ T.reward }}: {{ rewardSummary(term.rewards) }}
           </div>
 
-          <div v-if="!term.claimable" class="mt-auto rounded-lg bg-gray-100 px-3 py-2 text-center text-sm text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+          <div v-if="!term.claimable" class="mt-auto flex items-center justify-center gap-1 rounded-lg bg-gray-100 px-3 py-2 text-center text-sm text-gray-500 dark:bg-gray-800 dark:text-gray-400">
+            <span v-if="term.claimed" class="i-carbon-checkmark" />
             {{ term.statusLabel || T.unavailable }}
           </div>
           <BaseButton

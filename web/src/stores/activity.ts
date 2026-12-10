@@ -91,6 +91,8 @@ export interface HeluSolarTerm {
   status: number
   statusLabel: string
   claimable: boolean
+  /** 服务端确认已领取（V2 日历 direct_claimed）；缺省为未知，不推断。 */
+  claimed?: boolean
   claimStatusKnown?: boolean
   claimActive?: boolean
   wineActive?: boolean
