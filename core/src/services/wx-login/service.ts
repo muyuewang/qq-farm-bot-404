@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { getNativeWxLoginCode } from './native-protocol';
 import type { WxCredentialCheckpoint, WxCredentialRefreshOptions, WxCredentialRefreshResult, WxCredentialSnapshot } from './types';
 
-const { credentialResponseError } = require('./credential-errors');
+const { credentialResponseError, describeWxHttpFailure } = require('./credential-errors');
 
 const QR_CONNECT_URL = 'https://open.weixin.qq.com/connect/qrconnect';
 const QR_IMAGE_BASE = 'https://open.weixin.qq.com/connect/qrcode/';
@@ -92,6 +92,13 @@ async function request(url: string, cookies: Map<string, string>, init: RequestI
     } finally {
         clearTimeout(timer);
     }
+}
+
+/** HTTP 失败时保留阶段/状态码/回包数字码，供路由层写日志；错误消息保持原样不影响前端契约。 */
+function wxHttpFailureError(stage: string, label: string, response: HttpResult): Error & { wxFailure: any } {
+    const error = new Error(`${label} (HTTP ${response.status})`) as Error & { wxFailure: any };
+    error.wxFailure = describeWxHttpFailure(stage, response.status, response.body);
+    return error;
 }
 
 function requiredCookie(cookies: Map<string, string>, name: string): string {
@@ -214,7 +221,7 @@ async function fetchUserInfo(
         },
     });
     if (response.status < 200 || response.status >= 300) {
-        throw new Error(`Unable to obtain WeChat user info (HTTP ${response.status})`);
+        throw wxHttpFailureError('user_info', 'Unable to obtain WeChat user info', response);
     }
     return JSON.parse(response.body.toString('utf8'));
 }
@@ -232,11 +239,11 @@ export class WxLoginService {
             self_redirect: 'true',
         });
         const page = await request(`${QR_CONNECT_URL}?${params}`, cookies);
-        if (page.status < 200 || page.status >= 300) throw new Error(`Unable to create WeChat QR session (HTTP ${page.status})`);
+        if (page.status < 200 || page.status >= 300) throw wxHttpFailureError('qr_session', 'Unable to create WeChat QR session', page);
         const uuid = /\/connect\/qrcode\/([^"'>\s]+)/.exec(page.body.toString('utf8'))?.[1];
         if (!uuid) throw new Error('Unable to parse the WeChat QR session');
         const qr = await request(`${QR_IMAGE_BASE}${encodeURIComponent(uuid)}`, cookies);
-        if (qr.status < 200 || qr.status >= 300) throw new Error(`Unable to download WeChat QR image (HTTP ${qr.status})`);
+        if (qr.status < 200 || qr.status >= 300) throw wxHttpFailureError('qr_image', 'Unable to download WeChat QR image', qr);
         return { session: { cookies, uuid }, qr: qr.body };
     }
 
@@ -244,7 +251,7 @@ export class WxLoginService {
         if (session.oauthCode) return 'authorized';
         const params = new URLSearchParams({ uuid: session.uuid, _: String(Date.now()) });
         const response = await request(`${QR_POLL_URL}?${params}`, session.cookies, {}, 35_000);
-        if (response.status < 200 || response.status >= 300) throw new Error(`WeChat QR polling failed (HTTP ${response.status})`);
+        if (response.status < 200 || response.status >= 300) throw wxHttpFailureError('qr_poll', 'WeChat QR polling failed', response);
         const body = response.body.toString('utf8');
         const errcode = /wx_errcode\s*=\s*(\d+)/.exec(body)?.[1];
         if (errcode === '408') return 'waiting';
@@ -264,7 +271,7 @@ export class WxLoginService {
         if (!session.oauthCode) throw new Error('Waiting for scan authorization');
         const params = new URLSearchParams({ login_type: 'WX', code: session.oauthCode, state: 'web' });
         const callback = await request(`${CALLBACK_URL}?${params}`, session.cookies);
-        if (callback.status < 200 || callback.status >= 400) throw new Error(`WeChat authorization callback failed (HTTP ${callback.status})`);
+        if (callback.status < 200 || callback.status >= 400) throw wxHttpFailureError('oauth_callback', 'WeChat authorization callback failed', callback);
         const nickname = extractNickname(callback.body);
         const openid = requiredCookie(session.cookies, 'openid');
         const accessToken = requiredCookie(session.cookies, 'accesstoken');
@@ -280,7 +287,7 @@ export class WxLoginService {
             method: 'POST', body: payload,
             headers: { 'Content-Type': 'application/json', 'Ual-Access-Businessid': 'pc_yyb_auth', 'Ual-Access-Timestamp': timestamp, 'Ual-Access-Nonce': nonce, 'Ual-Access-Signature': signature },
         });
-        if (response.status < 200 || response.status >= 300) throw new Error(`Unable to obtain WeChat login buffer (HTTP ${response.status})`);
+        if (response.status < 200 || response.status >= 300) throw wxHttpFailureError('login_buffer', 'Unable to obtain WeChat login buffer', response);
         const data = JSON.parse(response.body.toString('utf8'));
         const loginBuffer = data?.code === 0 ? pickLoginBuffer(data) : '';
         if (!loginBuffer) throw credentialResponseError('login_buffer', data);
@@ -337,7 +344,7 @@ export class WxLoginService {
                 'Cookie': `openid=${cookieHeaderValue(openid)}; accesstoken=${cookieHeaderValue(accessToken)}; refreshtoken=${cookieHeaderValue(refreshToken)}`,
             },
         });
-        if (response.status < 200 || response.status >= 300) throw new Error(`Unable to refresh WeChat token (HTTP ${response.status})`);
+        if (response.status < 200 || response.status >= 300) throw wxHttpFailureError('refresh_token', 'Unable to refresh WeChat token', response);
         const data = asRecord(JSON.parse(response.body.toString('utf8')));
         if (data.code !== 0) throw credentialResponseError('refresh_token', data);
         const info = asRecord(data.user_info || data.userInfo || asRecord(data.data).user_info || asRecord(data.data).userInfo);
@@ -386,7 +393,7 @@ export class WxLoginService {
                     'Cookie': `openid=${cookieHeaderValue(openid)}; accesstoken=${cookieHeaderValue(nextAccessToken)}; refreshtoken=${cookieHeaderValue(nextRefreshToken)}`,
                 },
             });
-            if (lbResponse.status < 200 || lbResponse.status >= 300) throw new Error(`Unable to obtain WeChat login buffer (HTTP ${lbResponse.status})`);
+            if (lbResponse.status < 200 || lbResponse.status >= 300) throw wxHttpFailureError('login_buffer', 'Unable to obtain WeChat login buffer', lbResponse);
             const lbData = asRecord(JSON.parse(lbResponse.body.toString('utf8')));
             const loginBuffer = lbData.code === 0 ? pickLoginBuffer(lbData) : '';
             if (!loginBuffer) throw credentialResponseError('login_buffer', lbData);

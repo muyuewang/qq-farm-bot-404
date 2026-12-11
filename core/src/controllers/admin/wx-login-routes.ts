@@ -7,8 +7,10 @@ import type { ScanStatus, WxLoginSession } from '../../services/wx-login/service
 export { };
 
 const { createAuthRequired } = require('./middleware');
+const { createModuleLogger } = require('../../services/logger');
 const { TARGET_APP_ID } = require('../../services/wx-login/constants');
 const { wxCredentialHandoff } = require('../../services/wx-login/credential-handoff');
+const { logWxLoginFailure } = require('../../services/wx-login/credential-errors');
 
 const TASK_TTL_MS = 110_000;
 const MAX_TASKS = 64;
@@ -30,6 +32,7 @@ interface Task {
 
 const tasks = new Map<string, Task>();
 const wxLogin = new WxLoginService();
+const wxLoginLogger = createModuleLogger('wx-login');
 
 function clearSession(task: Task): void {
     wxLogin.destroy(task.session);
@@ -135,6 +138,7 @@ function mountWxLoginRoutes(app: Application, ctx: AdminContext): void {
             const task = await createTask();
             res.json({ ok: true, data: { ...publicTask(task), qr_url: `/api/wx-login/tasks/${task.id}/qr` } });
         } catch (error: any) {
+            logWxLoginFailure(wxLoginLogger, 'create_task', error);
             res.status(502).json({ ok: false, error: error.message });
         }
     });
@@ -160,6 +164,7 @@ function mountWxLoginRoutes(app: Application, ctx: AdminContext): void {
             if (task.status === 'cancelled' || task.status === 'expired') destroy(task);
             res.json({ ok: true, data });
         } catch (error: any) {
+            logWxLoginFailure(wxLoginLogger, 'poll', error, task.id);
             task.status = 'failed';
             destroy(task);
             res.status(502).json({ ok: false, error: error.message });
@@ -174,6 +179,7 @@ function mountWxLoginRoutes(app: Application, ctx: AdminContext): void {
             await ensureConfirmed(task);
             res.json({ ok: true, data: publicTask(task) });
         } catch (error: any) {
+            logWxLoginFailure(wxLoginLogger, 'confirm', error, task.id);
             task.status = 'failed';
             destroy(task);
             res.status(502).json({ ok: false, error: error.message });
@@ -212,6 +218,7 @@ function mountWxLoginRoutes(app: Application, ctx: AdminContext): void {
             const data = await task.codePending;
             res.json({ ok: true, data });
         } catch (error: any) {
+            logWxLoginFailure(wxLoginLogger, 'code', error, task.id);
             task.status = 'failed';
             destroy(task);
             res.status(502).json({ ok: false, error: error.message });

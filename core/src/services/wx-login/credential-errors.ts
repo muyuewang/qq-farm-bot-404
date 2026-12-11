@@ -64,10 +64,71 @@ function sanitizeWxCredentialError(raw: unknown): string {
   return message || '未知的微信凭据错误';
 }
 
+interface WxHttpFailure {
+  stage: string;
+  status: number;
+  code: number | null;
+  msg: string;
+}
+
+/** 只取回包里的数字码与枚举式 msg；上游回包可能回显 token 或 login buffer，绝不整包入日志。 */
+function describeWxHttpFailure(stage: unknown, status: unknown, body: unknown): WxHttpFailure {
+  const parsedStatus = Number(status);
+  const detail: WxHttpFailure = {
+    stage: String(stage || '').slice(0, 40),
+    status: Number.isFinite(parsedStatus) && parsedStatus >= 0 ? Math.floor(parsedStatus) : 0,
+    code: null,
+    msg: '',
+  };
+  try {
+    const text = Buffer.isBuffer(body) ? body.toString('utf8') : String(body || '');
+    const source = JSON.parse(text);
+    if (!source || typeof source !== 'object' || Array.isArray(source)) return detail;
+    const rawCode = source.code ?? source.errcode ?? source.ret;
+    if ((typeof rawCode === 'number' && Number.isSafeInteger(rawCode))
+      || (typeof rawCode === 'string' && /^-?\d+$/.test(rawCode) && Number.isSafeInteger(Number(rawCode)))) {
+      detail.code = Number(rawCode);
+    }
+    const rawMsg = source.msg ?? source.message ?? source.errmsg ?? source.err_msg;
+    if (typeof rawMsg === 'string') {
+      const candidate = rawMsg.trim().split(/\s+/)[0] || '';
+      detail.msg = /^[\w.-]{1,64}$/.test(candidate) ? candidate : '';
+    }
+  } catch {
+    // 非 JSON 回包只保留 HTTP 状态，不猜测内容。
+  }
+  return detail;
+}
+
+/** statusCode / errorCode 命中 logger 的诊断码例外，能原样落盘；其余字段由 logger 统一脱敏。 */
+function logWxLoginFailure(logger: any, stage: string, error: any, taskId = ''): void {
+  if (!logger || typeof logger.error !== 'function') return;
+  const failure: WxHttpFailure = error?.wxFailure || describeWxHttpFailure(stage, 0, '');
+  const rawCode = error?.wxCode;
+  const code = failure.code ?? (typeof rawCode === 'number' && Number.isSafeInteger(rawCode) ? rawCode : null);
+  const failureStage = error?.wxFailure ? failure.stage : String(error?.wxStage || stage || '');
+  try {
+    const meta: Record<string, any> = {
+      stage: String(failureStage || '').slice(0, 40),
+      statusCode: failure.status,
+      wxMsg: failure.msg,
+      error: sanitizeWxCredentialError(error),
+      taskId: String(taskId || '').slice(0, 64),
+    };
+    // 没有数字码时省略该字段，避免日志里出现无意义的 [REDACTED]。
+    if (code !== null) meta.errorCode = code;
+    logger.error('微信扫码登录失败', meta);
+  } catch {
+    // 记日志失败不能改变扫码接口原有的错误响应。
+  }
+}
+
 module.exports = {
   isDefinitiveWxCredentialError,
   isLoginBufferStageError,
   shouldRefreshForCodeError,
   credentialResponseError,
   sanitizeWxCredentialError,
+  describeWxHttpFailure,
+  logWxLoginFailure,
 };
