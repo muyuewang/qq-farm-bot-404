@@ -1,0 +1,111 @@
+export {};
+
+import type { CookieJar } from './http';
+
+/** 扫码渠道。与账号持久化的 provider 字段一一对应。 */
+export type ChannelId = 'appstore' | 'gameassist' | 'qbbrowser' | 'ldplayer' | 'pcmgr';
+
+export const CHANNEL_IDS: ChannelId[] = ['appstore', 'gameassist', 'qbbrowser', 'ldplayer', 'pcmgr'];
+
+/** 渠道兑换出的可持久化凭据。loginBuffer 之后统一交给原生协议层取 Code。 */
+export interface ChannelCredential {
+    provider: ChannelId;
+    openid: string;
+    unionid: string;
+    nickname: string;
+    loginBuffer: string;
+    accessToken: string;
+    refreshToken: string;
+    loginType: string;
+    expiresAt: number;
+    expiresIn: number;
+    observedAt: number;
+    /** loginBuffer 字段 3 声明的宿主 AppID，用于防止渠道之间串用。 */
+    hostAppId: string;
+    /** 渠道专属凭据（管家 accountId/loginkey/guid、浏览器 guid 等）。 */
+    providerData?: Record<string, any>;
+}
+
+export interface ExchangeContext {
+    jar: CookieJar;
+    /** OAuth state，手游助手强制要求数字形态。 */
+    state: string;
+    timeoutMs?: number;
+}
+
+export interface RefreshContext extends ExchangeContext {
+    /** 凭据轮换后、换 buffer 前必须先落库，避免并发覆盖新 token。 */
+    onRotated?: (credential: ChannelCredential) => Promise<void> | void;
+}
+
+export interface OAuthSpec {
+    url: string;
+    state: string;
+}
+
+/** 渠道兑换失败：stage 用于分层诊断，code 只保留数字业务码。 */
+export class ChannelExchangeError extends Error {
+    readonly stage: string;
+    readonly provider: ChannelId;
+    readonly code: number | null;
+
+    constructor(provider: ChannelId, stage: string, message: string, code: number | null = null) {
+        super(`[${provider}] ${stage}: ${message}`);
+        this.name = 'ChannelExchangeError';
+        this.provider = provider;
+        this.stage = stage;
+        this.code = code;
+    }
+}
+
+export interface ScanChannel {
+    id: ChannelId;
+    /** 界面展示名。 */
+    label: string;
+    /** 该渠道扫码页/卡片上的简短说明。 */
+    description: string;
+    /** loginBuffer 的宿主 AppID，用于解析后校验。 */
+    hostAppId: string;
+    /** 没有刷新能力时，掉线只能重扫；自动连回排程必须跳过。 */
+    canRefresh: boolean;
+    buildOAuth(): OAuthSpec;
+    exchange(code: string, ctx: ExchangeContext): Promise<ChannelCredential>;
+    refresh?(credential: ChannelCredential, ctx: RefreshContext): Promise<ChannelCredential>;
+}
+
+/** 从 loginBuffer（base64 protobuf：1=ticket 2=device 3=hostAppId）里读宿主 AppID。 */
+export function loginBufferHostAppId(loginBuffer: string): string {
+    if (!loginBuffer) return '';
+    let raw: Buffer;
+    try {
+        raw = Buffer.from(loginBuffer, 'base64');
+    } catch {
+        return '';
+    }
+    // 只解析顶层的 1/2/3 字段：格式固定，手写解析避免依赖顺序。
+    let offset = 0;
+    while (offset < raw.length) {
+        const tagByte = raw[offset++];
+        const field = tagByte >> 3;
+        const wire = tagByte & 7;
+        if (wire === 0) {
+            while (offset < raw.length && raw[offset] & 0x80) offset++;
+            offset++;
+            continue;
+        }
+        if (wire !== 2 || offset >= raw.length) return '';
+        let length = 0n;
+        let shift = 0n;
+        while (offset < raw.length) {
+            const byte = raw[offset++];
+            length |= BigInt(byte & 0x7f) << shift;
+            if (!(byte & 0x80)) break;
+            shift += 7n;
+        }
+        const size = Number(length);
+        if (!Number.isSafeInteger(size) || size < 0 || offset + size > raw.length) return '';
+        if (field === 3) return raw.subarray(offset, offset + size).toString('utf8');
+        offset += size;
+    }
+    return '';
+}

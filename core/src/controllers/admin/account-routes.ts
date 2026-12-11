@@ -584,6 +584,8 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                     failures: 0,
                     expiresAt: 0,
                     lastSuccessAt: 0,
+                    provider: '',
+                    autoReconnect: false,
                     delayMinutes: DEFAULT_WX_KICKOUT_RELOGIN.delayMinutes,
                     dailyLimit: DEFAULT_WX_KICKOUT_RELOGIN.dailyLimit,
                     validUntil: DEFAULT_WX_KICKOUT_RELOGIN.validUntil,

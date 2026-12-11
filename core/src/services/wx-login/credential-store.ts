@@ -8,6 +8,12 @@ const { getDataFile } = require('../../config/runtime-paths');
 const { storageError } = require('../json-db');
 
 const DEFAULT_EXPIRES_IN_SECONDS = 7200;
+const SUPPORTED_PROVIDERS = ['appstore', 'gameassist', 'qbbrowser', 'ldplayer', 'pcmgr'];
+
+function normalizeProvider(value: unknown): any {
+  const provider = String(value || '').trim().toLowerCase();
+  return SUPPORTED_PROVIDERS.includes(provider) ? provider : 'appstore';
+}
 
 interface CredentialStoreOptions {
   filePath?: string;
@@ -20,6 +26,8 @@ interface PublicCredentialStatus {
   credentialReady: boolean;
   expiresAt: number;
   lastSuccessAt: number;
+  provider?: string;
+  autoReconnect?: boolean;
 }
 
 function asRecord(value: unknown): Record<string, any> {
@@ -63,6 +71,9 @@ function buildRecord(raw: unknown, previous: WxCredentialRecord | null, now: num
     blockedFingerprint: String(merged.blockedFingerprint || ''),
     lastSuccessAt: safeNumber(merged.lastSuccessAt),
     updatedAt: now,
+    provider: normalizeProvider(merged.provider),
+    hostAppId: String(merged.hostAppId || '').trim(),
+    providerData: Object.keys(asRecord(merged.providerData)).length ? asRecord(merged.providerData) : undefined,
   };
   if (!base.expiresAt) base.expiresAt = now + (base.expiresIn || DEFAULT_EXPIRES_IN_SECONDS) * 1000;
   base.fingerprint = credentialFingerprint(base);
@@ -193,12 +204,16 @@ function createWxCredentialStore(options: CredentialStoreOptions = {}) {
 
   function describe(accountId: unknown): PublicCredentialStatus {
     const record = get(accountId);
+    const provider = record ? normalizeProvider(record.provider) : '';
     return {
       bound: !!record,
       blocked: isBlocked(accountId),
       credentialReady: !!record && !!record.loginBuffer && !!record.refreshToken,
       expiresAt: record ? record.expiresAt : 0,
       lastSuccessAt: record ? record.lastSuccessAt : 0,
+      provider,
+      /** 只有支持刷新的渠道才谈得上「自动连回」。 */
+      autoReconnect: !!record && !!record.loginBuffer && !!record.refreshToken && provider !== 'ldplayer',
     };
   }
 

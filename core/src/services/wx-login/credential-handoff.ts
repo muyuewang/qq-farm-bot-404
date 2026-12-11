@@ -32,7 +32,18 @@ function cloneCredential(credential: WxCredentialSnapshot): WxCredentialSnapshot
         expiresAt: Number(credential?.expiresAt) || 0,
         expiresIn: Number(credential?.expiresIn) || 7200,
         observedAt: Number(credential?.observedAt) || Date.now(),
+        provider: credential?.provider,
+        hostAppId: credential?.hostAppId,
+        providerData: credential?.providerData,
     };
+}
+
+/** 没有 refreshtoken 的渠道（如雷电）不参与自动连回，但仍可正常绑定与取码。 */
+function supportsAutoReconnect(credential: WxCredentialSnapshot | null | undefined): boolean {
+    if (!credential) return false;
+    const { getChannel } = require('./channels/registry');
+    const channel = getChannel(credential.provider);
+    return channel.canRefresh === true && !!credential.refreshToken;
 }
 
 function createCredentialHandoff(options: HandoffOptions = {}) {
@@ -63,12 +74,11 @@ function createCredentialHandoff(options: HandoffOptions = {}) {
 
     function register(code: unknown, credential: WxCredentialSnapshot | null | undefined): boolean {
         const raw = String(code || '').trim();
-        // 与 credentialStore.describe().credentialReady 保持一致：没有 refreshtoken 的凭据
-        // 无法续期，不应向前端报告「自动连回凭据已保存」。
-        if (!raw || !credential?.loginBuffer || !credential?.openid || !credential?.refreshToken) return false;
+        if (!raw || !credential?.loginBuffer || !credential?.openid) return false;
         cleanup();
         pending.set(hashCode(raw), { createdAt: now(), credential: cloneCredential(credential) });
-        return true;
+        // 交接本身照常保存；是否报告「可自动连回」由渠道刷新能力决定。
+        return supportsAutoReconnect(credential);
     }
 
     /** 校验阶段只读，成功后才由 consume 删除，避免校验失败丢凭据。 */

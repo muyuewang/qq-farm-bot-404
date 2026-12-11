@@ -9,6 +9,7 @@ export { };
 const { createAuthRequired } = require('./middleware');
 const { TARGET_APP_ID } = require('../../services/wx-login/constants');
 const { wxCredentialHandoff } = require('../../services/wx-login/credential-handoff');
+const { getChannel, listChannels, isChannelAvailable } = require('../../services/wx-login/channels/registry');
 
 const TASK_TTL_MS = 110_000;
 const MAX_TASKS = 64;
@@ -42,10 +43,14 @@ function destroy(task: Task): void {
 }
 
 function publicTask(task: Task) {
+    const channel = getChannel(task.session.channel);
     return {
         task_id: task.id,
         app_id: TARGET_APP_ID,
         status: task.status,
+        channel: channel.id,
+        channel_label: channel.label,
+        can_refresh: channel.canRefresh,
         expires_at: Math.floor((task.createdAt + TASK_TTL_MS) / 1000),
     };
 }
@@ -78,14 +83,14 @@ function findTask(req: Request, res: Response): Task | null {
     return task;
 }
 
-async function createTask(): Promise<Task> {
+async function createTask(channelId?: unknown): Promise<Task> {
     // cleanupTasks 允许 size 恰好等于 MAX_TASKS，新建前需要再腾出一个位置。
     cleanupTasks();
     if (tasks.size >= MAX_TASKS) {
         const oldest = tasks.values().next().value;
         if (oldest) destroy(oldest);
     }
-    const { session, qr } = await wxLogin.createQrSession();
+    const { session, qr } = await wxLogin.createQrSession(typeof channelId === 'string' ? channelId : undefined);
     const task: Task = { id: crypto.randomBytes(32).toString('hex'), createdAt: Date.now(), status: 'waiting', session, qr };
     tasks.set(task.id, task);
     return task;
@@ -127,12 +132,27 @@ async function ensureConfirmed(task: Task): Promise<void> {
 function mountWxLoginRoutes(app: Application, ctx: AdminContext): void {
     app.use('/api/wx-login', createAuthRequired(ctx));
 
+    app.get('/api/wx-login/channels', (_req, res) => {
+        res.json({ ok: true, data: { channels: listChannels() } });
+    });
+
     app.post('/api/wx-login/tasks', async (req, res) => {
         if (req.body?.app_id && req.body.app_id !== TARGET_APP_ID) {
             return res.status(400).json({ ok: false, error: 'Unsupported app_id' });
         }
+        const requested = req.body?.channel;
+        if (requested !== undefined && typeof requested !== 'string') {
+            return res.status(400).json({ ok: false, error: 'Unsupported channel' });
+        }
+        if (typeof requested === 'string' && requested && !listChannels().some((item: any) => item.id === requested)) {
+            return res.status(400).json({ ok: false, error: 'Unsupported channel' });
+        }
+        // 失效渠道在界面上已置灰，这里再挡一次，避免直接调接口拿到一个必然失败的二维码。
+        if (typeof requested === 'string' && requested && !isChannelAvailable(requested)) {
+            return res.status(400).json({ ok: false, error: '该扫码渠道已被上游关闭，请改用腾讯手游助手或雷电模拟器' });
+        }
         try {
-            const task = await createTask();
+            const task = await createTask(requested);
             res.json({ ok: true, data: { ...publicTask(task), qr_url: `/api/wx-login/tasks/${task.id}/qr` } });
         } catch (error: any) {
             res.status(502).json({ ok: false, error: error.message });

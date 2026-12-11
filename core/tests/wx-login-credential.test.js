@@ -8,11 +8,36 @@ const { createWxCredentialStore } = require('../dist/services/wx-login/credentia
 const { createCredentialHandoff, HANDOFF_TTL_MS } = require('../dist/services/wx-login/credential-handoff');
 const { bindWxCredentialFromCode, forgetWxCredential, isWxPlatform } = require('../dist/services/wx-login/credential-binding');
 const { WxLoginService, getWxCredentialSnapshot } = require('../dist/services/wx-login/service');
+const { CookieJar } = require('../dist/services/wx-login/channels/http');
 const {
     isDefinitiveWxCredentialError,
     sanitizeWxCredentialError,
     credentialResponseError,
 } = require('../dist/services/wx-login/credential-errors');
+
+const APPSTORE_HOST = 'wxd44977328b36e647';
+
+function pbBytes(field, value) {
+    const body = Buffer.isBuffer(value) ? value : Buffer.from(String(value), 'utf8');
+    return Buffer.concat([Buffer.from([(field << 3) | 2]), Buffer.from([body.length]), body]);
+}
+
+function makeLoginBuffer(hostAppId, ticket = 'lb1') {
+    return Buffer.concat([
+        pbBytes(1, Buffer.from(ticket)),
+        pbBytes(2, Buffer.alloc(6, 0x22)),
+        pbBytes(3, hostAppId),
+    ]).toString('base64');
+}
+
+function appstoreSession(jar = new CookieJar()) {
+    jar.set('yybadaccess.3g.qq.com', 'openid', 'openid-1');
+    jar.set('yybadaccess.3g.qq.com', 'accesstoken', 'at1');
+    jar.set('yybadaccess.3g.qq.com', 'refreshtoken', 'rt1');
+    jar.set('yybadaccess.3g.qq.com', 'logintype', 'WX');
+    jar.set('yybadaccess.3g.qq.com', 'expires_in', '3600');
+    return { channel: 'appstore', state: 'web', jar, uuid: 'uuid', oauthCode: 'oauth-code' };
+}
 
 function makeCredential(overrides = {}) {
     const now = 1_730_000_000_000;
@@ -88,9 +113,9 @@ test('凭据交接只消费一次并按时过期，绑定时校验平台与 open
     assert.equal(credentialHandoff.consume('one-time-code').loginBuffer, 'lb1');
     assert.equal(credentialHandoff.consume('one-time-code'), null);
 
-    // 没有 refreshtoken 的凭据无法续期，不能报告「自动连回已就绪」。
-    assert.equal(credentialHandoff.register('no-refresh-token', { ...credential, refreshToken: '' }), false);
-    assert.equal(credentialHandoff.consume('no-refresh-token'), null);
+    // 没有 refreshtoken 的渠道（如雷电）不报告「自动连回已就绪」，但凭据仍要交接给绑定流程。
+    assert.equal(credentialHandoff.register('no-refresh-token', { ...credential, provider: 'ldplayer', refreshToken: '' }), false);
+    assert.equal(credentialHandoff.consume('no-refresh-token').loginBuffer, 'lb1');
 
     credentialHandoff.register('expired-code', credential);
     now += HANDOFF_TTL_MS + 1;
@@ -117,7 +142,7 @@ test('confirm 保留 refresh token 与有效期，且仍能获取昵称', async 
     const calls = [];
     const responses = [
         '{}',
-        JSON.stringify({ code: 0, ext_info: { list_s: { login_buffer: { value: ['lb1'] } } } }),
+        JSON.stringify({ code: 0, ext_info: { list_s: { login_buffer: { value: [makeLoginBuffer(APPSTORE_HOST)] } } } }),
         JSON.stringify({ code: 0, nick_name: 'wechat-nickname' }),
     ];
     globalThis.fetch = async (url, init = {}) => {
@@ -125,22 +150,13 @@ test('confirm 保留 refresh token 与有效期，且仍能获取昵称', async 
         return jsonResponse(responses.shift());
     };
     try {
-        const session = {
-            cookies: new Map([
-                ['openid', 'openid-1'],
-                ['accesstoken', 'at1'],
-                ['refreshtoken', 'rt1'],
-                ['logintype', 'WX'],
-                ['expires_in', '3600'],
-            ]),
-            uuid: 'uuid',
-            oauthCode: 'oauth-code',
-        };
+        const session = appstoreSession();
         const result = await new WxLoginService().confirm(session);
-        assert.equal(result.loginBuffer, 'lb1');
+        assert.equal(result.loginBuffer, makeLoginBuffer(APPSTORE_HOST));
         assert.equal(result.credential.refreshToken, 'rt1');
         assert.equal(result.credential.accessToken, 'at1');
         assert.equal(result.credential.expiresIn, 3600);
+        assert.equal(result.credential.provider, 'appstore');
         assert.ok(Math.abs(result.credential.expiresAt - (Date.now() + 3600 * 1000)) < 3000);
         assert.equal(session.nickname, 'wechat-nickname');
         assert.equal(getWxCredentialSnapshot(session).openid, 'openid-1');
@@ -160,7 +176,7 @@ test('refreshLoginBuffer 先保存轮换 token，再换新 loginBuffer', async (
     const calls = [];
     const responses = [
         JSON.stringify({ code: 0, user_info: { access_token: 'at2', refresh_token: 'rt2', expires_in: 7200 } }),
-        JSON.stringify({ code: 0, ext_info: { list_s: { login_buffer: { value: ['lb2'] } } } }),
+        JSON.stringify({ code: 0, ext_info: { list_s: { login_buffer: { value: [makeLoginBuffer(APPSTORE_HOST, 'lb2')] } } } }),
     ];
     globalThis.fetch = async (url, init = {}) => {
         calls.push({ url: String(url), init });
@@ -171,7 +187,7 @@ test('refreshLoginBuffer 先保存轮换 token，再换新 loginBuffer', async (
         const result = await new WxLoginService().refreshLoginBuffer(makeCredential(), {
             onCredentialsRefreshed: checkpoint => { checkpoints.push(checkpoint); },
         });
-        assert.equal(result.loginBuffer, 'lb2');
+        assert.equal(result.loginBuffer, makeLoginBuffer(APPSTORE_HOST, 'lb2'));
         assert.equal(result.refreshToken, 'rt2');
         assert.equal(result.accessToken, 'at2');
         assert.equal(checkpoints.length, 1);

@@ -2,6 +2,7 @@ export {};
 
 const { createScheduler } = require('../services/scheduler');
 const { TARGET_APP_ID, isWxPlatform } = require('../services/wx-login/constants');
+const { getChannel } = require('../services/wx-login/channels/registry');
 const {
     isDefinitiveWxCredentialError,
     isLoginBufferStageError,
@@ -438,6 +439,11 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
         try { record = credentialStore.get(key); } catch { return false; }
         if (!record || !record.loginBuffer) {
             safeAccountLog('auto_relogin_unavailable', '该账号没有可复用的微信凭据，请重新扫码一次后再启用自动连回', key, account.name);
+            return false;
+        }
+        // 雷电这类一次性票据没有刷新能力，排程只会反复失败，直接提示重扫。
+        if (!getChannel(record.provider).canRefresh || !record.refreshToken) {
+            safeAccountLog('auto_relogin_unavailable', '该账号的扫码渠道不支持自动续期，掉线后需要重新扫码', key, account.name, { reason });
             return false;
         }
         if (isBlocked(key)) {
