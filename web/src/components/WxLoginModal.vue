@@ -3,6 +3,7 @@ import { useIntervalFn } from '@vueuse/core'
 import { computed, ref, useId, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useModalFocus } from '@/composables/useModalFocus'
 import { useAccountStore } from '@/stores/account'
 import { useToastStore } from '@/stores/toast'
@@ -135,11 +136,40 @@ const statusClass = computed(() => {
 
 watch(() => props.show, (newVal) => {
   if (newVal) {
+    void wxLoginStore.loadChannels()
     loadQRCode()
   }
   else {
     stopCheck()
   }
+})
+
+// 切换渠道后需要重新取二维码，旧二维码属于上一个渠道。
+// 下拉框自带 model-value，这里只负责「切了就重新取码」，避免和 v-model 的写入互相打架。
+const channelModel = computed({
+  get: () => wxLoginStore.channel,
+  set: (value: string | number) => {
+    wxLoginStore.channel = String(value)
+  },
+})
+
+function onChannelChange(value: string | number) {
+  wxLoginStore.channel = String(value)
+  if (props.show)
+    void loadQRCode()
+}
+
+// 顺序完全按服务端注册表（可用渠道在前），失效渠道保留展示但不可选，便于解释 403 历史。
+const channelOptions = computed(() => wxLoginStore.channels.map(item => ({
+  label: item.available ? item.label : `${item.label}（已失效）`,
+  value: item.id,
+  disabled: !item.available,
+})))
+
+const channelHint = computed(() => {
+  if (!wxLoginStore.activeChannelCanRefresh)
+    return '该渠道为一次性票据，掉线后需要重新扫码'
+  return ''
 })
 const modalSurface = ref<HTMLElement | null>(null)
 const modalId = useId()
@@ -167,6 +197,21 @@ useModalFocus(() => props.show, modalSurface, close)
           label="账号备注（可选）"
           placeholder="留空使用微信昵称"
         />
+
+        <!-- 扫码渠道 -->
+        <div class="space-y-2">
+          <BaseSelect
+            v-model="channelModel"
+            label="扫码渠道"
+            placeholder="请选择扫码渠道"
+            :options="channelOptions"
+            :disabled="wxLoginStore.isLoading"
+            @change="onChannelChange"
+          />
+          <p v-if="channelHint" class="text-xs text-amber-600">
+            {{ channelHint }}
+          </p>
+        </div>
 
         <!-- 二维码区域 -->
         <div class="flex flex-col items-center justify-center py-4 space-y-4">

@@ -262,7 +262,7 @@ onUnmounted(() => {
             ref="listboxRef"
             role="listbox"
             :aria-label="label || placeholder || '请选择'"
-            class="glass-panel fixed z-[80] overflow-y-auto overscroll-contain rounded-lg py-1"
+            class="glass-panel fixed z-[10100] overflow-y-auto overscroll-contain rounded-lg py-1"
             :style="[dropdownStyle, { transformOrigin: dropdownDirection === 'up' ? 'bottom center' : 'top center' }]"
             @wheel="onWheel"
           >

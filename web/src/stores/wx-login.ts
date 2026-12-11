@@ -5,6 +5,15 @@ import api from '@/api'
 // 上游把微信扫码登录改成任务制：创建任务 → 轮询状态 → 确认 → 换取 Code。
 type TaskStatus = 'waiting' | 'scanned' | 'authorized' | 'ready_for_code' | 'cancelled' | 'expired' | 'failed'
 
+export interface WxScanChannel {
+  id: string
+  label: string
+  description: string
+  can_refresh: boolean
+  host_app_id: string
+  available: boolean
+}
+
 export const useWxLoginStore = defineStore('wx-login', () => {
   // 扫码登录状态
   const isLoading = ref(false)
@@ -15,6 +24,12 @@ export const useWxLoginStore = defineStore('wx-login', () => {
   const status = ref<'idle' | 'qr_loading' | 'qr_ready' | 'scanning' | 'confirming' | 'code_loading' | 'success' | 'error'>('idle')
   const statusMessage = ref('')
   const errorMessage = ref('')
+  // 渠道：channel 是用户选择（空表示跟随服务端默认），activeChannel 是本张二维码实际使用的渠道。
+  const channels = ref<WxScanChannel[]>([])
+  const channel = ref('')
+  const activeChannel = ref('')
+  const activeChannelLabel = ref('')
+  const activeChannelCanRefresh = ref(true)
 
   // 上游任务本身有 110 秒有效期，主动释放失败也不影响重新获取。
   function dropTask() {
@@ -31,9 +46,27 @@ export const useWxLoginStore = defineStore('wx-login', () => {
     qrCode.value = null
     qrCreatedAt.value = 0
     wxid.value = ''
+    activeChannel.value = ''
+    activeChannelLabel.value = ''
+    activeChannelCanRefresh.value = true
     status.value = 'idle'
     statusMessage.value = ''
     errorMessage.value = ''
+  }
+
+  // 渠道列表随后端注册表变化，失败时保留上次结果不阻塞扫码。
+  // 列表按服务端给的顺序（可用渠道在前），未选择过渠道时默认选第一个可用项，与后端默认渠道一致。
+  async function loadChannels() {
+    try {
+      const { data } = await api.get('/api/wx-login/channels', { timeout: 15000, skipErrorToast: true } as any)
+      if (data?.ok && Array.isArray(data.data?.channels)) {
+        channels.value = data.data.channels as WxScanChannel[]
+        const stillValid = channels.value.some(item => item.id === channel.value && item.available)
+        if (!stillValid)
+          channel.value = channels.value.find(item => item.available)?.id || ''
+      }
+    }
+    catch {}
   }
 
   function toDataURL(buffer: ArrayBuffer): string {
@@ -53,11 +86,14 @@ export const useWxLoginStore = defineStore('wx-login', () => {
     errorMessage.value = ''
 
     try {
-      const { data } = await api.post('/api/wx-login/tasks', {}, { timeout: 30000, skipErrorToast: true } as any)
+      const { data } = await api.post('/api/wx-login/tasks', channel.value ? { channel: channel.value } : {}, { timeout: 30000, skipErrorToast: true } as any)
       if (!data?.ok || !data.data?.task_id)
         throw new Error(data?.error || '获取二维码失败')
 
       taskId.value = String(data.data.task_id)
+      activeChannel.value = String(data.data.channel || '')
+      activeChannelLabel.value = String(data.data.channel_label || '')
+      activeChannelCanRefresh.value = data.data.can_refresh !== false
       const qrPath = String(data.data.qr_url || `/api/wx-login/tasks/${taskId.value}/qr`)
       // 二维码接口要求管理头，不能直接交给 <img src>，取回后转成 data URL。
       const image = await api.get(qrPath, { responseType: 'arraybuffer', timeout: 30000, skipErrorToast: true } as any)
@@ -162,7 +198,9 @@ export const useWxLoginStore = defineStore('wx-login', () => {
       taskId.value = ''
       wxid.value = openid
       status.value = 'success'
-      statusMessage.value = autoReloginReady ? '已获取 Code，请在 5 分钟内完成添加账号以启用自动连回' : '已获取QQ农场Code'
+      statusMessage.value = autoReloginReady
+        ? '已获取 Code，请在 5 分钟内完成添加账号以启用自动连回'
+        : (activeChannelCanRefresh.value ? '已获取QQ农场Code' : '已获取 Code，该渠道不支持自动连回，掉线后需重新扫码')
       return { success: true, code: String(data.data.code), wxid: openid || undefined, nickname, autoReloginReady }
     }
     catch (e: any) {
@@ -184,7 +222,13 @@ export const useWxLoginStore = defineStore('wx-login', () => {
     status,
     statusMessage,
     errorMessage,
+    channels,
+    channel,
+    activeChannel,
+    activeChannelLabel,
+    activeChannelCanRefresh,
     resetState,
+    loadChannels,
     getQRCode,
     checkLogin,
     getFarmCode,

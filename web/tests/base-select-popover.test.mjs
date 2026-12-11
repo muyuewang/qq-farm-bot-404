@@ -14,7 +14,13 @@ const select = read('web/src/components/ui/BaseSelect.vue')
 
 test('下拉层 Teleport 到 body，不再被弹窗的 overflow-hidden 裁掉', () => {
     assert.match(select, /<Teleport to="body">/)
-    assert.match(select, /class="glass-panel fixed z-\[80\][^"]*"/)
+    assert.match(select, /class="glass-panel fixed z-\[\d+\][^"]*"/)
+    // 扫码渠道下拉开在账号弹窗内部，层级必须高于弹窗遮罩；只写死某个数值会在
+    // 弹窗层级调整后失去意义，所以直接和弹窗的 z-index 比大小。
+    const dropdownZ = Number(select.match(/class="glass-panel fixed z-\[(\d+)\]/)?.[1] || 0)
+    const modalZ = Number(read('web/src/components/AccountModal.vue')
+      .match(/class="fixed inset-0 z-\[(\d+)\]/)?.[1] || 0)
+    assert.ok(dropdownZ > modalZ, `下拉层 z-index(${dropdownZ}) 必须高于账号弹窗(${modalZ})`)
     assert.doesNotMatch(select, /class="glass-panel absolute left-0 right-0/, '仍保留卡片内绝对定位的旧实现')
 })
 

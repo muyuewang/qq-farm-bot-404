@@ -4,6 +4,7 @@ import { computed, reactive, ref, useId, watch } from 'vue'
 import api from '@/api'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseTextarea from '@/components/ui/BaseTextarea.vue'
 import { useModalFocus } from '@/composables/useModalFocus'
 import { useToastStore } from '@/stores/toast'
@@ -180,6 +181,29 @@ async function loadWxQRCode() {
     startWxCheck()
 }
 
+// 扫码渠道下拉：第一项交给服务端默认，失效渠道保留展示但不可选，便于解释历史 403。
+const wxChannelModel = computed({
+  get: () => wxLoginStore.channel,
+  set: (value: string | number) => {
+    wxLoginStore.channel = String(value)
+  },
+})
+
+const wxChannelOptions = computed(() => wxLoginStore.channels.map(item => ({
+  label: item.available ? item.label : `${item.label}（已失效）`,
+  value: item.id,
+  disabled: !item.available,
+})))
+
+const wxChannelHint = computed(() => (wxLoginStore.activeChannelCanRefresh ? '' : '该渠道为一次性票据，掉线后需要重新扫码'))
+
+// 渠道变了旧二维码就无效，必须重新取码，否则扫出来的还是上一个渠道的票据。
+function onWxChannelChange(value: string | number) {
+  wxLoginStore.channel = String(value)
+  if (props.show && activeTab.value === 'wx')
+    void loadWxQRCode()
+}
+
 async function addAccount(data: any) {
   loading.value = true
   errorMessage.value = ''
@@ -286,6 +310,7 @@ watch(() => props.show, (newVal) => {
   if (newVal) {
     errorMessage.value = ''
     void loadQqCapability()
+    void wxLoginStore.loadChannels()
     if (props.editData) {
       activeTab.value = 'manual'
       form.name = props.editData.name || ''
@@ -412,6 +437,20 @@ useModalFocus(() => props.show, modalSurface, close)
             label="账号备注（可选）"
             placeholder="留空则使用微信昵称"
           />
+
+          <div class="space-y-2">
+            <BaseSelect
+              v-model="wxChannelModel"
+              label="扫码渠道"
+              placeholder="请选择扫码渠道"
+              :options="wxChannelOptions"
+              :disabled="wxLoginStore.isLoading"
+              @change="onWxChannelChange"
+            />
+            <p v-if="wxChannelHint" class="text-xs text-amber-600">
+              {{ wxChannelHint }}
+            </p>
+          </div>
 
           <div class="flex flex-col items-center justify-center py-4 space-y-4">
             <div
