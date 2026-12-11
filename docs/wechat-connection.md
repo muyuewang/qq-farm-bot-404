@@ -1,5 +1,16 @@
 # 微信连接适配与掉线诊断
 
+## 2026-12-11 扫码渠道改为多渠道
+
+- 应用宝 `pcyyb_oauth` 对任何 code 都返回 `HTTP 403 / -107`，扫码确认阶段必然失败；但 `pcyyb_get_wx_login_buffer_auth` 仍正常（正确签名 + 假 openid 返回 `-101 / 40001`），说明只是“扫码授权入口”被关，不是整条取码链路被封。
+- `core/src/services/wx-login/channels/` 新增渠道层：`buildOAuth()` 生成扫码入口，`exchange()` 把 code 换成 `loginBuffer`，`refresh()` 滚动长凭据。二维码轮询、MMTLS 取码仍复用原实现（`native-protocol.ts` 已按 `loginBuffer` 字段 3 使用宿主 AppID）。
+- 已接入五个渠道：应用宝（保留，默认标记不可用）、腾讯手游助手（默认）、QQ 浏览器、雷电模拟器、腾讯电脑管家。默认渠道可用环境变量 `WX_SCAN_CHANNEL` 覆盖，扫码弹窗也可手动切换。
+- 2026-12-11 真实扫码验收：**腾讯手游助手、雷电模拟器可用**；应用宝 403、QQ 浏览器授权失败、电脑管家真实凭据链路失败。三者统一在 `registry.ts` 的 `UNAVAILABLE` 里标记，`GET /api/wx-login/channels` 返回 `available:false`，`POST /api/wx-login/tasks` 对失效渠道直接 400，避免绕过界面置灰取一个必然失败的二维码。下拉顺序：腾讯手游助手 → 雷电模拟器 → 应用宝 → QQ 浏览器 → 腾讯电脑管家。
+- 凭据记录新增 `provider` / `hostAppId` / `providerData`（管家 `accountId/loginkey/clientGuid`、浏览器 `unionid` 等）。旧记录没有 `provider` 时按应用宝处理，不需要迁移。
+- 自动连回按渠道能力分派：手游助手走 `/v3/syzs_refresh_token` + `check_login`，QQ 浏览器走 PBProxy `RefreshToken`，管家走 `20042` 轮换 `loginkey`；雷电没有刷新接口，`describe().autoReconnect` 为 false，被踢后只提示重新扫码，不排程重试。
+- 雷电只签发票据、不回传微信身份，`openid` 由票据摘要派生（`ld:<16 hex>`），重扫会视为新账号；它也不参与自动连回。
+- 扫码接口新增 `GET /api/wx-login/channels`；`POST /api/wx-login/tasks` 接受 `channel`，响应带 `channel` / `channel_label` / `can_refresh`。
+
 ## 2026-11-26 微信被踢自动连回
 
 - 微信扫码确认后，后端把可续期的 `loginBuffer` / `refreshtoken` / `accesstoken` 写入 `data/wx-credentials.json`（文件 0600）；前端和 `accounts.json` 仍只接触一次性 Code。未绑定长凭据的旧账号仍按现有 Code 正常启动（含服务重启自动恢复与手动启动），只是自动连回不可用；重新扫码一次即可启用，凭据交接会校验 `refreshtoken`，缺它不会误报“已就绪”。
