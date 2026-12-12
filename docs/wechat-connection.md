@@ -1,5 +1,24 @@
 # 微信连接适配与掉线诊断
 
+## 2026-12-12 应用宝扫码链路修复（重新启用为默认渠道）
+
+此前 `pcyyb_oauth` 统一返回 `403 / -107`，被判定为授权入口关闭。逐项核对后确认 403 来自该 handler 的授权分支校验，缺任意一项即拒绝：
+
+1. **guid 激活**：扫码前须连 `wss://yybadaccessuse.3g.qq.com/pcyyb/subscribe`（wss 主机是 `yybadaccessuse`，比 HTTP 接口域 `yybadaccess.3g.qq.com` 多一个 `use`），发 WebSocket PING 控制帧（opcode `0x09`，负载 `{"guid":"<guid>","type":2}`）并等到 PONG（opcode `0x0a`）；guid 为 32 位小写十六进制。
+2. **state 与 Cookie 一致**：`qrconnect` 与 `pcyyb_oauth` 的 `state` 必须等于请求携带的 `Cookie: guid`。
+3. **客户端 UA**：`YYBAppClient/5.10.8200.6949`。
+4. **Referer**：OAuth 回调需带 `Referer: https://open.weixin.qq.com/`。
+5. **scope Cookie 引号**：回调 `Set-Cookie: scope="snsapi_login,…"` 外层带双引号，解析时先去掉。
+
+实现落点：
+
+- 新增 `channels/ws.ts`：极简原生 TLS WebSocket（握手 + 单帧 + 等应答即断开），只服务扫码会话激活。
+- `channels/appstore.ts`：`newAppStoreGuid()` + `registerAppStoreGuid()`（测试可经 `guidRegistrar.current` 注入桩）；`buildOAuth` 改为异步，先注册 guid 再生成 OAuth 地址，`state` 即 guid；`exchange` 把 guid 写入会话 Cookie 并带桌面 UA 与微信 Referer，`providerData.guid` 随凭据留痕。
+- `channels/types.ts`：`ScanChannel.buildOAuth` 允许返回 Promise；`service.ts` 用 `await` 取 spec，并把「未收到 PONG」「state 校验失败」转成可操作提示。
+- `channels/http.ts`：`CookieJar.absorb` 对带双引号的 cookie 值先去引号再入库。
+- `registry.ts`：应用宝移出停用集合并设为默认，下拉顺序改为「应用宝 → 腾讯手游助手 → 雷电模拟器 → QQ 浏览器 → 腾讯电脑管家」；QQ 浏览器与腾讯电脑管家维持停用。
+- 渠道失败不再用「入口已关闭」的固定文案，改按阶段与错误形态给出提示。
+
 ## 2026-12-11 扫码渠道改为多渠道
 
 - 应用宝 `pcyyb_oauth` 对任何 code 都返回 `HTTP 403 / -107`，扫码确认阶段必然失败；但 `pcyyb_get_wx_login_buffer_auth` 仍正常（正确签名 + 假 openid 返回 `-101 / 40001`），说明只是“扫码授权入口”被关，不是整条取码链路被封。

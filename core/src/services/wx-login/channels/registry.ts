@@ -15,20 +15,20 @@ const CHANNELS: Record<ChannelId, ScanChannel> = {
     pcmgr: pcmgrChannel,
 };
 
-/** 默认渠道。应用宝授权入口已对外部关闭，默认改用同宿主的手游助手。 */
-const DEFAULT_CHANNEL: ChannelId = 'gameassist';
+/** 默认渠道：PC 应用宝（补齐 guid 注册等校验后恢复），支持自动连回。 */
+const DEFAULT_CHANNEL: ChannelId = 'appstore';
 
-/** 下拉展示顺序：可用渠道在前，失效渠道按历史顺序排在后面，便于对照与日后恢复。 */
-const CHANNEL_ORDER: ChannelId[] = ['gameassist', 'ldplayer', 'appstore', 'qbbrowser', 'pcmgr'];
+/** 下拉展示顺序：默认渠道在前，其余可用渠道次之，停用渠道排在后面便于对照。 */
+const CHANNEL_ORDER: ChannelId[] = ['appstore', 'gameassist', 'ldplayer', 'qbbrowser', 'pcmgr'];
 
 /**
- * 上游已关闭、实测取不到凭据的渠道。
- * - appstore：`pcyyb_oauth` 对任何 code 都 403 / -107。
+ * 临时停用的渠道。
  * - qbbrowser：PBProxy `WXAuth` 与后续 GetWxLoginBuffer 链路实测被拒，真实扫码同样失败。
  * - pcmgr：`jprx` 换凭据与原生传输在真实凭据下失败，暂不可用。
- * 保留实现与展示，等上游恢复后只需从这里移除。
+ * 应用宝扫码链路（guid 注册 + UA/Referer/state 校验）已补齐，不再停用。
+ * 保留实现与展示，恢复启用时只需从这里移除对应 id。
  */
-const UNAVAILABLE: ChannelId[] = ['appstore', 'qbbrowser', 'pcmgr'];
+const UNAVAILABLE: ChannelId[] = ['qbbrowser', 'pcmgr'];
 
 export interface ChannelSummary {
     id: ChannelId;

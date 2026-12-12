@@ -82,7 +82,8 @@ export class CookieJar {
             const separator = pair.indexOf('=');
             if (separator <= 0) continue;
             const name = pair.slice(0, separator).trim();
-            const value = pair.slice(separator + 1).trim();
+            // 回调会下发带双引号的值（如 scope="snsapi_login,..."），先去外层引号再入库。
+            const value = pair.slice(separator + 1).trim().replace(/^"([^"]*)"$/, '$1');
             let domain: string | null = null;
             for (const attribute of parts) {
                 const index = attribute.indexOf('=');
@@ -168,7 +169,7 @@ export function parseJson(body: Buffer): any {
     return JSON.parse(text);
 }
 
-/** 只保留数字业务码，避免把上游回显的凭据写进日志。 */
+/** 只保留数字业务码，避免把服务端回显的凭据写进日志。 */
 export function numericCode(value: unknown): number | null {
     if (typeof value === 'number' && Number.isSafeInteger(value)) return value;
     if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) {

@@ -225,5 +225,9 @@ P0–P2 约 3 天可以做到“换渠道能扫码、能取码”；P3 再把长
 
 据此把失效集合收敛为 `appstore / qbbrowser / pcmgr` 三选，注册表新增 `isChannelAvailable()`：`GET /api/wx-login/channels` 用它标注 `available`，`POST /api/wx-login/tasks` 显式拒绝失效渠道，避免绕过前端置灰直接调接口。下拉顺序改为「腾讯手游助手 → 雷电模拟器 → 应用宝 → QQ 浏览器 → 腾讯电脑管家」，默认项为手游助手。
 
-四个渠道的实现代码保留：上游若恢复，只需从 `registry.ts` 的 `UNAVAILABLE` 里移除对应 id。
+五个渠道的实现代码保留：后续若恢复可用，只需从 `registry.ts` 的 `UNAVAILABLE` 里移除对应 id。
+
+### 8.6 应用宝 403 复核（2026-12-12）
+
+上节的 403 来自授权分支的校验缺口，不是入口关闭：补齐 guid 注册（`wss://yybadaccessuse.3g.qq.com/pcyyb/subscribe` 的 PING/PONG）、state 与 `Cookie: guid` 一致、桌面客户端 UA、微信 Referer 以及带引号 cookie 的解析后，应用宝恢复可用并设为默认渠道，下拉顺序改为「应用宝 → 腾讯手游助手 → 雷电模拟器 → QQ 浏览器 → 腾讯电脑管家」。QQ 浏览器与腾讯电脑管家仍停用。实现细节见 [微信连接适配与掉线诊断](wechat-connection.md)。
 
