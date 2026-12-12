@@ -115,6 +115,11 @@ function activityErrorResponse(error: any): { code: string; message: string } {
     if (rawMessage.includes('不匹配的活动 ID') || rawMessage.includes('未知操作类型') || rawMessage.includes('回包缺少动态状态')) {
         return { code: 'ACTIVITY_DATA_CHANGED', message: '活动数据已经更新，请刷新页面后再试' };
     }
+    // 业务错误自带可读中文原因（如碎片不足、宠物犬不存在），原样给到界面，
+    // 否则用户只看到一句「活动操作失败」，无从判断。
+    if (/[\u4e00-\u9fa5]/.test(rawMessage) && rawMessage !== '活动操作失败') {
+        return { code: protocolCode || 'ACTIVITY_OPERATION_FAILED', message: rawMessage };
+    }
     return { code: protocolCode || 'ACTIVITY_OPERATION_FAILED', message: '活动操作失败，请刷新页面后重试' };
 }
 

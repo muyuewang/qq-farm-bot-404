@@ -401,6 +401,58 @@ export class WorkerApiDispatcher {
                 case 'operateAutumnActivity':
                     result = await require('../services/autumn-activities').operateAutumnActivity(args[0], args[1], args[2]);
                     break;
+                // 川蜀纪行 · 宠物旅行：服务层签名首参为 accountId 占位，worker 侧传 undefined。
+                case 'getTravelActivity':
+                    result = await require('../services/activity-center').getTravelActivity();
+                    break;
+                case 'getTravelMap':
+                    result = await require('../services/activity-center').getTravelMap();
+                    break;
+                case 'getTravelDiaries':
+                    result = await require('../services/activity-center').getTravelDiaries();
+                    break;
+                case 'getTravelPass':
+                    result = await require('../services/activity-center').getTravelPass();
+                    break;
+                case 'getTravelCardHolders':
+                    result = await require('../services/activity-center').getTravelCardHolders(args[0]);
+                    break;
+                case 'claimTravelPass':
+                    result = await require('../services/activity-center').claimTravelPass();
+                    break;
+                case 'placeTravelItem':
+                    result = await require('../services/activity-center').placeTravelItem(undefined, args[0]);
+                    break;
+                case 'sendTravelInvite':
+                    result = await require('../services/activity-center').sendTravelInvite(undefined, args[0]);
+                    break;
+                case 'acceptTravelInvite':
+                    result = await require('../services/activity-center').acceptTravelInvite(undefined, args[0]);
+                    break;
+                case 'refuseTravelInvite':
+                    result = await require('../services/activity-center').refuseTravelInvite(undefined, args[0]);
+                    break;
+                case 'claimTravelInitialItem':
+                    result = await require('../services/activity-center').claimTravelInitialItem();
+                    break;
+                case 'claimTravelLetter':
+                    result = await require('../services/activity-center').claimTravelLetter();
+                    break;
+                case 'claimTravelSettle':
+                    result = await require('../services/activity-center').claimTravelSettle();
+                    break;
+                case 'buyTravelFood':
+                    result = await require('../services/activity-center').buyTravelFood(undefined, args[0], args[1]);
+                    break;
+                case 'unlockTravelCard':
+                    result = await require('../services/activity-center').unlockTravelCard(undefined, args[0]);
+                    break;
+                case 'withdrawTravelDog':
+                    result = await require('../services/activity-center').withdrawTravelDog();
+                    break;
+                case 'deployTravelDog':
+                    result = await require('../services/activity-center').deployTravelDog(undefined, args[0]);
+                    break;
                 case 'getCurrentYishuHuanfuActivity':
                     result = await require('../services/activity-center').getCurrentYishuHuanfuActivity();
                     break;

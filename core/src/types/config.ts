@@ -77,6 +77,18 @@ export interface AutomationConfig extends RanchAutomationConfig {
    * 只领服务端明确可领取（V2 窗口开放且未领）的那几条，不猜状态、不重复提交。
    */
   star_solar_claim: boolean;
+  /** 宠物旅行自动化主开关；关闭时所有旅行写动作都不排程。 */
+  travel_auto_enabled: boolean;
+  travel_auto_claim_letter: boolean;
+  travel_auto_claim_settle: boolean;
+  travel_auto_claim_pass: boolean;
+  travel_auto_start_trip: boolean;
+  travel_auto_buy_food: boolean;
+  /** 库存为 0 时允许用来买食物的货币：默认只开金币。 */
+  travel_auto_buy_allow_gold: boolean;
+  travel_auto_buy_allow_coupon: boolean;
+  travel_auto_buy_allow_diamond: boolean;
+  travel_auto_guard_swap: boolean;
   /**
    * 巡田自动务农时跳过清理农场里已放置的互动道具（烟花 / 小兔子 / 大葱 / 青蛙）。
    * 关掉自动清理后，这些道具会留在场上等农场主手动点燃，方便和朋友互动；

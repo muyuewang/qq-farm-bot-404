@@ -6,6 +6,7 @@ import { mountActivityOverviewRoutes } from './overview-routes';
 import { mountQingMeiActivityRoutes } from './qingmei-routes';
 import { mountQixiActivityRoutes } from './qixi-routes';
 import { mountStellarActivityRoutes } from './stellar-routes';
+import { mountTravelActivityRoutes } from './travel-routes';
 import { mountWeatherActivityRoutes } from './weather-routes';
 import { mountPetDiaryRoutes } from './pet-diary-routes';
 import { mountYishuHuanfuActivityRoutes } from './yishuhuanfu-routes';
@@ -19,6 +20,7 @@ function mountActivityCenterRoutes(app: Application, ctx: AdminContext): void {
     mountCharityActivityRoutes(routes);
     mountWeatherActivityRoutes(routes);
     mountPetDiaryRoutes(routes);
+    mountTravelActivityRoutes(routes);
     mountYishuHuanfuActivityRoutes(routes);
 }
 

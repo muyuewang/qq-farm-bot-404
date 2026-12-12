@@ -2,6 +2,7 @@ import type { AccountConfig, AutomationConfig, BagSeedFallbackStrategy, Fertiliz
 const { parseHourOfDay } = require('../utils/hour-of-day');
 const { RANCH_AUTOMATION_DEFAULTS, normalizeRanchSetting, migrateRanchMarketAutomation } = require('./ranch-automation');
 const { normalizeYishuSellAfterTime } = require('./yishu-sell-config');
+const { normalizeTravelSwitches } = require('./travel-activity-window');
 
 
 const ALLOWED_PLANTING_STRATEGIES: PlantingStrategy[] = ['preferred', 'level', 'max_exp', 'max_fert_exp', 'max_profit', 'max_fert_profit', 'bag_priority', 'task_priority'];
@@ -66,6 +67,17 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         friend_golden_bug: false,
         // 节令奖励是纯收益，但会让每次刷新多一次查询，默认仍交给用户开启。
         star_solar_claim: false,
+        // 宠物旅行是限时活动的写动作，主开关默认关；子开关保持可用，开启主开关后即可按下面粒度调整。
+        travel_auto_enabled: false,
+        travel_auto_claim_letter: true,
+        travel_auto_claim_settle: true,
+        travel_auto_claim_pass: true,
+        travel_auto_start_trip: true,
+        travel_auto_buy_food: true,
+        travel_auto_buy_allow_gold: true,
+        travel_auto_buy_allow_coupon: false,
+        travel_auto_buy_allow_diamond: false,
+        travel_auto_guard_swap: true,
         // 默认跟随一键务农清理别人放置的道具（点燃烟花还能拿经验）；
         // 想留着自己点掉或录屏时再打开这个跳过开关。
         skip_auto_social_cleanup: false,
@@ -324,6 +336,8 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
         }
         if (srcAutomation[key] !== undefined) (automation as any)[key] = (srcAutomation as any)[key];
     }
+    // 限时活动结束后把历史开关一并归一化为关闭，配置保存时写回，定时任务也不会再被拉起。
+    normalizeTravelSwitches(automation as Record<string, any>);
 
     const rawBlacklist: number[] = Array.isArray(base.friendBlacklist) ? base.friendBlacklist : [];
     const rawRanchFriendBlacklist: number[] = Array.isArray(base.ranchFriendBlacklist) ? base.ranchFriendBlacklist : [];
