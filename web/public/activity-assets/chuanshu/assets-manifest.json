@@ -1,0 +1,556 @@
+{
+ "version": 1,
+ "source": "CDN extraRes bundle, resolved by tools/download-travel-assets.js",
+ "assets": [
+  {
+   "file": "collectIcon/icon_collect_6_1.png",
+   "sha256": "171723cb74e3f3d46af18eff9080ba16a258ec74bdfeae2d5316fb7c2c9ac822",
+   "bytes": 16630
+  },
+  {
+   "file": "collectIcon/icon_collect_6_2.png",
+   "sha256": "b1a7c1370ab05cfee369e5767495c4c1b420977ef43da658279497aaa9c600f0",
+   "bytes": 18893
+  },
+  {
+   "file": "collectIcon/icon_collect_6_3.png",
+   "sha256": "1255703d5ffb3bf34dd5e2eef88897edb7b88a2f8ac2aa0814daf5f2e6fe6396",
+   "bytes": 14890
+  },
+  {
+   "file": "collectIcon/icon_collect_6_4.png",
+   "sha256": "b6c2fb7636714f6c70c2ec1909094957da2bf6f302b172538e7f9b98bd6b2d92",
+   "bytes": 12588
+  },
+  {
+   "file": "collectIcon/icon_collect_6_5.png",
+   "sha256": "a705d81bf505b755c9f2aaefcb9e61da94d85706b73dcf19000f5cc4e231c519",
+   "bytes": 18081
+  },
+  {
+   "file": "collectIcon/icon_collect_6_6.png",
+   "sha256": "c1460cbec51efa6194a9416771d13ca343c016d15c487497515706cf1a93b304",
+   "bytes": 19566
+  },
+  {
+   "file": "icon/icon_petTravel_cardChip.png",
+   "sha256": "5a06500517fb95f9cfee4f06842b19bf8d29c294866a7e952c83525a6855878e",
+   "bytes": 12925
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_0.png",
+   "sha256": "e12047c4255f63342f65d7f8608b2a1bf2040d78a9161ad42a4192b15f585a62",
+   "bytes": 602363
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_1.png",
+   "sha256": "fb7fc473d35351cb8e83f6065716a77e3d7ec68e173c867f39c9c3d0596d5ce4",
+   "bytes": 477130
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_10.png",
+   "sha256": "050b51600a06e0ca48f3c10014ca5b33da90ee0a93b48ab60def0427636a1e2d",
+   "bytes": 589866
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_11.png",
+   "sha256": "37a60a5ebf7642dfb8db18f89463e73734693c3ec900e111bae0a5050419aa02",
+   "bytes": 587854
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_12.png",
+   "sha256": "fa0894b70fccb9d6649677c362a96a362b3fe1a3dbeed7624eb62c8fe4046454",
+   "bytes": 568643
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_13.png",
+   "sha256": "c82b5bf789107c17fcee0b53b83c8ee3c42186a71024a1c36901f7c2f3e98ca9",
+   "bytes": 510662
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_14.png",
+   "sha256": "77e17a112e6c7bccb574f67e4051f0810da81b5ce3b7f8284bc8e09d0e695fda",
+   "bytes": 592002
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_15.png",
+   "sha256": "7818f0faa002bbcad56333720d93f364973a82793177a04a8cc91dda3aa2b17a",
+   "bytes": 630518
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_16.png",
+   "sha256": "75755eaaf11cb3faa73a522f3dc4e610a105556d4029f5e8ca1ec9743d7f780e",
+   "bytes": 592196
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_17.png",
+   "sha256": "2b476ba2a99f50225223b00c08f8661d5d675d950e2f4e8e6475a78363935de7",
+   "bytes": 607066
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_18.png",
+   "sha256": "0c3aadce960d298b4025e75a46d1efcbc7e8522d7e84d5c67e7a8c69093edade",
+   "bytes": 572948
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_19.png",
+   "sha256": "1591b8b00212d6604953c68b32d1e25fa66c6669778cd3a4d7188105e9506e34",
+   "bytes": 552642
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_2.png",
+   "sha256": "d1f6548cc0655d63757c73d8dfc33d2a6cc4c880bc6443a48b8147bbc775e00a",
+   "bytes": 542601
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_20.png",
+   "sha256": "6da3a3b0f560804ffef0b0db295aa2e6802c750db4f5614f0b0d614632c2e9d7",
+   "bytes": 531098
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_21.png",
+   "sha256": "32bf89f1577d88fd824107f9ffec6ca43f73983958e87a75d789af6aa396db07",
+   "bytes": 636588
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_22.png",
+   "sha256": "d1978021b91dbc39ba60ef25cc3e049a74fa77f9bf517fa7f5b875ba5b76e29e",
+   "bytes": 577174
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_23.png",
+   "sha256": "7b475f3d782cc9d3630c31be37b0f3e9c1fc9b4fd485d63c84622233f7fc99c6",
+   "bytes": 691846
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_24.png",
+   "sha256": "0e299608be19f695e5007bd8a5f123b8adf4697404128806108d3fa73a4ff3b2",
+   "bytes": 594792
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_25.png",
+   "sha256": "dc41e1dc65d21aaa196becdf889fbfcfdffc9566fb8bed88704cd28be360e537",
+   "bytes": 622655
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_26.png",
+   "sha256": "3849d0bea783a4458166672dab3383b656a2aa0fc5c133154d6ecad9a65447cf",
+   "bytes": 620759
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_27.png",
+   "sha256": "f5583c507e175855182a0c5d1eaffd8b8fb743a23e6ad1fbada4c48400c931ee",
+   "bytes": 614551
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_28.png",
+   "sha256": "104886e41742d29c1fdec2f05f08deb4ff4e425dc909ffbaf944b6ec36eeb48d",
+   "bytes": 641382
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_29.png",
+   "sha256": "a729ad96c0bd4c84ab29091fddc33ace6266c5b0c383adddbff1433507f723ea",
+   "bytes": 575538
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_3.png",
+   "sha256": "8c3232759ccd8d330bc085c5ba68a5ce055315574d136eb57d56acb23b4b5a75",
+   "bytes": 516098
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_30.png",
+   "sha256": "de003f9bd1bdb54c6688a9e7040624c328758899a98532b4ca02a312266d652a",
+   "bytes": 594002
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_31.png",
+   "sha256": "43a96a5a52b4d5cfeb7561cd3e9e0c0a46b10dd540eb8783e4ddc0019039f0d6",
+   "bytes": 579052
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_32.png",
+   "sha256": "4cd037f8c9e84760b24168ce4d82d6c58c1810a25bb84361905e70e3a2c9b12e",
+   "bytes": 604743
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_33.png",
+   "sha256": "e71aea140e43a659fb4c9e2dc50cdb5a27b44e788f6f5736d2c024317e7ff0cd",
+   "bytes": 635719
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_34.png",
+   "sha256": "e2cbd629416be19c766eaccc7315a4273ea34c5a2c339e3c2d7df72a2a24a6d1",
+   "bytes": 512843
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_35.png",
+   "sha256": "4db3044ac270ffeb525edfab246c8fe870eee06ad7c00838a49becc79212dbeb",
+   "bytes": 697233
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_36.png",
+   "sha256": "91bcdfa44a2a4e96ca43eaf79d9dc75a8993886e69d9f4e200fa7a3e52d631aa",
+   "bytes": 648656
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_37.png",
+   "sha256": "7f594eef79a99e6f1d379b57167b694e42eb672e301366690255a12ae0ebec1f",
+   "bytes": 612582
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_38.png",
+   "sha256": "cf82d121eb2a877abf7464b4afdfcf6075e99cfd11e0bc8e4e85444604b91c31",
+   "bytes": 532046
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_39.png",
+   "sha256": "2f31176d462eb6b6a022914961dd60f7cd50a645537ed8e644c447b95d129509",
+   "bytes": 594379
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_4.png",
+   "sha256": "51a59de9d69357c14eb94e0e93edb870a86600baad5a19915033ec8219f85a81",
+   "bytes": 537988
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_5.png",
+   "sha256": "853a32735a5f1c8265a1f1d398ec891276f6e74e2d8a380cc745e7ad6de19df6",
+   "bytes": 569685
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_6.png",
+   "sha256": "531d296e1939c9b3087e33b201a0a72acb7464ffb6b57477e16298abd86d0233",
+   "bytes": 546156
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_7.png",
+   "sha256": "85a7a0961c142dadcf3b5046f1e1ef5a2c07ac98ebbbe801a9158265873a292b",
+   "bytes": 633390
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_8.png",
+   "sha256": "e69062a943cde6a794a071b55a53b00b23288373a30960a5904849c7904d05cb",
+   "bytes": 564188
+  },
+  {
+   "file": "petTravelCards/img_petTravelCard_9.png",
+   "sha256": "12175647ba21eedf305a82d27e1e74c4ff19bcd29d099b38414f2f702114777e",
+   "bytes": 440665
+  },
+  {
+   "file": "petTravelCityDetail/img_petTravelCityDetail_bg.png",
+   "sha256": "4955f014cdb354ceaca8ee8cc0df4f4821ee27a41a723e7ee7e321692f575091",
+   "bytes": 584420
+  },
+  {
+   "file": "petTravelCityDetail/img_petTravelCityDetail_bg1.png",
+   "sha256": "eee12d831978e917fba54908407e8c15da0e70887325d414ce59e32022d30185",
+   "bytes": 3088
+  },
+  {
+   "file": "petTravelCityDetail/img_petTravelCityDetail_bg2.png",
+   "sha256": "ecc94dd5f992f483bd52954f8a1820766468ce57f2cb2217c967a8c315d6db0d",
+   "bytes": 3099
+  },
+  {
+   "file": "petTravelCityDetail/img_petTravelCityDetail_bg3.png",
+   "sha256": "b70c0529d4e5949d515e5065999ca99b46b52bb4731dcefb398b3214dedf4236",
+   "bytes": 406464
+  },
+  {
+   "file": "petTravelCityDetail/img_petTravelCityDetail_bg4.png",
+   "sha256": "4e2902c1c230d4e396a8d319f3c8ae6f1a7d51108c0d30c8a0a33d45bc75232c",
+   "bytes": 3992
+  },
+  {
+   "file": "petTravelCityDetail/img_petTravelCityDetail_bg5.png",
+   "sha256": "d04007e2517e0ca1bf4425e2caf84c3899288a63e8e457fa48c7dd542a360c0f",
+   "bytes": 8240
+  },
+  {
+   "file": "petTravelCityDetail/img_petTravelCityDetail_line.png",
+   "sha256": "6b51bafa895a987e7f10e0916dc45875258081fa6ce776000bdf3b50e11f835d",
+   "bytes": 2749
+  },
+  {
+   "file": "petTravelDogIcon/icon_petTravel_dog_0.png",
+   "sha256": "855d415a8e6090f14ad7c598a37f99b8852c15d3db57002289c98adbdfc66d20",
+   "bytes": 11562
+  },
+  {
+   "file": "petTravelDogIcon/icon_petTravel_dog_1.png",
+   "sha256": "2c04b9f580dc77e2ae0c9d0fdc230f4421a81a68b3f038955c6624a7bea857a0",
+   "bytes": 12308
+  },
+  {
+   "file": "petTravelDogIcon/icon_petTravel_dog_2.png",
+   "sha256": "5cd993b1e285c5204e4c43865538031bbeb41e444d43469c0ea5d1dd23db059d",
+   "bytes": 11823
+  },
+  {
+   "file": "petTravelDogIcon/icon_petTravel_dog_3.png",
+   "sha256": "1a747c0cd5e02d3ee2a09b68e105cfb9cd2492b42e56119216acc1adb7663658",
+   "bytes": 11683
+  },
+  {
+   "file": "petTravelDogIcon/icon_petTravel_dog_4.png",
+   "sha256": "ecf779f928b071f32325ca1798548066ed08466751bc99a836be93a3244e47de",
+   "bytes": 12625
+  },
+  {
+   "file": "petTravelDogIcon/icon_petTravel_dog_5.png",
+   "sha256": "8c2311b85fb4d4d57034f195459b8b33be41489f63f121deea11669a9d115fe5",
+   "bytes": 11059
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_city0.png",
+   "sha256": "b1ed799522a6ef390b0180922425476f76edfc13a0eeae486e0fc670c309063c",
+   "bytes": 50414
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_city1.png",
+   "sha256": "11f4fab8d0e9e663cb824dadeaae0b8a2feecc0e69789ccb140989977e140c15",
+   "bytes": 53909
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_city11.png",
+   "sha256": "220abc3cb7eb243472b91567abf03ef8bd83acb3cc4fb24aac639cef6b312e22",
+   "bytes": 48844
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_city2.png",
+   "sha256": "4c993072b55363199fdfb26d2fc8eb600fbd6ee9c8065e3d5c445f83d87e972e",
+   "bytes": 49454
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_city3.png",
+   "sha256": "b88933f28d0cbf66762d239e9f25a813a4040af14c1b63afcb28573f1b4c4001",
+   "bytes": 52831
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_city4.png",
+   "sha256": "21e33966501dbb16afc51f3fa17aafe82d47f651273a3cc96564cb4cbfad81d0",
+   "bytes": 53645
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_city5.png",
+   "sha256": "f99cfaabdba8552ef93da146ff90c1ee38c53452c7721370d309ac41c23cfe33",
+   "bytes": 53857
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_city6.png",
+   "sha256": "603a3b91bbd340a5a95cb989ef6c097e2d42fdaa31068f589903ef13efabb254",
+   "bytes": 58301
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_city7.png",
+   "sha256": "3084556447bd086edd35e202d8b90d9739f7221543f803b4d26eb5e11a729e65",
+   "bytes": 52506
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_city8.png",
+   "sha256": "ab9df96abd6e22e5bc011ae1d563add34b359649834c6b823780a2f31428281b",
+   "bytes": 52515
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_city9.png",
+   "sha256": "cb8bcbebe6e66eabeaf770fee23c26aa3093790e6af31228c668187ced1a0e6d",
+   "bytes": 52906
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_event.png",
+   "sha256": "fa93936285bc982adccb436d630a62259290bd2f408af97fbe6266ac4a5ff5ce",
+   "bytes": 16029
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_food1.png",
+   "sha256": "aa14e046e69f83c8d23a4705bb25b344a07d53d389581db440ef795df4e82fd5",
+   "bytes": 16375
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_food10.png",
+   "sha256": "c8a7903df702413fff0b033fc35ee7e7f8fbab36681165dc34f55170021221c2",
+   "bytes": 13532
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_food2.png",
+   "sha256": "66ff2458aad135d5fa85bb72e250816b9d4a4555b8b54aa57fd4cad9b2b31e8e",
+   "bytes": 16550
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_food3.png",
+   "sha256": "ae437f3853fc7fce305db0fb467dee1a0565f3a6a447cb6af6df0f469e52b1ad",
+   "bytes": 14832
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_food4.png",
+   "sha256": "08566b14e3ec34565eff387bce64ccf10649368e2397448c4750de6ed11921f3",
+   "bytes": 17272
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_food5.png",
+   "sha256": "184c67d4b8f9986dc359879af242f208b339474afc044bec3527be9d05a54ec5",
+   "bytes": 14937
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_food6.png",
+   "sha256": "101b64a622ccb6a2de8777c6df8d7b72172d929b0aed617c894e5bfce208f22b",
+   "bytes": 11461
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_food7.png",
+   "sha256": "68b5f39fd837e0eb288d074079efa028864abd14275d91b165668cf4108c94e5",
+   "bytes": 12918
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_food8.png",
+   "sha256": "f6ab081b94c43789976537e0e63715800bdacbfa8011be9000807c615e0ed8e4",
+   "bytes": 17014
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_food9.png",
+   "sha256": "8492c54ba440fa0dd9213f01fae781984fccf547c3ee90be08107ed912656d55",
+   "bytes": 10194
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_play1.png",
+   "sha256": "537ad715939f1f7d87ecaa31ce6196d55ec46133978f47808e8ea666efa34c62",
+   "bytes": 10390
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_play10.png",
+   "sha256": "d3c96e5f586c2a7e30fa010d7c01b6b474a6c0ac2efec2dadafe7f5c5ec033d7",
+   "bytes": 13292
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_play2.png",
+   "sha256": "b9aaa0d78fd1f1676f4b7a86d07eef706cc95566e0d97983695e9bf09151bc42",
+   "bytes": 12247
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_play3.png",
+   "sha256": "0eda5ef7df0b806b8ff0250412fa18d93210450facc67e5eee2e4383db4d7027",
+   "bytes": 12094
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_play4.png",
+   "sha256": "06f4cb5d8e9f012d4276a6904c70533940b8bb4381f960e59a0e23b57b7f5e41",
+   "bytes": 12105
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_play5.png",
+   "sha256": "ca465ba42e322c0c11dc5e5a9ea42bb6c8b0b2af7ae8d03c49d6d38be82ce756",
+   "bytes": 12126
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_play6.png",
+   "sha256": "6364dc1a61385cf710e64a4d9a6855ab836c1063a8f460c5babb331bf2c5d91c",
+   "bytes": 10649
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_play7.png",
+   "sha256": "59e390b3dc7ff0082c2d8c331165e7a7d1bf93e0e3efab88922e0bec373d1ed5",
+   "bytes": 14410
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_play8.png",
+   "sha256": "91dee8cc209d52b4bb2486458e08fdff10cbafb8cc16ffe8577ad0e2086c6eac",
+   "bytes": 10438
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_play9.png",
+   "sha256": "a4627b71be42f7d6d22a3bcbc518dcaf3dcf351dea6a6255b279870dac596547",
+   "bytes": 13822
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_scene.png",
+   "sha256": "a0eea1e5c7f6688f6e6d0bfc478e96e8dcd52fa79842549246d012893a15a7ca",
+   "bytes": 14454
+  },
+  {
+   "file": "petTravelIcon/img_petTrevelIcon_special.png",
+   "sha256": "72d62e2beb3292dfe68b58483c7257d64f1ccfccf7008111c70ce3e18b93581b",
+   "bytes": 16378
+  },
+  {
+   "file": "petTravelLetter/img_petTravelLetter_bg1.png",
+   "sha256": "b01a920f47fedd6993e984e211bb55241f055a4f29924354b37e7fed408840af",
+   "bytes": 43940
+  },
+  {
+   "file": "petTravelLetter/img_petTravelLetter_bg2.png",
+   "sha256": "cad77eee2fecaf42863b8004a5b5571511cdf4341f6d70661996e56ad341a5f4",
+   "bytes": 622954
+  },
+  {
+   "file": "petTravelLetter/img_petTravelLetter_bg3.png",
+   "sha256": "f03658c7e8e9668228ab4d3edb2131cd6c935b1c0e68345c37545452d7e92e7a",
+   "bytes": 224415
+  },
+  {
+   "file": "petTravelLetter/img_petTravelLetter_bg4.png",
+   "sha256": "83d2a59352d82745ef247ef1dbe4c1fd38de47d189f6735f14f1ea77d7dd8ea5",
+   "bytes": 252015
+  },
+  {
+   "file": "petTravelMap/img_petTravelMap_bg.png",
+   "sha256": "1bd466a01043633447f6ce9e517ae6ecf6bdd41df6888f41170014dfea4c3c76",
+   "bytes": 1366688
+  },
+  {
+   "file": "petTravelMap/img_petTravelMap_cloud0.png",
+   "sha256": "1dd52bc4d4d404db8c02a7f41254673d9b1afd902b1c5a06794d26a341cb4828",
+   "bytes": 373149
+  },
+  {
+   "file": "petTravelMap/img_petTravelMap_cloud1.png",
+   "sha256": "6bef301a2b05a8ec543b31ae659093f059379405182991bcfdae4f3c729932aa",
+   "bytes": 384477
+  },
+  {
+   "file": "petTravelMap/img_petTravelMap_locking1.png",
+   "sha256": "c763137d25ae9a19fe7c316036e1d9cd38232121ef91b3853b1ba25668fd8cd7",
+   "bytes": 14248
+  },
+  {
+   "file": "petTravelMap/img_petTravelMap_locking2.png",
+   "sha256": "e14599ecfd50b3fe6803a77ff52e1b3b2b44ebc6ee6cc0dd81a7ac6db73529a4",
+   "bytes": 4305
+  },
+  {
+   "file": "petTravelMap/img_petTravelMap_locking3.png",
+   "sha256": "273e2aa463ea71e38ebb459404b7e8dfdc21f2fd96c8666542e9b027a640332b",
+   "bytes": 3146
+  },
+  {
+   "file": "petTravelMap/img_petTravelMap_map0.png",
+   "sha256": "a72eee660ec13294d4666191b5f1ed07d158b10beda2beadb7cce91898bb74d6",
+   "bytes": 2296371
+  },
+  {
+   "file": "petTravelRecord/img_petTravelRecord_bg.png",
+   "sha256": "cb38d65511241db07bb6b3861e48ac4a68eadcdd9ea8c433d1c80915cf99a598",
+   "bytes": 37897
+  },
+  {
+   "file": "petTravelRecord/img_petTravelRecord_bg4_1.png",
+   "sha256": "4471900d57ec2657babca33f9a1ae497ff88f5fd1121113c8f819815a6e12b42",
+   "bytes": 23534
+  },
+  {
+   "file": "petTravelRecord/img_petTravelRecord_bg4_2.png",
+   "sha256": "642007dabe0f8e3a44ba5d8d89c572d12a6c10e32789cf5ba01190bbf7d17aa1",
+   "bytes": 15498
+  },
+  {
+   "file": "petTravelRecord/img_petTravelRecord_bg4_3.png",
+   "sha256": "84b9b8685c8229225c53d9a2c702a2d58b18ea24cc7e013593d714f25b948af5",
+   "bytes": 91790
+  },
+  {
+   "file": "petTravelRecord/img_petTravelRecord_topBg.png",
+   "sha256": "edf0b6fe2f5b17a455b1c3c4da4f9ff6a41e05b30817a18e55f885d6ef4c8c49",
+   "bytes": 602302
+  }
+ ]
+}

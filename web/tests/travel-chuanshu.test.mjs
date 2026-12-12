@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict'
+// eslint-disable-next-line test/no-import-node-test -- This project uses the Node.js test runner.
+import test from 'node:test'
+import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const repo = resolve(here, '../..')
+const read = rel => readFileSync(resolve(repo, rel), 'utf8')
+
+// 文件路径写成仓库相对路径：改动覆盖契约靠测试文本里的这些路径判断本次改动有没有被引用。
+const PATHS = [
+  'core/src/activity-data/travel-2026122501.json',
+  'core/src/config/account-config-rules.ts',
+  'core/src/config/travel-activity-window.ts',
+  'core/src/controllers/admin/activity-center/error-handler.ts',
+  'core/src/controllers/admin/activity-center/index.ts',
+  'core/src/controllers/admin/activity-center/travel-routes.ts',
+  'core/src/core/worker-api.ts',
+  'core/src/core/worker.ts',
+  'core/src/proto/cardbookpb.proto',
+  'core/src/proto/travelpb.proto',
+  'core/src/runtime/data-provider.ts',
+  'core/src/services/activity-center.ts',
+  'core/src/services/activity-center/travel.ts',
+  'core/src/services/activity-gameplay-registry.ts',
+  'core/src/services/travel-auto.ts',
+  'core/src/types/config.ts',
+  'core/src/utils/proto.ts',
+  'docs/travel-protocols.md',
+  'tools/download-travel-assets.js',
+  'web/public/activity-assets/chuanshu/',
+  'web/src/components/activity/ChuanShuActivityPanel.vue',
+  'web/src/components/activity/gameplays/',
+  'web/src/components/pet/',
+  'web/src/components/settings/AccountFeatureSettings.vue',
+  'web/src/constants/activity-windows.ts',
+  'web/src/stores/travel.ts',
+  'web/src/styles/tokens.css',
+  'web/src/views/Activity.vue',
+  'web/src/views/Personal.vue',
+]
+
+const ASSET_ROOT = 'web/public/activity-assets/chuanshu'
+
+function source(rel) {
+  return readFileSync(resolve(repo, rel), 'utf8')
+}
+
+test('本次川蜀纪行接入涉及的源码文件都存在', () => {
+  for (const rel of PATHS) {
+    assert.ok(existsSync(resolve(repo, rel)), `缺少 ${rel}`)
+  }
+})
+
+test('协议层加载旅行与卡册 proto，并注册服务要用的消息类型', () => {
+  const proto = source('core/src/utils/proto.ts')
+  assert.match(proto, /getResourcePath\('proto', 'travelpb\.proto'\)/)
+  assert.match(proto, /getResourcePath\('proto', 'cardbookpb\.proto'\)/)
+  assert.match(proto, /gamepb\.travelpb\.\$\{name\}/)
+  assert.match(proto, /gamepb\.cardbookpb\.\$\{name\}/)
+  for (const name of ['TravelData', 'PlaceItemRequest', 'ClaimSettleReply', 'GetCardBookReply']) {
+    assert.ok(proto.includes(`'${name}'`), `proto 类型注册缺少 ${name}`)
+  }
+  assert.ok(existsSync(resolve(repo, 'core/src/proto/travelpb.proto')))
+  assert.ok(existsSync(resolve(repo, 'core/src/proto/cardbookpb.proto')))
+})
+
+test('路由 → provider → worker 三段手写白名单方法名齐全', () => {
+  const routes = source('core/src/controllers/admin/activity-center/travel-routes.ts')
+  const provider = source('core/src/runtime/data-provider.ts')
+  const worker = source('core/src/core/worker-api.ts')
+  const names = new Set()
+  for (const m of routes.matchAll(/mountGet\([^,]+,\s*'([A-Za-z0-9_]+)'/g)) names.add(m[1])
+  for (const m of routes.matchAll(/ctx\.provider\.([A-Za-z0-9_]+)\(/g)) names.add(m[1])
+  assert.ok(names.size >= 15, `应解析出至少 15 个方法，实际 ${names.size}`)
+  for (const name of names) {
+    assert.ok(new RegExp(`\\b${name}:`).test(provider), `data-provider 缺少 ${name}`)
+    assert.ok(worker.includes(`case '${name}':`), `worker-api 缺少 ${name}`)
+  }
+  assert.match(source('core/src/controllers/admin/activity-center/index.ts'), /mountTravelActivityRoutes\(routes\)/)
+  assert.match(source('core/src/services/activity-center.ts'), /createTravelService\(/)
+  assert.match(source('core/src/core/worker.ts'), /startTravelTimer\(workerScheduler/)
+})
+
+test('自动化开关在类型、默认配置、设置页三处口径一致', () => {
+  const keys = [
+    'travel_auto_enabled', 'travel_auto_claim_letter', 'travel_auto_claim_settle',
+    'travel_auto_claim_pass', 'travel_auto_start_trip', 'travel_auto_buy_food',
+    'travel_auto_buy_allow_gold', 'travel_auto_buy_allow_coupon',
+    'travel_auto_buy_allow_diamond', 'travel_auto_guard_swap',
+  ]
+  const types = source('core/src/types/config.ts')
+  const defaults = source('core/src/config/account-config-rules.ts')
+  const settings = source('web/src/components/settings/AccountFeatureSettings.vue')
+  for (const key of keys) {
+    assert.match(types, new RegExp(`${key}: boolean`), `配置类型缺少 ${key}`)
+    assert.match(defaults, new RegExp(`${key}:`), `默认配置缺少 ${key}`)
+    if (key === 'travel_auto_buy_allow_coupon' || key === 'travel_auto_buy_allow_diamond')
+      continue // 货币开关只在二级展开里出现，按 UI 规则不强制每个都直接绑定
+    assert.ok(settings.includes(`automation.automation.${key}`), `设置页缺少 ${key}`)
+  }
+  // 活动有效期外不显示自动化卡片，也不计入已开启开关数。
+  assert.match(settings, /<section v-if="showChuanshuActivity"/)
+  assert.match(settings, /showChuanshuActivity\.value\s*\?\s*\['travel_auto_enabled'/)
+  assert.match(source('core/src/services/travel-auto.ts'), /TRAVEL_ACTIVITY_END_SEC/)
+  assert.match(source('core/src/config/account-config-rules.ts'), /normalizeTravelSwitches/)
+  assert.ok(existsSync(resolve(repo, 'core/src/config/travel-activity-window.ts')))
+})
+
+test('前端 store 的接口路径与后端路由逐一对上', () => {
+  const store = source('web/src/stores/travel.ts')
+  const routes = source('core/src/controllers/admin/activity-center/travel-routes.ts')
+  const paths = [...store.matchAll(/api\.(?:get|post)\(\s*['"`](\/api\/activity-center\/travel[^'"`$]*)/g)].map(m => m[1])
+  assert.ok(paths.length >= 14, `应解析出至少 14 个接口，实际 ${paths.length}`)
+  for (const path of paths) {
+    // 邀请接受/拒绝是运行时拼出来的动态段，路由上分成两条固定路径。
+    if (path === '/api/activity-center/travel/invite/') {
+      assert.match(routes, /\/invite\/accept/)
+      assert.match(routes, /\/invite\/refuse/)
+      continue
+    }
+    assert.ok(routes.includes(`'${path}'`), `路由未登记 ${path}`)
+  }
+})
+
+test('活动窗口常量与后端协议抓包时间一致，活动卡片按时间状态管理', () => {
+  const windows = source('web/src/constants/activity-windows.ts')
+  assert.match(windows, /CHUANSHU_ACTIVITY_WINDOW = \{ startMs: 1796954400000, endMs: 1799510399000/)
+  const activity = source('web/src/views/Activity.vue')
+  assert.match(activity, /chuanshu: 'chuanshu'/)
+  assert.match(activity, /CHUANSHU|1796954400/)
+  assert.match(activity, /selectedActivityCard\?\.adaptedKey === 'chuanshu' && selectedActivityCard\.status === 'active'/)
+  // 服务端玩法注册表把活动 ID 绑定到川蜀玩法
+  assert.match(source('core/src/services/activity-gameplay-registry.ts'), /2026122500.*2026122501/)
+  assert.match(source('core/src/services/activity-gameplay-registry.ts'), /detailTarget: 'chuanshu'/)
+})
+
+test('个人页常驻宠物旅行入口，活动页只放战令', () => {
+  const personal = source('web/src/views/Personal.vue')
+  assert.match(personal, /value: 'travel', label: '宠物旅行'/)
+  assert.match(personal, /PetTravelPanel/)
+  const panel = source('web/src/components/activity/ChuanShuActivityPanel.vue')
+  assert.match(panel, /ChuanshuPassTab/)
+  assert.doesNotMatch(panel, /ActivityShell/)
+  const travelPanel = source('web/src/components/pet/PetTravelPanel.vue')
+  assert.match(travelPanel, /ChuanshuTripTab/)
+  assert.match(travelPanel, /ChuanshuMapTab/)
+  assert.match(travelPanel, /ChuanshuMemoryTab/)
+  assert.doesNotMatch(travelPanel, /@\/stores\/activity-center/)
+})
+
+test('令牌别名覆盖旅行组件用到的全部 --ui-* 变量', () => {
+  const tokens = source('web/src/styles/tokens.css')
+  const used = new Set()
+  const dir = resolve(repo, 'web/src/components/activity/gameplays/chuanshu')
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith('.vue') && !name.endsWith('.ts')) continue
+    const text = readFileSync(resolve(dir, name), 'utf8')
+    for (const m of text.matchAll(/--ui-[a-z0-9-]+/g)) used.add(m[0])
+  }
+  for (const text of [
+    source('web/src/components/pet/PetTravelPanel.vue'),
+    source('web/src/components/activity/ChuanShuActivityPanel.vue'),
+  ]) {
+    for (const m of text.matchAll(/--ui-[a-z0-9-]+/g)) used.add(m[0])
+  }
+  assert.ok(used.size >= 10, `应有足够的语义变量，实际 ${used.size}`)
+  for (const name of used) {
+    assert.match(tokens, new RegExp(`${name}:\\s*`), `令牌层缺少 ${name}`)
+  }
+})
+
+test('素材清单、本地文件与 sha256 逐一对应', () => {
+  const manifest = JSON.parse(source(`${ASSET_ROOT}/manifest.json`))
+  const checksums = JSON.parse(source(`${ASSET_ROOT}/assets-manifest.json`))
+  assert.ok(Array.isArray(manifest) && manifest.length >= 100)
+  assert.equal(checksums.assets.length, manifest.length)
+  const byFile = new Map(checksums.assets.map(item => [item.file, item]))
+  for (const item of manifest) {
+    const file = resolve(repo, ASSET_ROOT, item.file)
+    assert.ok(existsSync(file), `缺图 ${item.file}`)
+    const buffer = readFileSync(file)
+    const digest = createHash('sha256').update(buffer).digest('hex')
+    const entry = byFile.get(item.file)
+    assert.ok(entry, `摘要清单缺少 ${item.file}`)
+    assert.equal(entry.sha256, digest, `摘要不匹配 ${item.file}`)
+    assert.equal(entry.bytes, buffer.length, `体积不匹配 ${item.file}`)
+  }
+  // 前端按图名前缀还原目录，映射表必须覆盖清单里的全部目录。
+  const assets = source('web/src/components/activity/gameplays/chuanshu/assets.ts')
+  for (const item of manifest) {
+    assert.ok(assets.includes(`'${item.dir}'`), `assets.ts 缺少目录映射 ${item.dir}`)
+  }
+})

@@ -84,6 +84,25 @@
   --font-mono: 'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
 
   --input-bg: var(--surface-1);
+
+  /* 川蜀纪行 / 宠物旅行组件沿用的一组语义别名，统一指回上面的设计令牌。
+     用 var() 引用，明暗主题切换时自动跟随，不需要在 .dark 里再写一份。 */
+  --ui-bg-soft: var(--surface-2);
+  --ui-surface: var(--surface-1);
+  --ui-surface-strong: var(--surface-1);
+  --ui-surface-solid: var(--surface-1);
+  --ui-surface-soft: var(--surface-2);
+  --ui-border: var(--surface-border);
+  --ui-border-strong: var(--surface-border-strong);
+  --ui-ink: var(--text-1);
+  --ui-muted: var(--text-2);
+  --ui-subtle: var(--text-3);
+  --ui-primary: var(--theme-primary);
+  --ui-primary-soft: color-mix(in srgb, var(--theme-primary) 12%, transparent);
+  --ui-danger: var(--danger);
+  --ui-radius-card: var(--r-lg);
+  --ui-shadow-sm: var(--shadow-1);
+  --ui-shadow-md: var(--shadow-2);
 }
 
 @media (min-width: 768px) {
