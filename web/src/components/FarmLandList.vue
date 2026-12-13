@@ -1,23 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import MutantAnimationOverlay from '@/components/MutantAnimationOverlay.vue'
 
 const props = defineProps<{
   lands: any[]
-  /** 卡片密度：默认 4×6 大卡片、平铺（不限列数）。 */
-  size?: 'default' | 'tile'
 }>()
 
-/** 两种布局的网格类必须写成字面量，否则 UnoCSS 扫描不到。 */
-const GRID_CLASS = {
-  default: 'grid grid-cols-[repeat(2,minmax(0,300px))] justify-center gap-3 sm:grid-cols-[repeat(4,minmax(0,300px))]',
-  tile: 'grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2',
-}
-
-const IMAGE_BOX_CLASS = { default: 'h-20', tile: 'h-12' }
-const IMAGE_CLASS = { default: 'h-20 w-20', tile: 'h-12 w-12' }
-const NAME_CLASS = { default: 'text-base', tile: 'text-sm' }
-
-const sizeKey = computed(() => props.size || 'default')
+const GRID_CLASS = 'grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2'
 
 const STATUS_LABEL: Record<string, string> = {
   harvestable: '可收获',
@@ -29,20 +18,11 @@ const STATUS_LABEL: Record<string, string> = {
   locked: '未解锁',
 }
 
-const STATUS_CLASS: Record<string, string> = {
-  harvestable: 'bg-orange-50 text-orange-600 dark:bg-orange-950/40 dark:text-orange-300',
-  stealable: 'bg-purple-50 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300',
-  harvested: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300',
-  growing: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300',
-  dead: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300',
-  empty: 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400',
-  locked: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300',
-}
-
 /** 土地等级名称与官方 LandLevel.json 对齐（1..6）。 */
+const LAND_LEVEL_SHORT_NAMES = ['普土', '红土', '黑土', '金土', '紫晶', '蓝晶']
 const LAND_LEVEL_NAMES = ['普通土地', '红土地', '黑土地', '金土地', '紫晶土地', '蓝晶土地']
 
-/** 卡片底色跟随土地等级，顺序与 LAND_LEVEL_NAMES 一一对应。 */
+/** 卡片底色按土地等级区分。 */
 const LAND_LEVEL_CARD_CLASS = [
   'border-stone-200 bg-stone-50 dark:border-stone-700 dark:bg-stone-900/40',
   'border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30',
@@ -65,10 +45,6 @@ function statusLabel(land: any) {
   return STATUS_LABEL[String(land?.status || '')] || '未知'
 }
 
-function statusClass(land: any) {
-  return STATUS_CLASS[String(land?.status || '')] || STATUS_CLASS.empty
-}
-
 function imageUrl(land: any) {
   return String(land?.plantImage || land?.seedImage || '').trim()
 }
@@ -89,10 +65,6 @@ function stageText(land: any) {
   const status = String(land?.status || '')
   if (status === 'locked' || status === 'empty')
     return statusLabel(land)
-  if (status === 'harvestable')
-    return '可收获'
-  if (status === 'dead')
-    return '已枯萎'
   return String(land?.phaseName || '').trim() || statusLabel(land)
 }
 
@@ -118,9 +90,18 @@ function showProgress(land: any) {
   return status === 'growing' || status === 'harvestable' || status === 'stealable'
 }
 
+function levelShortName(land: any) {
+  const level = Math.max(1, Number(land?.level) || 1)
+  return LAND_LEVEL_SHORT_NAMES[level - 1] || String(level)
+}
+
 function levelName(land: any) {
   const level = Math.max(1, Number(land?.level) || 1)
-  return LAND_LEVEL_NAMES[level - 1] || `Lv.${level} 土地`
+  return LAND_LEVEL_NAMES[level - 1] || `${level}级土地`
+}
+
+function hasResonance(land: any) {
+  return [5, 6].includes(Number(land?.level)) && mutants(land).length > 0
 }
 
 /** 未解锁的地块保留等级底色，只压暗，方便对照它以后是什么土地。 */
@@ -133,6 +114,11 @@ function cardClass(land: any) {
 /** 变异效果由后端按 mutant_config_ids 解析，名称与 tag 都在 effect 里。 */
 function mutants(land: any) {
   return Array.isArray(land?.mutantEffects) ? land.mutantEffects : []
+}
+
+/** 状态图标组是否有内容；为空时整组与分隔线都不渲染。 */
+function hasNeeds(land: any) {
+  return Boolean(land?.needWater || land?.needBug || land?.needWeed)
 }
 
 function mutantTitle(effect: any) {
@@ -154,16 +140,6 @@ function mutantIconUrl(effect: any) {
     : `/game-config/seed_images_named/mutant/${icon}.png`
 }
 
-function isGrowing(land: any) {
-  return String(land?.status || '') === 'growing'
-}
-
-function seasonText(land: any) {
-  const total = Number(land?.totalSeason) || 1
-  if (total <= 1)
-    return '季 1/1'
-  return `季 ${Number(land?.currentSeason) || 1}/${total}`
-}
 </script>
 
 <template>
@@ -173,40 +149,51 @@ function seasonText(land: any) {
     </div>
 
     <!-- 卡片宽度有上限并整体居中：窗口拉宽时不再把每张卡拉成长条；平铺模式铺满可用宽度 -->
-    <div v-else :class="GRID_CLASS[sizeKey]">
+    <div v-else :class="GRID_CLASS">
       <div
         v-for="land in rows"
         :key="land.id"
         class="flex flex-col border rounded-xl p-2.5 transition-shadow duration-150 hover:shadow-md hover:ring-1 hover:ring-black/5 dark:hover:ring-white/10"
         :class="cardClass(land)"
       >
-        <!-- 顶部：地块编号 + 当前生长阶段 -->
-        <div class="flex items-start justify-between gap-1">
-          <span class="flex items-center gap-1 text-xs text-gray-400 font-mono">
-            <span class="i-carbon-grid text-[13px]" />
-            {{ land.id }}
-          </span>
-          <span class="flex-none rounded bg-black/5 px-1 py-0.5 text-[11px] text-gray-600 dark:bg-white/10 dark:text-gray-300">
+        <!-- 左上显示地块、土地等级和共鸣，右上显示作物阶段。 -->
+        <div class="flex min-h-5 items-start justify-between gap-1">
+          <div class="flex min-w-0 items-center gap-1 text-[11px] text-gray-600 dark:text-gray-300">
+            <span class="font-mono">#{{ land.id }}</span>
+            <span class="flex h-4 flex-none items-center justify-center rounded-full border border-current px-1 text-[9px] font-semibold" :title="levelName(land)">{{ levelShortName(land) }}</span>
+            <img
+              v-if="hasResonance(land)"
+              :src="Number(land.level) === 6 ? '/game-config/resource-icons/resonance-blue.png' : '/game-config/resource-icons/resonance-purple.png'"
+              alt="变异共鸣"
+              class="h-4 w-4 flex-none object-contain"
+              title="变异共鸣"
+            >
+          </div>
+          <span class="max-w-[58%] truncate rounded bg-black/5 px-1 py-0.5 text-[11px] text-gray-600 dark:bg-white/10 dark:text-gray-300" :title="stageText(land)">
             {{ stageText(land) }}
           </span>
         </div>
 
-        <!-- 作物图 -->
-        <div class="mt-1.5 flex items-center justify-center" :class="IMAGE_BOX_CLASS[sizeKey]">
-          <img
+        <!-- 作物图：变异特效与场景视图共用同一套动画层 -->
+        <div class="mt-1.5 flex h-12 items-center justify-center">
+          <MutantAnimationOverlay
             v-if="imageUrl(land)"
-            :src="imageUrl(land)"
-            alt=""
-            class="object-contain"
-            :class="IMAGE_CLASS[sizeKey]"
-            loading="lazy"
-            referrerpolicy="no-referrer"
+            :effects="mutants(land)"
+            class="h-12 w-12"
           >
+            <img
+              :src="imageUrl(land)"
+              alt=""
+              class="h-full w-full object-contain"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+            >
+          </MutantAnimationOverlay>
           <div v-else class="i-carbon-sprout text-3xl text-gray-300" />
         </div>
 
         <!-- 名称 -->
-        <p class="mt-1 flex items-center justify-center gap-1 text-gray-900 font-medium dark:text-gray-100" :class="NAME_CLASS[sizeKey]">
+        <p class="mt-1 flex items-center justify-center gap-1 text-sm text-gray-900 font-medium dark:text-gray-100">
           <span class="truncate">{{ land.plantName || '空地' }}</span>
           <span
             v-if="Number(land.plantSize) > 1"
@@ -235,38 +222,31 @@ function seasonText(land: any) {
           />
         </div>
 
-        <!-- 土地等级 + 季 -->
-        <p class="mt-1.5 flex items-center justify-center gap-1.5 text-[12px] text-gray-600 dark:text-gray-300">
-          <span class="rounded bg-amber-50 px-1 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">{{ levelName(land) }}</span>
-          <span class="text-gray-400">{{ seasonText(land) }}</span>
-        </p>
-
-        <!-- 标签：需求 / 变异 / 状态（自家地块不显示偷取相关标签） -->
-        <div class="mt-1.5 min-h-9 flex flex-wrap content-start items-start justify-center gap-1 text-[11px]">
-          <span v-if="land.needWater" class="rounded-full bg-sky-50 px-1.5 py-0.5 text-sky-600 dark:bg-sky-950/40 dark:text-sky-300">需要浇水</span>
-          <span v-if="land.needWeed" class="rounded-full bg-emerald-50 px-1.5 py-0.5 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-300">需要除草</span>
-          <span v-if="land.needBug" class="rounded-full bg-rose-50 px-1.5 py-0.5 text-rose-600 dark:bg-rose-950/40 dark:text-rose-300">需要除虫</span>
-          <span
-            v-for="effect in mutants(land)"
-            :key="`${land.id}-${effect.id}`"
-            :title="mutantTitle(effect)"
-            class="inline-flex items-center gap-0.5 rounded-full bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300"
-          >
-            <img
-              v-if="mutantIconUrl(effect)"
-              :src="mutantIconUrl(effect)"
-              alt=""
-              class="h-3 w-3 object-contain"
-              loading="lazy"
-              referrerpolicy="no-referrer"
+        <!-- 状态图标预留固定高度；两侧都有内容时才在状态与变异之间画竖线。 -->
+        <div class="mt-2 flex min-h-7 items-center justify-center gap-2">
+          <div v-if="hasNeeds(land)" class="flex min-w-0 items-center justify-end gap-1">
+            <span v-if="land.needWater" class="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-sky-400 bg-white/70 text-sky-600 dark:bg-gray-900/60 dark:text-sky-300" title="需要浇水"><span class="i-carbon-rain-drop" /></span>
+            <span v-if="land.needBug" class="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-rose-400 bg-white/70 text-rose-600 dark:bg-gray-900/60 dark:text-rose-300" title="需要除虫">
+              <svg class="h-4 w-4" viewBox="0 0 32 32" aria-hidden="true">
+                <path fill="currentColor" d="M25 11h-3.1a7 7 0 0 0-2-2.3l2.3-3.1-1.6-1.2-2.6 3.5a7 7 0 0 0-4 0l-2.6-3.5-1.6 1.2 2.3 3.1a7 7 0 0 0-2 2.3H7v2h2.5a8 8 0 0 0-.2 2H5v2h4.3c.2 1 .6 2 1.2 2.8L7 25l1.5 1.3 3.7-4.2c1.1.8 2.4 1.2 3.8 1.2s2.7-.4 3.8-1.2l3.7 4.2L25 25l-3.5-5.2c.6-.8 1-1.8 1.2-2.8H27v-2h-4.3a8 8 0 0 0-.2-2H25v-2Zm-9-2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z" />
+                <circle cx="16" cy="14" r="1.4" fill="currentColor" />
+                <circle cx="16" cy="18" r="1.4" fill="currentColor" />
+              </svg>
+            </span>
+            <span v-if="land.needWeed" class="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-emerald-400 bg-white/70 text-emerald-600 dark:bg-gray-900/60 dark:text-emerald-300" title="需要除草"><span class="i-carbon-sprout" /></span>
+          </div>
+          <span v-if="hasNeeds(land) && mutants(land).length" class="h-5 border-l border-gray-400/70 dark:border-gray-500" />
+          <div v-if="mutants(land).length" class="flex min-w-0 items-center justify-start gap-1">
+            <span
+              v-for="effect in mutants(land)"
+              :key="`${land.id}-${effect.id}`"
+              :title="mutantTitle(effect)"
+              class="flex h-6 w-6 flex-none items-center justify-center overflow-hidden rounded-full border border-purple-400 bg-white/70 dark:bg-gray-900/60"
             >
-            {{ effect.name }}
-          </span>
-          <span
-            v-if="!isGrowing(land)"
-            class="rounded-full px-1.5 py-0.5"
-            :class="statusClass(land)"
-          >{{ statusLabel(land) }}</span>
+              <img v-if="mutantIconUrl(effect)" :src="mutantIconUrl(effect)" alt="" class="h-4 w-4 object-contain" loading="lazy" referrerpolicy="no-referrer">
+              <span v-else class="i-carbon-star text-purple-600" />
+            </span>
+          </div>
         </div>
       </div>
     </div>

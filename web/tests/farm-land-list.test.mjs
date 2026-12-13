@@ -11,13 +11,15 @@ function read(relative) {
   return fs.readFileSync(path.join(ROOT, relative), 'utf8')
 }
 
-test('土地详情保留场景视图并新增可记忆的列表切换', () => {
+test('土地详情保留场景视图并记忆详情视图切换', () => {
   const panel = read('web/src/components/FarmPanel.vue')
   assert.match(panel, /import FarmLandList from '@\/components\/FarmLandList\.vue'/)
   // 原方案（FarmScene）必须仍在，切换只是加分支。
   assert.match(panel, /<FarmScene[\s\S]{0,200}@fertilize="handleLandFertilize"/)
   assert.match(panel, /v-if="viewMode === 'scene'"/)
-  assert.match(panel, /<FarmLandList v-else :lands="lands" :size="cardSize" \/>/)
+  assert.match(panel, /<FarmLandList v-else :lands="lands" \/>/)
+  assert.match(panel, /viewMode === 'scene' \? '详情' : '场景'/)
+  assert.doesNotMatch(panel, /farm_land_card_size/)
   // 偏好落到 localStorage，键名固定，避免以后改名导致用户选择丢失。
   assert.match(panel, /const FARM_VIEW_STORAGE_KEY = 'farm_land_view'/)
   assert.match(panel, /localStorage\.setItem\(FARM_VIEW_STORAGE_KEY, viewMode\.value\)/)
@@ -31,26 +33,14 @@ test('土地列表按地块号排序并合并 2x2 从地块', () => {
   assert.match(list, /sort\(\(a, b\) => Number\(a\.id\) - Number\(b\.id\)\)/)
 })
 
-test('土地列表按 4 列布局、卡片限宽居中，按地块编号 1..N 排列', () => {
+test('土地详情固定使用自适应平铺卡片', () => {
   const list = read('web/src/components/FarmLandList.vue')
   assert.doesNotMatch(list, /const groups = computed/)
   assert.doesNotMatch(list, /group\.level/)
-  // 两种密度：默认锁 4 列大卡片，平铺不限列数。
-  assert.match(list, /repeat\(4,minmax\(0,300px\)\)/)
   assert.match(list, /repeat\(auto-fill,minmax\(190px,1fr\)\)/)
-  assert.match(list, /justify-center/)
+  assert.doesNotMatch(list, /repeat\(4,minmax\(0,300px\)\)/)
   // 纯展示，不提供任何操作入口。
   assert.doesNotMatch(list, /@click=/)
-})
-
-test('土地详情提供两种卡片密度切换并记忆选择', () => {
-  const panel = read('web/src/components/FarmPanel.vue')
-  assert.match(panel, /const CARD_SIZE_STORAGE_KEY = 'farm_land_card_size'/)
-  assert.match(panel, /value: 'default', label: '默认'/)
-  assert.match(panel, /value: 'tile', label: '平铺'/)
-  assert.doesNotMatch(panel, /label: '大卡片'/)
-  assert.match(panel, /localStorage\.setItem\(CARD_SIZE_STORAGE_KEY, value\)/)
-  assert.match(panel, /<FarmLandList v-else :lands="lands" :size="cardSize" \/>/)
 })
 
 test('土地列表展示作物名称、图片、状态、阶段与剩余成熟', () => {
@@ -65,10 +55,14 @@ test('土地列表展示作物名称、图片、状态、阶段与剩余成熟',
   assert.match(list, /需要除草/)
   assert.match(list, /需要除虫/)
   assert.doesNotMatch(list, /缺水|缺草|缺虫/)
-  // 变异标签 = 小图标 + 名称；图标 URL 由 effect.icon 拼出，后端不下发 image。
+  // 变异图标的名称在悬浮提示中显示，图标 URL 由 effect.icon 拼出。
   assert.match(list, /v-for="effect in mutants\(land\)"/)
   assert.match(list, /land\?\.mutantEffects/)
-  assert.match(list, /\{\{ effect\.name \}\}/)
+  assert.match(list, /title="需要除虫">\s*<svg class="h-4 w-4" viewBox="0 0 32 32" aria-hidden="true">[\s\S]*?<circle cx="16" cy="18"/)
+  assert.match(list, /justify-center gap-2/)
+  assert.match(list, /justify-end gap-1/)
+  assert.match(list, /justify-start gap-1/)
+  assert.match(list, /:title="mutantTitle\(effect\)"/)
   assert.match(list, /function mutantIconUrl/)
   assert.match(list, /seed_images_named\/mutant\/\$\{icon\}\.png/)
   assert.match(list, /v-if="mutantIconUrl\(effect\)"/)
@@ -80,7 +74,7 @@ test('土地列表展示作物名称、图片、状态、阶段与剩余成熟',
   assert.match(list, /LAND_LEVEL_NAMES/)
   assert.match(list, /\{\{ stageText\(land\) \}\}/)
   assert.doesNotMatch(list, /Lv\.\{\{ Number\(land\.level\) \|\| 1 \}\}/)
-  assert.match(list, /const IMAGE_CLASS = \{ default: 'h-20 w-20', tile: 'h-12 w-12' \}/)
+  assert.match(list, /<MutantAnimationOverlay[\s\S]{0,150}class="h-12 w-12"/)
   assert.match(list, /progressPercent\(land\)/)
   assert.match(list, /PROGRESS_GRADIENT/)
   // 进度条底槽描边 + 卡片悬停高亮。
@@ -91,4 +85,32 @@ test('土地列表展示作物名称、图片、状态、阶段与剩余成熟',
   assert.match(list, /:class="cardClass\(land\)"/)
   // 只看信息，不暴露操作入口。
   assert.doesNotMatch(list, /@click=/)
+})
+
+test('列表视图的变异作物复用场景动画层', () => {
+  const list = read('web/src/components/FarmLandList.vue')
+  assert.match(list, /import MutantAnimationOverlay from '@\/components\/MutantAnimationOverlay\.vue'/)
+  assert.match(list, /<MutantAnimationOverlay[\s\S]{0,120}:effects="mutants\(land\)"/)
+
+  const overlay = read('web/src/components/MutantAnimationOverlay.vue')
+  // 与 LandCard 同一套判定：id 或 icon 命中即生效。
+  assert.match(overlay, /has\(5, 'golden'\)/)
+  assert.match(overlay, /has\(1, 'frozen'\)/)
+  assert.match(overlay, /has\(4, 'moist'\)/)
+  assert.match(overlay, /has\(12, 'lightning'\)/)
+  assert.match(overlay, /OfficialCrystalMutation/)
+  // 动画本身要在，且尊重系统减弱动效设置。
+  assert.match(overlay, /@keyframes mv-golden-glow/)
+  assert.match(overlay, /@keyframes mv-drop-fall/)
+  assert.match(overlay, /prefers-reduced-motion/)
+})
+
+test('没有状态需求时不渲染状态组与分隔竖线', () => {
+  const list = read('web/src/components/FarmLandList.vue')
+  assert.match(list, /function hasNeeds\(land: any\)/)
+  assert.match(list, /Boolean\(land\?\.needWater \|\| land\?\.needBug \|\| land\?\.needWeed\)/)
+  // 状态组为空时整组隐藏；竖线只在状态与变异同时存在时出现，单独变异图标保持居中。
+  assert.match(list, /<div v-if="hasNeeds\(land\)" class="flex min-w-0 items-center justify-end gap-1">/)
+  assert.match(list, /v-if="hasNeeds\(land\) && mutants\(land\)\.length"/)
+  assert.doesNotMatch(list, /v-if="mutants\(land\)\.length" class="h-5 border-l/)
 })
