@@ -58,6 +58,10 @@ test('土地列表展示作物名称、图片、状态、阶段与剩余成熟',
   // 变异图标的名称在悬浮提示中显示，图标 URL 由 effect.icon 拼出。
   assert.match(list, /v-for="effect in mutants\(land\)"/)
   assert.match(list, /land\?\.mutantEffects/)
+  assert.match(list, /class="i-carbon-pest"/)
+  assert.match(list, /justify-center gap-2/)
+  assert.match(list, /justify-end gap-1/)
+  assert.match(list, /justify-start gap-1/)
   assert.match(list, /:title="mutantTitle\(effect\)"/)
   assert.match(list, /function mutantIconUrl/)
   assert.match(list, /seed_images_named\/mutant\/\$\{icon\}\.png/)
