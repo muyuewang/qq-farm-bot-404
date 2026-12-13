@@ -96,14 +96,18 @@ export function canTravel(dog: any): boolean {
     return number(dog.state) === 0;
 }
 
-/** 能看护的狗：除出游狗之外、已解锁且不在守护/旅行/休息/疲劳中的空闲狗。 */
+/**
+ * 能挑起看护位的狗：除出游狗之外、已解锁且不在守护/旅行/疲劳中。
+ *
+ * 休息中的狗**也算**：实网验证，休息剩余 182 分钟的狗发 DeployDog 服务端直接受理。
+ * 「不能出游」不等于「不能看家」，早先把它排除会让「一只出游 + 一只休息」的号白丢守护位。
+ */
 export function canGuard(dog: any, tripDogId: string): boolean {
     if (!dog || dog.unlocked !== true || String(dog.id) === String(tripDogId)) return false;
     if (dog.guarding === true) return false;
     if (dog.busy === true || number(dog.state) === 2) return false;
-    if (dog.resting === true || number(dog.state) === 3 || number(dog.restRemainingSec) > 0) return false;
     if (dog.fatigued === true || number(dog.state) === 4) return false;
-    return number(dog.state) === 0;
+    return true;
 }
 
 /**
@@ -336,6 +340,20 @@ async function startTrip(automation: any, deps: any, initialState: any, ctx: any
         const id = guardDogIdOf(s);
         return Boolean(id && id !== clearedGuardId);
     };
+    /** 本轮真正收回过的守护犬 id（空 = 没动守护位） */
+    let withdrawnDogId = '';
+
+    /** 不可出游原因（休息 + 守护会同时成立，日志要并列显示，便于定位「一直没出游」）。 */
+    const describeDog = (row: any): string => {
+        const name = row?.name || row?.id;
+        const guardTag = row?.guarding === true ? '（在看守）' : '';
+        if (row?.busy === true || number(row?.state) === 2) return `${name} 旅行中`;
+        if (row?.resting === true || number(row?.state) === 3 || number(row?.restRemainingSec) > 0)
+            return `${name} 休息剩余 ${Math.ceil(number(row?.restRemainingSec) / 60)} 分钟${guardTag}`;
+        if (row?.fatigued === true || number(row?.state) === 4) return `${name} 疲劳中`;
+        if (row?.guarding === true) return `${name} 守护中`;
+        return `${name} 状态 ${number(row?.state)}`;
+    };
 
     let pick = pickTripDog(effectiveDogs(state), allowGuardSwap);
     if (pick?.needWithdraw) {
@@ -353,15 +371,25 @@ async function startTrip(automation: any, deps: any, initialState: any, ctx: any
         // 守护位走独立接口，偶尔仍带回刚收回的那只：以 WithdrawDog 回包为准清掉本地守护标记，
         // 避免「收回成功却整轮判成没有可出游的狗」。
         const withdrawnId = String(result.dogId || target.id);
+        withdrawnDogId = withdrawnId;
         if (guardDogIdOf(state) === withdrawnId) clearedGuardId = withdrawnId;
+        // 收回只解除守护占用，不动休息倒计时：必须用收回后的新快照整轮重扫。
         pick = pickTripDog(effectiveDogs(state), false);
     }
     if (!pick) {
+        // 收回过守护狗却没能出发：不能因为这次换岗就把农场的看守位弄空。
+        if (withdrawnDogId && !guardPresent(state)) {
+            const row = rankTravelDogs(effectiveDogs(state)).find((item: any) => String(item.id) === String(withdrawnDogId));
+            const restored = await run('恢复守护位', 'restore-guard', () => deps.deployTravelDog(withdrawnDogId));
+            if (restored)
+                tlog(`本轮没找到能出游的狗，已让「${row?.name || withdrawnDogId}」恢复看护`, 'info', {
+                    action: 'restore-guard', dogId: withdrawnDogId,
+                });
+        }
         const ranked = rankTravelDogs(effectiveDogs(state));
-        const resting = ranked.filter((row: any) => row?.resting === true || number(row?.restRemainingSec) > 0);
         const guarding = ranked.filter((row: any) => row?.guarding === true);
-        let reason = resting.length
-            ? `没有可出游的宠物犬（${resting.map((row: any) => `${row.name || row.id} 休息剩余 ${Math.ceil(number(row.restRemainingSec) / 60)} 分钟`).join('、')}）`
+        let reason = ranked.length
+            ? `没有可出游的宠物犬（${ranked.map(describeDog).join('、')}）`
             : '没有可出游的宠物犬（都在旅行、守护或未解锁）';
         if (guarding.length && !allowGuardSwap)
             reason += `；${guarding.map((row: any) => row.name || row.id).join('、')} 在守护中，开启「看护换岗」后可召回出游`;
@@ -417,6 +445,9 @@ async function startTrip(automation: any, deps: any, initialState: any, ctx: any
     }));
     if (!trip) return;
     summary.trip++;
+    // autoSettled：出发撞 1049003 时服务层已自动补领上一趟结算并重发成功。
+    if (trip.autoSettled)
+        tlog('出发前发现上一趟游历结算未领，已自动领取并重新出发', 'success', { action: 'auto-settle', dogId: dog.id });
     tlog(`已出发：「${dog.name || dog.id}」带「${food.name || food.id}」×1${toy ? ` + 「${toy.name || toy.id}」×1` : '（无玩具库存，不带玩具）'}`, 'success', {
         action: 'place-item', dogId: dog.id, foodId: food.id, toyId: toy ? toy.id : '',
     });
@@ -438,7 +469,7 @@ async function startTrip(automation: any, deps: any, initialState: any, ctx: any
     const guard = rankTravelDogs(effectiveDogs(after))
         .find((row: any) => canGuard(row, dog.id));
     if (!guard) {
-        skip('no-guard', '出发后没有其他空闲宠物犬可看守');
+        skip('no-guard', '出发后没有可看护的宠物犬（其它狗都在旅行或疲劳中，或只有这一只）');
         return;
     }
     const deployed = await run('启用另一条宠物犬看护', 'deploy-guard', () => deps.deployTravelDog(guard.id));

@@ -58,6 +58,27 @@ test('WorkerApiDispatcher reports unknown methods without falling through', asyn
     assert.equal(sent[0].id, 'unknown');
 });
 
+test('面板只读接口跳过自动化互斥队列，写操作仍然排队', async () => {
+    const { dispatcher, sent, state } = createDispatcher({
+        getSchedulerRegistrySnapshot: () => [{ name: 'farm' }],
+        services: { runFarmOperation: async () => ({ ok: true }) },
+    });
+    await dispatcher.handle({ id: 'read', method: 'getSchedulers', args: [] });
+    assert.deepEqual(state.locks, [], '只读请求不该等后台自动化长任务');
+    assert.deepEqual(sent[0].result, [{ name: 'farm' }]);
+    await dispatcher.handle({ id: 'write', method: 'doFarmOp', args: ['harvest'] });
+    assert.deepEqual(state.locks, ['api:doFarmOp']);
+});
+
+test('只读白名单里的每个方法都有分发分支', () => {
+    const source = fs.readFileSync(path.resolve(__dirname, '../src/core/worker-api.ts'), 'utf8');
+    const block = source.slice(source.indexOf('const READ_ONLY_PANEL_METHODS'), source.indexOf('export interface'));
+    const names = [...block.matchAll(/'([A-Za-z][A-Za-z0-9_]+)'/g)].map(match => match[1]);
+    assert.ok(names.length >= 50, '白名单应覆盖主要面板只读接口');
+    for (const name of names)
+        assert.ok(source.includes(`case '${name}'`), `${name} 没有分发分支`);
+});
+
 test('all dispatcher cases terminate before the next case', () => {
     const source = fs.readFileSync(path.resolve(__dirname, '../src/core/worker-api.ts'), 'utf8').split(/\r?\n/);
     const unterminated = [];

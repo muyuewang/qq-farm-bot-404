@@ -1,4 +1,5 @@
 import catalog from '../../activity-data/travel-2026122501.json';
+const { logWarn } = require('../../utils/utils');
 
 export {};
 
@@ -65,6 +66,9 @@ const FRIEND_STATE = {
 
 /** 出发后 60 分钟内可邀请同游：配置 TravelBase.invite_minutes=60，界面从 59:48 开始倒数。 */
 const INVITE_WINDOW_SEC = 3600;
+
+/** 邀请列表读失败后的重试节奏：网关繁忙窗口实测能持续 1 秒以上，按 400ms / 800ms 退避。 */
+const INVITES_RETRY_DELAYS = [0, 400, 800];
 
 const cardById: Map<string, any> = new Map((catalog.cards || []).map((card: any) => [String(card.id), card]));
 const cityById: Map<string, any> = new Map((catalog.cities || []).map((city: any) => [String(city.city_id), city]));
@@ -144,11 +148,75 @@ function createTravelService(deps: any) {
         return Buffer.from(bytes);
     }
 
-    async function rpc(method: string, typeName: string, replyName: string, input: any = {}): Promise<any> {
+    /**
+     * 宽松解析回包：网关 error_code=0 就说明服务端已受理并落账，回包解不开只是本地
+     * schema 与实际回包不一致，不能再当成「操作失败」。
+     *
+     * 老版 protobufjs（游戏客户端内置）遇到未知字段长度越界时直接跳过，本项目用的
+     * protobufjs 8 的 Reader.skip 会抛 index out of range。BuyGoods 线上回包实测固定
+     * 2 字节 `42 0a`：field 8/wire 2 声明 10 字节却没有 payload，游戏端按空回包处理。
+     * 这里手工按 proto 字段表解析，取到越界前的全部合法字段，行为与游戏客户端一致。
+     */
+    function tolerantDecodeReply(type: any, raw: Buffer): any {
+        const fields: Record<string, any> = type?.fields || {};
+        const byId: Record<string, any> = type?.fieldsById || {};
+        const out: Record<string, any> = {};
+        for (const def of Object.values(fields)) if ((def as any).repeated) out[(def as any).name] = [];
+        function varint(pos: number): { value: bigint; next: number } {
+            let value = 0n, shift = 0n, p = pos;
+            while (p < raw.length && shift < 70n) {
+                const byte = raw[p++];
+                value |= BigInt(byte & 0x7f) << shift;
+                if ((byte & 0x80) === 0) return { value, next: p };
+                shift += 7n;
+            }
+            throw new Error('malformed varint');
+        }
+        let pos = 0;
+        while (pos < raw.length) {
+            const tag = varint(pos);
+            pos = tag.next;
+            const field = Number(tag.value >> 3n);
+            const wire = Number(tag.value & 7n);
+            const def = byId[String(field)];
+            if (wire === 0) {
+                const value = varint(pos);
+                pos = value.next;
+                if (def && !def.resolvedType && def.type !== 'string' && def.type !== 'bytes')
+                    out[def.name] = Number(value.value);
+                continue;
+            }
+            if (wire === 5) { pos += 4; if (pos > raw.length) break; continue; }
+            if (wire === 1) { pos += 8; if (pos > raw.length) break; continue; }
+            if (wire !== 2) break;
+            const size = varint(pos);
+            pos = size.next;
+            const end = pos + Number(size.value);
+            if (end > raw.length) break; // 老版 protobufjs 行为：越界即终止，已读字段保留
+            const payload = raw.subarray(pos, end);
+            pos = end;
+            if (!def) continue;
+            if (def.resolvedType) {
+                const nested = def.resolvedType.decode(payload);
+                if (def.repeated) out[def.name].push(nested);
+                else out[def.name] = nested;
+            } else if (def.type === 'string') {
+                out[def.name] = payload.toString('utf8');
+            } else if (def.type === 'bytes') {
+                out[def.name] = payload;
+            }
+        }
+        return out;
+    }
+
+    async function rpc(method: string, typeName: string, replyName: string, input: any = {},
+        tolerantDecode = false, suppressBusyWarn = false): Promise<any> {
         const type = types[typeName];
         if (!type) fail(`协议类型缺失: ${typeName}`, 'TRAVEL_PROTO_MISSING');
         const request = type.encode(type.fromObject(input)).finish();
-        const { body, meta } = await sendMsgAsync(TRAVEL_SERVICE, method, Buffer.from(request));
+        // 1000032 是网关限流，readInvites 会自己退避重试；让网关别把每次尝试都打成 warn。
+        const options = suppressBusyWarn ? { expectedErrorCodes: [1000032] } : undefined;
+        const { body, meta } = await sendMsgAsync(TRAVEL_SERVICE, method, Buffer.from(request), options);
         const errorCode = Number(meta?.error_code ?? 0);
         if (errorCode !== 0) {
             const detail = String(meta?.error_message || '');
@@ -156,7 +224,22 @@ function createTravelService(deps: any) {
         }
         const replyType = types[replyName];
         if (!replyType) fail(`协议类型缺失: ${replyName}`, 'TRAVEL_PROTO_MISSING');
-        return replyType.decode(body);
+        try {
+            return replyType.decode(body);
+        } catch (error: any) {
+            if (!tolerantDecode) throw error;
+            const raw = Buffer.isBuffer(body) ? body : Buffer.from(body || []);
+            let decoded: any;
+            try {
+                decoded = tolerantDecodeReply(replyType, raw);
+            } catch {
+                decoded = { __decodeFailed: true };
+            }
+            logWarn('活动', `${method} 回包含未知字段/越界，按宽松解析返回：len=${raw.length} head=${raw.subarray(0, 32).toString('hex')} fields=${Object.keys(decoded).length} ${error?.message || error}`, {
+                module: 'activity', event: '宠物旅行回包解码', result: 'tolerated', method,
+            });
+            return decoded;
+        }
     }
 
     function plainReply(reply: any): any {
@@ -367,16 +450,38 @@ function createTravelService(deps: any) {
      *   - status=0 表示这一程已结算完，不能再领；
      *   - 已领过的结算单标识（claimedSettleKeys）不再判待领，服务端丢标记也稳。
      */
+    /** 是否还有行程在路上：狗状态 state=2 是权威判据，出发/结束时刻做兜底。 */
+    function journeyInProgress(data: any): boolean {
+        const trip = data?.trip || {};
+        const states = Array.isArray(trip.dog_states) ? trip.dog_states : [];
+        if (states.some((slot: any) => num(slot.state) === 2)) return true;
+        const begin = Number(str(trip.begin_time) || 0) || Number(str(trip.field_3) || 0);
+        const end = Number(str(trip.end_time) || 0) || Number(str(trip.field_4) || 0);
+        if (begin <= 0 || end <= 0) return false;
+        // 刚出发的几秒内 end_time 可能还没填（回包里 begin==end），必须算「在路上」，
+        // 否则会被判成待结算，反而挡住下一次出发。
+        if (end <= begin) return true;
+        return end > getServerTimeSec();
+    }
+
+    /**
+     * 结算待领判据（实网复核）：
+     *  - settle.field_1 的 0x65 是「已领」硬标记；status<=0 表示这一程已结算完；
+     *  - 行程还在路上时 status 同样 >0，但不能领；
+     *  - cities 非空时按已领集合比对；**cities 整段不下发**时（2026-12-12 实测归家待结算
+     *    就是这个形态），只要 status>0 且没有狗在路上，就是有一份待领结算。
+     *    只认 cities 会漏判 → 页面不显示「领取」、PlaceItem 被 1049003 拒绝，一天天卡死。
+     */
     function settleIsPending(data: any): boolean {
         const settle = data?.settle;
-        if (!settle || typeof settle !== 'object') return false;
-        const cities = Array.isArray(settle.cities) ? settle.cities : [];
-        if (!cities.length) return false;
-        if (num(data?.status) <= 0) return false;
-        const flag = settle.field_1;
+        const cities = Array.isArray(settle?.cities) ? settle.cities : [];
+        const flag = settle?.field_1;
         const flagLen = flag == null ? 0 : Number(flag.length || 0);
         if (flagLen > 0) return false;
-        return !claimedSettleKeys.has(settleKey(data));
+        if (num(data?.status) <= 0) return false;
+        if (journeyInProgress(data)) return false;
+        if (cities.length) return !claimedSettleKeys.has(settleKey(data));
+        return true;
     }
 
     function tripDto(data: any) {
@@ -528,6 +633,8 @@ function createTravelService(deps: any) {
             avatar: String(friend.avatar || ''),
             level: num(friend.level) || 0,
             state,
+            /** 已向该好友发出邀请、对方还没处理（TravelInvite.field 2 = 1），与 state 无关。 */
+            pending: num(row?.pending) === 1,
             beginTime,
             endTime,
             // 界面「旅行中 2时44分」显示的是已经过去的时长，不是剩余时间：
@@ -569,14 +676,43 @@ function createTravelService(deps: any) {
         return data;
     }
 
+    /**
+     * 读邀请列表要串行，失败后按 400ms / 800ms 退避重试。
+     *
+     * 实测：刚发完邀请紧接着刷新面板，服务端整段回 `code=1000032 网络繁忙，请稍候再试。`，
+     * 旧实现用 Promise.allSettled 把失败静默当空数组，界面就成了「好友 0」，隔两秒手工刷新又全回来。
+     * 读不到要返回 degraded 标记，由前端沿用上一次的名单，不能把空当权威。
+     */
     async function readInvites() {
-        const [sent, received] = await Promise.allSettled([
-            rpc('ListSentInvites', 'TravelListSentInvitesReply', 'TravelListSentInvitesReply'),
-            rpc('ListReceivedInvites', 'TravelListReceivedInvitesReply', 'TravelListReceivedInvitesReply'),
-        ]);
+        const request = async (method: string, type: string) => {
+            let lastError: any = null;
+            // 测试可注入 invitesRetryDelays=[0,0,0] 免等待；生产走 400ms / 800ms 退避。
+            const delays = Array.isArray(deps?.invitesRetryDelays) ? deps.invitesRetryDelays : INVITES_RETRY_DELAYS;
+            for (let attempt = 0; attempt < delays.length; attempt++) {
+                const delay = delays[attempt];
+                if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+                try {
+                    return await rpc(method, type, type, {}, false, true);
+                } catch (error: any) {
+                    lastError = error;
+                    // 只对网关繁忙 / 超时类重试，参数类错误重试也不会变。
+                    if (!/1000032|网络繁忙|busy|timeout|超时/i.test(String(error?.message || '')))
+                        throw error;
+                }
+            }
+            throw lastError;
+        };
+        let degraded = false;
+        let sentReply: any = null;
+        let receivedReply: any = null;
+        // 串行发：网关对同一账号的并发读取很敏感，两个列表一起发会互相挤掉。
+        try { sentReply = await request('ListSentInvites', 'TravelListSentInvitesReply'); }
+        catch { degraded = true; }
+        try { receivedReply = await request('ListReceivedInvites', 'TravelListReceivedInvitesReply'); }
+        catch { degraded = true; }
         // 注意两份回包结构不同：sent 是 {friend, state, begin, end}，received 是扁平字段。
-        const sentList = sent.status === 'fulfilled' ? (sent.value?.invites || []).map(inviteDto) : [];
-        const receivedList = received.status === 'fulfilled' ? (received.value?.invites || []).map(receivedDto) : [];
+        const sentList = (sentReply?.invites || []).map(inviteDto);
+        const receivedList = (receivedReply?.invites || []).map(receivedDto);
         // 可邀请的排前面，已同行次之，好友旅行中的垫底（与客户端列表顺序一致）
         const rank: Record<number, number> = {
             [FRIEND_STATE.INVITABLE]: 0,
@@ -585,7 +721,11 @@ function createTravelService(deps: any) {
             [FRIEND_STATE.FATIGUED]: 3,
         };
         sentList.sort((a: any, b: any) => (rank[a.state] ?? 9) - (rank[b.state] ?? 9));
-        return { sent: sentList, received: receivedList };
+        if (degraded)
+            logWarn('活动', '同游邀请列表读取降级：网关限流，已保留上次名单', {
+                module: 'activity', event: '宠物旅行邀请列表', result: 'degraded',
+            });
+        return { sent: sentList, received: receivedList, degraded };
     }
 
     async function getTravelActivity() {
@@ -613,21 +753,19 @@ function createTravelService(deps: any) {
             (data?.trip?.owned_dogs || []).map((slot: any) => [str(slot.dog_id), Number(str(slot.state) || 0)] as [string, number]),
         );
         /**
-         * 同行好友：TravelData.field 11 是 repeated {uid,nickname,avatar,flag}
-         * （2026-12-11「信.har」实测 {1:1224669173, 2:"非仙", 3:头像, 4:1}），人数 = 列表长度。
-         * 服务端不发名单的旧场景，再从 ListSentInvites 的 state=6 行兜底。
+         * 同行好友：只认 GetTravelInfo 实时下发的 TravelData.field 11
+         * （repeated {uid,nickname,avatar,flag}，2026-12-11「信.har」实测 {1:1224669173, 2:"非仙", 3:头像, 4:1}）。
+         * 它是**当前行程**的同行名单且双向生效（你邀请被接受 / 别人邀请你被接受都会进这里）。
+         * 不能拿 ListSentInvites 的 state=6 行兜底——那是好友列表里的持久结伴标记，
+         * 单人出行时会把历史结伴好友误展示成本次同行者。
          */
-        const wireCompanions = (data?.companions || [])
+        const companions = (data?.companions || [])
             .map((row: any) => ({
                 uid: str(row.uid),
                 nickname: String(row.nickname || ''),
                 avatar: String(row.avatar || ''),
             }))
             .filter((row: any) => row.uid && row.uid !== '0');
-        const sentCompanions = (invites.sent || [])
-            .filter((row: any) => Number(row.state) === FRIEND_STATE.COMPANION)
-            .map((row: any) => ({ uid: row.uid, nickname: row.nickname, avatar: row.avatar }));
-        const companions = wireCompanions.length ? wireCompanions : sentCompanions;
         const companionCount = companions.length;
         // 宠物游历等级：basic.field 1 = 等级、field 2 = 当前等级内的经验（结算 259 经验后 1→2、余 59）。
         const level = Math.max(1, num(data?.basic?.level) || 1);
@@ -786,7 +924,7 @@ function createTravelService(deps: any) {
             })),
             invites: {
                 ...invites,
-                /** 正在同游的好友（TravelData.field 11，兜底用 ListSentInvites state=6） */
+                /** 正在同游的好友（只认 GetTravelInfo 实时下发的 TravelData.field 11） */
                 companions,
                 inviteCode: String(data?.invite_code || ''),
                 companionCount,
@@ -844,16 +982,38 @@ function createTravelService(deps: any) {
             fail('同游好友 uid 无效', 'TRAVEL_INPUT_INVALID');
         if (companionUid && !inviteCode)
             fail('同游出发缺少邀请码', 'TRAVEL_INPUT_INVALID');
+        // 1049003 兜底时要用同一份行囊原样重发，所以单独抽出来。
+        const sendPlace = () => rpc('PlaceItem', 'TravelPlaceItemRequest', 'TravelPlaceItemReply', {
+            food: { id: picking.foodId, count: picking.foodCount },
+            // 没玩具就不发这个子消息：proto3 会省略 undefined，服务端按空行囊位处理。
+            toy: picking.toyId ? { id: picking.toyId, count: picking.toyCount } : undefined,
+            dog_id: picking.dogId,
+            companion_uid: companionUid || 0,
+            companion_flag: companionUid ? 1 : 0,
+            invite_code: companionUid ? inviteCode : '',
+        });
         return serializeMutation(async () => {
-            const reply = await rpc('PlaceItem', 'TravelPlaceItemRequest', 'TravelPlaceItemReply', {
-                food: { id: picking.foodId, count: picking.foodCount },
-                // 没玩具就不发这个子消息：proto3 会省略 undefined，服务端按空行囊位处理。
-                toy: picking.toyId ? { id: picking.toyId, count: picking.toyCount } : undefined,
-                dog_id: picking.dogId,
-                companion_uid: companionUid || 0,
-                companion_flag: companionUid ? 1 : 0,
-                invite_code: companionUid ? inviteCode : '',
-            });
+            let reply: any;
+            let autoSettled = false;
+            try {
+                reply = await sendPlace();
+            } catch (error: any) {
+                // 1049003「当前不能调整行囊」实网就是「上一趟游历结算没领」：
+                // 补领一次结算，领到了就用同一份行囊原样重发，不用用户自己去点「领取」。
+                // 不能调 claimTravelSettle()：它也走 serializeMutation，在本次临界区内会互相排死。
+                if (!/code=1049003/.test(String(error?.message || '')))
+                    throw error;
+                const claim = await claimSettleOnce();
+                if (!claim.claimed) throw error;
+                autoSettled = true;
+                try {
+                    reply = await sendPlace();
+                } catch (retryError: any) {
+                    if (/code=1049003/.test(String(retryError?.message || '')))
+                        fail('上一趟行程的游历结算还没领取，领取后再出发', 'TRAVEL_SETTLE_PENDING');
+                    throw retryError;
+                }
+            }
             const data = plainReply(reply);
             // TravelData.status（field 3）是行程序号不是状态枚举：第 1 次旅行中=1、
             // 领完结算=0、第 2 次出发=2。拿它判成败会把一天内的第 2 次出发
@@ -866,16 +1026,18 @@ function createTravelService(deps: any) {
                 || (Array.isArray(trip.dog_states)
                     && trip.dog_states.some((slot: any) => num(slot?.state) === 2));
             if (!departed) fail('出发未被服务端接受，请刷新后重试', 'TRAVEL_REJECTED');
-            return tripDto(data);
+            const dto = tripDto(data);
+            // autoSettled：出发途中自动补领了上一趟结算，前端/自动化据此换一句提示。
+            return autoSettled ? { ...dto, autoSettled: true } : dto;
         });
     }
 
     /** 回读已发邀请列表里某 uid 的行（SendInvite 异常回包时核实邀请是否实际已建立）。 */
-    async function findSentInvite(target: string): Promise<{ state: number } | null> {
+    async function findSentInvite(target: string): Promise<{ state: number, pending: boolean } | null> {
         try {
             const reply = await rpc('ListSentInvites', 'TravelListSentInvitesReply', 'TravelListSentInvitesReply');
             const row = (reply?.invites || []).find((item: any) => str(item?.friend?.uid) === target);
-            return row ? { state: num(row.state) || 0 } : null;
+            return row ? { state: num(row.state) || 0, pending: num(row.pending) === 1 } : null;
         } catch {
             return null;
         }
@@ -890,17 +1052,24 @@ function createTravelService(deps: any) {
             });
             const status = num(reply?.status);
             // status=1 是唯一抓包确认的成功样本（{1:1, 2:30, 3:uuid}）。
-            // status=3 的语义没有实证（FRIEND_STATE 里 3=好友旅行中，也可能是重复邀请），
-            // 按 PlaceItem 的教训不能凭单一字段判死：回读邀请列表核实邀请是否实际已建立。
+            // status=3/4 的语义没有实证，按 PlaceItem 的教训不能凭单一字段判死：
+            // 回读邀请列表，用「待响应标记 pending」或「已结伴 state=6」核实邀请是否实际已建立。
             if (status !== 1) {
                 const row = await findSentInvite(target);
-                // state=2 不在已知枚举（1/3/4/6）里，按「邀请已发出待响应」理解；6=已同行。
-                if (row && (row.state === 2 || row.state === FRIEND_STATE.COMPANION)) {
+                if (row && row.pending) {
                     return {
                         status,
                         expireMinutes: num(reply?.expire_minutes) || 0,
                         inviteCode: String(reply?.invite_code || ''),
-                        note: '邀请已在等待对方响应',
+                        note: '邀请已发出，等待好友响应',
+                    };
+                }
+                if (row && row.state === FRIEND_STATE.COMPANION) {
+                    return {
+                        status,
+                        expireMinutes: num(reply?.expire_minutes) || 0,
+                        inviteCode: String(reply?.invite_code || ''),
+                        note: '该好友已是你的结伴好友，本活动内无需重复邀请',
                     };
                 }
                 fail(`邀请未被服务端接受（status=${status}${row ? `，好友当前状态 ${row.state}` : ''}）`, 'TRAVEL_REJECTED');
@@ -1093,22 +1262,38 @@ function createTravelService(deps: any) {
      */
     async function claimTravelSettle() {
         return serializeMutation(async () => {
-            let reply: any;
-            try {
-                reply = await rpc('ClaimSettle', 'TravelClaimSettleRequest', 'TravelClaimSettleReply', {});
-            } catch (error: any) {
-                const text = String(error?.message || error || '');
-                if (!/1049013|没有可领取的结算/.test(text)) throw error;
-                let data: any = null;
-                try { data = plainReply(await readInfo()); }
-                catch { /* 读状态失败也不影响后续按 status / 缓存判定 */ }
-                if (data) markSettleClaimed(data);
-                return { ok: true, alreadyClaimed: true, trip: data ? tripDto(data) : null };
-            }
-            const data = plainReply(reply);
-            markSettleClaimed(data);
-            return { ok: true, trip: tripDto(data) };
+            const result = await claimSettleOnce();
+            // 对外沿用旧语义：1049013（没有可领）也算 ok，只是标记 alreadyClaimed，
+            // 让自动化不再每轮重复领；是否真的解锁了行囊看 claimed。
+            return result.claimed
+                ? { ok: true, trip: result.trip }
+                : { ok: true, alreadyClaimed: true, trip: result.trip };
         });
+    }
+
+    /**
+     * 领取一次游历结算（**不串行**）。
+     *
+     * 单独拆出来是给 placeItem 用的：placeItem 已在自己那格 mutation 临界区里，
+     * 若改调 claimTravelSettle() 会再进一次 serializeMutation，两次请求互相排队即死锁。
+     * claimed=false 表示回 1049013「没有可领取的结算」——行囊依旧锁着，重发出发也没意义。
+     */
+    async function claimSettleOnce(): Promise<{ claimed: boolean, trip: any }> {
+        let reply: any;
+        try {
+            reply = await rpc('ClaimSettle', 'TravelClaimSettleRequest', 'TravelClaimSettleReply', {});
+        } catch (error: any) {
+            const text = String(error?.message || error || '');
+            if (!/1049013|没有可领取的结算/.test(text)) throw error;
+            let data: any = null;
+            try { data = plainReply(await readInfo()); }
+            catch { /* 读状态失败也不影响后续按 status / 缓存判定 */ }
+            if (data) markSettleClaimed(data);
+            return { claimed: false, trip: data ? tripDto(data) : null };
+        }
+        const data = plainReply(reply);
+        markSettleClaimed(data);
+        return { claimed: true, trip: tripDto(data) };
     }
 
     /**
@@ -1118,6 +1303,10 @@ function createTravelService(deps: any) {
      * = {goods_id: 30001, num: 1}；回包 goods 里仍是同一商品，get_items /
      * cost_items 分别给出获得的食物与消耗的货币。goods_id 取 Goods.id，
      * 与 TravelFoodEntry.entry_id 一致；单次上限来自 Goods.one_buy_count。
+     *
+     * error_code=0 但回包按 BuyGoodsReply 解码抛 `index out of range` 时（线上实测，
+     * 刷新后食物确实到账），说明回包结构与本地 schema 不一致：以网关错误码为准，
+     * 回包解不开只标记 decodeFailed，由前端刷新后的库存兜底，不能当购买失败中断自动化。
      */
     async function buyTravelFood(goodsIdInput: unknown, countInput: unknown) {
         const goodsId = str(goodsIdInput);
@@ -1132,13 +1321,15 @@ function createTravelService(deps: any) {
             const reply = await rpc('BuyGoods', 'BuyGoodsRequest', 'BuyGoodsReply', {
                 goods_id: Number(goodsId),
                 num: count,
-            });
+            }, true);
+            const decodeFailed = reply?.__decodeFailed === true;
             return {
                 ok: true,
                 goodsId,
                 count,
-                gained: (reply?.get_items || []).map((item: any) => itemDto(item)),
-                cost: (reply?.cost_items || []).map((item: any) => itemDto(item)),
+                decodeFailed,
+                gained: decodeFailed ? [] : (reply?.get_items || []).map((item: any) => itemDto(item)),
+                cost: decodeFailed ? [] : (reply?.cost_items || []).map((item: any) => itemDto(item)),
             };
         });
     }

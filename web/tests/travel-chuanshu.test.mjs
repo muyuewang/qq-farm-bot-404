@@ -34,6 +34,7 @@ const PATHS = [
   'web/public/activity-assets/chuanshu/',
   'web/src/components/activity/ChuanShuActivityPanel.vue',
   'web/src/components/activity/gameplays/',
+  'web/src/components/activity/gameplays/chuanshu/ChuanshuMemoryTab.vue',
   'web/src/components/pet/',
   'web/src/components/settings/AccountFeatureSettings.vue',
   'web/src/constants/activity-windows.ts',
@@ -171,6 +172,29 @@ test('令牌别名覆盖旅行组件用到的全部 --ui-* 变量', () => {
   for (const name of used) {
     assert.match(tokens, new RegExp(`${name}:\\s*`), `令牌层缺少 ${name}`)
   }
+})
+
+test('出发页交互：看护条件、收回确认、邀请待响应与降级名单', () => {
+  const trip = source('web/src/components/activity/gameplays/chuanshu/ChuanshuTripTab.vue')
+  // 休息中的狗仍能点看护；只有选中的正是看家那只时才弹收回确认
+  assert.match(trip, /休息中的狗也能 DeployDog 看家/)
+  assert.match(trip, /guardDog\.value && guardDog\.value\.id === dogId\.value/)
+  assert.match(trip, /const companionCount = computed\(\(\) => mates\.value\.length\)/)
+  assert.match(trip, /v-else-if="row\.pending"/)
+  assert.match(trip, /person__state--pending/)
+  const store = source('web/src/stores/travel.ts')
+  assert.match(store, /next\.invites\?\.degraded/)
+  assert.match(store, /result\?\.autoSettled/)
+  assert.match(store, /pending: boolean/)
+})
+
+test('明信片碎片文案说清「通用碎片」与解锁成本', () => {
+  const memory = source('web/src/components/activity/gameplays/chuanshu/ChuanshuMemoryTab.vue')
+  assert.ok(memory.includes('需 ${card.cost} 碎片'))
+  assert.ok(memory.includes('持有 {{ fragmentCount }}'))
+  assert.ok(memory.includes('通用碎片，所有明信片共用'))
+  assert.ok(memory.includes('v-if="!pickedCard.owned" class="frag"'))
+  assert.ok(!memory.includes('×{{ row.count }}'), '好友持卡人数不再展示误导性的张数')
 })
 
 test('素材清单、本地文件与 sha256 逐一对应', () => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TravelActivityDto, TravelDogDto, TravelFoodDto, TravelInviteDto, TravelLetterLogDto } from '@/stores/travel'
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { GRAY_FILTER, travelAsset } from './assets'
+import { travelAsset } from './assets'
 
 const props = defineProps<{
   activity: TravelActivityDto | null
@@ -75,15 +75,14 @@ const restingDog = computed(() => dogs.value.find(dog => isResting(dog) && !dog.
 const runningDogName = computed(() => runningDog.value?.name || trip.value?.dogName || '宠物')
 /** 顶部标题与副标题：直接说清「哪只狗在旅行/在家」，不再出现 90002 这种编号 */
 /**
- * 同行好友：服务端只给人数（TravelData 11.4），名单来自 ListSentInvites 的 state=6 行。
- * 接受邀请的一方常常没有 sent 行，这时只显示「同行中 N 人」。
+ * 同行好友：只认服务端实时下发的当前行程同行名单（TravelData.field 11），双向生效。
+ * 不用好友列表（ListSentInvites）兜底：state=6 是持久结伴标记，单人出行时会误展示。
  */
 const mates = computed(() => props.activity?.invites?.companions ?? [])
-const companionCount = computed(() => props.activity?.invites?.companionCount ?? 0)
-/** 结伴出发：人数 > 0 就算，名单缺失也不影响判断 */
-const isCoop = computed(() => companionCount.value > 0 || mates.value.length > 0)
+const companionCount = computed(() => mates.value.length)
+/** 结伴出发：本次行程的实时同行名单非空才算 */
+const isCoop = computed(() => mates.value.length > 0)
 const crewLabel = computed(() => isCoop.value ? '同行中' : '旅行中')
-const missingMates = computed(() => Math.max(0, companionCount.value - mates.value.length))
 
 /** 未出行时「宠物」栏显示当前选中的那只，出行中显示真正在路上的那只 */
 const selectedDogName = computed(() => dogs.value.find(dog => dog.id === dogId.value)?.name || '—')
@@ -285,7 +284,8 @@ const guardDog = computed(() => {
 function canGuard(dog: TravelDogDto): boolean {
   if (!dog || !dog.unlocked)
     return false
-  if (dog.guarding || dog.busy || isResting(dog) || dog.fatigued)
+  // 实网验证：休息中的狗也能 DeployDog 看家，「不能出游」不等于「不能看护」
+  if (dog.guarding || dog.busy || dog.fatigued)
     return false
   return !guardDog.value
 }
@@ -447,16 +447,24 @@ const VISIBLE_LIMIT = 8
 
 /**
  * 好友状态位：实测 ListSentInvites 的 entry.field 5。
- * 1 可邀请 / 3 好友旅行中 / 4 疲劳中 / 6 已同行（客户端没有静态枚举表，文案硬编码）。
+ * 1 可邀请 / 3 好友旅行中 / 4 疲劳中 / 6 已结伴（客户端没有静态枚举表，文案硬编码）。
+ * 6 不等于「本次行程正在同游」：它是持久结伴关系，是否同行只认实时名单（field 11）。
  */
 const FRIEND_STATE = { INVITABLE: 1, TRAVELING: 3, FATIGUED: 4, COMPANION: 6 }
 
-function inviteState(state: number) {
-  if (state === FRIEND_STATE.COMPANION)
-    return '已同行'
-  if (state === FRIEND_STATE.TRAVELING)
+/** 该好友是否真的在本次行程的实时同行名单里。 */
+function isMate(uid: string | number) {
+  return mates.value.some(mate => String(mate.uid) === String(uid))
+}
+
+function inviteState(row: TravelInviteDto) {
+  if (row.pending)
+    return '已邀请'
+  if (row.state === FRIEND_STATE.COMPANION)
+    return isMate(row.uid) ? '同行中' : '已结伴'
+  if (row.state === FRIEND_STATE.TRAVELING)
     return '旅行中'
-  if (state === FRIEND_STATE.FATIGUED)
+  if (row.state === FRIEND_STATE.FATIGUED)
     return '疲劳中'
   return '不可邀请'
 }
@@ -536,8 +544,10 @@ function submitPlace() {
   // 玩具是可选行囊位：没库存时允许不带玩具出发（与自动化的选法一致）
   if (!foodId.value || !dogId.value || running.value || settlePending.value)
     return
-  // 守护与旅行互斥：有狗在看家时必须先收回，否则服务端会直接拒绝
-  if (guardDog.value) {
+  // 守护与旅行只对**同一只狗**互斥：选了别的空闲狗就直接出发，
+  // 不必因为农场有任意一只守护狗就打断用户问「是否收回」。
+  // 保留这个分支是给数据陈旧兜底：刚启用看护、界面还没刷到时下拉里可能仍选中它。
+  if (guardDog.value && guardDog.value.id === dogId.value) {
     recallAsk.value = true
     return
   }
@@ -620,7 +630,6 @@ function submitInvite() {
             <img v-if="mate.avatar" :src="mate.avatar" alt="">
             <template v-else>{{ (mate.nickname || '友').slice(0, 1) }}</template>
           </span>
-          <span v-if="missingMates > 0" class="crew__more">+{{ missingMates }}</span>
         </span>
         <span class="crew__who">{{ isCoop ? `我 + ${companionCount} 位好友` : '只有我' }}</span>
       </div>
@@ -836,7 +845,7 @@ function submitInvite() {
       <div class="field">
         <div class="field__head">
           <span class="field__title">宠物犬<em>必选</em></span>
-          <span class="field__hint">空闲狗可点「看护」启用；守护中要先收回才能出游</span>
+          <span class="field__hint">能出游的狗带「加快」加成；休息中的狗也能点「看护」，守护中的要先收回才能出游</span>
         </div>
 
         <div v-if="guardDog" class="guardbar">
@@ -857,7 +866,11 @@ function submitInvite() {
             class="pick pick--dog"
             :class="[
               `pick--${dogTone(dog)}`,
-              { 'pick--on': dogId === dog.id && !dogBlocked(dog).value },
+              {
+                'pick--on': dogId === dog.id && !dogBlocked(dog).value,
+                // 这张卡上有可执行动作（收回 / 启用看护）：按钮用主色，别跟着卡片一起灰
+                'pick--action': dog.guarding || canGuard(dog),
+              },
             ]"
             role="button"
             :tabindex="dogBlocked(dog).value ? -1 : 0"
@@ -870,7 +883,6 @@ function submitInvite() {
                 :src="travelAsset(dog.image)"
                 alt=""
                 loading="lazy"
-                :style="dog.unlocked ? null : { filter: GRAY_FILTER }"
               >
               <span v-else class="pick__art-text">{{ dog.name.slice(0, 1) }}</span>
             </span>
@@ -1078,7 +1090,7 @@ function submitInvite() {
                   </small>
                 </div>
                 <button
-                  v-if="row.state === FRIEND_STATE.INVITABLE"
+                  v-if="row.state === FRIEND_STATE.INVITABLE && !row.pending"
                   type="button"
                   class="mini mini--primary mini--invite"
                   :disabled="inviteBlocked()"
@@ -1087,6 +1099,13 @@ function submitInvite() {
                 >
                   {{ busy.invite ? '邀请中…' : '邀请同游' }}
                 </button>
+                <span
+                  v-else-if="row.pending"
+                  class="person__state person__state--pending"
+                  title="邀请已发出，等待好友响应；对方接受后本次行程才会计入同行"
+                >
+                  已邀请
+                </span>
                 <span
                   v-else-if="row.state === FRIEND_STATE.TRAVELING"
                   class="person__state person__state--busy"
@@ -1100,8 +1119,12 @@ function submitInvite() {
                 >
                   疲劳中
                 </span>
-                <span v-else class="person__state person__state--done">
-                  {{ inviteState(row.state) }}
+                <span
+                  v-else
+                  class="person__state person__state--done"
+                  :title="isMate(row.uid) ? '正在与你同游本次行程' : '已接受过同游邀请，成为结伴好友，本活动内不可重复邀请'"
+                >
+                  {{ inviteState(row) }}
                 </span>
               </li>
             </ul>
@@ -1886,7 +1909,8 @@ function submitInvite() {
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
 }
-.pick:hover:not(:disabled):not(.pick--off) {
+/* 只有「能选中」的卡才给抬升反馈；未获得/休息/旅行中/守护中都不该看起来可点 */
+.pick:hover:not(.pick--off):not(.pick--lock):not(.pick--rest):not(.pick--trip):not(.pick--guard) {
   border-color: var(--ui-border-strong);
   transform: translateY(-1px);
 }
@@ -1895,26 +1919,62 @@ function submitInvite() {
   background: color-mix(in srgb, var(--chuanshu-accent-soft) 68%, var(--ui-surface-solid));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--chuanshu-accent) 18%, transparent);
 }
-.pick--off {
-  cursor: not-allowed;
-  background: var(--ui-surface-soft);
-}
-/* 没库存 / 未解锁：整卡灰掉，和游戏里一致的置灰态 */
-.pick--off .pick__art,
-.pick--off .pick__body {
-  filter: grayscale(1);
-  opacity: 0.55;
-}
 .pick__stock {
   color: var(--ui-muted);
 }
-/* 未获得：唯一使用灰图/灰字的态 */
-.pick--lock {
+
+/* ─── 不可选：全站一套灰阶 ─────────────────────────────────────────────
+   触发条件不同但视觉必须一致：未解锁（食物 Lv 不够）、无库存（玩具 0）、
+   未获得（狗没激活）、休息/疲劳（狗不能出游）。
+   以前是两套写法：物品卡用「浅底 + 实线边框 + 内容灰度」，狗卡（.pick--lock）
+   用「整卡 opacity .5 + 虚线边」，整卡降透明把边框一起吃掉。
+   现在统一成浅底 + 实线弱边框 + 灰图 + 弱化文字，整卡不降透明；
+   能点动的按钮由 .pick__guard 单独给实心主色，不跟着卡片变灰。 */
+.pick--off,
+.pick--lock,
+.pick--rest {
   cursor: not-allowed;
-  border-style: dashed;
+  background: var(--ui-surface-soft);
+  border: 1px solid var(--ui-border);
+  border-style: solid;
+  opacity: 1;
+  box-shadow: none;
+  transform: none;
 }
-.pick--lock .pick__body b {
+/* 图灰程度：彻底不可用 = 全灰；休息/疲劳仍能看护 = 轻灰，别做得像报废 */
+.pick--off .pick__art img,
+.pick--lock .pick__art img {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.pick--lock .pick__art img {
+  opacity: 0.45;
+}
+.pick--off .pick__art,
+.pick--lock .pick__art {
+  background: color-mix(in srgb, var(--ui-border) 30%, var(--ui-surface-soft));
+}
+/* 文字只弱化、不发糊：用 color 而不是整块 filter，徽章还得读得出来 */
+.pick--off .pick__body,
+.pick--lock .pick__body {
+  opacity: 0.75;
+}
+.pick--off .pick__body b,
+.pick--lock .pick__body b,
+.pick--off .pick__body small,
+.pick--lock .pick__body small {
   color: var(--ui-subtle);
+}
+/* 未获得的徽章也别留彩色，跟灰阶卡面统一；灰底上给白底+描边才看得清 */
+.pick--lock .pick__badges em,
+.pick--lock .pick__skills em {
+  filter: grayscale(1);
+  opacity: 0.85;
+}
+.pick--lock .badge--lock {
+  color: var(--ui-muted);
+  background: var(--ui-surface-solid);
+  border: 1px solid var(--ui-border);
 }
 /* 旅行中：蓝色，图片保持彩色 */
 .pick--trip {
@@ -1935,13 +1995,15 @@ function submitInvite() {
   border-color: color-mix(in srgb, #b4762b 44%, var(--ui-border));
   background: color-mix(in srgb, #b4762b 10%, var(--ui-surface-solid));
 }
-/* 待结算 / 疲劳：中性但不用灰图 */
-.pick--rest {
-  cursor: not-allowed;
-  background: var(--ui-surface-soft);
+/* 休息 / 疲劳：不能出游，但仍能「启用看护」。卡壳已跟不可选统一（灰底 + 实线），
+   这里只把图轻灰、正文保持正常对比 —— 倒计时要读得清，按钮也不能像禁用。 */
+.pick--rest .pick__art img {
+  filter: grayscale(0.72);
+  opacity: 0.78;
 }
-.pick--rest .pick__art {
-  opacity: 0.85;
+/* 卡上有可执行动作时，hover 用主色边框，提示「这里能操作」 */
+.pick--action:hover {
+  border-color: color-mix(in srgb, var(--chuanshu-accent) 42%, var(--ui-border));
 }
 .pick__art {
   position: relative;
@@ -2040,36 +2102,46 @@ function submitInvite() {
   color: var(--ui-subtle);
   background: var(--ui-surface-soft);
 }
-.pick__recall {
-  flex: none;
-  padding: 3px 9px;
-  border: 1px solid color-mix(in srgb, #b4762b 42%, transparent);
-  border-radius: 999px;
-  font-size: 10px;
-  color: #b4762b;
-  background: transparent;
-  cursor: pointer;
-}
-.pick__recall:hover:not(:disabled) {
-  background: color-mix(in srgb, #b4762b 12%, transparent);
-}
+/* 「收回 / 启用看护」是与卡片状态解耦的独立操作：默认主色实心，
+   卡片背景再暗也不会把按钮带灰 —— 把「状态灰」和「按钮灰」分开。 */
+.pick__recall,
 .pick__guard {
   flex: none;
-  padding: 3px 10px;
-  border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 46%, transparent);
+  padding: 4px 11px;
   border-radius: 999px;
   font-size: 10px;
-  color: var(--chuanshu-accent);
-  background: transparent;
+  font-weight: 600;
+  line-height: 16px;
   cursor: pointer;
+  transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, color 0.15s ease;
+}
+.pick__recall {
+  border: 1px solid color-mix(in srgb, #b4762b 52%, transparent);
+  color: #b4762b;
+  background: color-mix(in srgb, #b4762b 13%, var(--ui-surface-solid));
+}
+.pick__recall:hover:not(:disabled) {
+  background: color-mix(in srgb, #b4762b 22%, var(--ui-surface-solid));
+  box-shadow: 0 2px 8px color-mix(in srgb, #b4762b 24%, transparent);
+  transform: translateY(-1px);
+}
+.pick__guard {
+  border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 52%, transparent);
+  color: var(--chuanshu-accent);
+  background: color-mix(in srgb, var(--chuanshu-accent) 13%, var(--ui-surface-solid));
 }
 .pick__guard:hover:not(:disabled) {
-  background: var(--chuanshu-accent-soft);
+  background: color-mix(in srgb, var(--chuanshu-accent) 22%, var(--ui-surface-solid));
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--chuanshu-accent) 26%, transparent);
+  transform: translateY(-1px);
 }
 .pick__guard:disabled,
 .pick__recall:disabled {
   color: var(--ui-subtle);
   border-color: var(--ui-border);
+  background: var(--ui-surface-soft);
+  box-shadow: none;
+  transform: none;
   cursor: not-allowed;
 }
 .portion {
@@ -2416,6 +2488,16 @@ function submitInvite() {
 }
 .person__state--done {
   color: var(--ui-primary);
+}
+/* 已邀请待响应：和「可邀请」明显区分，提示邀请已发出但还没结伴 */
+.person__state--pending {
+  flex: none;
+  padding: 3px 9px;
+  border: 1px dashed var(--ui-border);
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: var(--ui-muted);
+  white-space: nowrap;
 }
 .person__state--busy {
   flex: none;

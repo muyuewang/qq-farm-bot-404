@@ -215,8 +215,10 @@ export interface TravelInviteDto {
   nickname: string
   avatar: string
   level: number
-  /** 1=可邀请 3=好友旅行中 6=已同行 */
+  /** 1=可邀请 3=好友旅行中 4=疲劳中 6=已结伴 */
   state: number
+  /** 我已发出邀请、对方还没处理（与 state 无关：待响应时 state 仍是 1） */
+  pending: boolean
   beginTime: number
   endTime: number
   /** 好友已旅行秒数（界面「旅行中 2时44分」= 该值，不是剩余时间） */
@@ -292,15 +294,17 @@ export interface TravelActivityDto {
     sent: TravelInviteDto[]
     received: TravelInviteDto[]
     inviteCode: string
-    /** 本次已结伴的同游人数（TravelData.field 11.4），>0 时不能再邀请 */
+    /** 本次行程的同行人数 = TravelData.field 11 实时名单长度 */
     companionCount: number
-    /** 正在同游的好友（ListSentInvites state=6 的行；接受方可能为空，只剩人数） */
+    /** 正在同游的好友（只认 GetTravelInfo 实时下发的 TravelData.field 11） */
     companions: Array<{ uid: string, nickname: string, avatar: string }>
     alreadyCompanion: boolean
     /** 出发后 60 分钟内可邀请 */
     inviteWindowSec: number
     inviteDeadline: number
     inviteOpen: boolean
+    /** 本次有邀请列表没读到（网关限流）：界面沿用上一次名单，别把空当权威 */
+    degraded?: boolean
   }
 }
 
@@ -406,7 +410,17 @@ export const useTravelStore = defineStore('travel', () => {
       } as any)
       if (version !== sequence)
         return false
-      activity.value = payload<TravelActivityDto>(response)
+      const next = payload<TravelActivityDto>(response)
+      // 网关限流时后端的 invites 是空数组，直接覆盖会让「好友」瞬间清零、要手工刷新才回来。
+      // degraded 且新名单为空时沿用同一账号上一次的名单，其它字段仍用新的。
+      const previous = activity.value
+      if (next.invites?.degraded && previous && loadedAccountId.value === id) {
+        if (!next.invites.sent.length)
+          next.invites.sent = previous.invites.sent
+        if (!next.invites.received.length)
+          next.invites.received = previous.invites.received
+      }
+      activity.value = next
       loadedAccountId.value = id
       letterLog.value = readLetterLog(id)
       return true
@@ -482,8 +496,13 @@ export const useTravelStore = defineStore('travel', () => {
         skipErrorToast: true,
       } as any)
       const extra = input.foodCount && input.foodCount > 1 ? `（${input.foodCount} 份食物）` : ''
-      toast.success(input.companionUid ? `已与好友结伴出发${extra}` : `已出发，宠物开始旅行${extra}`)
-      return payload<any>(response)
+      const result = payload<any>(response)
+      // autoSettled：撞到 1049003 时后端已自动补领上一趟游历结算并重发成功
+      if (result?.autoSettled)
+        toast.success(`已自动领取上一趟游历结算，宠物已出发${extra}`)
+      else
+        toast.success(input.companionUid ? `已与好友结伴出发${extra}` : `已出发，宠物开始旅行${extra}`)
+      return result
     }, () => load(id, true))
   }
 

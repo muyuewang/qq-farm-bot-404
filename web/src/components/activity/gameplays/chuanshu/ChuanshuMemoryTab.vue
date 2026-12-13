@@ -303,7 +303,7 @@ function stars(count: number) {
                 <span class="card__city">{{ card.city || '四川' }}</span>
                 <span class="card__stars-text">{{ stars(card.star) }}</span>
               </span>
-              <span class="card__state">{{ card.owned ? '已收录' : `碎片 ${card.cost}` }}</span>
+              <span class="card__state">{{ card.owned ? '已收录' : `需 ${card.cost} 碎片` }}</span>
             </div>
           </article>
           <div v-if="!cards.length" class="empty">
@@ -421,11 +421,16 @@ function stars(count: number) {
               {{ pickedCard.desc || '这张明信片还没有配文案。' }}
             </p>
 
-            <!-- 碎片进度：解锁这张卡要多少、现在有多少 -->
-            <div class="frag">
+            <!-- 碎片进度：碎片是「卡牌碎片·川蜀」这一种通用道具，任意卡共用；
+                 所以每张卡看到的是同一个持有数，左边写清「解锁这张卡要多少」。
+                 已收录的卡不再显示这一块——否则「持有 1 / 解锁需 20」会被读成这张卡还差多少。 -->
+            <div v-if="!pickedCard.owned" class="frag">
               <div class="frag__head">
-                <span>卡牌碎片 · 川蜀</span>
-                <b>{{ fragmentCount }}<i>/{{ pickedCard.cost || '—' }}</i></b>
+                <span>
+                  卡牌碎片 · 川蜀
+                  <i class="frag__hint">通用碎片，所有明信片共用</i>
+                </span>
+                <b>持有 {{ fragmentCount }}<i> / 解锁需 {{ pickedCard.cost || '—' }}</i></b>
               </div>
               <div class="frag__bar">
                 <i :style="{ width: `${fragPercent(pickedCard)}%` }" :class="{ 'frag__fill--ok': canUnlock(pickedCard) }" />
@@ -452,7 +457,8 @@ function stars(count: number) {
               </button>
             </div>
 
-            <!-- 好友持卡：谁有这张卡，索要前先看这里 -->
+            <!-- 好友持卡：谁有这张卡，索要前先看这里。
+                 实测服务端对任何合法卡都返回同一批人、count 恒为 1，不再展示会误导的张数。 -->
             <div class="holders">
               <div class="holders__head">
                 <span>好友持卡</span>
@@ -463,11 +469,14 @@ function stars(count: number) {
                 <li v-for="row in holders" :key="row.uid" class="holders__row">
                   <span class="holders__avatar" :style="{ background: holderTone(row.uid) }">{{ holderName(row.uid).slice(0, 1) }}</span>
                   <span class="holders__name">{{ holderName(row.uid) }}</span>
-                  <span class="holders__count">×{{ row.count }}</span>
+                  <span class="holders__count">持卡</span>
                 </li>
               </ul>
               <p v-else-if="!holdersLoading" class="holders__empty">
                 暂时没有好友持有这张明信片
+              </p>
+              <p class="holders__tip">
+                服务端只给「有没有」不区分张数（实测每张卡都是同一批人），此列表仅供参考
               </p>
             </div>
 
@@ -1263,6 +1272,12 @@ function stars(count: number) {
   font-size: 11px;
   color: var(--ui-subtle);
 }
+/* 「通用碎片」说明：跟主文案区分开，不抢视线但要说清不是单卡进度 */
+.frag__hint {
+  margin-left: 6px;
+  font-size: 10px;
+  color: var(--ui-subtle);
+}
 .frag__bar {
   height: 6px;
   border-radius: 999px;
@@ -1375,6 +1390,12 @@ function stars(count: number) {
 .holders__empty {
   margin: 7px 0 0;
   font-size: 11px;
+  color: var(--ui-subtle);
+}
+.holders__tip {
+  margin: 6px 0 0;
+  font-size: 10px;
+  line-height: 1.5;
   color: var(--ui-subtle);
 }
 .sview__quota {
