@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { TravelActivityDto, TravelDogDto, TravelFoodDto, TravelInviteDto, TravelLetterLogDto } from '@/stores/travel'
 import { computed, onUnmounted, ref, watch } from 'vue'
+import ConfirmModal from '@/components/ConfirmModal.vue'
+import { useModalFocus } from '@/composables/useModalFocus'
 import { travelAsset } from './assets'
 
 const props = defineProps<{
@@ -328,6 +330,11 @@ const buyFoodTarget = computed<TravelFoodDto | null>(() => (
 ))
 const buyCount = ref(1)
 const buyMax = computed(() => Math.max(1, Number(buyFoodTarget.value?.shop?.oneBuyCount) || 99))
+const buyCountClamped = computed({
+  get: () => Math.max(1, Math.min(buyMax.value, Math.floor(Number(buyCount.value) || 1))),
+  set: (value: number) => { buyCount.value = Math.max(1, Math.min(buyMax.value, Math.floor(Number(value) || 1))) },
+})
+watch(buyMax, () => { buyCountClamped.value = buyCountClamped.value })
 const buyTotal = computed(() => (buyFoodTarget.value?.price || 0) * buyCount.value)
 const buyCurrency = computed(() => buyFoodTarget.value?.currency || (buyFoodTarget.value?.shop?.currencyId === '1004' ? '钻石' : '金币'))
 const buyBalance = computed(() => {
@@ -349,11 +356,14 @@ function openBuy(food: TravelFoodDto) {
 function closeBuy() {
   buyTargetId.value = ''
 }
+const buyDialog = ref<HTMLElement | null>(null)
+useModalFocus(() => !!buyFoodTarget.value, buyDialog, closeBuy)
+
 function confirmBuy() {
   const target = buyFoodTarget.value
-  if (!target || !canBuyFood(target) || props.pending?.buyFood)
+  if (!target || !canBuyFood(target) || props.pending?.buyFood || !buyEnough.value)
     return
-  emit('buy-food', { goodsId: String(target.shop?.goodsId), count: buyCount.value })
+  emit('buy-food', { goodsId: String(target.shop?.goodsId), count: buyCountClamped.value })
   closeBuy()
 }
 
@@ -724,8 +734,11 @@ function submitInvite() {
 
     <section v-if="section !== 'coop'" class="picker">
       <header class="picker__head">
-        <h3>准备出发</h3>
-        <span>食物决定去向，玩具影响事件</span>
+        <div>
+          <h3>准备出发</h3>
+          <p>配好食物、玩具与宠物犬，再开始这段旅程。</p>
+        </div>
+        <span class="picker__sequence" aria-hidden="true"><i>食物</i><b>›</b><i>伙伴</i><b>›</b><i>出发</i></span>
       </header>
 
       <div v-if="companion" class="coop">
@@ -932,6 +945,7 @@ function submitInvite() {
       <div class="picker__foot">
         <div class="picker__summary">
           <template v-if="selectedFood && selectedDogName !== '—'">
+            <span class="picker__summary-title">本次行囊</span>
             <em class="picker__chip">{{ selectedFood.name }} ×{{ foodCount }}</em>
             <em v-if="selectedToy" class="picker__chip">{{ selectedToy.name }}</em>
             <em v-else class="picker__chip picker__chip--muted">不带玩具</em>
@@ -946,7 +960,8 @@ function submitInvite() {
           :disabled="running || settlePending || busy.place || !foodId || !dogId"
           @click="submitPlace"
         >
-          {{ running ? `${runningDogName}旅途中，等待归家` : settlePending ? '先领取游历结算' : busy.place ? '出发中…' : '出发旅行' }}
+          <span class="i-carbon-send text-base" aria-hidden="true" />
+          {{ running ? `${runningDogName}旅途中，等待归家` : settlePending ? '先领取游历结算' : busy.place ? '出发中…' : '确认出发' }}
         </button>
       </div>
     </section>
@@ -1131,10 +1146,11 @@ function submitInvite() {
 
     <!-- 行囊里已解锁但库存为 0 的食物：点卡片弹出购买框（BuyGoods） -->
     <Teleport to="body">
-      <div v-if="buyFoodTarget" class="ask" @click.self="closeBuy">
-        <div class="buy" role="dialog" aria-modal="true" aria-label="购买行囊食物">
-          <button type="button" class="buy__close" aria-label="关闭" @click="closeBuy">×</button>
-          <h3 class="buy__title">购买</h3>
+      <div v-if="buyFoodTarget" class="ask ask--purchase" @click.self="closeBuy">
+        <section ref="buyDialog" class="buy" role="dialog" aria-modal="true" aria-labelledby="travel-buy-title" tabindex="-1">
+          <button type="button" class="buy__close" aria-label="关闭购买窗口" :disabled="busy.buyFood" @click="closeBuy">×</button>
+          <div class="buy__eyebrow">宠物旅行 · 行囊补给</div>
+          <h3 id="travel-buy-title" class="buy__title">补充旅行食物</h3>
           <div class="buy__item">
             <span class="buy__art">
               <img v-if="buyFoodTarget.image" :src="travelAsset(buyFoodTarget.image)" alt="">
@@ -1149,7 +1165,7 @@ function submitInvite() {
             <button type="button" :disabled="buyCount <= 1" @click="buyCount = Math.max(1, buyCount - 1)">−</button>
             <span class="buy__track">
               <input
-                v-model.number="buyCount"
+                v-model.number="buyCountClamped"
                 type="range"
                 min="1"
                 :max="buyMax"
@@ -1177,29 +1193,24 @@ function submitInvite() {
             :disabled="!buyEnough || busy.buyFood"
             @click="confirmBuy"
           >
-            {{ busy.buyFood ? '购买中…' : (!buyEnough ? `${buyCurrency}不足` : '购买并放入') }}
+            {{ busy.buyFood ? '购买中…' : (!buyEnough ? `${buyCurrency}不足` : '确认购买') }}
           </button>
-        </div>
+        </section>
       </div>
     </Teleport>
 
-    <!-- 出发前有狗在看家：先确认收回（守护与旅行互斥） -->
-    <Teleport to="body">
-      <div v-if="recallAsk" class="ask" @click.self="cancelRecall">
-        <div class="ask__card" role="dialog" aria-modal="true" aria-label="收回看家的狗狗">
-          <h3>提示</h3>
-          <p>是否收回当前看家的狗狗？</p>
-          <div class="ask__foot">
-            <button type="button" class="ask__cancel" @click="cancelRecall">
-              取消
-            </button>
-            <button type="button" class="ask__ok" @click="confirmRecall">
-              确认
-            </button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
+    <!-- 出发前有狗在看家：使用项目通用确认弹窗，并明确实际动作。 -->
+    <ConfirmModal
+      :show="recallAsk"
+      title="收回看护并出发？"
+      :message="`将先收回 ${guardDog?.name || '看护中的宠物犬'}，然后让 ${dogs.find(dog => dog.id === dogId)?.name || '选中的宠物犬'} 开始旅行。`"
+      confirm-text="收回并出发"
+      cancel-text="再想想"
+      type="primary"
+      @confirm="confirmRecall"
+      @cancel="cancelRecall"
+      @close="cancelRecall"
+    />
   </div>
 </template>
 
@@ -1726,28 +1737,51 @@ function submitInvite() {
 }
 .picker,
 .company {
-  padding: 16px;
+  padding: clamp(14px, 2.2vw, 22px);
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-card);
   background: var(--ui-surface-solid);
   box-shadow: var(--ui-shadow-sm);
 }
+.picker {
+  --picker-accent: var(--ui-primary);
+  --picker-accent-soft: color-mix(in srgb, var(--ui-primary) 10%, var(--ui-surface-solid));
+}
 .picker__head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 16px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ui-border);
 }
 .picker__head h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--ui-ink);
 }
-.picker__head span {
+.picker__head p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ui-muted);
+}
+.picker__sequence {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
   font-size: 11px;
+  color: var(--ui-muted);
+}
+.picker__sequence i {
+  font-style: normal;
+}
+.picker__sequence b {
   color: var(--ui-subtle);
+  font-weight: 500;
 }
 .coop {
   display: flex;
@@ -2260,12 +2294,12 @@ function submitInvite() {
   justify-content: space-between;
   gap: 12px;
   margin-top: 4px;
-  padding: 9px 10px 9px 14px;
-  border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 26%, transparent);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--ui-surface, #fff) 90%, transparent);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 10px 30px rgba(31, 41, 51, 0.16);
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 24%, var(--ui-border));
+  border-radius: var(--ui-radius-card);
+  background: color-mix(in srgb, var(--ui-surface-solid) 94%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--ui-shadow-md);
 }
 .picker__summary {
   display: flex;
@@ -2306,9 +2340,23 @@ function submitInvite() {
   font-size: 13px;
   font-weight: 600;
   color: #fff;
-  background: var(--chuanshu-accent);
+  background: var(--ui-primary);
   cursor: pointer;
   transition: filter 0.16s ease, transform 0.16s ease;
+}
+.picker__summary-title {
+  width: 100%;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--ui-muted);
+}
+.picker__go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding-inline: 20px;
 }
 .picker__go:hover:not(:disabled) {
   filter: brightness(1.06);
@@ -2614,60 +2662,173 @@ function submitInvite() {
   border-color: color-mix(in srgb, var(--chuanshu-accent) 52%, var(--ui-border));
 }
 
-/* 收回确认弹窗：Teleport 到 body，用固定色 */
+/* 弹窗沿用项目通用表面、主题色和模糊遮罩，区别只由内容层级表达。 */
 .ask {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 10060;
   display: grid;
   place-items: center;
   padding: 18px;
-  background: rgb(28 20 12 / 52%);
-  backdrop-filter: blur(2px);
+  background: rgb(15 23 42 / 42%);
+  backdrop-filter: blur(6px);
 }
-.ask__card {
-  width: min(340px, 100%);
-  padding: 18px 20px 16px;
-  border: 1px solid #e6d0ab;
-  border-radius: 16px;
-  background: linear-gradient(180deg, #fffdf6, #fbf1dd);
-  box-shadow: 0 20px 52px rgb(40 26 10 / 32%);
-  text-align: center;
+.ask--purchase {
+  z-index: 10055;
 }
-.ask__card h3 {
-  margin: 0 0 10px;
-  padding-bottom: 9px;
-  border-bottom: 1px dashed #e3cfae;
-  font-size: 14px;
-  font-weight: 700;
-  color: #7a5230;
+.buy {
+  position: relative;
+  width: min(420px, 100%);
+  max-height: min(88vh, 680px);
+  overflow-y: auto;
+  padding: 24px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--r-lg);
+  color: var(--text-1);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-xl);
 }
-.ask__card p {
-  margin: 0 0 16px;
-  font-size: 13px;
-  color: #5b4a33;
+.buy__eyebrow {
+  margin: 0 38px 5px 0;
+  color: var(--theme-primary);
+  font-size: 11px;
+  font-weight: 650;
 }
-.ask__foot {
-  display: flex;
-  gap: 10px;
-}
-.ask__foot button {
-  flex: 1;
-  padding: 8px 0;
-  border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 600;
+.buy__close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--r-sm);
+  font-size: 20px;
+  line-height: 1;
+  color: var(--text-2);
+  background: var(--surface-2);
   cursor: pointer;
 }
-.ask__cancel {
-  border: 1px solid #dcc6a2;
-  color: #7a5230;
-  background: #fffaf0;
+.buy__close:hover { color: var(--text-1); }
+.buy__close:focus-visible,
+.buy__stepper button:focus-visible,
+.buy__max:focus-visible,
+.buy__ok:focus-visible,
+.pick__buy:focus-visible,
+.picker__go:focus-visible {
+  outline: 2px solid var(--theme-primary);
+  outline-offset: 2px;
 }
-.ask__ok {
-  border: 1px solid #6fae4f;
+.buy__title {
+  margin: 0 38px 18px 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--text-1);
+}
+.buy__item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.buy__art {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--r-sm);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--theme-primary);
+  background: var(--surface-1);
+  overflow: hidden;
+}
+.buy__art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.buy__meta { min-width: 0; }
+.buy__meta b { font-size: 14px; color: var(--text-1); }
+.buy__meta p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.buy__stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px 0 12px;
+}
+.buy__stepper button {
+  flex: none;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--r-sm);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-1);
+  background: var(--surface-1);
+  cursor: pointer;
+}
+.buy__stepper button:disabled {
+  color: var(--text-3);
+  background: var(--surface-2);
+  cursor: not-allowed;
+}
+.buy__stepper .buy__max { font-size: 12px; }
+.buy__track { flex: 1; display: flex; align-items: center; }
+.buy__track input { width: 100%; accent-color: var(--theme-primary); }
+.buy__sum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--surface-border);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.buy__sum b { color: var(--text-1); font-size: 14px; }
+.buy__price {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--text-1);
+}
+.buy__balance {
+  margin: 0 0 16px;
+  font-size: 12px;
+  text-align: right;
+  color: var(--text-2);
+}
+.buy__balance--low { color: var(--color-danger, #c2413b); }
+.buy__ok {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: var(--r-sm);
+  font-size: 14px;
+  font-weight: 650;
   color: #fff;
-  background: linear-gradient(180deg, #8ecb62, #66a844);
+  background: var(--theme-primary);
+  cursor: pointer;
+}
+.buy__ok:hover:not(:disabled) { filter: brightness(1.06); }
+.buy__ok:disabled {
+  color: var(--text-3);
+  background: var(--surface-2);
+  cursor: not-allowed;
 }
 
 /* 食物卡片：左侧选中区 + 右侧常驻「购买」按钮 */
@@ -2869,9 +3030,35 @@ function submitInvite() {
   box-shadow: none;
   cursor: not-allowed;
 }
+@media (max-width: 720px) {
+  .picker__head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .picker__foot {
+    bottom: 6px;
+    align-items: stretch;
+    flex-direction: column;
+    padding: 12px;
+  }
+  .picker__summary {
+    gap: 6px;
+  }
+  .picker__go {
+    width: 100%;
+    min-height: 46px;
+  }
+}
 @media (max-width: 400px) {
   .buy {
     padding: 20px 14px 16px;
+  }
+  .buy__stepper {
+    gap: 5px;
+  }
+  .buy__stepper button {
+    min-width: 38px;
   }
 }
 </style>
