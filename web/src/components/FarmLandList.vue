@@ -156,7 +156,13 @@ function mutantIconUrl(effect: any) {
           <div class="flex min-w-0 items-center gap-1 text-[11px] text-gray-600 dark:text-gray-300">
             <span class="font-mono">#{{ land.id }}</span>
             <span class="flex h-4 flex-none items-center justify-center rounded-full border border-current px-1 text-[9px] font-semibold" :title="levelName(land)">{{ levelShortName(land) }}</span>
-            <span v-if="hasResonance(land)" class="i-carbon-flash flex-none text-amber-500" title="变异共鸣" />
+            <img
+              v-if="hasResonance(land)"
+              :src="Number(land.level) === 6 ? '/game-config/resource-icons/resonance-blue.png' : '/game-config/resource-icons/resonance-purple.png'"
+              alt="变异共鸣"
+              class="h-4 w-4 flex-none object-contain"
+              title="变异共鸣"
+            >
           </div>
           <span class="max-w-[58%] truncate rounded bg-black/5 px-1 py-0.5 text-[11px] text-gray-600 dark:bg-white/10 dark:text-gray-300" :title="stageText(land)">
             {{ stageText(land) }}
