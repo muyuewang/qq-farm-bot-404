@@ -104,3 +104,13 @@ test('列表视图的变异作物复用场景动画层', () => {
   assert.match(overlay, /@keyframes mv-drop-fall/)
   assert.match(overlay, /prefers-reduced-motion/)
 })
+
+test('没有状态需求时不渲染状态组与分隔竖线', () => {
+  const list = read('web/src/components/FarmLandList.vue')
+  assert.match(list, /function hasNeeds\(land: any\)/)
+  assert.match(list, /Boolean\(land\?\.needWater \|\| land\?\.needBug \|\| land\?\.needWeed\)/)
+  // 状态组为空时整组隐藏；竖线只在状态与变异同时存在时出现，单独变异图标保持居中。
+  assert.match(list, /<div v-if="hasNeeds\(land\)" class="flex min-w-0 items-center justify-end gap-1">/)
+  assert.match(list, /v-if="hasNeeds\(land\) && mutants\(land\)\.length"/)
+  assert.doesNotMatch(list, /v-if="mutants\(land\)\.length" class="h-5 border-l/)
+})

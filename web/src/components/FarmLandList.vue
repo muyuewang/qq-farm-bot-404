@@ -116,6 +116,11 @@ function mutants(land: any) {
   return Array.isArray(land?.mutantEffects) ? land.mutantEffects : []
 }
 
+/** 状态图标组是否有内容；为空时整组与分隔线都不渲染。 */
+function hasNeeds(land: any) {
+  return Boolean(land?.needWater || land?.needBug || land?.needWeed)
+}
+
 function mutantTitle(effect: any) {
   const name = String(effect?.name || '变异')
   const tag = String(effect?.tag || '')
@@ -217,9 +222,9 @@ function mutantIconUrl(effect: any) {
           />
         </div>
 
-        <!-- 状态图标预留固定高度；变异图标与地块状态之间用竖线分隔。 -->
+        <!-- 状态图标预留固定高度；两侧都有内容时才在状态与变异之间画竖线。 -->
         <div class="mt-2 flex min-h-7 items-center justify-center gap-2">
-          <div class="flex min-w-0 items-center justify-end gap-1">
+          <div v-if="hasNeeds(land)" class="flex min-w-0 items-center justify-end gap-1">
             <span v-if="land.needWater" class="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-sky-400 bg-white/70 text-sky-600 dark:bg-gray-900/60 dark:text-sky-300" title="需要浇水"><span class="i-carbon-rain-drop" /></span>
             <span v-if="land.needBug" class="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-rose-400 bg-white/70 text-rose-600 dark:bg-gray-900/60 dark:text-rose-300" title="需要除虫">
               <svg class="h-4 w-4" viewBox="0 0 32 32" aria-hidden="true">
@@ -230,7 +235,7 @@ function mutantIconUrl(effect: any) {
             </span>
             <span v-if="land.needWeed" class="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-emerald-400 bg-white/70 text-emerald-600 dark:bg-gray-900/60 dark:text-emerald-300" title="需要除草"><span class="i-carbon-sprout" /></span>
           </div>
-          <span v-if="mutants(land).length" class="h-5 border-l border-gray-400/70 dark:border-gray-500" />
+          <span v-if="hasNeeds(land) && mutants(land).length" class="h-5 border-l border-gray-400/70 dark:border-gray-500" />
           <div v-if="mutants(land).length" class="flex min-w-0 items-center justify-start gap-1">
             <span
               v-for="effect in mutants(land)"
