@@ -22,7 +22,7 @@ const { status, loading: statusLoading, realtimeConnected, currentStatusReady } 
 const operating = ref(false)
 const farmLoaded = ref(false)
 
-// 土地详情的两种展示方式：等距场景（原有方案）与紧凑列表。选择记在本地，下次进来自动沿用。
+// 土地详情的两种展示方式：等距场景与平铺卡片。选择记在本地，下次进来自动沿用。
 const FARM_VIEW_STORAGE_KEY = 'farm_land_view'
 type FarmViewMode = 'scene' | 'list'
 const viewMode = ref<FarmViewMode>(localStorage.getItem(FARM_VIEW_STORAGE_KEY) === 'list' ? 'list' : 'scene')
@@ -31,19 +31,6 @@ function toggleViewMode() {
   localStorage.setItem(FARM_VIEW_STORAGE_KEY, viewMode.value)
 }
 
-// 列表视图的卡片密度：默认 4×6 大卡片、平铺（不限列数）。同样记在本地。
-const CARD_SIZE_STORAGE_KEY = 'farm_land_card_size'
-type CardSize = 'default' | 'tile'
-const CARD_SIZE_OPTIONS: Array<{ value: CardSize, label: string }> = [
-  { value: 'default', label: '默认' },
-  { value: 'tile', label: '平铺' },
-]
-const storedCardSize = localStorage.getItem(CARD_SIZE_STORAGE_KEY) as CardSize | null
-const cardSize = ref<CardSize>(CARD_SIZE_OPTIONS.some(option => option.value === storedCardSize) ? storedCardSize! : 'default')
-function setCardSize(value: CardSize) {
-  cardSize.value = value
-  localStorage.setItem(CARD_SIZE_STORAGE_KEY, value)
-}
 const confirmVisible = ref(false)
 const farmViewport = ref<HTMLElement | null>(null)
 const farmStageWidth = ref<number | null>(null)
@@ -221,7 +208,7 @@ watch(currentAccountId, (newId, oldId) => {
   refresh()
 }, { immediate: true })
 
-// 列表视图下 farmViewport 为 null，切回场景时必须重新量一次，否则画布会沿用默认宽度溢出容器。
+// 详情卡片视图下 farmViewport 为 null，切回场景时必须重新量一次，否则画布会沿用默认宽度溢出容器。
 watch(viewMode, (mode) => {
   if (mode === 'scene')
     nextTick(updateFarmStageSize)
@@ -271,31 +258,12 @@ onUnmounted(() => {
             type="button"
             class="flex flex-none items-center gap-1 border border-gray-200 rounded px-2 py-1 text-xs text-gray-600 transition dark:border-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700"
             :aria-pressed="viewMode === 'list'"
-            :title="viewMode === 'scene' ? '切换为列表视图' : '切换为场景视图'"
+            :title="viewMode === 'scene' ? '切换为详情视图' : '切换为场景视图'"
             @click="toggleViewMode"
           >
             <div :class="viewMode === 'scene' ? 'i-carbon-list' : 'i-carbon-grid'" />
-            <span>{{ viewMode === 'scene' ? '列表' : '场景' }}</span>
+            <span>{{ viewMode === 'scene' ? '详情' : '场景' }}</span>
           </button>
-          <!-- 卡片密度只在列表视图下有意义 -->
-          <div
-            v-if="viewMode === 'list'"
-            class="flex flex-none overflow-hidden border border-gray-200 rounded dark:border-gray-700"
-          >
-            <button
-              v-for="option in CARD_SIZE_OPTIONS"
-              :key="option.value"
-              type="button"
-              class="px-2 py-1 text-xs transition"
-              :class="cardSize === option.value
-                ? 'bg-gray-100 text-gray-900 font-medium dark:bg-gray-700 dark:text-gray-100'
-                : 'text-gray-500 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-800'"
-              :aria-pressed="cardSize === option.value"
-              @click="setCardSize(option.value)"
-            >
-              {{ option.label }}
-            </button>
-          </div>
         </div>
         <div class="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
           <button
@@ -406,7 +374,7 @@ onUnmounted(() => {
               @fertilize="handleLandFertilize"
             />
           </div>
-          <FarmLandList v-else :lands="lands" :size="cardSize" />
+          <FarmLandList v-else :lands="lands" />
         </div>
       </div>
     </div>
