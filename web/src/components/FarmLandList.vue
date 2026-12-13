@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import MutantAnimationOverlay from '@/components/MutantAnimationOverlay.vue'
 
-defineProps<{
+const props = defineProps<{
   lands: any[]
 }>()
 
@@ -226,7 +227,7 @@ function mutantIconUrl(effect: any) {
               class="flex h-6 w-6 flex-none items-center justify-center overflow-hidden rounded-full border border-purple-400 bg-white/70 dark:bg-gray-900/60"
             >
               <img v-if="mutantIconUrl(effect)" :src="mutantIconUrl(effect)" alt="" class="h-4 w-4 object-contain" loading="lazy" referrerpolicy="no-referrer">
-              <span v-else class="i-carbon-sparkles text-purple-600" />
+              <span v-else class="i-carbon-star text-purple-600" />
             </span>
           </div>
         </div>
