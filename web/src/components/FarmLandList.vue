@@ -215,7 +215,13 @@ function mutantIconUrl(effect: any) {
         <div class="mt-2 flex min-h-7 items-center justify-center gap-2">
           <div class="flex min-w-0 items-center justify-end gap-1">
             <span v-if="land.needWater" class="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-sky-400 bg-white/70 text-sky-600 dark:bg-gray-900/60 dark:text-sky-300" title="需要浇水"><span class="i-carbon-rain-drop" /></span>
-            <span v-if="land.needBug" class="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-rose-400 bg-white/70 text-rose-600 dark:bg-gray-900/60 dark:text-rose-300" title="需要除虫"><span class="i-carbon-pest" /></span>
+            <span v-if="land.needBug" class="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-rose-400 bg-white/70 text-rose-600 dark:bg-gray-900/60 dark:text-rose-300" title="需要除虫">
+              <svg class="h-4 w-4" viewBox="0 0 32 32" aria-hidden="true">
+                <path fill="currentColor" d="M25 11h-3.1a7 7 0 0 0-2-2.3l2.3-3.1-1.6-1.2-2.6 3.5a7 7 0 0 0-4 0l-2.6-3.5-1.6 1.2 2.3 3.1a7 7 0 0 0-2 2.3H7v2h2.5a8 8 0 0 0-.2 2H5v2h4.3c.2 1 .6 2 1.2 2.8L7 25l1.5 1.3 3.7-4.2c1.1.8 2.4 1.2 3.8 1.2s2.7-.4 3.8-1.2l3.7 4.2L25 25l-3.5-5.2c.6-.8 1-1.8 1.2-2.8H27v-2h-4.3a8 8 0 0 0-.2-2H25v-2Zm-9-2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z" />
+                <circle cx="16" cy="14" r="1.4" fill="currentColor" />
+                <circle cx="16" cy="18" r="1.4" fill="currentColor" />
+              </svg>
+            </span>
             <span v-if="land.needWeed" class="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-emerald-400 bg-white/70 text-emerald-600 dark:bg-gray-900/60 dark:text-emerald-300" title="需要除草"><span class="i-carbon-sprout" /></span>
           </div>
           <span v-if="mutants(land).length" class="h-5 border-l border-gray-400/70 dark:border-gray-500" />
