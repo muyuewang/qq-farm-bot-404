@@ -903,11 +903,11 @@ useIntervalFn(updateCountdowns, 1000)
               </h3>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 text-sm">
+            <div class="flex flex-col gap-2 text-sm lg:flex-row lg:flex-wrap lg:items-center">
               <BaseInput
                 v-model="filter.keyword"
                 placeholder="搜索日志内容"
-                class="min-w-0 flex-1"
+                class="w-full lg:min-w-[120px] lg:w-auto lg:flex-1"
                 clearable
                 @keyup.enter="onLogSearchTrigger"
                 @clear="onLogSearchTrigger"
@@ -916,7 +916,7 @@ useIntervalFn(updateCountdowns, 1000)
               <BaseSelect
                 v-model="filter.module"
                 :options="modules"
-                class="min-w-0 flex-1"
+                class="w-full lg:min-w-[120px] lg:w-auto lg:flex-1"
                 @change="onLogFilterChange"
               />
 
@@ -924,46 +924,53 @@ useIntervalFn(updateCountdowns, 1000)
                 v-if="submoduleOptions.length"
                 v-model="filter.submodule"
                 :options="submoduleOptions"
-                class="min-w-0 flex-1"
+                class="w-full lg:min-w-[120px] lg:w-auto lg:flex-1"
                 @change="onLogFilterChange"
               />
 
               <BaseSelect
                 v-model="filter.event"
                 :options="events"
-                class="min-w-0 flex-1"
+                class="w-full lg:min-w-[120px] lg:w-auto lg:flex-1"
                 @change="onLogFilterChange"
               />
 
-              <BaseButton
-                v-if="hasActiveLogFilter"
-                variant="ghost"
-                size="sm"
-                @click="Object.assign(filter, { module: '', submodule: '', event: '', keyword: '' }); onLogFilterChange()"
-              >
-                <div class="i-carbon-filter-remove mr-1" />
-                重置
-              </BaseButton>
+              <div class="flex flex-col gap-2 lg:ml-auto lg:flex-row lg:items-center">
+                <BaseButton
+                  v-if="hasActiveLogFilter"
+                  variant="ghost"
+                  size="sm"
+                  class="self-start lg:self-center"
+                  @click="Object.assign(filter, { module: '', submodule: '', event: '', keyword: '' }); onLogFilterChange()"
+                >
+                  <div class="i-carbon-filter-remove mr-1" />
+                  重置
+                </BaseButton>
 
-              <BaseButton
-                variant="secondary"
-                size="sm"
-                :loading="refreshingLogs"
-                @click="refreshRuntimeLogs"
-              >
-                <div class="i-carbon-renew mr-1" />
-                刷新
-              </BaseButton>
+                <div class="grid grid-cols-2 gap-2 lg:flex lg:gap-2">
+                  <BaseButton
+                    variant="secondary"
+                    size="sm"
+                    class="w-full lg:w-auto"
+                    :loading="refreshingLogs"
+                    @click="refreshRuntimeLogs"
+                  >
+                    <div class="i-carbon-renew mr-1" />
+                    刷新
+                  </BaseButton>
 
-              <BaseButton
-                variant="secondary"
-                size="sm"
-                :loading="clearingLogs"
-                @click="clearLogs"
-              >
-                <div class="i-carbon-trash-can mr-1" />
-                清空
-              </BaseButton>
+                  <BaseButton
+                    variant="secondary"
+                    size="sm"
+                    class="w-full lg:w-auto"
+                    :loading="clearingLogs"
+                    @click="clearLogs"
+                  >
+                    <div class="i-carbon-trash-can mr-1" />
+                    清空
+                  </BaseButton>
+                </div>
+              </div>
             </div>
           </div>
 

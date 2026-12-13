@@ -241,6 +241,14 @@ function drop(key: PriorityKey, target: number) {
 .cub-priority {
   display: grid;
   gap: 8px;
+  /*
+   * 必须自己当定位包含块：模板末尾那条 .sr-only 状态条是 position: absolute，
+   * 若这里不定位，它会以最近的定位祖先（弹窗遮罩层 div.fixed）为包含块，
+   * 于是按「本组件内容底部」的静态位置落在弹窗卡片之外，
+   * 把遮罩层的 scrollHeight 撑到内容高度，导致在卡片外滚动滚轮能整屏滚走弹窗。
+   * 牧场配置弹窗是唯一含此类长内容 + sr-only 状态条的面板，所以只有它会出问题。
+   */
+  position: relative;
 }
 
 .cub-priority__group,
