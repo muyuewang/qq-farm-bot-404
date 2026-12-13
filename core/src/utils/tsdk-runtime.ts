@@ -10,13 +10,13 @@ const { CONFIG } = require('../config/config');
 const { ensureDataDir, getResourcePath } = require('../config/runtime-paths');
 const { log, logWarn } = require('./utils');
 
-// 两端各自下发独立构建（客户端 1.18.0.6_20261201，2026-12-04 换包）：
-//   QQ   v3.9.0.1796373278 / 161095 B / 424e69f4…
-//   微信  v3.9.0.1796372452 / 161023 B / 90bc7cad…
+// 两端各自下发独立构建（客户端 1.18.1.19_20261210，2026-12-13 换 QQ 包）：
+//   QQ   v3.9.0.1796996939 / 161097 B / 3ec8fd91…
+//   微信  v3.9.0.1796372452 / 161023 B / 90bc7cad…（微信包体 V1MMWX 加密，暂无法提取）
 // 二进制与版本号必须成对换：version 会被写进 wasm 内部再上报，
 // 只改其一会让 ACE 初始化直接失败。
-const TSDK_VERSION = 'v3.9.0.1796373278';
-const TSDK_SHA256 = '424e69f4da52ac7203881a8a39dbad0fa94025bbfe427da27690bba11256c973';
+const TSDK_VERSION = 'v3.9.0.1796996939';
+const TSDK_SHA256 = '3ec8fd91d59dedab920d6d86f4c89d4635209886e77081747c2ee1aeadaace75';
 const TSDK_BUILDS = Object.freeze({
     qq: { file: 'tsdk.wasm', version: TSDK_VERSION, sha256: TSDK_SHA256 },
     wx: { file: 'tsdk-wx.wasm', version: 'v3.9.0.1796372452', sha256: '90bc7cad94e5e59c576d2eef0efeb582824ab696002c96f7f42164ddb2df7e64' },
