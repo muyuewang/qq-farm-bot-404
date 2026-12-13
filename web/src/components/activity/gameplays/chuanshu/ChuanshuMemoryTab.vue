@@ -14,12 +14,16 @@ const props = defineProps<{
 const emit = defineEmits<{
   'unlock-card': [string]
   'load-holders': [string]
+  'gift-card': [uid: string, cardId: string]
+  'request-card': [uid: string, cardId: string]
+  'claim-gift': [message: string]
+  'agree-request': [message: string]
+  'decline-request': [message: string]
+  'mark-read': [ids: string[]]
 }>()
 
 /** 旅行纪念两个分册：明信片册 / 文创藏品（游戏里就是这两个 tab） */
 const tab = ref<'cards' | 'collections'>('cards')
-const expanded = ref(false)
-const PREVIEW = 10
 /** 点开的明信片：只存 id，详情从最新 activity 里取，解锁成功后能立刻变成「已收录」 */
 const pickedCardId = ref('')
 /** 点开的藏品：详情弹层（描述 + 效果 + 获取途径） */
@@ -52,9 +56,15 @@ function closeDetail() {
   pickedCardId.value = ''
   pickedCollection.value = null
   diaryIndex.value = -1
+  closePicker()
 }
 function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape')
+  if (event.key !== 'Escape')
+    return
+  // Esc 先关最上层：选人面板开着就只关它，别把明信片详情一起关掉
+  if (picker.value)
+    closePicker()
+  else
     closeDetail()
 }
 onMounted(() => window.addEventListener('keydown', onKeydown))
@@ -84,8 +94,6 @@ const pickedCard = computed<TravelCardDto | null>(() => (
 ))
 const owned = computed(() => props.activity?.collection.owned ?? 0)
 const total = computed(() => props.activity?.collection.total ?? 0)
-const visibleCards = computed(() => (expanded.value ? cards.value : cards.value.slice(0, PREVIEW)))
-const hiddenCount = computed(() => Math.max(0, total.value - PREVIEW))
 const pickedDiary = computed<TravelDiaryDto | null>(() => diaries.value[diaryIndex.value] ?? null)
 /** 日记时间：服务端给 Unix 秒，按浏览器本地时区显示成 2026.12.11 18:20 */
 function diaryTime(ts: number) {
@@ -117,6 +125,110 @@ const holders = computed<TravelCardHolderDto[]>(() => {
 })
 const holdersLoading = computed(() => !!props.pending?.cardHolders)
 const unlocking = computed(() => !!props.pending?.unlockCard)
+
+/** 明信片社交的选人弹层：'' 关闭 / 'ask' 索要 / 'gift' 赠送 */
+const picker = ref<'' | 'ask' | 'gift'>('')
+const pickerKeyword = ref('')
+
+/** 选人面板一行：uid + 昵称 + 是否已持有这张卡 */
+interface PickRow {
+  uid: string
+  name: string
+  count: number
+  tradeable: boolean
+}
+function openPicker(mode: 'ask' | 'gift') {
+  pickerKeyword.value = ''
+  picker.value = mode
+  // 赠出 / 收下后 store 会清掉这张卡的持卡缓存，进面板时补一次
+  const card = pickedCard.value
+  if (card && !props.cardHolders?.[card.id])
+    emit('load-holders', card.id)
+}
+function closePicker() {
+  picker.value = ''
+  pickerKeyword.value = ''
+}
+/** 索要的候选：持有这张卡的好友，持卡张数多的排前面 */
+const askRows = computed<PickRow[]>(() => holders.value
+  .map(row => ({
+    uid: String(row.uid),
+    name: holderName(String(row.uid)),
+    count: row.count || 0,
+    tradeable: !!row.tradeable,
+  }))
+  .sort((a, b) => b.count - a.count))
+/**
+ * 赠送的候选：同游名单（invites.sent）本来就是账号好友名录，用它当对象池；
+ * 顺手把持卡信息并进去，好在行内标出「已有此卡」。部分刷新没带邀请名单时回落到持卡好友。
+ */
+const giftRows = computed<PickRow[]>(() => {
+  const rows = new Map<string, PickRow>()
+  for (const row of props.activity?.invites?.sent ?? []) {
+    const uid = String(row.uid || '')
+    if (!uid)
+      continue
+    rows.set(uid, { uid, name: row.nickname || holderName(uid), count: 0, tradeable: false })
+  }
+  for (const row of holders.value) {
+    const uid = String(row.uid)
+    const hit = rows.get(uid)
+    if (hit) {
+      hit.count = row.count || 0
+      hit.tradeable = !!row.tradeable
+    }
+    else {
+      rows.set(uid, { uid, name: holderName(uid), count: row.count || 0, tradeable: !!row.tradeable })
+    }
+  }
+  return [...rows.values()]
+})
+const pickerRows = computed<PickRow[]>(() => {
+  const base = picker.value === 'ask' ? askRows.value : giftRows.value
+  const keyword = pickerKeyword.value.trim().toLowerCase()
+  if (!keyword)
+    return base
+  return base.filter(row => row.name.toLowerCase().includes(keyword) || row.uid.includes(keyword))
+})
+function pickTarget(uid: string) {
+  const card = pickedCard.value
+  if (!card)
+    return
+  if (picker.value === 'ask')
+    emit('request-card', uid, card.id)
+  else
+    emit('gift-card', uid, card.id)
+  closePicker()
+}
+/** 两个入口为什么不可点：把原因写进 title，避免按钮灰着看不出所以然 */
+function giftBlocked() {
+  const card = pickedCard.value
+  if (!card)
+    return '—'
+  if (card.count < 2)
+    return '只有重复的明信片才能赠送（自己还得留一张）'
+  if ((quota.value?.giveLeft ?? 0) <= 0)
+    return '今日赠送次数已用完'
+  return ''
+}
+function askBlocked() {
+  if ((quota.value?.askLeft ?? 0) <= 0)
+    return '今日索要次数已用完'
+  if (!holdersLoading.value && !holders.value.length)
+    return '暂时没有好友持有这张明信片'
+  return ''
+}
+
+/** 收件箱：kind=1 好友赠卡（可收取）、kind=2 好友求卡（可同意/谢绝） */
+const inbox = computed(() => props.activity?.cardInbox ?? [])
+/** 新收录未查看的明信片 id（NEW 角标） */
+const freshIds = computed(() => new Set(props.activity?.cardFresh ?? []))
+function inboxCardName(cardId: string) {
+  return cards.value.find(card => card.id === cardId)?.name || '明信片'
+}
+/** 明信片社交动作是否有在途请求（对应 store.mutate 的 kind） */
+const inboxBusy = computed(() => ['giftCard', 'requestCard', 'claimCardGift', 'agreeCard', 'declineCard', 'markCards']
+  .some(kind => !!props.pending?.[kind]))
 
 /** 好友头像占位色：按 uid 取一个稳定色，列表里不至于全一个样 */
 const HOLDER_TONES = ['#8a7cb8', '#5f9a86', '#cf8b3f', '#c1605a', '#6a8fb8']
@@ -262,6 +374,14 @@ function stars(count: number) {
           今日额度暂未取到，稍后刷新看看
         </p>
 
+        <!-- 新收录未查看的明信片（卡册 field 3 = 1）：一次性全部标为已读 -->
+        <div v-if="activity?.cardFresh?.length" class="fresh">
+          <span><b>{{ activity.cardFresh.length }}</b> 张新明信片未查看</span>
+          <button type="button" class="holders__act" :disabled="inboxBusy" @click="emit('mark-read', activity.cardFresh)">
+            全部标为已读
+          </button>
+        </div>
+
         <!-- 卡牌碎片·川蜀：用于兑换川蜀明信片卡牌，背包里 1010 的数量 -->
         <div v-if="cardChip" class="chip">
           <img v-if="cardChip.image" class="chip__art" :src="travelAsset(cardChip.image)" alt="">
@@ -275,7 +395,7 @@ function stars(count: number) {
 
         <div class="cards">
           <article
-            v-for="card in visibleCards"
+            v-for="card in cards"
             :key="card.id"
             class="card"
             :class="{ 'card--owned': card.owned }"
@@ -295,6 +415,7 @@ function stars(count: number) {
                 @error="markFailed(card.id)"
               >
               <span v-else class="card__watermark" />
+              <span v-if="freshIds.has(card.id)" class="card__new">NEW</span>
               <span class="card__stars">{{ stars(card.star) }}</span>
             </div>
             <div class="card__meta">
@@ -310,11 +431,6 @@ function stars(count: number) {
             还没有拿到图鉴数据
           </div>
         </div>
-
-        <button v-if="hiddenCount" type="button" class="more" @click="expanded = !expanded">
-          <span>{{ expanded ? '收起图鉴' : `其余 ${hiddenCount} 张明信片` }}</span>
-          <i :class="{ 'more__arrow--open': expanded }" />
-        </button>
       </section>
     </div>
 
@@ -446,43 +562,91 @@ function stars(count: number) {
               >
                 {{ unlocking ? '解锁中…' : unlockLabel(pickedCard) }}
               </button>
-              <!-- 索要要选好友后由游戏内发出，抓包还没拿到提交方法，先置灰避免误发 -->
+            </div>
+
+            <!-- 明信片社交：好友多的时候名单能到几十行，详情里只留两个入口，点开后再弹选人面板 -->
+            <div class="share">
               <button
                 type="button"
-                class="act act--ghost"
-                disabled
-                :title="quota && quota.askLeft <= 0 ? '今日索要次数已用完' : '索要需在游戏内选择好友，接口尚未抓包'"
+                class="share__btn"
+                :disabled="!!giftBlocked() || inboxBusy"
+                :title="giftBlocked() || '把重复的这张送给好友'"
+                @click="openPicker('gift')"
               >
-                索要{{ quota ? `（余 ${quota.askLeft}）` : '' }}
+                <span class="share__ico share__ico--gift" aria-hidden="true">赠</span>
+                <span class="share__text">
+                  <b>赠送</b>
+                  <i>今日剩 {{ quota?.giveLeft ?? 0 }} 次</i>
+                </span>
+              </button>
+              <button
+                type="button"
+                class="share__btn"
+                :disabled="!!askBlocked() || inboxBusy"
+                :title="askBlocked() || '向持有这张卡的好友索要'"
+                @click="openPicker('ask')"
+              >
+                <span class="share__ico share__ico--ask" aria-hidden="true">索</span>
+                <span class="share__text">
+                  <b>索要</b>
+                  <i>今日剩 {{ quota?.askLeft ?? 0 }} 次</i>
+                </span>
               </button>
             </div>
+            <p class="share__tip">
+              <template v-if="holders.length">
+                {{ holders.length }} 位好友持有这张卡 ·
+              </template>
+              重复卡赠出后自己仍保留一张
+            </p>
 
-            <!-- 好友持卡：谁有这张卡，索要前先看这里。
-                 实测服务端对任何合法卡都返回同一批人、count 恒为 1，不再展示会误导的张数。 -->
-            <div class="holders">
+            <!-- 收件箱：好友赠来的卡与好友发起的求卡。没有消息时整块隐藏 -->
+            <div v-if="inbox.length" class="inbox">
               <div class="holders__head">
-                <span>好友持卡</span>
-                <b v-if="!holdersLoading">{{ holders.length }} 人</b>
-                <b v-else>查询中…</b>
+                <span>明信片收件箱</span>
+                <b>{{ inbox.length }} 条</b>
               </div>
-              <ul v-if="holders.length" class="holders__list">
-                <li v-for="row in holders" :key="row.uid" class="holders__row">
-                  <span class="holders__avatar" :style="{ background: holderTone(row.uid) }">{{ holderName(row.uid).slice(0, 1) }}</span>
-                  <span class="holders__name">{{ holderName(row.uid) }}</span>
-                  <span class="holders__count">持卡</span>
+              <ul class="inbox__list">
+                <li v-for="row in inbox" :key="row.message" class="inbox__row">
+                  <span class="inbox__tag" :class="{ 'inbox__tag--ask': row.kind === 2 }">
+                    {{ row.kind === 1 ? '赠卡' : '求卡' }}
+                  </span>
+                  <span class="inbox__text">
+                    <b>{{ row.nickname || `好友 ${String(row.uid).slice(-4)}` }}</b>
+                    <small>{{ row.kind === 1 ? '送来' : '想要' }}「{{ inboxCardName(row.cardId) }}」</small>
+                  </span>
+                  <template v-if="row.kind === 1">
+                    <button
+                      type="button"
+                      class="holders__act"
+                      :disabled="inboxBusy"
+                      @click.stop="emit('claim-gift', row.message)"
+                    >
+                      收取
+                    </button>
+                  </template>
+                  <template v-else>
+                    <button
+                      type="button"
+                      class="holders__act"
+                      :disabled="inboxBusy || (activity?.cardQuota?.giveLeft ?? 0) <= 0"
+                      :title="(activity?.cardQuota?.giveLeft ?? 0) <= 0 ? '今日赠送次数已用完' : '把自己的重复卡送给对方'"
+                      @click.stop="emit('agree-request', row.message)"
+                    >
+                      同意
+                    </button>
+                    <button
+                      type="button"
+                      class="holders__act holders__act--ghost"
+                      :disabled="inboxBusy"
+                      @click.stop="emit('decline-request', row.message)"
+                    >
+                      谢绝
+                    </button>
+                  </template>
                 </li>
               </ul>
-              <p v-else-if="!holdersLoading" class="holders__empty">
-                暂时没有好友持有这张明信片
-              </p>
-              <p class="holders__tip">
-                服务端只给「有没有」不区分张数（实测每张卡都是同一批人），此列表仅供参考
-              </p>
             </div>
-
-            <p class="sview__quota">
-              今日还可赠送 {{ quota?.giveLeft ?? '—' }} · 索要 {{ quota?.askLeft ?? '—' }}
-            </p>
           </div>
         </div>
 
@@ -529,6 +693,70 @@ function stars(count: number) {
       </div>
     </Teleport>
     </template>
+
+    <!-- 选人面板：赠送 / 索要都在这层选好友，叠在明信片详情之上（Esc 只关这一层） -->
+    <Teleport to="body">
+      <div v-if="picker" class="picker" @click.self="closePicker">
+        <div
+          class="picker__panel"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="picker === 'ask' ? '向好友索要明信片' : '把明信片送给好友'"
+        >
+          <header class="picker__head">
+            <div>
+              <h4>{{ picker === 'ask' ? '向好友索要' : '赠送给好友' }}</h4>
+              <p>
+                {{ pickedCard?.name || '明信片' }} ·
+                {{ picker === 'ask' ? `今日还可索要 ${quota?.askLeft ?? 0} 次` : `今日还可赠送 ${quota?.giveLeft ?? 0} 次` }}
+              </p>
+            </div>
+            <button type="button" class="picker__close" aria-label="关闭" @click="closePicker">
+              ×
+            </button>
+          </header>
+
+          <div class="picker__search">
+            <i class="picker__search-icon" aria-hidden="true" />
+            <input
+              v-model="pickerKeyword"
+              type="text"
+              :placeholder="picker === 'ask' ? '搜索持有这张卡的好友' : '搜索好友昵称或 uid'"
+            >
+          </div>
+
+          <ul v-if="pickerRows.length" class="picker__list">
+            <li v-for="row in pickerRows" :key="row.uid" class="picker__row">
+              <span class="picker__avatar" :style="{ background: holderTone(row.uid) }">{{ row.name.slice(0, 1) }}</span>
+              <span class="picker__meta">
+                <b>{{ row.name }}</b>
+                <i>{{ row.uid }}</i>
+              </span>
+              <span v-if="row.count > 0" class="picker__tag">持 {{ row.count }} 张</span>
+              <span v-else-if="row.tradeable" class="picker__tag">可赠送</span>
+              <span v-else-if="picker === 'gift'" class="picker__tag picker__tag--soft">未持有</span>
+              <button
+                type="button"
+                class="picker__act"
+                :disabled="inboxBusy"
+                @click="pickTarget(row.uid)"
+              >
+                {{ picker === 'ask' ? '索要' : '赠送' }}
+              </button>
+            </li>
+          </ul>
+          <p v-else-if="holdersLoading" class="picker__empty">
+            正在查询好友持卡…
+          </p>
+          <p v-else-if="pickerKeyword.trim()" class="picker__empty">
+            没有匹配的好友
+          </p>
+          <p v-else class="picker__empty">
+            {{ picker === 'ask' ? '暂时没有好友持有这张明信片' : '没有可赠送的好友' }}
+          </p>
+        </div>
+      </div>
+    </Teleport>
 
     <!-- 游历日记详情：正文 + 本次收获 + 上一封/下一封（游戏里就是翻页的结算单） -->
     <Teleport to="body">
@@ -703,7 +931,14 @@ function stars(count: number) {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 12px;
-  margin-top: 12px;
+  /* 图鉴固定高度内滚动：卡片再多也只在这个框里翻，不把整页拉长。 */
+  max-height: clamp(300px, 50vh, 580px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  /* 留出 4px：卡片 hover 的位移与投影不会被滚动框裁掉（负外边距抵回原位）。 */
+  margin: 8px -4px 0;
+  padding: 4px;
 }
 .card {
   overflow: hidden;
@@ -757,6 +992,19 @@ function stars(count: number) {
   color: #fff;
   background: color-mix(in srgb, var(--card-tone) 82%, #000 6%);
 }
+/* 新收录未查看的角标（卡册 field 3 = 1） */
+.card__new {
+  position: absolute;
+  top: 8px;
+  left: 9px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #fff;
+  background: #c1605a;
+}
 .card--owned .card__art {
   filter: none;
 }
@@ -794,35 +1042,6 @@ function stars(count: number) {
 }
 .card--owned .card__state {
   color: var(--ui-primary);
-}
-.more {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  margin-top: 12px;
-  padding: 9px 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  font-size: 12px;
-  color: var(--ui-muted);
-  background: var(--ui-surface-soft);
-  cursor: pointer;
-}
-.more:hover {
-  color: var(--ui-ink);
-  border-color: var(--ui-border-strong);
-}
-.more i {
-  width: 7px;
-  height: 7px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg) translateY(-2px);
-  transition: transform 0.18s ease;
-}
-.more__arrow--open {
-  transform: rotate(-135deg) translateY(-2px);
 }
 .rewards {
   display: flex;
@@ -981,7 +1200,13 @@ function stars(count: number) {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 12px;
-  margin-top: 4px;
+  /* 与明信片册同一套：藏品多时在本框内滚动。 */
+  max-height: clamp(280px, 46vh, 540px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  margin: 0 -4px;
+  padding: 4px;
 }
 .collect {
   --collect-tone: var(--chuanshu-accent);
@@ -1332,12 +1557,74 @@ function stars(count: number) {
   opacity: 0.62;
   cursor: not-allowed;
 }
-.holders {
+/* 明信片社交入口：详情里只放两个按钮，点开才弹选人面板 */
+.share {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   margin-top: 2px;
-  padding: 9px 11px;
+}
+.share__btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 8px 10px;
   border: 1px solid var(--ui-border);
   border-radius: 11px;
+  font: inherit;
+  text-align: left;
   background: var(--ui-surface-soft);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.share__btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--collect-tone) 45%, var(--ui-border));
+  background: color-mix(in srgb, var(--collect-tone) 7%, var(--ui-surface-soft));
+}
+.share__btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.share__ico {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.share__ico--gift {
+  color: color-mix(in srgb, #4e9b5f 86%, #000 10%);
+  background: color-mix(in srgb, #4e9b5f 15%, transparent);
+}
+.share__ico--ask {
+  color: color-mix(in srgb, var(--collect-tone) 88%, #000 8%);
+  background: color-mix(in srgb, var(--collect-tone) 16%, transparent);
+}
+.share__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.share__text b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-ink);
+}
+.share__text i {
+  font-size: 10.5px;
+  font-style: normal;
+  color: var(--ui-muted);
+}
+.share__tip {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--ui-subtle);
 }
 .holders__head {
   display: flex;
@@ -1350,57 +1637,280 @@ function stars(count: number) {
   font-size: 11.5px;
   color: var(--ui-ink);
 }
-.holders__list {
+/* 好友持卡行内的「求卡 / 赠送」小按钮：跟行高对齐，不抢主按钮的视觉重量 */
+.holders__act {
+  flex: none;
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--ui-ink) 16%, transparent);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ui-ink);
+  background: color-mix(in srgb, var(--ui-ink) 4%, transparent);
+  cursor: pointer;
+}
+.holders__act:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ui-accent, #b98a3f) 60%, transparent);
+  color: var(--ui-accent, #b98a3f);
+}
+.holders__act:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.holders__act--ghost {
+  border-color: transparent;
+  color: var(--ui-muted);
+  background: transparent;
+}
+/* 收件箱：赠卡 / 求卡消息条 */
+.inbox {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed color-mix(in srgb, var(--ui-ink) 12%, transparent);
+}
+.inbox__list {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   margin: 7px 0 0;
   padding: 0;
   list-style: none;
 }
-.holders__row {
+.inbox__row {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ui-ink) 4%, transparent);
 }
-.holders__avatar {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
+.inbox__tag {
   flex: none;
-  border-radius: 50%;
+  padding: 1px 7px;
+  border-radius: 999px;
   font-size: 10px;
-  font-weight: 600;
   color: #fff;
+  background: #6a8fb8;
 }
-.holders__name {
-  flex: 1;
+.inbox__tag--ask {
+  background: #b98a3f;
+}
+.inbox__text {
+  display: flex;
   min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.inbox__text b {
   font-size: 11.5px;
+  font-weight: 600;
   color: var(--ui-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.holders__count {
-  font-size: 11px;
+.inbox__text small {
+  font-size: 10.5px;
   color: var(--ui-muted);
 }
-.holders__empty {
-  margin: 7px 0 0;
+/* 新明信片提示条 */
+.fresh {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 6px 9px;
+  border-radius: 9px;
   font-size: 11px;
-  color: var(--ui-subtle);
+  color: var(--ui-ink);
+  background: color-mix(in srgb, #b98a3f 12%, transparent);
 }
-.holders__tip {
-  margin: 6px 0 0;
-  font-size: 10px;
-  line-height: 1.5;
-  color: var(--ui-subtle);
+/* 选人面板：叠在详情之上，固定高度内滚动，好友再多也不会把弹层撑破 */
+.picker {
+  --collect-tone: var(--chuanshu-accent, #c96a35);
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(18 22 20 / 40%);
+  backdrop-filter: blur(2px);
+  animation: sview-fade 0.14s ease-out;
 }
-.sview__quota {
-  margin: 2px 0 0;
+.picker__panel {
+  display: flex;
+  flex-direction: column;
+  width: min(350px, 100%);
+  max-height: min(520px, calc(100vh - 60px));
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: 16px;
+  background: var(--ui-surface-solid);
+  box-shadow: 0 20px 48px rgb(0 0 0 / 24%);
+  animation: sview-pop 0.16s ease-out;
+}
+.picker__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.picker__head h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ui-ink);
+}
+.picker__head p {
+  margin: 3px 0 0;
   font-size: 10.5px;
+  color: var(--ui-muted);
+}
+.picker__close {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--ui-border);
+  border-radius: 50%;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--ui-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.picker__close:hover {
+  color: var(--ui-ink);
+  border-color: var(--ui-border-strong);
+}
+.picker__search {
+  position: relative;
+  flex: none;
+  margin: 10px 14px 0;
+}
+.picker__search-icon {
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  width: 9px;
+  height: 9px;
+  border: 1.4px solid var(--ui-subtle);
+  border-radius: 50%;
+  transform: translateY(-60%);
+  pointer-events: none;
+}
+.picker__search-icon::after {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  width: 5px;
+  height: 1.4px;
+  background: var(--ui-subtle);
+  transform: rotate(45deg);
+  content: '';
+}
+.picker__search input {
+  width: 100%;
+  padding: 6px 9px 6px 26px;
+  border: 1px solid var(--ui-border);
+  border-radius: 9px;
+  font-size: 11.5px;
+  color: var(--ui-ink);
+  background: var(--ui-surface-soft);
+  outline: none;
+}
+.picker__search input:focus {
+  border-color: color-mix(in srgb, var(--collect-tone) 50%, var(--ui-border));
+}
+.picker__list {
+  flex: 1;
+  min-height: 0;
+  margin: 6px 0 0;
+  padding: 0 6px 8px;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.picker__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 9px;
+}
+.picker__row:hover {
+  background: var(--ui-surface-soft);
+}
+.picker__avatar {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #fff;
+}
+.picker__meta {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+.picker__meta b {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ui-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker__meta i {
+  font-size: 9.5px;
+  font-style: normal;
+  color: var(--ui-subtle);
+}
+.picker__tag {
+  flex: none;
+  min-width: 46px;
+  font-size: 10px;
+  text-align: right;
+  color: var(--ui-muted);
+}
+.picker__tag--soft {
+  color: var(--ui-subtle);
+}
+.picker__act {
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid color-mix(in srgb, var(--ui-ink) 16%, transparent);
+  border-radius: 999px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--ui-ink);
+  background: color-mix(in srgb, var(--ui-ink) 4%, transparent);
+  cursor: pointer;
+}
+.picker__act:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--collect-tone) 55%, transparent);
+  color: var(--collect-tone);
+}
+.picker__act:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.picker__empty {
+  padding: 26px 16px;
+  margin: 0;
+  text-align: center;
+  font-size: 11px;
   color: var(--ui-subtle);
 }
 @media (max-width: 640px) {
@@ -1426,6 +1936,11 @@ function stars(count: number) {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* 日记逐条累积，这里封顶后内部滚动，详情仍在弹层里看。 */
+  max-height: clamp(320px, 58vh, 640px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 .diary {
   display: flex;

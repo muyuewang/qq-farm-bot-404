@@ -82,6 +82,9 @@ export interface AutomationConfig extends RanchAutomationConfig {
   travel_auto_claim_letter: boolean;
   travel_auto_claim_settle: boolean;
   travel_auto_claim_pass: boolean;
+  /** 出行初始道具（见面礼）：空请求、服务端幂等，重复调用不会重复发奖。 */
+  travel_auto_claim_initial: boolean;
+  /** @deprecated 旧的自动出游开关，已合并进 travel_auto_enabled；保留字段只为兼容旧配置。 */
   travel_auto_start_trip: boolean;
   travel_auto_buy_food: boolean;
   /** 库存为 0 时允许用来买食物的货币：默认只开金币。 */
@@ -89,6 +92,16 @@ export interface AutomationConfig extends RanchAutomationConfig {
   travel_auto_buy_allow_coupon: boolean;
   travel_auto_buy_allow_diamond: boolean;
   travel_auto_guard_swap: boolean;
+  /** 自动收取好友赠来的明信片（重复卡会由服务端折成碎片，一并收下） */
+  travel_auto_claim_card: boolean;
+  /** 自动邀请同游：只在出发后 60 分钟窗口内、且只邀请白名单里的好友 */
+  travel_auto_invite: boolean;
+  /** 自动接受同游邀请：只接受白名单里的好友，自己已在旅行中时不接受 */
+  travel_auto_accept_invite: boolean;
+  /** 自动邀请白名单（好友 uid；空列表=一个都不邀请，不是「全部」） */
+  travel_auto_invite_uids: string[];
+  /** 自动接受白名单（好友 uid；空列表=一个都不接受） */
+  travel_auto_accept_uids: string[];
   /**
    * 巡田自动务农时跳过清理农场里已放置的互动道具（烟花 / 小兔子 / 大葱 / 青蛙）。
    * 关掉自动清理后，这些道具会留在场上等农场主手动点燃，方便和朋友互动；
@@ -96,26 +109,6 @@ export interface AutomationConfig extends RanchAutomationConfig {
    */
   skip_auto_social_cleanup: boolean;
   show_manual_fertilizer: boolean;
-  // 以薯换福：领种子 / 分享 / 自动按好友收购价卖薯，数值项控制比价频率与分摊风险。
-  yishu_claim_seed: boolean;
-  yishu_share: boolean;
-  yishu_auto_sell: boolean;
-  /** 小铺收购提成（好友把蜜薯卖进你的铺子产生）到账后自动领。 */
-  yishu_claim_commission: boolean;
-  /** 好友铺子当天都收满时，把剩下的卖给自己铺子（不浪费已收获的蜜薯）。 */
-  yishu_sell_fallback_own: boolean;
-  /** 每次比价扫描的好友数量上限，好友越多单轮读请求越多。 */
-  yishu_scan_friend_limit: number;
-  /** 两次比价之间的最小间隔（分钟），间隔内复用上一轮结果。 */
-  yishu_scan_interval_minutes: number;
-  /** 背包蜜薯达到该数量才进入比价卖薯。 */
-  yishu_sell_min_count: number;
-  /**
-   * 到点之后才开始卖薯（"HH:MM"，空串 = 不限）。
-   * 不做精准卡点：过了这个时刻，之后每一轮自动任务（10 分钟）都会按原逻辑卖。
-   * 卖太早好友还没暴击、价格排后面；卖太晚高价铺子的额度又可能被别人吃满。
-   */
-  yishu_sell_after_time: string;
 }
 
 export interface IntervalConfig {

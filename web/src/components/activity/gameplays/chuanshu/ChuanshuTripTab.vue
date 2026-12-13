@@ -29,7 +29,6 @@ const emit = defineEmits<{
   'buy-food': [{ goodsId: string, count: number }]
   'invite': [uid: string]
   'accept': [uid: string]
-  'reject': [uid: string]
   'initial': []
   'join': [{ uid: string, inviteCode: string, nickname: string }]
   'unjoin': []
@@ -440,10 +439,8 @@ const inviteCode = computed(() => props.activity?.invites.inviteCode ?? '')
 const busy = computed(() => props.pending ?? {})
 
 const friendKeyword = ref('')
-const expanded = ref(false)
 const uidOpen = ref(false)
 const failedAvatars = ref(new Set<string>())
-const VISIBLE_LIMIT = 8
 
 /**
  * 好友状态位：实测 ListSentInvites 的 entry.field 5。
@@ -507,10 +504,6 @@ const filteredRows = computed<TravelInviteDto[]>(() => {
     (row.nickname || '').toLowerCase().includes(keyword) || String(row.uid).includes(keyword)
   ))
 })
-const visibleRows = computed<TravelInviteDto[]>(() => (
-  expanded.value ? filteredRows.value : filteredRows.value.slice(0, VISIBLE_LIMIT)
-))
-const hiddenCount = computed(() => Math.max(0, filteredRows.value.length - visibleRows.value.length))
 
 function markAvatarFailed(uid: string) {
   failedAvatars.value = new Set(failedAvatars.value).add(uid)
@@ -1001,10 +994,7 @@ function submitInvite() {
                 >
                   {{ running ? '行程中' : '去准备' }}
                 </button>
-                <button type="button" class="mini" :disabled="busy.refuse" @click="emit('reject', String(row.uid))">
-                  忽略
-                </button>
-              </div>
+                  </div>
             </li>
           </ul>
           <p v-else class="empty-line">
@@ -1064,9 +1054,9 @@ function submitInvite() {
           </div>
 
           <template v-else>
-            <ul v-if="visibleRows.length" class="people">
+            <ul v-if="filteredRows.length" class="people">
               <li
-                v-for="row in visibleRows"
+                v-for="row in filteredRows"
                 :key="row.uid"
                 class="person"
                 :class="{ 'person--busy': row.state === FRIEND_STATE.TRAVELING }"
@@ -1134,15 +1124,6 @@ function submitInvite() {
             <p v-else class="empty-line">
               好友列表为空，可用右上角「按 uid」邀请
             </p>
-
-            <button
-              v-if="!expanded && hiddenCount > 0"
-              type="button"
-              class="company__more"
-              @click="expanded = true"
-            >
-              展开其余 {{ hiddenCount }} 位
-            </button>
           </template>
         </div>
       </div>
@@ -2427,6 +2408,11 @@ function submitInvite() {
   margin: 0;
   padding: 0;
   list-style: none;
+  /* 好友 / 邀请一多就撑高整页：列表自己滚，页面高度不随人数变化。 */
+  max-height: clamp(220px, 40vh, 400px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 .person {
   display: flex;
@@ -2626,21 +2612,6 @@ function submitInvite() {
 }
 .company__input:focus {
   border-color: color-mix(in srgb, var(--chuanshu-accent) 52%, var(--ui-border));
-}
-.company__more {
-  width: 100%;
-  margin-top: 7px;
-  padding: 6px 0;
-  border: 1px dashed var(--ui-border);
-  border-radius: 9px;
-  font-size: 11px;
-  color: var(--ui-muted);
-  background: transparent;
-  cursor: pointer;
-}
-.company__more:hover {
-  color: var(--ui-ink);
-  border-color: var(--ui-border-strong);
 }
 
 /* 收回确认弹窗：Teleport 到 body，用固定色 */

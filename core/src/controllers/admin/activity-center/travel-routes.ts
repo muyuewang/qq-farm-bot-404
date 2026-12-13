@@ -7,6 +7,12 @@ import type { ActivityRouteContext } from './types';
  */
 export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: ActivityRouteContext): void {
     mountGet('/api/activity-center/travel', 'getTravelActivity');
+    // 分区刷新：只发当前 tab 用到的只读请求，避免每个小操作都把整块面板重读一遍。
+    mountGet('/api/activity-center/travel/trip', 'getTravelTrip');
+    mountGet('/api/activity-center/travel/memory', 'getTravelMemory');
+    // 邀请动作后只刷邀请列表：全量面板会并发发 6 个只读请求，紧跟着读 ListSentInvites
+    // 实测会撞网关 1000032 限流。这里只发两个串行列表请求。
+    mountGet('/api/activity-center/travel/invites', 'getTravelInvites');
     mountGet('/api/activity-center/travel/map', 'getTravelMap');
     mountGet('/api/activity-center/travel/diaries', 'getTravelDiaries');
     mountGet('/api/activity-center/travel/pass', 'getTravelPass');
@@ -31,12 +37,10 @@ export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: A
     app.post('/api/activity-center/travel/invite/send', withAccount((accountId: string, req: Request) => (
         ctx.provider.sendTravelInvite(accountId, req.body?.uid)
     )));
-    // 接受 / 拒绝同游邀请：方法名尚未经抓包证实，失败时错误信息会带服务端原文。
+    // 接受同游邀请：方法名尚未经抓包证实，失败时错误信息会带服务端原文。
+    // 游戏收到邀请只有「不点」或「接受」，没有拒绝动作。
     app.post('/api/activity-center/travel/invite/accept', withAccount((accountId: string, req: Request) => (
         ctx.provider.acceptTravelInvite(accountId, req.body?.uid)
-    )));
-    app.post('/api/activity-center/travel/invite/refuse', withAccount((accountId: string, req: Request) => (
-        ctx.provider.refuseTravelInvite(accountId, req.body?.uid)
     )));
     app.post('/api/activity-center/travel/initial/claim', withAccount((accountId: string) => (
         ctx.provider.claimTravelInitialItem(accountId)
@@ -70,5 +74,31 @@ export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: A
     // 好友持有该明信片的数量（索要面板列「谁有这张卡」，只读不消耗次数）。
     app.get('/api/activity-center/travel/card/holders', withAccount((accountId: string, req: Request) => (
         ctx.provider.getTravelCardHolders(accountId, req.query?.cardId)
+    )));
+    // ——— 明信片社交（CardBookService）———
+    // 收件箱：kind=1 好友赠卡、kind=2 好友求卡；只读。
+    app.get('/api/activity-center/travel/card/inbox', withAccount((accountId: string) => (
+        ctx.provider.getTravelCardInbox(accountId)
+    )));
+    // 赠送 / 索要：{uid, cardId}，各消耗一次今日赠送 / 索要额度。
+    app.post('/api/activity-center/travel/card/gift', withAccount((accountId: string, req: Request) => (
+        ctx.provider.giftTravelCard(accountId, req.body?.uid, req.body?.cardId)
+    )));
+    app.post('/api/activity-center/travel/card/request', withAccount((accountId: string, req: Request) => (
+        ctx.provider.requestTravelCard(accountId, req.body?.uid, req.body?.cardId)
+    )));
+    // 收取赠卡 / 同意求卡 / 谢绝求卡：都带收件箱消息 id（message）。
+    app.post('/api/activity-center/travel/card/claim', withAccount((accountId: string, req: Request) => (
+        ctx.provider.claimTravelCardGift(accountId, req.body?.message)
+    )));
+    app.post('/api/activity-center/travel/card/agree', withAccount((accountId: string, req: Request) => (
+        ctx.provider.agreeTravelCardRequest(accountId, req.body?.message)
+    )));
+    app.post('/api/activity-center/travel/card/decline', withAccount((accountId: string, req: Request) => (
+        ctx.provider.declineTravelCardRequest(accountId, req.body?.message)
+    )));
+    // 把新收录的明信片标为已读：{ids: [cardId]}。
+    app.post('/api/activity-center/travel/card/mark-read', withAccount((accountId: string, req: Request) => (
+        ctx.provider.markTravelCardsRead(accountId, req.body?.ids)
     )));
 }

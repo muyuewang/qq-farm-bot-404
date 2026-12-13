@@ -40,8 +40,11 @@ message TravelTrip {
     // 写成单数会只保留最后一条，界面会少显示一只狗、也判不出解锁。
     repeated TravelDogSlot owned_dogs = 1;
     repeated TravelDogSlot dog_states = 2;
+    // 3/4 只在 PlaceItem 回包里出现，实测是「刚发出」的时刻（与 5/6 几乎相等，
+    // 且刚出发的几秒内 3==4）。按语义应是启程/归家时刻，未单独证实。
     int64 field_3 = 3;
     int64 field_4 = 4;
+    // 5/6 是后续 GetTravelInfo 给的权威出发/归家时刻（抓包 1796959048 / 1796972728）。
     int64 begin_time = 5;
     int64 end_time = 6;
 }
@@ -77,9 +80,12 @@ message TravelFoodEntry {
     TravelFoodCondition condition = 14;
 }
 
-message TravelField10 {
-    int64 field_1 = 1;
-    int64 field_2 = 2;
+// TravelData.field 10：初始行囊（「见面礼」）。
+// 抓包里还没见过这一层（领过之后整段不下发），按「pending=1 表示还有待领」处理；
+// 只有真的读到 field 10 且 pending=1 时才算待领，读不到就回退到页面按钮 + 进程内标记。
+message TravelStarter {
+    int64 pending = 1;
+    repeated corepb.Item items = 2;
 }
 
 // 本次已结伴的好友（TravelData.field 11，repeated）。
@@ -127,24 +133,50 @@ message TravelSettleCity {
     bytes field_5 = 5;
 }
 
+// TravelData.field 5：归家「待结算」的内容。
+// 2026-12-11 claim-settle-dump 实测一例（归家待领 799B）：
+//   {3: bytes(3) 事件位, 4: [{1: 5, 2: [{1: {1103, 259}}]},
+//                             {1: 1, 2: [{1: {70110003, 1}}]},
+//                             {1: 2, 2: [{1: {1700002, 1}}]}],
+//    6: bytes(4) = packed 城市 [4010101]}
+// → 4 是结算奖励分组：1 = 分组类型（5 经验 / 1 道具 / 2 明信片）、2 = 奖励条目。
+// 2026-12-12 那次「settle.cities 整段缺失」的待领结算，内容其实落在这一层：
+// 只看 field 6 会漏判，判「待结算」必须把 field 5 一起看。
+message TravelPending {
+    bytes events = 3;
+    repeated TravelPendingReward rewards = 4;
+    bytes cities = 6;
+    bytes hidden = 7;
+}
+
+message TravelPendingReward {
+    int64 kind = 1;
+    repeated TravelPendingPart parts = 2;
+}
+
+message TravelPendingPart {
+    corepb.Item item = 1;
+}
+
 message TravelData {
     TravelField1 basic = 1;
     TravelTrip trip = 2;
-    // 行程序号，逐次递增 1..N（实测同一天多个账号同时存在 4 和 5，都在旅行中）：
-    // 第 1 次旅行中=1、归家待结算仍是 1、领完结算=0、第 N 次=N。
+    // 行程序号，逐次递增 1..N（2026-12-12 四账号实测同时存在 4 和 5，都在旅行中）：
+    // 第 1 次旅行中=1、归家待结算仍是 1、领完结算=0、第 2 次=2 …… 第 N 次=N。
     // **不是状态枚举**，任何 `status===N` 的判据都会在第二次之后失效：
-    // 判断「旅行中」看 trip.dog_states 的 state=2 / end_time > now；
-    // 判断「结算待领」不能只看 settle.cities —— 实测待结算时 cities 整段缺失，
+    // 判断「旅行中」看 trip.dog_states 的 state=2 / end_time > now，
+    // 判断「结算待领」不能只看 settle.cities —— 2026-12-12 实测待结算时 cities 整段缺失，
     // 只按 cities 判会漏判、PlaceItem 报 1049003「当前不能调整行囊」。
     // 正确判据：settle.field_1 的 0x65 是「已领」硬标记；status>0 且没有狗在路上即为待领。
     // 另有兜底：PlaceItem 撞 1049003 时直接补领一次 ClaimSettle 再重发。
     int64 status = 3;
     TravelPlacement placement = 4;
+    TravelPending pending = 5;
     TravelSettle settle = 6;
     repeated corepb.Item remaining = 7;  // 投入后剩余库存
     repeated TravelFoodEntry foods = 8;
     repeated TravelLetter letters = 9;   // 宠物寄回来的信
-    TravelField10 field_10 = 10;
+    TravelStarter field_10 = 10;
     repeated TravelCompanion companions = 11;
     string invite_code = 12;             // 与 SendInviteReply.invite_code 相同
 }
@@ -190,10 +222,22 @@ message ClaimInitialItemReply {
     TravelData data = 1;
 }
 
-// 请求体字段号未知：抓包里的 GetMap 是空请求、空回包。
+// 请求体字段号未知：抓包里的 GetMap 是空请求。
+// 回包不是空的：2026-12-11 实测 22B = {1: [{1: 4010101, 2: 1796972728, 3: 1, 4: 1, 5: bytes(3)}]}，
+// 1 = 城市 id、2 = 首次到访时刻、3 = 到访次数、5 = packed 卡牌 id（a2e167 解出 1700002 一类）。
 message GetMapRequest {}
 
-message GetMapReply {}
+message GetMapReply {
+    repeated TravelVisited cities = 1;
+}
+
+message TravelVisited {
+    int64 city_id = 1;
+    int64 arrive_at = 2;
+    int64 visits = 3;
+    int64 field_4 = 4;
+    bytes cards = 5;
+}
 
 // 抓包实际发送 {1: 0}，回包空（当时没有明信片）。
 message GetDiariesRequest {
@@ -248,8 +292,9 @@ message TravelFriend {
 message TravelInvite {
     TravelFriend friend = 1;
     // 待响应邀请标记：我向该好友发出邀请、对方还没处理时下发 1。
-    // 抓包实测：SendInvite 成功后该行新增 field 2=1 而 state 仍是 1，
-    // 所以「已邀请待响应」只能看这个字段，不能看 state。
+    // 2026-12-11「travel-capture」实测：SendInvite 成功（status=1）后 3 分钟，
+    // 该好友这一行从 {1,5} 变成 {1,2=1,5}，state 仍是 1；此后 state 才随对方行为变化。
+    // → 判断「已邀请待响应」看这个字段，不能看 state。
     int64 pending = 2;
     // 仅 state=3（好友在旅行中）时下发：好友本次出发时刻 / 预计归家时刻。
     // 2026-12-11 15:04 实测：1796962642 → 1796975890，界面显示「旅行中 2时44分」= now - begin_time。

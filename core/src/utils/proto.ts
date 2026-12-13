@@ -107,6 +107,19 @@ async function loadProto(): Promise<void> {
         'GetFriendCardCountsReply',
         'UnlockCardByFragmentRequest',
         'UnlockCardByFragmentReply',
+        'GetCardInboxRequest',
+        'GetCardInboxReply',
+        'CardOrderRequest',
+        'GiftCardReply',
+        'RequestCardReply',
+        'ClaimCardGiftRequest',
+        'ClaimCardGiftReply',
+        'AgreeCardRequestRequest',
+        'AgreeCardRequestReply',
+        'RejectCardRequestRequest',
+        'RejectCardRequestReply',
+        'ClearNewCardsRequest',
+        'ClearNewCardsReply',
     ]) {
         types[`CardBook${name}`] = root.lookupType(`gamepb.cardbookpb.${name}`);
     }

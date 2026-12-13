@@ -1,7 +1,6 @@
 import type { AccountConfig, AutomationConfig, BagSeedFallbackStrategy, FertilizerLandType, FertilizerMode, IntervalConfig, PlantingStrategy, QuietHoursConfig } from '../types/config';
 const { parseHourOfDay } = require('../utils/hour-of-day');
 const { RANCH_AUTOMATION_DEFAULTS, normalizeRanchSetting, migrateRanchMarketAutomation } = require('./ranch-automation');
-const { normalizeYishuSellAfterTime } = require('./yishu-sell-config');
 const { normalizeTravelSwitches } = require('./travel-activity-window');
 
 
@@ -72,28 +71,24 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         travel_auto_claim_letter: true,
         travel_auto_claim_settle: true,
         travel_auto_claim_pass: true,
+        travel_auto_claim_initial: true,
+        // 旧字段保留给已有配置；自动出游现在只由 travel_auto_enabled 控制
         travel_auto_start_trip: true,
         travel_auto_buy_food: true,
         travel_auto_buy_allow_gold: true,
         travel_auto_buy_allow_coupon: false,
         travel_auto_buy_allow_diamond: false,
         travel_auto_guard_swap: true,
+        travel_auto_claim_card: true,
+        // 同游邀请 / 接受默认关：必须先填白名单，否则等于给全部好友发邀请
+        travel_auto_invite: false,
+        travel_auto_accept_invite: false,
+        travel_auto_invite_uids: [] as string[],
+        travel_auto_accept_uids: [] as string[],
         // 默认跟随一键务农清理别人放置的道具（点燃烟花还能拿经验）；
         // 想留着自己点掉或录屏时再打开这个跳过开关。
         skip_auto_social_cleanup: false,
         show_manual_fertilizer: true,
-        // 以薯换福按本项目保守默认：会改状态的自动动作全部关闭，由用户主动开启。
-        yishu_claim_seed: false,
-        yishu_share: false,
-        yishu_auto_sell: false,
-        yishu_claim_commission: false,
-        yishu_sell_fallback_own: false,
-        yishu_scan_friend_limit: 20,
-        // 默认两小时比价一次：cmd 92 逐个查铺子比较重，间隔拉长可以少打网关。
-        yishu_scan_interval_minutes: 120,
-        yishu_sell_min_count: 1,
-        // 默认 14:00 开始卖：这个点好友大多已分享、暴击加成齐全，报价更高；空串 = 不限时段（用户可显式选）。
-        yishu_sell_after_time: '14:00',
     },
     plantingStrategy: 'max_exp',
     prioritize2x2Crops: false,
@@ -325,7 +320,8 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
             continue;
         }
         // 幼崽优先顺序是数组，浅拷贝会让各账号共享同一个引用。
-        if (key === 'ranch_coop_cub_priority' || key === 'ranch_shed_cub_priority') {
+        if (key === 'ranch_coop_cub_priority' || key === 'ranch_shed_cub_priority'
+            || key === 'travel_auto_invite_uids' || key === 'travel_auto_accept_uids') {
             automation[key] = [...((srcAutomation as any)[key] ?? automation[key])];
             continue;
         }
@@ -423,15 +419,11 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
                 (cfg.automation as any)[k] = normalizeRanchSetting(k, v);
             } else if (k === 'fertilizer_smart_seconds') {
                 cfg.automation.fertilizer_smart_seconds = Math.max(30, Math.min(3600, Number(v) || 300));
-            } else if (k === 'yishu_scan_friend_limit') {
-                (cfg.automation as any)[k] = Math.max(1, Math.min(200, Number.parseInt(String(v), 10) || 60));
-            } else if (k === 'yishu_scan_interval_minutes') {
-                (cfg.automation as any)[k] = Math.max(5, Math.min(720, Number.parseInt(String(v), 10) || 120));
-            } else if (k === 'yishu_sell_min_count') {
-                (cfg.automation as any)[k] = Math.max(1, Math.min(10000, Number.parseInt(String(v), 10) || 1));
-            } else if (k === 'yishu_sell_after_time') {
-                // 时间字段需独立归一化；落入布尔兜底会使时间闸门失效。
-                (cfg.automation as any)[k] = normalizeYishuSellAfterTime(v);
+            } else if (k === 'travel_auto_invite_uids' || k === 'travel_auto_accept_uids') {
+                // 白名单是数组项，落入布尔兜底会写成 true，等于给所有好友发邀请。
+                (cfg.automation as any)[k] = Array.isArray(v)
+                    ? [...new Set(v.map(uid => String(uid ?? '').trim()).filter(uid => /^[1-9]\d{4,19}$/.test(uid)))]
+                    : [];
             } else if (k === 'close_friend_auto_interval_minutes') {
                 // 数值档位同样不能落布尔兜底，否则间隔会被写成 true。
                 (cfg.automation as any)[k] = normalizeCloseFriendAutoIntervalMinutes(v);

@@ -98,6 +98,7 @@
   --ui-muted: var(--text-2);
   --ui-subtle: var(--text-3);
   --ui-primary: var(--theme-primary);
+  --ui-accent: var(--theme-primary);
   --ui-primary-soft: color-mix(in srgb, var(--theme-primary) 12%, transparent);
   --ui-danger: var(--danger);
   --ui-radius-card: var(--r-lg);

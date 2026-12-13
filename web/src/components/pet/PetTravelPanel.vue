@@ -106,6 +106,37 @@ function loadCardHolders(cardId: string) {
     return
   travelStore.loadCardHolders(accountId(), cardId)
 }
+/** 明信片社交：求卡 / 赠送 / 收取赠卡 / 同意求卡 / 谢绝求卡 / 标为已读 */
+function requestCard(uid: string, cardId: string) {
+  if (!uid || !cardId)
+    return
+  travelStore.requestCard(accountId(), uid, cardId)
+}
+function giftCard(uid: string, cardId: string) {
+  if (!uid || !cardId)
+    return
+  travelStore.giftCard(accountId(), uid, cardId)
+}
+function claimCardGift(message: string) {
+  if (!message)
+    return
+  travelStore.claimCardGift(accountId(), message)
+}
+function agreeCardRequest(message: string) {
+  if (!message)
+    return
+  travelStore.agreeCardRequest(accountId(), message)
+}
+function declineCardRequest(message: string) {
+  if (!message)
+    return
+  travelStore.declineCardRequest(accountId(), message)
+}
+function markCardsRead(ids: string[]) {
+  if (!ids?.length)
+    return
+  travelStore.markCardsRead(accountId(), ids)
+}
 function joinPartner(partner: { uid: string, inviteCode: string, nickname: string }) {
   companion.value = partner
   activeTab.value = 'trip'
@@ -117,10 +148,7 @@ function invite(uid: string) {
   travelStore.sendInvite(accountId(), uid)
 }
 function accept(uid: string) {
-  travelStore.replyInvite(accountId(), uid, true)
-}
-function reject(uid: string) {
-  travelStore.replyInvite(accountId(), uid, false)
+  travelStore.replyInvite(accountId(), uid)
 }
 function claimInitial() {
   travelStore.claimInitial(accountId())
@@ -171,7 +199,6 @@ function claimInitial() {
         @recall-place="recallAndPlace"
         @invite="invite"
         @accept="accept"
-        @reject="reject"
         @join="joinPartner"
         @unjoin="unjoinPartner"
         @initial="claimInitial"
@@ -190,6 +217,12 @@ function claimInitial() {
         :pending="pendingMap"
         @unlock-card="unlockCard"
         @load-holders="loadCardHolders"
+        @request-card="requestCard"
+        @gift-card="giftCard"
+        @claim-gift="claimCardGift"
+        @agree-request="agreeCardRequest"
+        @decline-request="declineCardRequest"
+        @mark-read="markCardsRead"
       />
     </div>
   </div>

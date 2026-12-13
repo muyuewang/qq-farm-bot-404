@@ -1,5 +1,6 @@
 import catalog from '../../activity-data/travel-2026122501.json';
 const { logWarn } = require('../../utils/utils');
+const { randomUUID } = require('node:crypto');
 
 export {};
 
@@ -21,6 +22,8 @@ export {};
 
 
 const ACTIVITY_ID = '2026122501';
+/** 卡牌碎片·川蜀（ItemInfo 1010）：解锁明信片、收取重复卡时都会用到这个道具 id。 */
+const FRAGMENT_ITEM_ID = '1010';
 const ACTIVITY_GROUP_ID = '2026122500';
 const TRAVEL_SERVICE = 'gamepb.travelpb.TravelService';
 const DOG_SERVICE = 'gamepb.dogpb.DogService';
@@ -37,13 +40,13 @@ const DEFAULT_FOOD_ID = '8010011';
 const DEFAULT_TOY_ID = '70110003';
 
 /**
- * 同游的接受 / 拒绝方法名未经抓包证实。服务端若不存在该方法会返回非 0
- * error_code，错误信息里会带上方法名，方便一次定位后回来改这里。
+ * 同游接受的方法名未经抓包证实（游戏客户端里接受同游的真实动作是 PlaceItem
+ * 带 companion_uid + invite_code，抓包从未出现独立 AcceptInvite 帧）。
+ * 服务端若不存在该方法会返回非 0 error_code，错误信息会带上方法名便于定位。
+ *
+ * 游戏收到邀请只有「不点」或「接受」，没有拒绝动作，所以这里只保留 accept。
  */
-const INVITE_ACTIONS = {
-    accept: 'AcceptInvite',
-    refuse: 'RefuseInvite',
-};
+const ACCEPT_INVITE_METHOD = 'AcceptInvite';
 
 /**
  * 好友状态位（ListSentInvites 的 entry.field 5）。
@@ -115,11 +118,65 @@ function createTravelService(deps: any) {
      * 只靠回包标记判定会一直误判成「待领」，自动出游被「先结算再出发」永久卡住，
      * 所以额外记下结算单的稳定标识（城市 + 归家时刻），标记丢失也不再重复领。
      */
+    /**
+     * 解 packed uint32（field 5 的 events / cities / hidden 都是这种「一串 varint」编码）。
+     * 2026-12-11 抓包实测：cities 字段 4 字节 `f5 e0 f4 01` 解出 4010101（成都）。
+     */
+    function unpackVarints(bytes: any): number[] {
+        const raw = bytes == null ? Buffer.alloc(0) : Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
+        const out: number[] = [];
+        let value = 0;
+        let shift = 0;
+        for (const byte of raw) {
+            value += (byte & 0x7f) * 2 ** shift;
+            if (byte & 0x80) {
+                shift += 7;
+                if (shift > 35) break;
+                continue;
+            }
+            out.push(value);
+            value = 0;
+            shift = 0;
+        }
+        return out;
+    }
+
+    /**
+     * TravelData.field 5 = 归家「待结算」的明细（见 travelpb.proto 的 TravelPending）。
+     * 实测结构：{3: events, 4: [{kind, parts:[{item}]}], 6: cities, 7: hidden}。
+     * 2026-12-12 那次「settle.cities 整段缺失」的待领结算就落在这一层，
+     * 只看 field 6 会漏判、PlaceItem 被 1049003 拒绝。
+     */
+    function pendingRaw(data: any) {
+        const pending = data?.pending || {};
+        const rewards = Array.isArray(pending.rewards) ? pending.rewards : [];
+        const items = rewards.flatMap((group: any) => (group?.parts || []).map((part: any) => part?.item).filter(Boolean));
+        return {
+            cities: unpackVarints(pending.cities),
+            hidden: unpackVarints(pending.hidden),
+            events: unpackVarints(pending.events),
+            rewards: items.length,
+            items,
+        };
+    }
+
+    function hasPendingContent(data: any): boolean {
+        const pending = pendingRaw(data);
+        return pending.rewards > 0 || pending.cities.length > 0 || pending.events.length > 0 || pending.hidden.length > 0;
+    }
+
     const claimedSettleKeys = new Set<string>();
     function settleKey(data: any): string {
         const cities = Array.isArray(data?.settle?.cities) ? data.settle.cities : [];
-        if (!cities.length) return '';
-        return cities.map((row: any) => `${str(row?.city_id)}:${str(row?.end_time)}:${num(row?.field_3)}`).join('|');
+        if (cities.length)
+            return cities.map((row: any) => `${str(row?.city_id)}:${str(row?.end_time)}:${num(row?.field_3)}`).join('|');
+        // 结算单只在 field 5（pending）里下发时，settle.cities 是空的：
+        // 用 pending 的城市位 + 本程出发时刻凑一个稳定标识，否则这份结算领过一次还会再判待领。
+        const pending = pendingRaw(data);
+        if (!pending.cities.length && !pending.events.length && !pending.rewards)
+            return '';
+        const begin = Number(str(data?.trip?.begin_time) || 0) || Number(str(data?.trip?.field_3) || 0);
+        return `pending:${pending.cities.join(',')}:${begin}`;
     }
     function markSettleClaimed(data: any) {
         const key = settleKey(data);
@@ -128,8 +185,6 @@ function createTravelService(deps: any) {
     /** 读到「已领」特征（0x65 标记或 status=0）就记住这份结算单。 */
     function noteSettleState(data: any) {
         const settle = data?.settle;
-        const cities = Array.isArray(settle?.cities) ? settle.cities : [];
-        if (!cities.length) return;
         const flag = settle?.field_1;
         const claimedFlag = flag != null && Number(flag.length || 0) > 0;
         if (claimedFlag || num(data?.status) <= 0) markSettleClaimed(data);
@@ -149,19 +204,22 @@ function createTravelService(deps: any) {
     }
 
     /**
-     * 宽松解析回包：网关 error_code=0 就说明服务端已受理并落账，回包解不开只是本地
-     * schema 与实际回包不一致，不能再当成「操作失败」。
-     *
-     * 老版 protobufjs（游戏客户端内置）遇到未知字段长度越界时直接跳过，本项目用的
-     * protobufjs 8 的 Reader.skip 会抛 index out of range。BuyGoods 线上回包实测固定
-     * 2 字节 `42 0a`：field 8/wire 2 声明 10 字节却没有 payload，游戏端按空回包处理。
-     * 这里手工按 proto 字段表解析，取到越界前的全部合法字段，行为与游戏客户端一致。
+     * tolerantDecode：网关 error_code=0 就说明服务端已受理并落账；此时回包解不开
+     * 只是本地 schema 与服务端实际回包不一致，不能再抛错当成「购买失败」。
+     * 解法是返回一个哨兵，由调用方决定怎么展示；解码细节只留一条告警便于后续对协议。
+     */
+    /**
+     * 老版 protobufjs（游戏客户端内置）遇到未知字段长度越界时直接跳过，
+     * 本项目用的 protobufjs 8 的 Reader.skip 会抛 index out of range。
+     * BuyGoods 线上回包实测固定 2 字节 `42 0a`：field 8/wire 2 声明 10 字节却没有
+     * payload，游戏端按空回包处理。这里手工按 proto 字段表解析，取到越界前的
+     * 全部合法字段，行为与游戏客户端一致。
      */
     function tolerantDecodeReply(type: any, raw: Buffer): any {
         const fields: Record<string, any> = type?.fields || {};
         const byId: Record<string, any> = type?.fieldsById || {};
         const out: Record<string, any> = {};
-        for (const def of Object.values(fields)) if ((def as any).repeated) out[(def as any).name] = [];
+        for (const def of Object.values(fields)) if (def.repeated) out[def.name] = [];
         function varint(pos: number): { value: bigint; next: number } {
             let value = 0n, shift = 0n, p = pos;
             while (p < raw.length && shift < 70n) {
@@ -209,12 +267,12 @@ function createTravelService(deps: any) {
         return out;
     }
 
-    async function rpc(method: string, typeName: string, replyName: string, input: any = {},
-        tolerantDecode = false, suppressBusyWarn = false): Promise<any> {
+    async function rpc(method: string, typeName: string, replyName: string, input: any = {}, tolerantDecode = false, suppressBusyWarn = false): Promise<any> {
         const type = types[typeName];
         if (!type) fail(`协议类型缺失: ${typeName}`, 'TRAVEL_PROTO_MISSING');
         const request = type.encode(type.fromObject(input)).finish();
-        // 1000032 是网关限流，readInvites 会自己退避重试；让网关别把每次尝试都打成 warn。
+        // 1000032 是网关限流，readInvites 会自己退避重试；让网关别把每次尝试都打成 warn，
+        // 否则界面明明正常，日志却满屏「网络繁忙」。最终仍失败时由 readInvites 汇总一条。
         const options = suppressBusyWarn ? { expectedErrorCodes: [1000032] } : undefined;
         const { body, meta } = await sendMsgAsync(TRAVEL_SERVICE, method, Buffer.from(request), options);
         const errorCode = Number(meta?.error_code ?? 0);
@@ -308,20 +366,31 @@ function createTravelService(deps: any) {
      * 回包 24B = {1:[{1:1700001, 2:1, 4:1796984502, 5:1, 6:90003, 8:90031}]}。
      * 卡册 0 张时回包是 0 字节，说明只下发已拥有的卡。
      */
-    async function readCardBookOwned(): Promise<Set<string>> {
+    async function readCardBookOwned(): Promise<{ owned: Set<string>; counts: Map<string, number>; fresh: Set<string> }> {
+        const empty = { owned: new Set<string>(), counts: new Map<string, number>(), fresh: new Set<string>() };
         try {
             const type = types.CardBookGetCardBookReply;
-            if (!type) return new Set();
+            if (!type) return empty;
             // proto3 会省略默认值 0，这里按抓包原样发送 4B 请求
             const { body, meta } = await sendMsgAsync(CARD_BOOK_SERVICE, 'GetCardBook', Buffer.from('08011000', 'hex'));
             if (Number(meta?.error_code ?? 0) !== 0)
-                return new Set();
+                return empty;
             const reply = type.decode(body || new Uint8Array());
-            return new Set((reply?.cards || [])
-                .filter((row: any) => num(row?.count) > 0)
-                .map((row: any) => str(row?.card_id)));
+            const owned = new Set<string>();
+            const counts = new Map<string, number>();
+            const fresh = new Set<string>();
+            for (const row of reply?.cards || []) {
+                const id = str(row?.card_id);
+                const count = num(row?.count);
+                if (!id || id === '0') continue;
+                if (count > 0) owned.add(id);
+                counts.set(id, count);
+                // field 3 = 新收录未查看（界面的 NEW 角标），标为已读后服务端不再下发
+                if (num(row?.field_3) === 1) fresh.add(id);
+            }
+            return { owned, counts, fresh };
         } catch {
-            return new Set();
+            return empty;
         }
     }
 
@@ -416,7 +485,7 @@ function createTravelService(deps: any) {
         }
     }
 
-    function cardDto(cardId: string, owned: Set<string>) {
+    function cardDto(cardId: string, owned: Set<string>, count = 0, fresh = false) {
         const id = String(cardId);
         const card = cardById.get(id);
         return {
@@ -433,6 +502,10 @@ function createTravelService(deps: any) {
             canExchange: card?.canExchange !== false,
             city: cardCityName.get(id) || '',
             owned: owned.has(id),
+            /** 持有张数（卡册 count）：>1 才有多余的可以赠送 */
+            count,
+            /** 新收录未查看（NEW 角标） */
+            fresh,
             // 卡图来自 extraRes 的 petTravelCards/img_petTravelCard_<n>（n = ItemInfo type37 下标），
             // 前端按 /activity-assets/chuanshu/petTravelCards/<image>.png 取图。
             image: String(card?.image || ''),
@@ -450,7 +523,11 @@ function createTravelService(deps: any) {
      *   - status=0 表示这一程已结算完，不能再领；
      *   - 已领过的结算单标识（claimedSettleKeys）不再判待领，服务端丢标记也稳。
      */
-    /** 是否还有行程在路上：狗状态 state=2 是权威判据，出发/结束时刻做兜底。 */
+    /**
+     * 是否还有行程在路上。
+     * TravelData 没有单独的「旅行中」布尔：狗状态 state=2 是权威判据，
+     * trip 的出发/结束时刻做兜底（回包里时间缺失时只看狗状态）。
+     */
     function journeyInProgress(data: any): boolean {
         const trip = data?.trip || {};
         const states = Array.isArray(trip.dog_states) ? trip.dog_states : [];
@@ -458,29 +535,29 @@ function createTravelService(deps: any) {
         const begin = Number(str(trip.begin_time) || 0) || Number(str(trip.field_3) || 0);
         const end = Number(str(trip.end_time) || 0) || Number(str(trip.field_4) || 0);
         if (begin <= 0 || end <= 0) return false;
-        // 刚出发的几秒内 end_time 可能还没填（回包里 begin==end），必须算「在路上」，
-        // 否则会被判成待结算，反而挡住下一次出发。
+        // 刚出发的几秒内 end_time 可能还没填，回包里 begin==end（实网 PlaceItem 回包就是这样），
+        // 这种情况必须算「在路上」，否则会被判成待结算、页面反而挡住下一次出发。
         if (end <= begin) return true;
         return end > getServerTimeSec();
     }
 
-    /**
-     * 结算待领判据（实网复核）：
-     *  - settle.field_1 的 0x65 是「已领」硬标记；status<=0 表示这一程已结算完；
-     *  - 行程还在路上时 status 同样 >0，但不能领；
-     *  - cities 非空时按已领集合比对；**cities 整段不下发**时（2026-12-12 实测归家待结算
-     *    就是这个形态），只要 status>0 且没有狗在路上，就是有一份待领结算。
-     *    只认 cities 会漏判 → 页面不显示「领取」、PlaceItem 被 1049003 拒绝，一天天卡死。
-     */
     function settleIsPending(data: any): boolean {
         const settle = data?.settle;
         const cities = Array.isArray(settle?.cities) ? settle.cities : [];
         const flag = settle?.field_1;
         const flagLen = flag == null ? 0 : Number(flag.length || 0);
+        // 0x65 = 服务端下发的「已领」硬标记
         if (flagLen > 0) return false;
+        // 行程序号 <= 0 = 这一程已结算完（领取成功后服务端把 status 归 0）
         if (num(data?.status) <= 0) return false;
+        // 还在路上时 status 同样 >0，这时不能领结算
         if (journeyInProgress(data)) return false;
         if (cities.length) return !claimedSettleKeys.has(settleKey(data));
+        // 2026-12-12 实测：归家待结算时 settle.cities 可能整段不下发（status=4、没有狗在路上），
+        // 这时内容落在 TravelData.field 5（pending）：cities / events / rewards 至少有一段非空。
+        // 只按 field 6 判断会漏判 → 页面不显示「领取」、PlaceItem 被 1049003「当前不能调整行囊」拒绝。
+        if (hasPendingContent(data)) return !claimedSettleKeys.has(settleKey(data));
+        // 两个字段都空：行程序号 >0 且没有狗在路上，按待领处理（保底，实际很少走到）。
         return true;
     }
 
@@ -512,6 +589,16 @@ function createTravelService(deps: any) {
             status,
             /** 归家后「游历结算」待领（ClaimSettle），前端与自动化都用这个判据 */
             settlePending: settleIsPending(data),
+            /**
+             * 初始行囊（见面礼）是否待领：TravelData.field 10 = {pending=1, items}。
+             * 抓包里还没见过这一层（领过之后整段不下发），读到 pending=1 才算待领；
+             * 读不到时为 false，前端仍按原按钮 + 自动化进程内标记处理。
+             */
+            starterPending: num(data?.field_10?.pending) === 1,
+            /** 服务端是否真的下发了 field 10：false 表示无法判断，只能走进程内标记兜底 */
+            starterKnown: data?.field_10 != null,
+            /** 待结算奖励条目数（field 5 的 rewards 展开后计数），用于界面提示「本次有 N 份奖励」 */
+            pendingRewards: pendingRaw(data).rewards,
             dogId,
             dogName: dogName(dogId),
             beginTime,
@@ -589,8 +676,8 @@ function createTravelService(deps: any) {
     }
 
     /** 图鉴：把城市顺带当成「已发现」标记的来源，协议里没有显式的城市发现位。 */
-    function collectionDto(data: any, owned: Set<string>) {
-        const cards = uniqueCardIds.map(id => cardDto(id, owned));
+    function collectionDto(data: any, owned: Set<string>, cardCount: (id: string) => number, fresh: Set<string>) {
+        const cards = uniqueCardIds.map(id => cardDto(id, owned, cardCount(id), fresh.has(id)));
         const ownedCount = cards.filter(card => card.owned).length;
         const rewards = (catalog.collection_rewards || []).map((row: any) => ({
             target: Number(row.target),
@@ -600,7 +687,7 @@ function createTravelService(deps: any) {
         return { total: cards.length, owned: ownedCount, cards, rewards };
     }
 
-    function cityDto(city: any, owned: Set<string>, visited: Set<string>) {
+    function cityDto(city: any, owned: Set<string>, visited: Set<string>, visitCount = 0) {
         const cards = (city.card_list || []).map((id: any) => cardDto(String(id), owned));
         const name = String(city.name || '');
         return {
@@ -610,10 +697,12 @@ function createTravelService(deps: any) {
             hidden: !!city.is_lock_hide,
             /**
              * 地图点亮 = 去过这座城，或已经拿到该城的明信片。
-             * 「去过」以游历日记里的 city_name 为准（2026-12-11 xin1.har 实测成都一条），
-             * 只看明信片会让只出游没集卡的城一直显示成锁。
+             * 「去过」以服务端 GetMap 的到访记录为准（本地日记只读第一页，老城市会漏），
+             * 再看明信片，避免只出游没集卡的城一直显示成锁。
              */
             discovered: visited.has(name) || cards.some(card => card.owned),
+            /** 到访次数（GetMap 的 visits）；0 = 还没去过 */
+            visits: visitCount,
             cards,
             image: String(city.icon || ''),
             position: city.city_pos || { x: 0, y: 0 },
@@ -633,7 +722,10 @@ function createTravelService(deps: any) {
             avatar: String(friend.avatar || ''),
             level: num(friend.level) || 0,
             state,
-            /** 已向该好友发出邀请、对方还没处理（TravelInvite.field 2 = 1），与 state 无关。 */
+            /**
+             * 已向该好友发出邀请、对方还没处理（TravelInvite.field 2 = 1）。
+             * 抓包实测：SendInvite 成功后该行新增 field 2=1 而 state 仍是 1，所以「待响应」只能看这个字段。
+             */
             pending: num(row?.pending) === 1,
             beginTime,
             endTime,
@@ -676,17 +768,18 @@ function createTravelService(deps: any) {
         return data;
     }
 
-    /**
-     * 读邀请列表要串行，失败后按 400ms / 800ms 退避重试。
-     *
-     * 实测：刚发完邀请紧接着刷新面板，服务端整段回 `code=1000032 网络繁忙，请稍候再试。`，
-     * 旧实现用 Promise.allSettled 把失败静默当空数组，界面就成了「好友 0」，隔两秒手工刷新又全回来。
-     * 读不到要返回 degraded 标记，由前端沿用上一次的名单，不能把空当权威。
-     */
     async function readInvites() {
+        /**
+         * 读邀请列表要串行，失败后按 400ms / 800ms 退避重试。
+         *
+         * 实测（2026-12-12 本地日志）：刚发完邀请紧接着刷新面板，服务端整段回
+         * `code=1000032 网络繁忙，请稍候再试。`，面板就显示「好友 0」，
+         * 隔两秒手工刷新又全回来 —— 网关对同一账号紧邻请求限流。
+         * 更糟的是旧实现用 Promise.allSettled 把失败静默当成空数组，界面就成了「好友消失」。
+         */
         const request = async (method: string, type: string) => {
             let lastError: any = null;
-            // 测试可注入 invitesRetryDelays=[0,0,0] 免等待；生产走 400ms / 800ms 退避。
+            // 测试可注入 delays=[0,0,0] 免等待；生产走 400ms / 800ms 退避。
             const delays = Array.isArray(deps?.invitesRetryDelays) ? deps.invitesRetryDelays : INVITES_RETRY_DELAYS;
             for (let attempt = 0; attempt < delays.length; attempt++) {
                 const delay = delays[attempt];
@@ -695,7 +788,7 @@ function createTravelService(deps: any) {
                     return await rpc(method, type, type, {}, false, true);
                 } catch (error: any) {
                     lastError = error;
-                    // 只对网关繁忙 / 超时类重试，参数类错误重试也不会变。
+                    // 503 / 网络繁忙这类限流才值得重试，参数类错误重试也不会变。
                     if (!/1000032|网络繁忙|busy|timeout|超时/i.test(String(error?.message || '')))
                         throw error;
                 }
@@ -721,6 +814,7 @@ function createTravelService(deps: any) {
             [FRIEND_STATE.FATIGUED]: 3,
         };
         sentList.sort((a: any, b: any) => (rank[a.state] ?? 9) - (rank[b.state] ?? 9));
+        // degraded=true 表示这次有列表没读到：前端据此保留上一次的名单，不把空当权威。
         if (degraded)
             logWarn('活动', '同游邀请列表读取降级：网关限流，已保留上次名单', {
                 module: 'activity', event: '宠物旅行邀请列表', result: 'degraded',
@@ -728,20 +822,43 @@ function createTravelService(deps: any) {
         return { sent: sentList, received: receivedList, degraded };
     }
 
-    async function getTravelActivity() {
-        const [data, bagItems, guardDogId, cardQuota, diaries, bookOwned] = await Promise.all([
-            readInfo(), readBagItems(), readGuardDogId(), readCardQuota(), readDiaries(), readCardBookOwned(),
+    /** 面板分区刷新：trip 只读行程相关数据，memory 只读明信片/日记相关数据。 */
+    async function buildTravelActivity(section: 'all' | 'trip' | 'memory') {
+        const needTrip = section !== 'memory';
+        const needMemory = section !== 'trip';
+        const [data, bagItems, guardDogId, cardQuota, diaries, bookOwned, travelMap] = await Promise.all([
+            readInfo(),
+            readBagItems(),
+            needTrip ? readGuardDogId() : Promise.resolve(''),
+            needMemory ? readCardQuota() : Promise.resolve(null),
+            needMemory ? readDiaries() : Promise.resolve([]),
+            needMemory ? readCardBookOwned() : Promise.resolve({ owned: new Set<string>(), counts: new Map<string, number>(), fresh: new Set<string>() }),
+            needMemory ? getTravelMap() : Promise.resolve({ ok: true, cities: [] as any[] }),
         ]);
         // 背包与卡册取并集：卡册是权威来源，背包对已落袋的道具再做一层兜底。
         const owned = ownedCardIds(bagItems);
-        for (const id of bookOwned)
+        for (const id of bookOwned.owned)
             owned.add(id);
         const counts = countById(bagItems);
-        const invites = await readInvites();
+        // 卡册的持有张数优先（赠卡/求卡要判「我有没有重复卡」），背包数量兜底。
+        const cardCount = (id: string) => {
+            const fromBook = bookOwned.counts.get(id);
+            return fromBook != null ? fromBook : (counts.get(id) || 0);
+        };
+        // 明信片分区不读邀请列表：邀请查询要串行发两个 RPC，紧跟其它请求实测会撞 1000032。
+        const invites = needTrip
+            ? await readInvites()
+            : { sent: [], received: [], degraded: false };
         const now = getServerTimeSec();
         const trip = tripDto(data);
-        /** 日记里出现过的城市 = 地图上要点亮的城 */
+        /** 日记里出现过的城市 + 服务端地图里到访过的城市 = 地图上要点亮的城 */
         const visitedCities = new Set(diaries.map((row: any) => row.city).filter(Boolean));
+        const visitCountById = new Map<string, number>();
+        for (const row of travelMap.cities || []) {
+            const name = String(cityById.get(str(row.id))?.name || '');
+            if (name) visitedCities.add(name);
+            visitCountById.set(str(row.id), num(row.visits));
+        }
         // 已解锁的宠物犬与各自状态：协议只在 trip 里下发这两份列表
         const ownedDogIds = new Set((data?.trip?.owned_dogs || []).map((slot: any) => str(slot.dog_id)));
         const dogStateMap = new Map((data?.trip?.dog_states || []).map((slot: any) => [str(slot.dog_id), num(slot.state)]));
@@ -755,9 +872,10 @@ function createTravelService(deps: any) {
         /**
          * 同行好友：只认 GetTravelInfo 实时下发的 TravelData.field 11
          * （repeated {uid,nickname,avatar,flag}，2026-12-11「信.har」实测 {1:1224669173, 2:"非仙", 3:头像, 4:1}）。
-         * 它是**当前行程**的同行名单且双向生效（你邀请被接受 / 别人邀请你被接受都会进这里）。
+         * 它是**当前行程**的同行名单且双向生效（你邀请被接受 / 别人邀请你被接受都会进这里）：
+         * 同一次行程中途从空 {4:1} 变成 {非仙,…}（h1 ts 1796972388 → xin1 ts 1796983110）。
          * 不能拿 ListSentInvites 的 state=6 行兜底——那是好友列表里的持久结伴标记，
-         * 单人出行时会把历史结伴好友误展示成本次同行者。
+         * 单人出行时会把历史结伴好友误展示成本次同行者（2026-12-12 用户实测踩坑）。
          */
         const companions = (data?.companions || [])
             .map((row: any) => ({
@@ -847,10 +965,17 @@ function createTravelService(deps: any) {
                 type: String(toy.toy_type || ''),
                 desc: String(toy.desc || ''),
             })),
-            cities: (catalog.cities || []).map((city: any) => cityDto(city, owned, visitedCities)),
+            cities: (catalog.cities || []).map((city: any) => cityDto(city, owned, visitedCities, num(visitCountById.get(str(city.city_id))) || 0)),
             /** 游历日记：界面上是「日记」本子，条目按时间倒序 */
             diaries,
-            collection: collectionDto(data, owned),
+            collection: collectionDto(data, owned, cardCount, bookOwned.fresh),
+            /**
+             * 明信片收件箱：kind=1 好友赠卡（可收取）、kind=2 好友求卡（可同意/谢绝）。
+             * 未解锁卡册或服务不可用时是空数组，界面自动隐藏该区块。
+             */
+            cardInbox: needMemory ? await readCardInbox() : [],
+            /** 新收录未查看的明信片 id（NEW 角标），「标为已读」用这批 id */
+            cardFresh: [...bookOwned.fresh],
             /**
              * 宠物寄回来的信（TravelData.field 9）。抓包一例：
              * {state:1, letter_id:5, created_at, rewards:[1005×20], dog_id:90003, begin_time}
@@ -982,7 +1107,7 @@ function createTravelService(deps: any) {
             fail('同游好友 uid 无效', 'TRAVEL_INPUT_INVALID');
         if (companionUid && !inviteCode)
             fail('同游出发缺少邀请码', 'TRAVEL_INPUT_INVALID');
-        // 1049003 兜底时要用同一份行囊原样重发，所以单独抽出来。
+        // 出发请求体：1049003 兜底时要用同一份行囊原样重发，所以单独抽出来。
         const sendPlace = () => rpc('PlaceItem', 'TravelPlaceItemRequest', 'TravelPlaceItemReply', {
             food: { id: picking.foodId, count: picking.foodCount },
             // 没玩具就不发这个子消息：proto3 会省略 undefined，服务端按空行囊位处理。
@@ -998,9 +1123,11 @@ function createTravelService(deps: any) {
             try {
                 reply = await sendPlace();
             } catch (error: any) {
-                // 1049003「当前不能调整行囊」实网就是「上一趟游历结算没领」：
-                // 补领一次结算，领到了就用同一份行囊原样重发，不用用户自己去点「领取」。
-                // 不能调 claimTravelSettle()：它也走 serializeMutation，在本次临界区内会互相排死。
+                // 1049003「当前不能调整行囊」在实网就是「上一趟游历结算没领」（2026-12-12 复现：
+                // status=4 待结算时点出发必报这个码，手动 ClaimSettle 后立刻能出发）。
+                // 兜底：既然这个码明确指向未结算，就不再问判据，直接补领一次；
+                // 真领到了就把同一份行囊原样重发，用户不用自己去点「领取」。
+                // 注意不能调 claimTravelSettle()：它也走 serializeMutation，在本次临界区内再入会互相排死。
                 if (!/code=1049003/.test(String(error?.message || '')))
                     throw error;
                 const claim = await claimSettleOnce();
@@ -1009,6 +1136,7 @@ function createTravelService(deps: any) {
                 try {
                     reply = await sendPlace();
                 } catch (retryError: any) {
+                    // 补领成功但重发仍被 1049003 拒：给一句能照做的提示，别只留服务端原文。
                     if (/code=1049003/.test(String(retryError?.message || '')))
                         fail('上一趟行程的游历结算还没领取，领取后再出发', 'TRAVEL_SETTLE_PENDING');
                     throw retryError;
@@ -1027,7 +1155,7 @@ function createTravelService(deps: any) {
                     && trip.dog_states.some((slot: any) => num(slot?.state) === 2));
             if (!departed) fail('出发未被服务端接受，请刷新后重试', 'TRAVEL_REJECTED');
             const dto = tripDto(data);
-            // autoSettled：出发途中自动补领了上一趟结算，前端/自动化据此换一句提示。
+            // autoSettled：本次出发途中自动补领了上一趟结算，前端/自动化据此换一句提示。
             return autoSettled ? { ...dto, autoSettled: true } : dto;
         });
     }
@@ -1053,7 +1181,7 @@ function createTravelService(deps: any) {
             const status = num(reply?.status);
             // status=1 是唯一抓包确认的成功样本（{1:1, 2:30, 3:uuid}）。
             // status=3/4 的语义没有实证，按 PlaceItem 的教训不能凭单一字段判死：
-            // 回读邀请列表，用「待响应标记 pending」或「已结伴 state=6」核实邀请是否实际已建立。
+            // 回读邀请列表，用「待响应标记 pending」或「已同行 state=6」核实邀请是否实际已建立。
             if (status !== 1) {
                 const row = await findSentInvite(target);
                 if (row && row.pending) {
@@ -1083,18 +1211,18 @@ function createTravelService(deps: any) {
     }
 
     /**
-     * 接受 / 拒绝同游邀请。方法名与参数未经抓包证实（见 INVITE_ACTIONS 注释），
+     * 接受同游邀请。方法名未经抓包证实（见 ACCEPT_INVITE_METHOD 注释），
      * 这里按 SendInvite 的同构假设发送 {uid: varint}，失败时把服务端错误原样抛出。
+     * 游戏没有「拒绝」动作，收到邀请要么不点、要么接受，所以不提供 refuse。
      */
-    async function replyInvite(uid: any, accept: boolean) {
+    async function acceptInvite(uid: any) {
         const target = str(uid);
         if (!/^[1-9]\d{4,19}$/.test(target)) fail('邀请 uid 无效', 'TRAVEL_INPUT_INVALID');
-        const method = accept ? INVITE_ACTIONS.accept : INVITE_ACTIONS.refuse;
         return serializeMutation(async () => {
             const typeName = 'TravelSendInviteRequest';
             const replyName = 'TravelSendInviteReply';
-            const reply = await rpc(method, typeName, replyName, { uid: encodeUidVarint(target) });
-            return { method, status: num(reply?.status) || 0, inviteCode: String(reply?.invite_code || '') };
+            const reply = await rpc(ACCEPT_INVITE_METHOD, typeName, replyName, { uid: encodeUidVarint(target) });
+            return { method: ACCEPT_INVITE_METHOD, status: num(reply?.status) || 0, inviteCode: String(reply?.invite_code || '') };
         });
     }
 
@@ -1163,7 +1291,10 @@ function createTravelService(deps: any) {
     /**
      * 好友持有某张明信片的数量（CardBookService.GetFriendCardCounts，请求 {1:card_id}）。
      *
-     * 抓包回包是 repeated {2:[{1:uid, 3:count}]}，实测 4 个好友各 1 张。
+     * 回包是 repeated {2:[{1:uid, 2:count, 3:valid(可交易布尔), 4:unlocked}]}。
+     * 注意：2026-12-11 那份 40B 抓包每行只有 `3=1`，没有下发 count（解码为 0），
+     * 以前把 field 3 当 count，才出现「四个好友恒 1 张」的假象。
+     * 所以 count>0 才代表真的知道张数，否则只能确认「这个人可赠送」。
      * 索要面板用它列出「谁有这张卡」；只做只读查询，不消耗次数。
      */
     async function readFriendCardCounts(cardIdInput: unknown) {
@@ -1185,7 +1316,11 @@ function createTravelService(deps: any) {
         }
         const reply = replyType.decode(body);
         return (reply.counts || [])
-            .map((row: any) => ({ uid: str(row.uid), count: num(row.count) || 0 }))
+            .map((row: any) => ({
+                uid: str(row.uid),
+                count: num(row.count) || 0,
+                tradeable: Number(row.valid) === 1,
+            }))
             .filter((row: any) => row.uid && row.uid !== '0');
     }
 
@@ -1220,6 +1355,193 @@ function createTravelService(deps: any) {
                 name: String(card.name || ''),
                 cost: Number(card.cost) || 0,
             };
+        });
+    }
+
+    /**
+     * 明信片收件箱（CardBookService.GetCardInbox，空请求）。
+     *
+     * 回包 {1: [{1: message uuid, 2: kind, 3: uid, 4: card_id, 5: created, 6: dog, 7: 昵称}]}。
+     * kind：1 = 好友赠来的卡（收取后进卡册）、2 = 好友发起的求卡（同意=送出、谢绝=拒绝）。
+     * 读失败返回空数组：收件箱读不到不影响卡册、游历主流程。
+     */
+    async function readCardInbox() {
+        try {
+            const replyType = types.CardBookGetCardInboxReply;
+            if (!replyType) return [];
+            const requestType = types.CardBookGetCardInboxRequest;
+            const request = requestType ? requestType.encode(requestType.fromObject({})).finish() : Buffer.alloc(0);
+            const { body, meta } = await sendMsgAsync(CARD_BOOK_SERVICE, 'GetCardInbox', Buffer.from(request));
+            if (Number(meta?.error_code ?? 0) !== 0) return [];
+            const reply = replyType.decode(body || new Uint8Array());
+            return (reply?.messages || [])
+                .map((row: any) => ({
+                    message: String(row.message || ''),
+                    kind: num(row.kind),
+                    uid: str(row.uid),
+                    cardId: str(row.card_id),
+                    createdAt: num(row.created_at),
+                    nickname: String(row.nickname || ''),
+                }))
+                .filter((row: any) => row.message && row.cardId && row.cardId !== '0');
+        } catch {
+            return [];
+        }
+    }
+
+    /** 收件箱消息 id 校验：只接受可打印短串（服务端下发的是 uuid）。 */
+    function cardMessageId(value: unknown): string {
+        const message = String(value || '');
+        if (!/^[\w-]{8,192}$/.test(message)) fail('明信片消息无效，请刷新收件箱', 'TRAVEL_INPUT_INVALID');
+        return message;
+    }
+
+    /**
+     * 赠送 / 索要明信片（CardBookService.GiftCard 与 RequestCard 同一套请求结构）。
+     *
+     * 请求 `{1: 客户端随机 uuid, 2: 好友 uid, 3: 卡 id}`：1 是本次请求的去重串，
+     * 服务端回显；2 是对方 uid；3 是卡。
+     * 回包：GiftCard → {1: 卡状态, 2: 今日剩余赠送次数}；RequestCard → {1: 今日剩余索要次数}。
+     */
+    async function sendCardOrder(method: 'GiftCard' | 'RequestCard', uidInput: unknown, cardIdInput: unknown) {
+        const label = method === 'GiftCard' ? '赠送' : '索要';
+        const uid = str(uidInput);
+        if (!/^[1-9]\d{4,19}$/.test(uid))
+            fail('好友 uid 无效', 'TRAVEL_INPUT_INVALID');
+        const cardId = str(cardIdInput);
+        const card = cardById.get(cardId);
+        if (!card)
+            fail('明信片不存在', 'TRAVEL_INPUT_INVALID');
+        return serializeMutation(async () => {
+            const type = types.CardBookCardOrderRequest;
+            if (!type)
+                fail('协议类型缺失: CardOrderRequest', 'TRAVEL_PROTO_MISSING');
+            const request = randomUUID();
+            const payload = type.encode(type.fromObject({ request, uid: Number(uid), card_id: Number(cardId) })).finish();
+            const { body, meta } = await sendMsgAsync(CARD_BOOK_SERVICE, method, Buffer.from(payload));
+            const errorCode = Number(meta?.error_code ?? 0);
+            if (errorCode !== 0) {
+                const detail = String(meta?.error_message || '');
+                fail(detail || `${label}明信片被拒绝（code=${errorCode}）`, 'TRAVEL_REJECTED');
+            }
+            const replyType = method === 'GiftCard' ? types.CardBookGiftCardReply : types.CardBookRequestCardReply;
+            const reply = replyType ? replyType.decode(body || new Uint8Array()) : ({} as any);
+            return {
+                ok: true,
+                method,
+                request,
+                uid,
+                cardId,
+                name: String(card.name || ''),
+                giftsLeft: method === 'GiftCard' ? num(reply?.gifts_left) : undefined,
+                askLeft: method === 'RequestCard' ? num(reply?.ask_left) : undefined,
+            };
+        });
+    }
+
+    /**
+     * 收取好友赠来的明信片（CardBookService.ClaimCardGift）。
+     *
+     * 请求 {message: 收件箱消息 id}，回包 {card: 变动后的卡, rewards: 奖励道具}。
+     * 已有同款重复卡时服务端会折成碎片（道具 1010），rewards 里带 1010 即「碎片奖励」。
+     */
+    async function claimCardGift(messageInput: unknown) {
+        const message = cardMessageId(messageInput);
+        return serializeMutation(async () => {
+            const type = types.CardBookClaimCardGiftRequest;
+            if (!type)
+                fail('协议类型缺失: ClaimCardGiftRequest', 'TRAVEL_PROTO_MISSING');
+            const payload = type.encode(type.fromObject({ message })).finish();
+            const { body, meta } = await sendMsgAsync(CARD_BOOK_SERVICE, 'ClaimCardGift', Buffer.from(payload));
+            const errorCode = Number(meta?.error_code ?? 0);
+            if (errorCode !== 0) {
+                const detail = String(meta?.error_message || '');
+                fail(detail || `收取赠卡被拒绝（code=${errorCode}）`, 'TRAVEL_REJECTED');
+            }
+            const replyType = types.CardBookClaimCardGiftReply;
+            const reply = replyType ? replyType.decode(body || new Uint8Array()) : ({} as any);
+            const rewards = (reply?.rewards || []).map(itemDto);
+            const cardId = str(reply?.card?.card_id);
+            return {
+                ok: true,
+                message,
+                cardId: cardId === '0' ? '' : cardId,
+                name: cardById.get(cardId)?.name || '',
+                count: num(reply?.card?.count),
+                rewards,
+                /** rewards 里出现碎片道具 = 重复卡已被折成碎片 */
+                fragments: rewards.some((item: any) => item.id === FRAGMENT_ITEM_ID),
+            };
+        });
+    }
+
+    /**
+     * 同意好友的求卡（CardBookService.AgreeCardRequest）：把自己的重复卡送出去。
+     * 请求 {message}，回包 {card, gifts_left}。
+     */
+    async function agreeCardRequest(messageInput: unknown) {
+        const message = cardMessageId(messageInput);
+        return serializeMutation(async () => {
+            const type = types.CardBookAgreeCardRequestRequest;
+            if (!type)
+                fail('协议类型缺失: AgreeCardRequestRequest', 'TRAVEL_PROTO_MISSING');
+            const payload = type.encode(type.fromObject({ message })).finish();
+            const { body, meta } = await sendMsgAsync(CARD_BOOK_SERVICE, 'AgreeCardRequest', Buffer.from(payload));
+            const errorCode = Number(meta?.error_code ?? 0);
+            if (errorCode !== 0) {
+                const detail = String(meta?.error_message || '');
+                fail(detail || `同意求卡被拒绝（code=${errorCode}）`, 'TRAVEL_REJECTED');
+            }
+            const replyType = types.CardBookAgreeCardRequestReply;
+            const reply = replyType ? replyType.decode(body || new Uint8Array()) : ({} as any);
+            return { ok: true, message, cardId: str(reply?.card?.card_id), giftsLeft: num(reply?.gifts_left) };
+        });
+    }
+
+    /**
+     * 谢绝好友的求卡（CardBookService.RejectCardRequest）：请求 {message}，回包为空。
+     */
+    async function declineCardRequest(messageInput: unknown) {
+        const message = cardMessageId(messageInput);
+        return serializeMutation(async () => {
+            const type = types.CardBookRejectCardRequestRequest;
+            if (!type)
+                fail('协议类型缺失: RejectCardRequestRequest', 'TRAVEL_PROTO_MISSING');
+            const payload = type.encode(type.fromObject({ message })).finish();
+            const { body, meta } = await sendMsgAsync(CARD_BOOK_SERVICE, 'RejectCardRequest', Buffer.from(payload));
+            const errorCode = Number(meta?.error_code ?? 0);
+            if (errorCode !== 0) {
+                const detail = String(meta?.error_message || '');
+                fail(detail || `谢绝求卡被拒绝（code=${errorCode}）`, 'TRAVEL_REJECTED');
+            }
+            void body;
+            return { ok: true, message };
+        });
+    }
+
+    /**
+     * 把新收录的明信片标为已读（CardBookService.ClearNewCards）：请求 {ids: [card_id]}。
+     * 服务端回同一批 id 视为成功；回包缺失时按成功处理，界面靠刷新后的 NEW 角标确认。
+     */
+    async function markCardsRead(idsInput: unknown) {
+        const ids = (Array.isArray(idsInput) ? idsInput : [idsInput])
+            .map((value: any) => str(value))
+            .filter((id: string) => id && id !== '0' && cardById.has(id));
+        if (!ids.length)
+            fail('没有需要标记的明信片', 'TRAVEL_INPUT_INVALID');
+        return serializeMutation(async () => {
+            const type = types.CardBookClearNewCardsRequest;
+            if (!type)
+                fail('协议类型缺失: ClearNewCardsRequest', 'TRAVEL_PROTO_MISSING');
+            const payload = type.encode(type.fromObject({ card_ids: ids.map(Number) })).finish();
+            const { body, meta } = await sendMsgAsync(CARD_BOOK_SERVICE, 'ClearNewCards', Buffer.from(payload));
+            const errorCode = Number(meta?.error_code ?? 0);
+            if (errorCode !== 0) {
+                const detail = String(meta?.error_message || '');
+                fail(detail || `标记已读被拒绝（code=${errorCode}）`, 'TRAVEL_REJECTED');
+            }
+            void body;
+            return { ok: true, ids };
         });
     }
 
@@ -1274,8 +1596,10 @@ function createTravelService(deps: any) {
     /**
      * 领取一次游历结算（**不串行**）。
      *
-     * 单独拆出来是给 placeItem 用的：placeItem 已在自己那格 mutation 临界区里，
+     * 单独拆出来是给 placeItem 用的：placeItem 已经在自己那一格 mutation 临界区里，
      * 若改调 claimTravelSettle() 会再进一次 serializeMutation，两次请求互相排队即死锁。
+     *
+     * claimed=true 表示服务端真的受理了（回包 status 归 0）；
      * claimed=false 表示回 1049013「没有可领取的结算」——行囊依旧锁着，重发出发也没意义。
      */
     async function claimSettleOnce(): Promise<{ claimed: boolean, trip: any }> {
@@ -1304,9 +1628,10 @@ function createTravelService(deps: any) {
      * cost_items 分别给出获得的食物与消耗的货币。goods_id 取 Goods.id，
      * 与 TravelFoodEntry.entry_id 一致；单次上限来自 Goods.one_buy_count。
      *
-     * error_code=0 但回包按 BuyGoodsReply 解码抛 `index out of range` 时（线上实测，
-     * 刷新后食物确实到账），说明回包结构与本地 schema 不一致：以网关错误码为准，
-     * 回包解不开只标记 decodeFailed，由前端刷新后的库存兜底，不能当购买失败中断自动化。
+     * 2026-12-13：线上出现 error_code=0 但回包按 shoppb.BuyGoodsReply 解码抛
+     * `index out of range: 777 + 10 > 777`，刷新后食物确实到账。说明服务端回包
+     * 结构与本地 schema 不一致，不能再把解码异常当购买失败（否则自动化会中断）。
+     * 这里以网关错误码为准，回包解不开就只返回 decodeFailed，由前端刷新后的库存兜底。
      */
     async function buyTravelFood(goodsIdInput: unknown, countInput: unknown) {
         const goodsId = str(goodsIdInput);
@@ -1334,12 +1659,33 @@ function createTravelService(deps: any) {
         });
     }
 
+    /**
+     * 游历地图（TravelService.GetMap）。
+     *
+     * 2026-12-11 claim-settle-dump 实测：回包 22B =
+     *   {1: [{1: 4010101, 2: 1796972728, 3: 1, 4: 1, 5: bytes(3)}]}
+     * → city(field 1)、首次到访时刻(field 2)、到访次数(field 3)、field 5 是 packed 卡牌 id。
+     * 以前协议把回包声明成空消息、这里直接返回 cities: []，地图只能靠日记里的城市名点亮，
+     * 日记又只读第一页 —— 去过的老城市会一直显示成没去过。现在以服务端地图为准。
+     */
     async function getTravelMap() {
         try {
             const reply = await rpc('GetMap', 'TravelGetMapRequest', 'TravelGetMapReply');
-            return { raw: Object.keys(reply || {}).length, cities: [] };
-        } catch {
-            return { raw: 0, cities: [] };
+            const rows = Array.isArray(reply?.cities) ? reply.cities : [];
+            return {
+                ok: true,
+                cities: rows.map((row: any) => ({
+                    id: str(row.city_id),
+                    arriveAt: num(row.arrive_at),
+                    visits: num(row.visits),
+                    cards: unpackVarints(row.cards).map((id: number) => String(id)),
+                })),
+            };
+        } catch (error: any) {
+            logWarn('活动', `游历地图读取失败：${error?.message || error}`, {
+                module: 'activity', event: '宠物旅行地图', result: 'failed',
+            });
+            return { ok: false, cities: [] as any[] };
         }
     }
 
@@ -1430,11 +1776,14 @@ function createTravelService(deps: any) {
     // 对外签名统一成 (accountId, input)：accountId 由路由层带进来，连接上下文
     // 已经在 sendMsgAsync 内部持有，这里只做参数摆位。
     return {
-        getTravelActivity: () => getTravelActivity(),
+        getTravelActivity: () => buildTravelActivity('all'),
+        getTravelTrip: () => buildTravelActivity('trip'),
+        getTravelMemory: () => buildTravelActivity('memory'),
+        /** 邀请后只刷邀请列表：避免全量面板的 6 个并发请求把网关打限流 */
+        getTravelInvites: () => readInvites(),
         placeTravelItem: (_accountId: any, input: any) => placeItem(input),
         sendTravelInvite: (_accountId: any, uid: any) => sendInvite(uid),
-        acceptTravelInvite: (_accountId: any, uid: any) => replyInvite(uid, true),
-        refuseTravelInvite: (_accountId: any, uid: any) => replyInvite(uid, false),
+        acceptTravelInvite: (_accountId: any, uid: any) => acceptInvite(uid),
         claimTravelInitialItem: () => claimInitialItem(),
         claimTravelLetter: (_accountId: any) => claimTravelLetter(),
         /** 领取游历结算 / 游历日记奖励（TravelService.ClaimSettle，空请求） */
@@ -1445,6 +1794,20 @@ function createTravelService(deps: any) {
         unlockTravelCard: (_accountId: any, cardId: unknown) => unlockCardByFragment(cardId),
         /** 好友持有该明信片的数量（索要面板用） */
         getTravelCardHolders: (cardId: unknown) => readFriendCardCounts(cardId),
+        /** 明信片收件箱（赠卡 / 求卡），只读 */
+        getTravelCardInbox: () => readCardInbox(),
+        /** 赠送明信片给好友（CardBookService.GiftCard） */
+        giftTravelCard: (_accountId: any, uid: unknown, cardId: unknown) => sendCardOrder('GiftCard', uid, cardId),
+        /** 向好友索要明信片（CardBookService.RequestCard） */
+        requestTravelCard: (_accountId: any, uid: unknown, cardId: unknown) => sendCardOrder('RequestCard', uid, cardId),
+        /** 收取好友赠来的明信片（CardBookService.ClaimCardGift），重复卡会折成碎片 */
+        claimTravelCardGift: (_accountId: any, message: unknown) => claimCardGift(message),
+        /** 同意好友的求卡并赠送（CardBookService.AgreeCardRequest） */
+        agreeTravelCardRequest: (_accountId: any, message: unknown) => agreeCardRequest(message),
+        /** 谢绝好友的求卡（CardBookService.RejectCardRequest） */
+        declineTravelCardRequest: (_accountId: any, message: unknown) => declineCardRequest(message),
+        /** 新收录明信片标为已读（CardBookService.ClearNewCards） */
+        markTravelCardsRead: (_accountId: any, ids: unknown) => markCardsRead(ids),
         withdrawTravelDog: (_accountId: any) => withdrawGuardDog(),
         deployTravelDog: (_accountId: any, dogId: unknown) => deployGuardDog(dogId),
         getTravelMap: () => getTravelMap(),

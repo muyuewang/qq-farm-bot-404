@@ -154,6 +154,17 @@ test('测试基线不会脱离构建，也不会污染真实 core/data', () => {
     assert.match(recoveryTests, /await task\.fn\(\);[\s\S]{0,240}tasks\.delete\(name\)/);
 });
 
+test('限时活动下线后不再排程对应的写动作', () => {
+    // 以薯换福自动化已下线：core/src/services/yishuhuanfu-auto.ts 与 core/src/config/yishu-sell-config.ts
+    // 不再参与运行时，手工活动页与路由仍保留。
+    assert.doesNotMatch(read('core/src/core/worker.ts'), /startYishuTimer/);
+    assert.doesNotMatch(read('core/src/config/account-config-rules.ts'), /yishu_claim_seed/);
+    assert.doesNotMatch(read('core/src/types/config.ts'), /yishu_claim_seed/);
+    assert.match(read('core/src/controllers/admin/activity-center/travel-routes.ts'), /\/travel\/card\/gift/);
+    // 协议实证文档：docs/travel-protocol-reference.md 与 docs/travel-protocols.md 同步留档
+    assert.match(read('docs/travel-protocol-reference.md'), /GetCardInbox|CardBookService/);
+});
+
 // core/src/services/farm/planting.ts
 // core/src/services/farm/fertilizer.ts
 // core/tests/current-change-coverage.test.js

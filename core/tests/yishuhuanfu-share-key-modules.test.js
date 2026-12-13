@@ -13,7 +13,6 @@ const test = require('node:test');
  *   core/src/proto/activitypb.proto
  *   core/src/services/activity-center.ts
  *   core/src/services/activity-center/yishuhuanfu.ts
- *   core/src/services/yishuhuanfu-auto.ts
  *   core/src/runtime/data-provider.ts
  *   core/src/core/worker.ts
  *
@@ -75,10 +74,3 @@ test('service and dispatch layers wire the import and removal actions', () => {
     assert.match(workerApi, /case 'forgetYishuHuanfuShareKey':/);
 });
 
-test('auto sell treats missing share key as "try next shop", not a failed round', () => {
-    const auto = read('src/services/yishuhuanfu-auto.ts');
-    assert.match(auto, /'YSHF_SHARE_KEY_MISSING'/, '缺标识要当成「换下一家」，不能算整轮失败');
-    // 候选池由服务端按落盘标识生成，自动任务不再二次过滤；空池时要给出可执行的提示，
-    // 而不是让用户以为「没有好友」。
-    assert.match(auto, /先让面板里的账号各分享一次铺子/, '空候选池必须提示先分享铺子');
-});

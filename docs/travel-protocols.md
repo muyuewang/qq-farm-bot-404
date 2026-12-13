@@ -17,7 +17,7 @@ WS 帧 payload.buffer (base64)
 ```
 
 - 加解密与登录态绑定（`TsdkRuntime.bindUser(openId)`），脱离连接上下文单独解不出明文。
-- 抓包里 `error_code` 全为 `0`；`ListReceivedInvites`、`GetMap`、`GetDiaries` 回包 `bodyLen=0` 是**空列表**，不是失败。
+- 抓包里 `error_code` 全为 `0`；`ListReceivedInvites`、`GetMap`、`GetDiaries` 回包 `bodyLen=0` 都是**空列表**（这三者的回包本身就是 `repeated` 容器），不是失败。
 
 ---
 
@@ -28,7 +28,7 @@ WS 帧 payload.buffer (base64)
 | `GetTravelInfo` | 空（0 字节） | `TravelInfo` 690–760B | 全量状态，最关键的读接口 |
 | `GetTravelRedDot` | 空 | `{1: bytes}`（空=无红点） | 红点 |
 | `ClaimInitialItem` | 空 | `TravelInfo` 690B | 领初始道具（已领过仍返回全量状态，幂等） |
-| `GetMap` | 空 | 空 | 本次抓包无数据，疑似需城市/区域参数 |
+| `GetMap` | 空 | `{1:repeated TravelVisited}`，空=还没点亮城市 | 游历地图：每个城市一行 `1=city_id、2=arrive_at、3=visits、4=恒1、5=packed card_ids` |
 | `ListSentInvites` | 空 | `{1:[Invite…], 3:总数}` | 已发出的邀请（5 条） |
 | `ListReceivedInvites` | 空 | 空 | 收到的邀请（本次为 0） |
 | `GetDiaries` | `{1: 0}` | 空 | 游记/明信片，`1` 疑似城市或分类筛选，0=全部 |
@@ -47,7 +47,7 @@ WS 帧 payload.buffer (base64)
 | --- | --- | --- | --- |
 | `1` | msg `{1: int}` | `{1: 1}` | **未知**，全场景恒为 1（旅行功能开关/版本号） |
 | `2` | msg | 见下 | 当前狗与本次行程的时间窗口 |
-| `3` | int | `0` → 出发后 `1` | 旅行状态：0=空闲，1=旅行中（推断） |
+| `3` | int | `1` → `2` → `4` / `5` | **行程序号（实测）**：第 N 趟=N，领完结算归 0。不是状态枚举，详见 §2.3 |
 | `4` | msg `{1:item, 2:item}` | 出发前空，出发后回显 food/toy | 本次投入的食物 / 玩具 |
 | `6` | bytes | 空 | 未知（疑似备注串） |
 | `7` | repeated item | `[{8010011:2},{70110003:2}]` | 投入后**剩余库存**（推断：原 3 扣 1 剩 2） |
@@ -68,6 +68,7 @@ WS 帧 payload.buffer (base64)
 | `6` | — | — | `1796972728` |
 
 - `1`/`2` 各是 `{dog_id, state}`：`1` 恒为 `90031` 且 `state=0`（上一条记录 / 当前出战狗），`2` 是本次行程，`state` 0→1→2 依次为 空闲/已出发/旅行中（**推断**）。
+  注意 `1` 的第二个字段不是 state，而是**休息结束时间戳**，详见 §2.3。
 - `3`/`4` 与 `5`/`6` 是两套时间：客户端回包当时写入 `start=end=出发时刻`，服务端在后续 `GetTravelInfo` 里给出权威的 `5=start, 6=end`。
 - 本次行程时长 `1796972728 - 1796959048 = 13680s ≈ 228 分钟`（食物 `food_traveltime_min=10`，狗 `speed=500`，两者如何算出 228 分钟未解）。
 - 未设置的时间戳表现为 `18446744011573954816`（= `2^64 - 62135596800`，即「DateTime.MinValue 折成 Unix 秒」的 uint64 回绕值），可直接当 0 处理。
@@ -85,6 +86,25 @@ WS 帧 payload.buffer (base64)
 | `8.2` | `1, 1, 6, 6, 11, 11, 16, 16, 21, 21` | 每 2 条递增 5（推断：食物档位映射，对应 `food.level`） |
 | `12`/`13` | `18446744011573954816` | 未设置时间（同 §2.1 说明） |
 | `14` | `{1:"最低等级", 2:"30"}` | 解锁条件文案 + 数值（ASCII `"30"`） |
+
+### 2.3 状态字段实证对照（2026-12-12 四账号实时核对）
+
+这一节只回答「哪个字段能用来判断什么」，每条都标证据等级，避免再拿行程序号当状态枚举。
+
+| 判断 | 字段 | 证据 | 备注 |
+| --- | --- | --- | --- |
+| 第几趟行程 | `TravelData.3` | **实测**：同一天四个号同时有 `4` 和 `5`，且都在旅行中 | 1..N 递增，领完结算归 0；**禁止** `status===1/2` 判状态 |
+| 是否在旅行中 | `trip.2[].state === 2` | **实测**（三账号同帧） | 狗进旅行态是最硬的信号 |
+| 行程时间窗 | `trip.5` / `trip.6` | **实测** | 刚出发回包 `5==6`，要等下一条 GetTravelInfo |
+| 狗在休息 | `trip.1[].field_2 > now` | **实测** | 这是**休息结束时间戳**，不是 state；已过去的值服务端不清零，不能当「在休息」 |
+| 狗状态枚举 | `trip.2[].state` | 0 / 2 / 3 **实测**，4 **未实测** | `3=休息中` 少见（多数休息狗 state 仍是 0，只有结束时间戳在未来） |
+| 狗在守护 | `DogService.GetDogInfo.current_dog_id` | **实测** | 旅行协议不下发守护位；守护中的狗要先 `WithdrawDog` 才能出游 |
+| 结算待领 | `settle.1`（0x65 已领）/ `status>0` 且无狗在路上 | **实测**（§6.1） | 待结算时 `settle.cities` 可能整段缺失 |
+| 邀请待响应 | `TravelInvite.field_2 === 1` | **实测** | `field_5` 才是好友状态（1/3/4/6），`status` 是回包状态 |
+| 明信片已收录 | 背包持有 `card_id`，或 `GetCardBook` 列表 | **实测** | 卡册为空时回包 0 字节 |
+| 碎片数量 | 背包 `id=1010` 的 `count` | **实测** | 1010 是**余额型条目**（无 uid），不会出现在背包 UI 列表里，只在 `/api/bag` 的 `systemItems` 中 |
+| 解锁成本 | `Card.unlock_fragment_cost` | **实测**（配置表） | 10 / 20 / 60，与碎片数量无关 |
+| 好友持卡张数 | `GetFriendCardCounts.counts[].3` | **存疑** | 2026-12-12 实测：40 张卡全部返回同一批 23 人、每人恒为 `1`，服务端没按卡区分；数量不可用于展示 |
 
 ---
 
@@ -124,9 +144,15 @@ WS 帧 payload.buffer (base64)
 ```
 1: [ { 1: Friend{ 1:uid, 2:openid, 3:nickname, 4:avatar_url, 6:level,
                   13:[{1:item_id, 2:count, 4:?}], 19:时间戳, 25:?, 26:? },
-       5: 1 | 6 } ]          // 5 = 邀请状态（1=待接受，6=已完成/已同行，推断）
+       2: 1,                  // 我已发出邀请、对方还没处理时出现（待响应标记）
+       5: 1 | 3 | 4 | 6 } ]   // 5 = 好友状态（实测 1 可邀请 / 3 好友旅行中 / 4 疲劳中 / 6 已结伴）
 3: 5                          // 总数
 ```
+
+两条 2026-12-11/12 实测结论（别再用错字段）：
+
+1. **待响应只看 `2`，不能看 `5`**：`SendInvite` 成功后 3 分钟，该好友这一行从 `{1,5}` 变成 `{1,2=1,5}`，`5` 仍是 1。
+2. **`5=6` 只表示「已结为搭子（本活动内不可重复邀请）」，不代表本次行程正在同游**：三份抓包里 `5=6` 的好友与 `GetTravelInfo` 的同行名单（`TravelData.field 11`）**零交集**；实时数据也出现过 `field 11` 为空、好友仍标 6。是否真的同行只认 `field 11`。
 
 ---
 
@@ -177,14 +203,102 @@ ActivityService.Operate
 
 | 缺口 | 现状 | 下一步 |
 | --- | --- | --- |
-| **归家领取**（旅行结束后的结算） | 抓包全程未触发：狗在 11:24 出发，预计 15:12 归家，抓包只到 11:30 | 到点后续抓一次，或直接在 `TravelService` 上试探方法名 |
-| `GetMap` 参数 | 空请求回空包 | 传 `TravelArea.area_id=1` / `TravelCity.city_id=4010101` 试 |
+| **归家领取**（旅行结束后的结算） | 已实测（2026-12-12）：`ClaimSettle` 成功后 `TravelData.status` 由 N 归 0 | — |
+| `GetMap` 回包 | 已实测（2026-12-13）：`0a14 08 f5e0f401 10 b8c1eed806 18 01 20 01 2a03 a2e167` = 成都（4010101）到访 1 次、1 张明信片 | — |
 | `PlaceItem.4/5/6` | 本次恒 0/0/"" | 换目的地/换玩具再抓一次对比 |
 | `TravelInfo.1 / 10 / 8.3` | 只知字段号 | 对照 `TravelLevel` / `TravelSkill` 表，换高级账号抓包 |
+| `GetFriendCardCounts` 的 `count` | 已修正（2026-12-13）：`3` 是「可交易布尔」，`count` 在 `2`；40 张卡那批回包每行只有 `3=1`、没下发 `2`，所以「每人 1 张」是误读 | — |
+| `dog_states.state=4`（疲劳中） | 只在好友侧枚举见过，自家狗未实测 | 等某只狗疲劳时抓一帧 |
+| 邀请列表的网关限流 | 实测（2026-12-12）：刚发完邀请紧接着刷新，`ListSentInvites` 整段回 `code=1000032 网络繁忙，请稍候再试。`，隔 1~2 秒才恢复 | 已按 400ms/800ms 退避重试并给前端 `invites.degraded`，仍可能三次全失败（此时前端沿用上一次名单） |
+
+### 6.1 结算待领判据（2026-12-12 修正）
+
+`settle.cities` **不能**作为唯一判据。实测时服务端在「归家待结算」状态下可能整段不下发
+`settle`（`status=4`、`settle` 为空、所有 `dog_states` 都不是 2、`trip.end_time=0`），
+此时页面看不到领取按钮、直接点出发会被 `PlaceItem` 拒绝：`1049003 当前不能调整行囊`。
+
+正确判据（按优先级）：
+
+0. **`TravelData.pending`（字段 5）任一子字段非空 → 直接判待领**。这一段才是「归家待结算明细」的权威载体：`3=events`、`4=rewards[{1:kind,2:[{1:item}]}]`、`6=packed 到访城市`、`7=hidden`，实测 22B–799B。2026-12-13 复盘的那次「漏判」正是城市记录落在字段 5、而 `settle` 整段为空；
+1. `settle.field_1` 含 `0x65` → 已领，排除；
+2. `status <= 0` → 这一程已结算完，排除；
+3. 仍有狗在路上（`dog_states` 有 `state=2`，或 `end_time > now`）→ 旅行中，排除；
+4. `settle.cities` 非空 → 按 `city_id:end_time:field_3` 组成的 key 与已领集合比对；
+5. 以上都不成立且 `status > 0` → **待领结算**。
+
+领取成功后服务端把 `status` 归 0，是最直接的「已领」回执。
+
+**出发侧兜底（2026-12-12）**：`1049003 当前不能调整行囊` 已实证等价于「上一趟结算没领」，
+所以 `PlaceItem` 撞到这个码时不再依赖上面的判据，直接补发一次 `ClaimSettle`；
+真领到了就原样重发同一份行囊（行囊 id/数量一字不改），回包里带 `autoSettled=true`，
+前端提示改成「已自动领取上一趟游历结算」。若 `ClaimSettle` 回 `1049013 没有可领取的结算`，
+说明行囊不是被结算锁着，不重发、按原始错误抛出。
+
+### 6.2 行囊购买回包解码兜底（2026-12-13）
+
+`TravelService.BuyGoods` 请求体 `{goods_id, num}` 已由抓包确认（`08 b1 ea 01 10 01`），
+但线上出现过网关 `error_code=0`、按 `shoppb.BuyGoodsReply` 解码却抛
+`index out of range: 777 + 10 > 777` 的回包；刷新后食物与货币都已到账。
+所以「服务端已受理」只以网关错误码为准：回包解不开时按成功返回 `decodeFailed=true`，
+获得的食物/消耗货币留空，由调用方刷新 `GetTravelInfo` 后的行囊库存兜底展示，
+自动化也不会被本地解码异常打断。真正确切的回包结构仍需一次该帧的明文抓包。
+
+### 6.3 邀请后只刷邀请列表（2026-12-13）
+
+`ListSentInvites` 的 `1000032 网络繁忙` 不是邀请失败，而是我们自己的调用顺序触发的限流：
+邀请成功后前端走全量 `getTravelActivity`，一次性并发发出 `GetTravelInfo` / `Bag` /
+`GetDogInfo` / `GetDailyQuota` / `GetDiaries` / `GetCardBook` 六个只读请求，
+紧接着才读 `ListSentInvites`，网关对同账号密集请求回 `1000032`；
+`readInvites()` 的 400ms / 800ms 退避通常已重试成功，界面名单不会真丢。
+
+现在新增 `GET /api/activity-center/travel/invites`（服务端只跑 `readInvites()` 的两份串行列表），
+`SendInvite` 之后只刷邀请列表，不再重读整个面板；接受/拒绝会改变同游人数与邀请窗口，
+改走下面的行程分区刷新。
+同时把 `1000032` 列为网关预期错误码，逐次 warn 改为最终降级时汇总一条，避免日志误报。
+
+### 6.4 操作后按 tab 分区刷新（2026-12-13）
+
+全量 `getTravelActivity` 要读 `GetTravelInfo / Bag / GetDogInfo / GetDailyQuota /
+GetDiaries / GetCardBook` 六个只读接口，再串行读两份邀请列表。任何小操作都走它，
+既慢又容易撞 `1000032`。现在拆成：
+
+| 操作 | 刷新接口 | 实际只读 RPC |
+| --- | --- | --- |
+| 出发、购食物、结算/信件领取、看护/收回、接受/拒绝邀请 | `GET /travel/trip` | `GetTravelInfo` + `GetDogInfo` + 两份邀请列表 |
+| 明信片解锁 | `GET /travel/memory` | `GetTravelInfo` + `GetDailyQuota` + `GetDiaries` + `GetCardBook` |
+| 成长基金领取 | `GET /travel/pass` | 战令接口 |
+| 发送邀请 | `GET /travel/invites` | 两份邀请列表 |
+
+服务端仍返回完整 DTO 骨架，前端按字段白名单合并，没读的分组保留上一次的值；
+分区里的邀请列表降级时空名单也沿用旧数据。
 
 方法名探测思路：`network.sendMsgAsync(service, method, body)` 可发任意方法；对不存在的方法服务端会回非 0 `error_code` + `error_message`，用一批候选名（`ClaimTravelReward` / `SettleTravel` / `ClaimReward` / `FinishTravel` / `GetTravelResult` / `ClaimTravelResult` …）扫一次即可确定。注意这会用真实账号连线上服，需先停掉在跑的实例避免抢连接。
 
 ---
+
+### 6.5 自动领取初始道具（见面礼，2026-12-13）
+
+游戏里「见面礼」就是 `ClaimInitialItem` 领的**出行初始道具**，不是同气连枝礼包（那是 `DogService.ClaimSkillGifts`）。协议特征：
+
+- 请求空 body；回包是完整 `TravelData`（690B+），**已领过仍返回全量状态，服务端幂等**，不存在「待领」状态字段。
+- 页面端只有行程页在没有结算待领、也不在旅行计时中时，常驻一个次要按钮「领初始道具」，**不会主动弹窗或红点提示**，第一次玩容易错过。
+
+自动化接线：设置项 `travel_auto_claim_initial`（默认开）→ 自动化第 0 步在领信之前调一次 `service.claimTravelInitialItem()`。因为是幂等且无待领判据，用进程级 `initialClaimState.done` 记住「本进程已成功领过」，成功一次后后续轮次不再发空请求；失败不置位，下一轮重试。单测覆盖「成功只领一次 / 失败重试 / 开关关闭不请求」。手工入口仍是行程页按钮 → `POST /travel/initial/claim`。
+
+### 6.6 自动收取赠卡与同游白名单（2026-12-13）
+
+**自动收取赠卡**（`travel_auto_claim_card`，默认开）。数据源是 `CardBookService.GetCardInbox`（空请求，回包 `{1:repeated CardInboxMessage{1:message,2:kind,…}}`）：
+
+- 只自动收 `kind=1`（好友赠卡）。`kind=2` 是好友求卡，要玩家决定送不送，自动化一律不碰。
+- 一件一收：`ClaimCardGift{message}` → 回包 `{card, rewards}`；重复卡由服务端折成碎片（道具 `1010`），`rewards` 里能直接看到，日志会写「重复卡已折成碎片」。
+- 每轮最多收 5 件（`MAX_CARD_CLAIMS_PER_TICK`），收一件重读一次收件箱，收满留到下一轮。
+
+**同游邀请 / 接受**（`travel_auto_invite`、`travel_auto_accept_invite`，默认**关**）。共用两份白名单 `travel_auto_invite_uids` / `travel_auto_accept_uids`（好友 uid，服务端归一时只保留 `^[1-9]\d{4,19}$`）：
+
+- **空列表 = 谁都不处理**。绝不能实现成「空就发全部好友」——那是不可撤回的群发。
+- 邀请：只在 `invites.inviteOpen === true`（出发后 `TravelBase.invite_minutes=60` 窗口内）时执行，读 `ListSentInvites` 后只挑 `state=1（可邀请）` 且 `pending !== true（没在等响应）` 的白名单好友，一轮最多 3 个（`MAX_INVITES_PER_TICK`）。名单读取失败或 `degraded=true`（网关 `1000032`）时**一律不发**，否则看不到 pending 就会重复邀请。
+- 接受：读 `ListReceivedInvites`（扁平结构），只接受白名单命中的人；自己已有狗在旅行时不接受（`AcceptInvite` 会直接进入对方行程）。接受成功后本轮跳过「自己出发」。
+- 顺序上「接受」必须排在「出发」之前、「邀请」排在「出发」之后：否则本轮刚自己出发，就把收到的邀请晾着、也拿不到刚开启的邀请窗口。
 
 ## 7. 复现命令
 
@@ -228,12 +342,12 @@ GET  /api/activity-center/travel/diaries
 GET  /api/activity-center/travel/pass         # 战令 40 档（growth_fund）
 POST /api/activity-center/travel/place        # {foodId, toyId, dogId, foodCount?, toyCount?}
 POST /api/activity-center/travel/invite/send  # {uid}
-POST /api/activity-center/travel/invite/accept|refuse   # {uid}
+POST /api/activity-center/travel/invite/accept   # {uid}（游戏无「拒绝」，收到邀请只有不点或接受）
 POST /api/activity-center/travel/pass/claim   # operate_type 76
 POST /api/activity-center/travel/initial/claim
 ```
 
-**同游的接受 / 拒绝仍未验证**：抓包里没有收到过邀请，方法名 `AcceptInvite` / `RefuseInvite` 与参数 `{uid: varint}` 是按 `SendInvite` 同构假设写的，集中在 `travel.ts` 的 `INVITE_ACTIONS` 常量。收到一次真实邀请后抓包比对，只改这一处即可。失败时后端会把服务端 `code` 与 `error_message` 原样抛给前端，便于定位。
+**同游接受方法仍未抓到**：`AcceptInvite` 与参数 `{uid: varint}` 是按 `SendInvite` 同构假设写的，集中在 `travel.ts` 的 `ACCEPT_INVITE_METHOD` 常量。但 2026-12-11 抓包已证实，接受方真正让同游成立的动作是 `PlaceItem` 带 `{4:companion_uid, 5:1, 6:invite_code}`（68B），并没有独立的 AcceptInvite 帧。游戏收到邀请只有「不点」或「接受」，**没有拒绝动作**，所以项目已删除 `RefuseInvite` 的前后端分支。失败时后端会把服务端 `code` 与 `error_message` 原样抛给前端，便于定位。
 
 明信片的「已收录」没有独立接口，服务用背包（`ItemService.Bag`）里 `type=37` 的道具判定；卡片星级取 `ItemInfo.rarity`。
 

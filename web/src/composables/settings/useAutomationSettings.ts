@@ -98,18 +98,23 @@ const defaultAutomation = {
   fertilizer_multi_season: false,
   fertilizer_land_types: [...defaultFertilizerLandTypes],
   fertilizer_smart_seconds: 300,
-  // 以薯换福：会改状态的动作默认关闭，由用户在有效期内主动开启。
-  yishu_claim_seed: false,
-  yishu_share: false,
-  yishu_auto_sell: false,
-  yishu_claim_commission: false,
-  yishu_sell_fallback_own: false,
-  yishu_scan_friend_limit: 20,
-  // 默认两小时比价一次：cmd 92 逐个查铺子比较重，间隔拉长可以少打网关。
-  yishu_scan_interval_minutes: 120,
-  yishu_sell_min_count: 1,
-  // 默认 14:00 开始卖：这个点好友大多已分享、暴击加成齐全，报价更高；空串 = 不限时段（用户可显式选）。
-  yishu_sell_after_time: '14:00',
+  // 宠物旅行：开启主开关后按下面粒度调整，同游白名单为空即谁都不邀请 / 不接受。
+  travel_auto_enabled: false,
+  travel_auto_claim_letter: true,
+  travel_auto_claim_settle: true,
+  travel_auto_claim_pass: true,
+  travel_auto_claim_initial: true,
+  travel_auto_claim_card: true,
+  travel_auto_start_trip: true,
+  travel_auto_buy_food: true,
+  travel_auto_buy_allow_gold: true,
+  travel_auto_buy_allow_coupon: false,
+  travel_auto_buy_allow_diamond: false,
+  travel_auto_guard_swap: true,
+  travel_auto_invite: false,
+  travel_auto_accept_invite: false,
+  travel_auto_invite_uids: [] as string[],
+  travel_auto_accept_uids: [] as string[],
   ...RANCH_AUTOMATION_DEFAULTS,
 }
 
