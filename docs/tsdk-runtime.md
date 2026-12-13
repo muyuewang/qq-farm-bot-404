@@ -1,16 +1,16 @@
 # TSDK Node.js 运行约定
 
-微信账号使用独立的 `tsdk-wx.wasm`（2026-12-04 第 90 版官方包中的 `v3.9.0.1796372452`，161,023 bytes，SHA-256 `90bc7cad94e5e59c576d2eef0efeb582824ab696002c96f7f42164ddb2df7e64`）；下述 QQ 向量与宿主参数仅适用于 QQ。平台选择及已知 ACEVM 限制见 [微信连接诊断](wechat-connection.md)。实际加载的资源路径与哈希分别记录为 diagnostics 的 `wasmPath` 和 `wasmSha256`。
+微信账号使用独立的 `tsdk-wx.wasm`（2026-12-13 第 95 版官方包中的 `v3.9.0.1797074874`，160,949 bytes，SHA-256 `0032b0db35e643ba3bd1c14484f0161a0cc5c177a5b9e40ec9f49cae2d5e89c4`）；下述 QQ 向量与宿主参数仅适用于 QQ。平台选择及已知 ACEVM 限制见 [微信连接诊断](wechat-connection.md)。实际加载的资源路径与哈希分别记录为 diagnostics 的 `wasmPath` 和 `wasmSha256`。
 
 ## 版本与来源
 
-项目当前使用 `core/src/utils/tsdk.wasm`，来源为 2026-12-13 官方 QQEX 农场小程序展开缓存 `1112386029_3_f024e8836d0cbb76e3756539bfb1d14e/tsdk/tsdk.wasm`（客户端 `1.18.1.19_20261210`，同目录 `game.js` 内的版本串即 `v3.9.0.1796996939`）中的 TSDK `v3.9.0.1796996939`。文件大小为 161,097 bytes。
+项目当前使用 `core/src/utils/tsdk.wasm`，来源为 2026-12-13 16:52 官方 QQEX 农场小程序展开缓存 `1112386029_3_8c4ba9aa197a2d0c626457d5a5c9dcce/tsdk/tsdk.wasm`（客户端 `1.18.1.20_20261210`，同目录 `game.js` 内的版本串即 `v3.9.0.1797075610`）中的 TSDK `v3.9.0.1797075610`。文件大小为 161,048 bytes。
 
 ```text
-3ec8fd91d59dedab920d6d86f4c89d4635209886e77081747c2ee1aeadaace75
+661c420379be59ff9b73602e3451e262b53203505f8be04c3127d363dcc0e68c
 ```
 
-版本化副本 `tsdk-v3.9.0.1796996939.wasm`（QQ）与 `tsdk-v3.9.0.1796372452.wasm`（微信）随仓库保留，上一可运行版本 `tsdk-v3.9.0.1796373278.wasm` 亦保留用于回退。
+版本化副本 `tsdk-v3.9.0.1797075610.wasm`（QQ）与 `tsdk-v3.9.0.1797074874.wasm`（微信）随仓库保留，上一可运行版本 `tsdk-v3.9.0.1796996939.wasm` 与 `tsdk-v3.9.0.1796372452.wasm` 亦保留用于回退。
 
 运行时固定参数：
 

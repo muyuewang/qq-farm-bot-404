@@ -132,10 +132,10 @@ test('parallel QQ and WeChat workers select their own protocol, App ID and WASM'
     assert.equal(result[1].host.userDataPath, undefined);
     // 2026-12-04 起 QQ 与微信各自下发独立构建：文件、哈希与版本号都不同。
     assert.notEqual(result[0].build.file, result[1].build.file);
-    assert.equal(result[0].build.version, 'v3.9.0.1796996939');
-    assert.equal(result[1].build.version, 'v3.9.0.1796372452');
-    assert.equal(result[0].build.sha256, '3ec8fd91d59dedab920d6d86f4c89d4635209886e77081747c2ee1aeadaace75');
-    assert.equal(result[1].build.sha256, '90bc7cad94e5e59c576d2eef0efeb582824ab696002c96f7f42164ddb2df7e64');
+    assert.equal(result[0].build.version, 'v3.9.0.1797075610');
+    assert.equal(result[1].build.version, 'v3.9.0.1797074874');
+    assert.equal(result[0].build.sha256, '661c420379be59ff9b73602e3451e262b53203505f8be04c3127d363dcc0e68c');
+    assert.equal(result[1].build.sha256, '0032b0db35e643ba3bd1c14484f0161a0cc5c177a5b9e40ec9f49cae2d5e89c4');
 });
 
 test('saving or resetting connection settings never restarts live QQ or WeChat accounts', () => {

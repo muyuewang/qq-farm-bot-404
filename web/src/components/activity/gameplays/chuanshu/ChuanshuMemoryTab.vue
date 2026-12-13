@@ -149,40 +149,30 @@ function closePicker() {
   picker.value = ''
   pickerKeyword.value = ''
 }
-/** 索要的候选：持有这张卡的好友，持卡张数多的排前面 */
+/**
+ * 索要的候选：只列真的持有这张卡的好友（count>0），张数多的排前面。
+ * 持卡回包里每行都带可交易位，但 count 缺省就是 0 张；不过滤会把「可能持有」的人都铺出来。
+ */
 const askRows = computed<PickRow[]>(() => holders.value
+  .filter(row => (row.count || 0) > 0)
   .map(row => ({
     uid: String(row.uid),
-    name: holderName(String(row.uid)),
+    name: row.name || holderName(String(row.uid)),
     count: row.count || 0,
     tradeable: !!row.tradeable,
   }))
   .sort((a, b) => b.count - a.count))
 /**
- * 赠送的候选：同游名单（invites.sent）本来就是账号好友名录，用它当对象池；
- * 顺手把持卡信息并进去，好在行内标出「已有此卡」。部分刷新没带邀请名单时回落到持卡好友。
+ * 赠送的候选：直接用持卡回包（GetFriendCardCounts）的好友名录，与游戏内转赠列表同源。
+ * 以前拿同游邀请名单（invites.sent）当对象池，邀请列表降级或为空时这页会整片变空，
+ * 好友顺序也跟着旅行接口走。昵称由后端随回包补，缺的再退回同游名单。
  */
-const giftRows = computed<PickRow[]>(() => {
-  const rows = new Map<string, PickRow>()
-  for (const row of props.activity?.invites?.sent ?? []) {
-    const uid = String(row.uid || '')
-    if (!uid)
-      continue
-    rows.set(uid, { uid, name: row.nickname || holderName(uid), count: 0, tradeable: false })
-  }
-  for (const row of holders.value) {
-    const uid = String(row.uid)
-    const hit = rows.get(uid)
-    if (hit) {
-      hit.count = row.count || 0
-      hit.tradeable = !!row.tradeable
-    }
-    else {
-      rows.set(uid, { uid, name: holderName(uid), count: row.count || 0, tradeable: !!row.tradeable })
-    }
-  }
-  return [...rows.values()]
-})
+const giftRows = computed<PickRow[]>(() => holders.value.map(row => ({
+  uid: String(row.uid),
+  name: row.name || holderName(String(row.uid)),
+  count: row.count || 0,
+  tradeable: !!row.tradeable,
+})))
 const pickerRows = computed<PickRow[]>(() => {
   const base = picker.value === 'ask' ? askRows.value : giftRows.value
   const keyword = pickerKeyword.value.trim().toLowerCase()
@@ -214,7 +204,7 @@ function giftBlocked() {
 function askBlocked() {
   if ((quota.value?.askLeft ?? 0) <= 0)
     return '今日索要次数已用完'
-  if (!holdersLoading.value && !holders.value.length)
+  if (!holdersLoading.value && !askRows.value.length)
     return '暂时没有好友持有这张明信片'
   return ''
 }
@@ -733,7 +723,6 @@ function stars(count: number) {
                 <i>{{ row.uid }}</i>
               </span>
               <span v-if="row.count > 0" class="picker__tag">持 {{ row.count }} 张</span>
-              <span v-else-if="row.tradeable" class="picker__tag">可赠送</span>
               <span v-else-if="picker === 'gift'" class="picker__tag picker__tag--soft">未持有</span>
               <button
                 type="button"

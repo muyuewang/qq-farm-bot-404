@@ -65,6 +65,8 @@ export interface TravelCardDto {
 /** 好友持有某张明信片的数量（CardBookService.GetFriendCardCounts） */
 export interface TravelCardHolderDto {
   uid: string
+  /** 好友昵称：协议回包没有名字，由后端按同游名单/好友列表补齐；补不到就是空串 */
+  name?: string
   /** 该好友持有张数（GetFriendCardCounts field 2）；多数账号只下发可交易位，这里会是 0 */
   count: number
   /** 是否可交易（field 3，1=可交易）。之前误把它当 count，才出现「每人恒 1 张」的假象 */

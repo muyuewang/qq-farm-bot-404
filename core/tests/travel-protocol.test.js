@@ -73,7 +73,7 @@ const decode = (types, name, body) => types[`Travel${name}`].toObject(
 );
 
 /** 把 DTO 从依赖里解耦：只需要 sendMsgAsync 回放 fixture，其余给最小实现。 */
-function buildHarness(types, replies, errors = {}) {
+function buildHarness(types, replies, errors = {}, overrides = {}) {
     const sent = [];
     /** 每个方法的调用次数，供 errors[method] 数组按次数注入失败（测重试/退避）。 */
     const callCounts = {};
@@ -107,6 +107,7 @@ function buildHarness(types, replies, errors = {}) {
         }),
         businessError: (code, message) => Object.assign(new Error(message), { code }),
         serializeMutation: (operation) => operation(),
+        ...overrides,
     });
     return { service, sent };
 }
@@ -991,4 +992,66 @@ test('同意 / 谢绝求卡与标为已读：请求体字段正确', async () =>
     assert.deepEqual(sent.map(row => row.method), ['AgreeCardRequest', 'RejectCardRequest', 'ClearNewCards']);
     const clear = types.CardBookClearNewCardsRequest.decode(sent[2].body);
     assert.deepEqual(clear.card_ids.map(String), ['1700002', '1700003']);
+});
+
+/**
+ * 持卡回包（GetFriendCardCounts）只有 uid，没有昵称，但选人面板要显示名字。
+ * 名字来源：同游名单 / 同行好友 / 收件箱里见过的昵称，缺的才回退好友列表（带 TTL）。
+ */
+function holdersFixtureHex(types, rows) {
+    return types.CardBookGetFriendCardCountsReply
+        .encode(types.CardBookGetFriendCardCountsReply.fromObject({ counts: rows }))
+        .finish()
+        .toString('hex');
+}
+
+test('持卡回包用同游名单补昵称：不再额外拉好友列表', async () => {
+    const types = await loadTypes();
+    const holders = holdersFixtureHex(types, [
+        { uid: 1006806548, count: 2, valid: 1 },
+        { uid: 1256214995, valid: 1 },
+    ]);
+    let friendListCalls = 0;
+    const { service } = buildHarness(types, { ...replies, GetFriendCardCounts: holders }, {}, {
+        getFriendList: async () => {
+            friendListCalls++;
+            return { game_friends: [] };
+        },
+    });
+
+    // fixture 的 ListSentInvites：1006806548 风筝有风 / 1256214995 梦玩c
+    await service.getTravelInvites();
+    const rows = await service.getTravelCardHolders('1700002');
+
+    assert.deepEqual(rows, [
+        { uid: '1006806548', count: 2, tradeable: true, name: '风筝有风' },
+        { uid: '1256214995', count: 0, tradeable: true, name: '梦玩c' },
+    ]);
+    assert.equal(friendListCalls, 0, '名单里已有名字就不该再发好友列表请求');
+});
+
+test('名单里没有的 uid 才回退好友列表，且十分钟内只拉一次', async () => {
+    const types = await loadTypes();
+    const holders = holdersFixtureHex(types, [
+        { uid: 1220537209, count: 1, valid: 1 },
+        { uid: 1000000001, valid: 1 },
+    ]);
+    let friendListCalls = 0;
+    const { service } = buildHarness(types, { ...replies, GetFriendCardCounts: holders }, {}, {
+        getFriendList: async () => {
+            friendListCalls++;
+            return { game_friends: [{ gid: 1220537209, name: '沐月' }] };
+        },
+    });
+
+    const first = await service.getTravelCardHolders('1700002');
+    assert.deepEqual(first, [
+        { uid: '1220537209', count: 1, tradeable: true, name: '沐月' },
+        // 好友列表里也没有这个人：回空串，前端退化成 uid 尾号
+        { uid: '1000000001', count: 0, tradeable: true, name: '' },
+    ]);
+    assert.equal(friendListCalls, 1);
+
+    await service.getTravelCardHolders('1700003');
+    assert.equal(friendListCalls, 1, 'TTL 内的第二次查询不该再拉好友列表');
 });

@@ -388,6 +388,9 @@
 > 之前「`count` 恒为 1、40 张卡都是同一批人」的假象已解释：那个 1 是 `FriendCardCount.field 3`
 > （可交易布尔），真正的持有张数在 **field 2**，多数账号不下发（= 0 张）。所以「好友持卡」列表只能当
 > 「可能持有」参考，赠卡/求卡交给服务端校验。
+> **回包本身没有昵称**：`/api/activity-center/travel/card/holders` 会在 DTO 上补一个 `name`
+> （同游名单 / 同行好友 / 收件箱里见过的昵称优先，缺的 10 分钟内最多回退一次好友列表），
+> 选人面板直接用；不要为了昵称再单独发一轮好友 RPC。
 > 收件箱 `kind` 决定按钮：1 → 收取（`ClaimCardGift`，重复卡会折成碎片 `1010`）；2 → 同意（`AgreeCardRequest`）或谢绝（`RejectCardRequest`）。
 > 明信片「已收录」没有独立接口：用背包持有 `card_id` 或 `GetCardBook` 列表判定。碎片余额 = 背包 `id=1010` 的 count（余额型条目，不进背包 UI）。
 

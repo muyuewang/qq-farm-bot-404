@@ -111,6 +111,43 @@ function createTravelService(deps: any) {
     };
 
     /**
+     * 好友昵称缓存：uid → 昵称。
+     *
+     * `GetFriendCardCounts` 只回 uid，没有昵称，而「赠送 / 索要」的选人面板要显示谁持有这张卡。
+     * 昵称按看到的先后攒起来：同游邀请列表（打开旅行面板必读）、本次同行好友、明信片收件箱；
+     * 都缺时低频回退一次好友列表（10 分钟内最多一次）。取不到就回空串，
+     * 前端退化成「好友 xxxx」（uid 后四位），不影响赠送 / 索要本身。
+     */
+    const friendNames = new Map<string, string>();
+    let friendNamesFetchedAt = 0;
+    const FRIEND_NAMES_TTL_MS = 10 * 60 * 1000;
+
+    function rememberFriendName(uid: unknown, nickname: unknown) {
+        const key = str(uid);
+        const name = String(nickname || '').trim();
+        if (key && key !== '0' && name) friendNames.set(key, name);
+    }
+
+    /** 持卡回包只有 uid：缺名字时补一次好友列表（低优先级、带 TTL，失败不影响主流程）。 */
+    async function ensureFriendNames(uids: string[]): Promise<void> {
+        const getFriendList = deps.getFriendList;
+        // 没注入好友列表读取（单测或纯只读环境）就只用已攒到的昵称，不额外发 RPC。
+        if (typeof getFriendList !== 'function') return;
+        if (!uids.some(uid => uid && !friendNames.has(uid))) return;
+        if (Date.now() - friendNamesFetchedAt < FRIEND_NAMES_TTL_MS) return;
+        friendNamesFetchedAt = Date.now();
+        try {
+            const reply = await getFriendList(false, 'low');
+            const list = Array.isArray(reply?.game_friends)
+                ? reply.game_friends
+                : (Array.isArray(reply?.gameFriends) ? reply.gameFriends : []);
+            for (const row of list) rememberFriendName(row?.gid, row?.name || row?.remark);
+        } catch {
+            // 昵称只影响展示：取不到就让前端显示 uid 尾号
+        }
+    }
+
+    /**
      * 已领过的结算单标识（进程内缓存）。
      * 逐帧对照 5 份抓包：领完 ClaimSettle 的回包带 field_1=0x65、status 1→0；
      * 但运行日志（2026-12-11 17:54~18:50）显示服务端过一段时间仍会下发同一份结算单、
@@ -806,6 +843,9 @@ function createTravelService(deps: any) {
         // 注意两份回包结构不同：sent 是 {friend, state, begin, end}，received 是扁平字段。
         const sentList = (sentReply?.invites || []).map(inviteDto);
         const receivedList = (receivedReply?.invites || []).map(receivedDto);
+        // 顺手把昵称记进缓存：明信片选人面板只有 uid，全靠这里补名字。
+        for (const row of sentList) rememberFriendName(row.uid, row.nickname);
+        for (const row of receivedList) rememberFriendName(row.uid, row.nickname);
         // 可邀请的排前面，已同行次之，好友旅行中的垫底（与客户端列表顺序一致）
         const rank: Record<number, number> = {
             [FRIEND_STATE.INVITABLE]: 0,
@@ -884,6 +924,7 @@ function createTravelService(deps: any) {
                 avatar: String(row.avatar || ''),
             }))
             .filter((row: any) => row.uid && row.uid !== '0');
+        for (const row of companions) rememberFriendName(row.uid, row.nickname);
         const companionCount = companions.length;
         // 宠物游历等级：basic.field 1 = 等级、field 2 = 当前等级内的经验（结算 259 经验后 1→2、余 59）。
         const level = Math.max(1, num(data?.basic?.level) || 1);
@@ -1315,13 +1356,16 @@ function createTravelService(deps: any) {
             fail(`查询好友持卡失败（code=${errorCode}${detail ? ` ${detail}` : ''}）`, 'TRAVEL_REJECTED');
         }
         const reply = replyType.decode(body);
-        return (reply.counts || [])
+        const rows = (reply.counts || [])
             .map((row: any) => ({
                 uid: str(row.uid),
                 count: num(row.count) || 0,
                 tradeable: Number(row.valid) === 1,
             }))
             .filter((row: any) => row.uid && row.uid !== '0');
+        // 回包里没有昵称：用缓存补齐，缺的再低频拉一次好友列表。
+        await ensureFriendNames(rows.map((row: any) => row.uid));
+        return rows.map((row: any) => ({ ...row, name: friendNames.get(row.uid) || '' }));
     }
 
     /**
@@ -1374,7 +1418,7 @@ function createTravelService(deps: any) {
             const { body, meta } = await sendMsgAsync(CARD_BOOK_SERVICE, 'GetCardInbox', Buffer.from(request));
             if (Number(meta?.error_code ?? 0) !== 0) return [];
             const reply = replyType.decode(body || new Uint8Array());
-            return (reply?.messages || [])
+            const rows = (reply?.messages || [])
                 .map((row: any) => ({
                     message: String(row.message || ''),
                     kind: num(row.kind),
@@ -1384,6 +1428,9 @@ function createTravelService(deps: any) {
                     nickname: String(row.nickname || ''),
                 }))
                 .filter((row: any) => row.message && row.cardId && row.cardId !== '0');
+            // 收件箱带昵称：同样记进缓存，供持卡面板补名字。
+            for (const row of rows) rememberFriendName(row.uid, row.nickname);
+            return rows;
         } catch {
             return [];
         }
