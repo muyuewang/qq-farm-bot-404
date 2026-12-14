@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 // eslint-disable-next-line test/no-import-node-test -- This project uses the Node.js test runner.
 import test from 'node:test'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
@@ -147,6 +148,27 @@ test('牧场喂养控件与动物卡片按固定行高对齐', () => {
   assert.match(animalsPanel, /flex h-full flex-col border/)
   assert.match(animalsPanel, /min-h-11 flex-wrap content-start/, '标签区必须预留两行，避免多一个标签就挤低按钮')
   assert.match(animalsPanel, /mt-auto flex flex-wrap gap-1\.5 pt-2/, '动作按钮必须贴卡片底部对齐')
+  assert.match(animalsPanel, /v-if="animal\.mutation\?\.type > 0"/, '巨大变异必须按 mutation_type > 0 展示')
+  assert.match(animalsPanel, /v-if="animal\.mutation\?\.type > 0"[\s\S]{0,320}src="\/ranch-assets\/mutation-big\.png"/, '只有真实变异动物才显示右上角官方图标')
+  assert.match(animalsPanel, /absolute right-2 top-2 z-10 h-8 w-8/, '变异图标固定放在卡片右上角并保持协调尺寸')
+  assert.match(animalsPanel, /border-2 border-white[^\n]*ring-1 ring-purple-400\/70/, '变异图标外圈需要清晰描边')
+  assert.match(animalsPanel, /pr-8': animal\.mutation\?\.type > 0/, '变异图标出现时标题区要预留空间避免遮挡')
+  assert.doesNotMatch(animalsPanel, /限有机罐头/, '不能把已用普通罐头显示成动物固定受限')
+  assert.match(animalsPanel, /普通罐头已用/, '动物卡片应显示普通罐头已用状态')
+  assert.match(feedMenu, /所选动物均已使用过普通罐头，请改用有机罐头/, '喂养菜单应说明普通罐头已用后的正确操作')
+})
+
+test('牧场变异图标使用官方 CDN 原图，来源与 sha256 清单一致', () => {
+  const manifest = JSON.parse(read('../public/ranch-assets/sources.json'))
+  const icon = manifest.find(entry => entry.file === 'mutation-big.png')
+  assert.ok(icon, '变异图标需要登记来源清单')
+  assert.equal(icon.path, 'gui/texture/mutant/icon/big/spriteFrame')
+  assert.match(icon.url, /^https:\/\/cdn-resource\.nqf\.qq\.com\//)
+  const bytes = readFileSync(resolve(here, '../public/ranch-assets', icon.file))
+  assert.equal(bytes.length, icon.bytes)
+  assert.equal(bytes.readUInt32BE(16), icon.width)
+  assert.equal(bytes.readUInt32BE(20), icon.height)
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), icon.sha256)
 })
 
 test('牧场活动与图鉴卡片统一为等宽栅格和贴底动作区', () => {

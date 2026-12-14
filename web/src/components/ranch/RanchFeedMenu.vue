@@ -9,9 +9,9 @@ import { bucketSeconds, formatSeconds, RANCH_BUCKET_IDS, RANCH_BUCKET_TYPES, RAN
 /**
  * 牧场喂养菜单。
  *
- * 喂养按桶类型分两套判据：有限制罐头（limitedCanUsed）的动物只能用有机罐头，
- * 后端 feed 的 eligible 就是 `bucketType === 1 || !limited_can_used`，所以这里选桶类型
- * 之后必须重新算一遍可喂数量和空桶提示，不能直接复用单个动物动作的 enabled。
+ * 每只动物限用一次普通罐头；limitedCanUsed 为 true 表示这只动物已用过普通罐头，
+ * 后续只能用有机罐头。后端 feed 的 eligible 就是 `bucketType === 1 || !limited_can_used`，
+ * 所以这里选桶类型之后必须重新算一遍可喂数量和空桶提示，不能直接复用单个动作的 enabled。
  *
  * 「喂养并生产」对应后端的 input.produceAfterFeed：只对有动物喂完当轮进入可生产的
  * 情况才发起催产，并且会复用同一场景，不会额外开一次牧场。默认关闭，因为它会连带
@@ -82,9 +82,9 @@ const bucketLabel = computed(() => bucketKind.value === 'organic' ? '有机' : '
 /**
  * 可喂动物：只按后端显式下发的布尔位判定。
  *
- * 有限制罐头（limitedCanUsed）的动物只能用有机桶，这是后端 feed 的 eligible 判据
- * （bucketType === 1 || !limited_can_used），前端必须复现一遍，否则「喂养 N 只」
- * 的数字会和后端实际喂的对不上。
+ * 每只动物限用一次普通罐头；limitedCanUsed 表示普通罐头已消耗，之后只能选有机桶。
+ * 这是后端 feed 的 eligible 判据（bucketType === 1 || !limited_can_used），前端必须复现一遍，
+ * 否则「喂养 N 只」的数字会和后端实际喂的对不上。
  *
  * 时机筛选不做前端复现：阶段时长与收获时间点都不在前端 DTO 里，
  * 猜出来的结果只会和真实结果不一致。数量按可喂总数显示，实际喂几只由后端回包决定。
@@ -97,19 +97,22 @@ const feedable = computed(() => scopedAnimals.value.filter((animal) => {
   return true
 }))
 
-/** 被限制罐头挡掉的动物数，用于解释「为什么选了普通罐头数量变少」。 */
-const limitedBlocked = computed(() => scopedAnimals.value
-  .filter(animal => animal.canFeed === true && animal.limitedCanUsed && bucketType.value === RANCH_BUCKET_TYPES.normal)
+/** 已用过普通罐头的可喂动物数，用于解释「为什么普通罐头数量变少」。 */
+const normalCanUsedCount = computed(() => scopedAnimals.value
+  .filter(animal => animal.canFeed === true && animal.limitedCanUsed)
   .length)
 
 const busy = computed(() => props.state === null)
 const bucketEmpty = computed(() => bucketRemaining.value <= 0n)
 
 const feedHint = computed(() => {
+  if (!feedable.value.length) {
+    if (bucketType.value === RANCH_BUCKET_TYPES.normal && normalCanUsedCount.value)
+      return '所选动物均已使用过普通罐头，请改用有机罐头'
+    return '当前没有可喂养的动物'
+  }
   if (bucketEmpty.value)
     return `${bucketLabel.value}罐头桶为空，请先在罐头商城购买并在背包里加入罐头桶`
-  if (!feedable.value.length)
-    return '当前没有可喂养的动物'
   return ''
 })
 
@@ -185,8 +188,8 @@ function submit() {
       >
         喂养 {{ feedable.length }} 只
       </BaseButton>
-      <span v-if="limitedBlocked && bucketKind === 'normal'" class="rounded bg-blue-50 px-2 py-0.5 text-[12px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">
-        {{ limitedBlocked }} 只仅限有机罐头，已排除
+      <span v-if="normalCanUsedCount && bucketKind === 'normal'" class="rounded bg-blue-50 px-2 py-0.5 text-[12px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300" title="普通罐头每只动物限用一次，已用后仍可用有机罐头加速">
+        {{ normalCanUsedCount }} 只已用过普通罐头
       </span>
       <span v-if="feedHint" class="text-xs text-amber-600 dark:text-amber-400">
         {{ feedHint }}

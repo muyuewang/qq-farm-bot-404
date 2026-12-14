@@ -207,10 +207,17 @@ const grassBlockedCount = computed(() => ranches.value
         <div
           v-for="animal in facility.ranch?.animals || []"
           :key="animal.id"
-          class="flex h-full flex-col border border-gray-200 rounded-lg p-3 dark:border-gray-700"
+          class="relative flex h-full flex-col border border-gray-200 rounded-lg p-3 dark:border-gray-700"
           :class="animal.grassBlocked ? 'bg-amber-50/60 dark:bg-amber-950/20' : 'bg-gray-50/60 dark:bg-gray-900/30'"
         >
-          <div class="flex items-center gap-2">
+          <div
+            v-if="animal.mutation?.type > 0"
+            class="absolute right-2 top-2 z-10 h-8 w-8 overflow-hidden rounded-full border-2 border-white bg-white shadow-sm ring-1 ring-purple-400/70 dark:border-gray-800 dark:bg-gray-900 dark:ring-purple-300/70"
+            title="巨大变异"
+          >
+            <img src="/ranch-assets/mutation-big.png" alt="巨大变异" class="h-full w-full rounded-full object-contain">
+          </div>
+          <div class="flex items-center gap-2" :class="{ 'pr-8': animal.mutation?.type > 0 }">
             <img v-if="animal.image" :src="animal.image" :alt="animal.name" class="h-9 w-9 shrink-0 rounded object-contain">
             <div v-else class="i-carbon-ai-status h-9 w-9 shrink-0 text-2xl text-gray-300" />
             <div class="min-w-0">
@@ -224,8 +231,8 @@ const grassBlockedCount = computed(() => ranches.value
           </div>
           <div class="mt-2 flex min-h-11 flex-wrap content-start gap-1 text-[12px] text-gray-500">
             <span class="rounded bg-white px-1.5 py-0.5 dark:bg-gray-800">产物 {{ animal.produceCount }}{{ animal.maxProduceCount ? ` / ${animal.maxProduceCount}` : '' }}</span>
-            <span v-if="animal.mutation" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">巨大变异</span>
-            <span v-if="animal.limitedCanUsed" class="rounded bg-blue-50 px-1.5 py-0.5 text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">限有机罐头</span>
+            <span v-if="animal.mutation?.type > 0" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">巨大变异</span>
+            <span v-if="animal.limitedCanUsed" class="rounded bg-blue-50 px-1.5 py-0.5 text-blue-600 dark:bg-blue-950/40 dark:text-blue-300" title="每只动物仅能使用一次普通罐头，已用后仍可用有机罐头加速">普通罐头已用</span>
             <span v-if="animal.grassBlocked" class="rounded bg-amber-100 px-1.5 py-0.5 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">缺草</span>
           </div>
           <div class="mt-auto flex flex-wrap gap-1.5 pt-2">

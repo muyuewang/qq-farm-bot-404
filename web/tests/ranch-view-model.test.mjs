@@ -213,7 +213,7 @@ test('neededExp 缺失或为 0 时不伪造进度百分比', () => {
   assert.equal(mapRanchState(baseState({ neededExp: '7000' })).neededExp, '7000')
 })
 
-test('动物动作只看后端布尔位：限制罐头的动物走有机桶，桶为空时加速不可用', () => {
+test('动物动作只看后端布尔位：已用过普通罐头的动物走有机桶，桶为空时加速不可用', () => {
   const state = mapRanchState(baseState())
   const [henView, cowView] = state.facilities[0].ranch.animals
   assert.equal(henView.actions.find(item => item.action === 'feed').label, '普通罐头加速')
@@ -242,6 +242,14 @@ function withAnimals(animals) {
     ],
   })
 }
+
+test('空 mutation 对象不会渲染为巨大变异，只有 type > 0 才保留', () => {
+  const view = mutation => mapRanchState(withAnimals([{ ...hen, mutation }])).facilities[0].ranch.animals[0]
+  // protobuf 空子消息会解码成 {}，不能只判断对象是否存在。
+  assert.equal(view({}).mutation, null)
+  assert.equal(view({ type: 0, source: 0 }).mutation, null)
+  assert.deepEqual(view({ type: 1, source: 2, weightX10: 1234 }).mutation, { type: 1, source: 2, weightX10: 1234 })
+})
 
 test('生产到货时间单独透传：deliveringUntilMs 与 nextAtMs 不是同一个时点', () => {
   // 未下发 delivering_until_ms 时为 null，页面就不会安排到货刷新。

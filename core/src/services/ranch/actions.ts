@@ -194,8 +194,9 @@ async function planAction(action: string, input: any, raw: any, produceTargets?:
         const nowSeconds = getServerTimeSec();
         const nowMs = nowSeconds * 1000;
         const animals = unused.filter((animal: any) => matchesFeedStage(animal, strategy, nowMs));
-        // 区分「没动物可喂」和「罐头本轮已用」：否则界面只能给一个笼统的跳过提示。
-        if (!animals.length) plan.message = feedable.length ? '普通罐头本轮已使用' : '当前没有可喂养的动物';
+        // 区分「没动物可喂」和「普通罐头已用」：否则界面只能给一个笼统的跳过提示。
+        // limited_can_used 是每只动物限用一次的普通罐头已消耗，不是“本轮”状态。
+        if (!animals.length) plan.message = feedable.length ? '所选动物均已使用过普通罐头，请改用有机罐头' : '当前没有可喂养的动物';
         // 有可喂动物但都不符合时机时，单独给一条更准确的提示。
         if (unused.length && !animals.length) {
             plan.message = strategy === 'longest' ? '当前没有处于最长生长阶段的可喂养动物' : '当前没有符合罐头使用时机的动物';

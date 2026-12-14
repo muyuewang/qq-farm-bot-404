@@ -83,7 +83,7 @@ function secondsOf(good: any) {
         </p>
       </div>
       <div class="col-span-2 border border-gray-200 rounded-xl bg-gray-50 px-3 py-2 text-[12px] text-gray-500 leading-5 lg:col-span-4 sm:col-span-4 dark:border-gray-700 dark:bg-gray-900/40">
-        罐头桶记录的是可加速总时长：投喂动物时只扣除它当前阶段的剩余生长时间，精确到秒；限制罐头的动物只能用有机罐头。
+        罐头桶记录的是可加速总时长：投喂动物时只扣除它当前阶段的剩余生长时间，精确到秒；普通罐头每只动物限用一次，已用后只能用有机罐头。
       </div>
     </div>
 

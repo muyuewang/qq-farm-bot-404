@@ -41,22 +41,37 @@ async function resourceBalance(raw: any, id: number): Promise<any> {
     return raw.diamondBalance;
 }
 
+/** 服务端会给未变异动物下发空 mutation 子消息；只有 mutation_type > 0 才是真正的巨大变异。 */
+function animalMutationDto(mutation: any): any | null {
+    const type = Number(mutation?.mutation_type) || 0;
+    if (type <= 0) return null;
+    return {
+        type,
+        source: Number(mutation.source) || 0,
+        weightX10: Number(mutation.weight_display_x10) || 0,
+        finalWeightX10: Number(mutation.weight_final_x10) || 0,
+        tier: Number(mutation.tier) || 0,
+        canStroke: mutation.strokable === true,
+    };
+}
+
 function animalDto(animal: any): any {
     const cfg = animalMap.get(Number(animal.animal_id));
     const stageNames = ['未知', '幼崽期', '成长期', '生产期', '成熟期', '可收获'];
     // 生产确认与货架上架是两个时点：服务端给出 delivering_until_ms，到期后才真正上架。
     const deliveringUntilMs = Number(animal.delivering_until_ms) || null;
     const nextTimes = [animal.infant_ready_at_ms, animal.grow_ready_at_ms, animal.produce_ready_at_ms, animal.mature_ready_at_ms].map(Number).filter(time => time > getServerTimeSec() * 1000);
-    const mutation = animal.mutation;
+    const mutation = animalMutationDto(animal.mutation);
     return {
         id: animal.animal_inst_id, ranchId: quantity(animal.ranch_inst_id), animalId: Number(animal.animal_id), slot: animal.slot_index,
-        name: `${mutation?.mutation_type ? '巨大' : ''}${cfg?.name || `动物${animal.animal_id}`}`, image: itemDto({ id: (mutation?.mutation_type && mutationMap.get(Number(animal.animal_id))?.giant_product_item) || cfg?.product_item?.id || Number(animal.animal_id), count: 1 }).image,
+        name: `${mutation ? '巨大' : ''}${cfg?.name || `动物${animal.animal_id}`}`, image: itemDto({ id: (mutation && mutationMap.get(Number(animal.animal_id))?.giant_product_item) || cfg?.product_item?.id || Number(animal.animal_id), count: 1 }).image,
         stage: animal.stage, stageName: animal.can_harvest ? '可收获' : animal.can_deliver ? '可生产' : animal.grass_blocked ? '缺少牧草' : stageNames[animal.stage],
         nextAtMs: nextTimes.length ? Math.min(...nextTimes) : null, deliveringUntilMs, grassBlocked: animal.grass_blocked,
         produceCount: animal.produce_count, maxProduceCount: cfg?.max_produce_count ?? null,
         canProduce: animal.can_deliver, canHarvest: animal.can_harvest, canFeed: animal.can_feed, canRelease: animal.can_donate,
-        limitedCanUsed: animal.limited_can_used,
-        mutation: mutation ? { type: mutation.mutation_type, source: mutation.source, weightX10: mutation.weight_display_x10, finalWeightX10: mutation.weight_final_x10, tier: mutation.tier, canStroke: mutation.strokable } : null,
+        // limited_can_used 表示每只动物限用一次的普通罐头已消耗，不代表变异或天生只能用有机罐头。
+        limitedCanUsed: animal.limited_can_used === true,
+        mutation,
     };
 }
 
