@@ -207,10 +207,17 @@ const grassBlockedCount = computed(() => ranches.value
         <div
           v-for="animal in facility.ranch?.animals || []"
           :key="animal.id"
-          class="flex h-full flex-col border border-gray-200 rounded-lg p-3 dark:border-gray-700"
+          class="relative flex h-full flex-col border border-gray-200 rounded-lg p-3 dark:border-gray-700"
           :class="animal.grassBlocked ? 'bg-amber-50/60 dark:bg-amber-950/20' : 'bg-gray-50/60 dark:bg-gray-900/30'"
         >
-          <div class="flex items-center gap-2">
+          <div
+            v-if="animal.mutation?.type > 0"
+            class="absolute right-2 top-2 z-10 h-8 w-8 overflow-hidden rounded-full border-2 border-white bg-white shadow-sm ring-1 ring-purple-400/70 dark:border-gray-800 dark:bg-gray-900 dark:ring-purple-300/70"
+            title="巨大变异"
+          >
+            <img src="/ranch-assets/mutation-big.png" alt="巨大变异" class="h-full w-full rounded-full object-contain">
+          </div>
+          <div class="flex items-center gap-2" :class="{ 'pr-8': animal.mutation?.type > 0 }">
             <img v-if="animal.image" :src="animal.image" :alt="animal.name" class="h-9 w-9 shrink-0 rounded object-contain">
             <div v-else class="i-carbon-ai-status h-9 w-9 shrink-0 text-2xl text-gray-300" />
             <div class="min-w-0">
