@@ -122,4 +122,14 @@ export const menuRoutes: MenuItem[] = [
     component: () => import('@/views/Settings.vue'),
     group: 'system',
   },
+  {
+    path: 'admin',
+    name: 'admin',
+    label: '后台',
+    description: '卡密、用户与登录日志管理',
+    icon: 'i-carbon-settings-adjust',
+    component: () => import('@/views/AdminPanel.vue'),
+    adminOnly: true,
+    group: 'system',
+  },
 ]

@@ -21,8 +21,9 @@ const router = createRouter({
       })),
     },
     { path: '/login', name: 'login', component: () => import('@/views/Login.vue') },
-    { path: '/admin', redirect: '/settings?tab=system' },
-    { path: '/renewal', redirect: '/' },
+    // 卡密系统：后台管理与续费页（上游单管理员版本曾把它们重定向掉）。
+    { path: '/admin', name: 'admin', component: () => import('@/views/AdminPanel.vue') },
+    { path: '/renewal', name: 'renewal', component: () => import('@/views/Renewal.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

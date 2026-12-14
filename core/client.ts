@@ -20,6 +20,7 @@ const {
 } = require(`${baseDir}/controllers/admin`);
 const { createRuntimeEngine } = require(`${baseDir}/runtime/runtime-engine`);
 const { createModuleLogger } = require(`${baseDir}/services/logger`);
+const { verifyAndRun } = require(`${baseDir}/services/license`);
 const mainLogger = createModuleLogger('main');
 
 // 打包后 worker 由当前可执行文件以 --worker 模式启动
@@ -27,6 +28,15 @@ const isWorkerProcess: boolean = process.env.FARM_WORKER === '1';
 if (isWorkerProcess) {
     require(`${baseDir}/core/worker`);
 } else {
+    void (async () => {
+    // 卡密许可证门禁：默认关闭，FARM_LICENSE_ENABLED=true 时校验机器码卡密。
+    const licenseValid = await verifyAndRun();
+    if (!licenseValid) {
+        console.error('[Error] License verification failed, exiting.');
+        process.exit(1);
+        return;
+    }
+
     const runtimeEngine = createRuntimeEngine({
         processRef: process,
         mainEntryPath: __filename,
@@ -52,4 +62,5 @@ if (isWorkerProcess) {
     }).catch((err: any) => {
         mainLogger.error('runtime bootstrap failed', { error: err && err.message ? err.message : String(err) });
     });
+    })();
 }

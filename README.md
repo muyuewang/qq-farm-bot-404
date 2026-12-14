@@ -393,3 +393,21 @@ pnpm -C core exec tsx ../tools/audit-capture-compatibility.js <capture-dir>
 </div>
 
 - [图鉴、变异宝典与藏品](docs/collections-20261101.md)
+
+## 卡密 / 用户授权系统（card-license 分支）
+
+本分支在最新上游源码（含川蜀纪行、宠物旅行、口令兑换、密友等功能）之上，融合了该项目的卡密管理系统，包含：
+
+- 卡密管理：时间卡 / 额度卡创建、批量操作、启停、免费领取开关与领取记录；
+- 用户系统：注册需卡密、管理员/超级管理员角色、封禁/续费/过期校验、登录日志；
+- 机器码许可证门禁：默认关闭，`FARM_LICENSE_ENABLED=true` 时按机器码校验；
+- 前端：登录/注册/续费页与后台「卡密 / 用户 / 日志」管理面板（系统配置仍在「设置」页）。
+
+首次以环境变量初始化管理员：
+
+```bash
+export FARM_ADMIN_USERNAME=admin
+export FARM_ADMIN_PASSWORD='你的强密码'
+```
+
+相关 API：`/api/login`、`/api/register`、`/api/card-claim/status`、`/api/card-claim/claim`、`/api/admin/cards`、`/api/admin/users`、`/api/admin/login-logs`、`/api/user/me`。

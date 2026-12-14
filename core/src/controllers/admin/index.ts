@@ -14,7 +14,7 @@ const { getResourcePath } = require('../../config/runtime-paths');
 const { createModuleLogger } = require('../../services/logger');
 
 const { createAdminContext } = require('./context');
-const { mountAuthRoutes } = require('./auth-routes');
+const { setupCardSystem } = require('./card-system');
 const { mountAccountRoutes } = require('./account-routes');
 const { mountFarmRoutes } = require('./farm-routes');
 const { mountFriendRoutes } = require('./friend-routes');
@@ -76,8 +76,9 @@ function startAdminServer(dataProvider: any): void {
     }
     app.use('/game-config', express.static(getResourcePath('gameConfig')));
 
-    // Mount route modules
-    mountAuthRoutes(app, ctx);
+    // Mount route modules. The card system replaces the single-admin auth
+    // module with the multi-user + card-license system from project history.
+    setupCardSystem(app, ctx);
     mountWxLoginRoutes(app, ctx);
     mountQqLoginRoutes(app, ctx);
     mountFarmRoutes(app, ctx);
