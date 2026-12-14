@@ -25,7 +25,8 @@ api.interceptors.request.use((config) => {
     config.headers['x-admin-token'] = token
   }
   const accountId = accountIdRef.value
-  if (accountId) {
+  const requestedAccountId = config.headers.get('x-account-id')
+  if (accountId && !requestedAccountId) {
     config.headers['x-account-id'] = accountId
   }
   return config

@@ -18,6 +18,7 @@ import { useUserSettings } from '@/composables/settings/useUserSettings'
 import { useWxKickoutRelogin } from '@/composables/settings/useWxKickoutRelogin'
 import { useAdminSystemConfig } from '@/composables/useAdminSystemConfig'
 import { useSettingStore } from '@/stores/setting'
+import { saveBulkAccountSettings } from '@/utils/bulk-account-settings.mjs'
 
 const settingStore = useSettingStore()
 const route = useRoute()
@@ -173,6 +174,7 @@ const {
 })
 
 const accountSettingsSaving = ref(false)
+const bulkAccountSettingsSaving = ref(false)
 const systemSettingsSaving = ref(false)
 const anySystemSaving = computed(() => systemSettingsSaving.value || systemConfigSaving.value)
 
@@ -206,6 +208,45 @@ async function saveCurrentAccountSettings(_module?: string, quiet = false) {
   }
   finally {
     accountSettingsSaving.value = false
+  }
+}
+
+/** 将当前账号设置依次保存到全部账号。 */
+async function saveSettingsToAllAccounts() {
+  if (bulkAccountSettingsSaving.value || accounts.value.length === 0)
+    return
+  bulkAccountSettingsSaving.value = true
+  let succeeded = 0
+  let pending = 0
+  let stopped = 0
+  const failed: string[] = []
+  const notices: string[] = []
+  // 读取本次表单编辑后的统一配置快照。
+  const baseConfig = buildCurrentAccountConfig()
+  try {
+    for (const account of accounts.value) {
+      const accountId = String(account.id)
+      const accountName = String(account.name || account.nick || account.id)
+      try {
+        // 独立保存并回读核对该账号配置。
+        const result = await saveBulkAccountSettings(api, accountId, baseConfig)
+        succeeded++
+        if (result.status === 'unconfirmed')
+          pending++
+        else if (result.status === 'stopped')
+          stopped++
+        if (result.warning)
+          notices.push(`${accountName}：${result.warning}`)
+      }
+      catch (error: any) {
+        failed.push(`${accountName}：${error.message || '处理失败'}`)
+      }
+    }
+    const summary = `批量保存完成：配置核验成功 ${succeeded}/${accounts.value.length} 个账号，其中运行中待确认 ${pending} 个、停止状态下次启动生效 ${stopped} 个；已保留各账号好友自动化及未包含在本次范围内的设置${notices.length ? `；提示：${notices.join('；')}` : ''}${failed.length ? `；失败：${failed.join('；')}` : ''}`
+    showAlert(summary, failed.length ? 'danger' : 'primary')
+  }
+  finally {
+    bulkAccountSettingsSaving.value = false
   }
 }
 
@@ -314,6 +355,17 @@ onMounted(async () => {
           :fertilizer-options="fertilizerOptions"
           @save="saveCurrentAccountSettings"
         />
+        <div v-if="activeTab === 'account-config'" class="mt-4 flex justify-end">
+          <BaseButton
+            variant="secondary"
+            size="sm"
+            :loading="bulkAccountSettingsSaving"
+            :disabled="accountSettingsSaving || accounts.length === 0"
+            @click="saveSettingsToAllAccounts"
+          >
+            一键保存到所有账号
+          </BaseButton>
+        </div>
 
         <GiftCodeRedeemPanel v-else-if="activeTab === 'giftcode'" />
 
