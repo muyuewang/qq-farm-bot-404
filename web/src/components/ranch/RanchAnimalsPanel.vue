@@ -224,8 +224,8 @@ const grassBlockedCount = computed(() => ranches.value
           </div>
           <div class="mt-2 flex min-h-11 flex-wrap content-start gap-1 text-[12px] text-gray-500">
             <span class="rounded bg-white px-1.5 py-0.5 dark:bg-gray-800">产物 {{ animal.produceCount }}{{ animal.maxProduceCount ? ` / ${animal.maxProduceCount}` : '' }}</span>
-            <span v-if="animal.mutation" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">巨大变异</span>
-            <span v-if="animal.limitedCanUsed" class="rounded bg-blue-50 px-1.5 py-0.5 text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">限有机罐头</span>
+            <span v-if="animal.mutation?.type > 0" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">巨大变异</span>
+            <span v-if="animal.limitedCanUsed" class="rounded bg-blue-50 px-1.5 py-0.5 text-blue-600 dark:bg-blue-950/40 dark:text-blue-300" title="每只动物仅能使用一次普通罐头，已用后仍可用有机罐头加速">普通罐头已用</span>
             <span v-if="animal.grassBlocked" class="rounded bg-amber-100 px-1.5 py-0.5 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">缺草</span>
           </div>
           <div class="mt-auto flex flex-wrap gap-1.5 pt-2">

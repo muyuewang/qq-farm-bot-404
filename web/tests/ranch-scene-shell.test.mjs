@@ -147,6 +147,10 @@ test('牧场喂养控件与动物卡片按固定行高对齐', () => {
   assert.match(animalsPanel, /flex h-full flex-col border/)
   assert.match(animalsPanel, /min-h-11 flex-wrap content-start/, '标签区必须预留两行，避免多一个标签就挤低按钮')
   assert.match(animalsPanel, /mt-auto flex flex-wrap gap-1\.5 pt-2/, '动作按钮必须贴卡片底部对齐')
+  assert.match(animalsPanel, /v-if="animal\.mutation\?\.type > 0"/, '巨大变异必须按 mutation_type > 0 展示')
+  assert.doesNotMatch(animalsPanel, /限有机罐头/, '不能把已用普通罐头显示成动物固定受限')
+  assert.match(animalsPanel, /普通罐头已用/, '动物卡片应显示普通罐头已用状态')
+  assert.match(feedMenu, /所选动物均已使用过普通罐头，请改用有机罐头/, '喂养菜单应说明普通罐头已用后的正确操作')
 })
 
 test('牧场活动与图鉴卡片统一为等宽栅格和贴底动作区', () => {
