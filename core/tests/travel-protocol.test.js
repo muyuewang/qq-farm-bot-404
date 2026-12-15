@@ -755,6 +755,14 @@ test('ClaimSettle 返回 1049013 视为已领：alreadyClaimed 且清除待领�
     assert.equal((await h.service.getTravelActivity(undefined)).settlePending, false, '服务端已领后不再重复判待领');
 });
 
+test('ClaimInitialItem 返回 1049017 视为已领：alreadyClaimed 且不抛错', async () => {
+    const types = await loadTypes();
+    const h = buildHarness(types, replies, { ClaimInitialItem: { code: 1049017, message: '初始道具已领取' } });
+    const result = await h.service.claimTravelInitialItem(undefined);
+    assert.equal(result.ok, true);
+    assert.equal(result.alreadyClaimed, true, '自动化据此永久置位，不再每轮重发空请求');
+});
+
 // ===== 实网复核后的兜底与降级（2026-12-12 / 12-13） =====
 
 test('PlaceItem 撞 1049003 自动补领上一趟结算，用同一份行囊原样重发', async () => {

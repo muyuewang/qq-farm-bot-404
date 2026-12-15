@@ -101,4 +101,9 @@ export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: A
     app.post('/api/activity-center/travel/card/mark-read', withAccount((accountId: string, req: Request) => (
         ctx.provider.markTravelCardsRead(accountId, req.body?.ids)
     )));
+    // 领取四川图鉴进度奖励：{target: 档位门槛(5/10/20/30/40)}。
+    // CardBookService.ClaimBookProgressReward，回包 album.claimed 是权威已领列表。
+    app.post('/api/activity-center/travel/card/progress/claim', withAccount((accountId: string, req: Request) => (
+        ctx.provider.claimBookProgressReward(accountId, req.body?.target)
+    )));
 }

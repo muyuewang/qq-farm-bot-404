@@ -80,6 +80,10 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         travel_auto_buy_allow_diamond: false,
         travel_auto_guard_swap: true,
         travel_auto_claim_card: true,
+        /** 图鉴进度达标就自动领取对应档位奖励（幂等，已领的不会重复发） */
+        travel_auto_claim_book_progress: true,
+        /** 文创藏品收集到后自动激活（0→1 星，只激活不额外升星） */
+        travel_auto_activate_collection: true,
         // 同游邀请 / 接受默认关：必须先填白名单，否则等于给全部好友发邀请
         travel_auto_invite: false,
         travel_auto_accept_invite: false,

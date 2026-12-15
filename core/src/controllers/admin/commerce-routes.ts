@@ -118,6 +118,18 @@ function mountCommerceRoutes(app: Application, ctx: AdminContext): void {
         ctx.provider.getMallCatalog(accountId, req.query.slotType, req.query.subSlotType)
     )));
 
+    // 场景装扮：已拥有/已装备 + 道具店在售装扮 + 活动限时获取；装备切换是写操作。
+    app.get('/api/skin-shop/decor', withAccount((accountId: string) => ctx.provider.getDecorState(accountId)));
+    app.post('/api/skin-shop/equip', withAccount((accountId: string, req: Request) => (
+        ctx.provider.equipSkin(accountId, req.body?.skinId, req.body?.slotType)
+    )));
+
+    // 宠物装扮商店：只含在售时装与活动限时时装，犬只/食物走各自入口。
+    app.get('/api/skin-shop/pet', withAccount((accountId: string) => ctx.provider.getPetDecor(accountId)));
+    app.post('/api/skin-shop/purchase', withAccount((accountId: string, req: Request) => (
+        ctx.provider.buyShopGoods(accountId, req.body?.shopId, req.body?.goodsId, req.body?.expectedPrice, req.body?.count)
+    )));
+
     app.post('/api/game-mall/purchase', withAccount((accountId: string, req: Request) => (
         ctx.provider.purchaseMallProduct(accountId, req.body?.goodsId, req.body?.count, req.body?.slotType, req.body?.expectedPrice)
     )));

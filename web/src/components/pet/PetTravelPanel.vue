@@ -4,6 +4,8 @@ import { computed, ref, watch } from 'vue'
 import { ChuanshuMapTab, ChuanshuMemoryTab, ChuanshuTripTab } from '@/components/activity/gameplays/chuanshu'
 import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
 import { useAccountStore } from '@/stores/account'
+import { useCollectionsStore } from '@/stores/collections'
+import { useToastStore } from '@/stores/toast'
 import { useTravelStore } from '@/stores/travel'
 
 /**
@@ -15,8 +17,11 @@ type TravelTab = 'trip' | 'map' | 'memory' | 'coop' | 'diary'
 
 const accountStore = useAccountStore()
 const travelStore = useTravelStore()
+const collectionsStore = useCollectionsStore()
+const toast = useToastStore()
 const { currentAccountId } = storeToRefs(accountStore)
 const { activity, loading, error, pending } = storeToRefs(travelStore)
+const { snapshot: collectionSnapshot, acting: collectionActing } = storeToRefs(collectionsStore)
 
 /** 接受邀请后待出发的同游伙伴：服务端没有独立的「接受」接口，出发时把 uid + 邀请码一起带上即可。 */
 const companion = ref<{ uid: string, inviteCode: string, nickname: string } | null>(null)
@@ -51,11 +56,106 @@ async function refresh() {
 
 refresh()
 
-watch(currentAccountId, () => {
+watch(currentAccountId, (nextId) => {
   companion.value = null
   activeTab.value = 'trip'
-  void refresh()
+  // 切换账号时同步清空上一账号的页面快照，再为新账号发起全量初始化
+  void travelStore.load(String(nextId || ''), true)
+  collectionsStore.clearCollectionsData()
+}, { flush: 'sync' })
+
+/**
+ * 文创藏品（蜀不胜数系列）的真实状态来自 CollectionService.GetCollections，
+ * 与蓝晶藏品同一套协议，所以直接复用 collections store 的快照，不重复发请求。
+ * 只在旅行纪念 / 游历日记 tab 访问时加载，避免拖慢默认行程页。
+ */
+watch(activeTab, (tab) => {
+  if ((tab === 'memory' || tab === 'diary') && accountId() && !collectionSnapshot.value)
+    void collectionsStore.fetchSnapshot(accountId())
+}, { immediate: true })
+
+/** 把藏品系统的真实星级/持有/展示状态覆盖到川蜀藏品 DTO 上 */
+const memoryActivity = computed(() => {
+  const base = activity.value
+  if (!base)
+    return base
+  const live = new Map<number, any>()
+  for (const series of collectionSnapshot.value?.series ?? []) {
+    for (const item of series.items ?? [])
+      live.set(Number(item.id), item)
+  }
+  if (!live.size)
+    return base
+  return {
+    ...base,
+    collections: (base.collections ?? []).map((row: any) => {
+      const state = live.get(Number(row.id))
+      if (!state)
+        return row
+      return {
+        ...row,
+        count: Number(state.ownCount) || 0,
+        owned: state.starLevel > 0 || Number(state.ownCount) > 0,
+        starLevel: Number(state.starLevel) || 0,
+        maxStarLevel: state.maxStarLevel,
+        activated: !!state.activated,
+        displayed: !!state.displayed,
+        canUpgrade: !!state.canUpgrade,
+        unlocked: !!state.unlocked,
+        nextStarCosts: state.nextStarCosts ?? [],
+        score: Number(state.score) || 0,
+      }
+    }),
+  }
 })
+
+/** 藏品操作的 action 在途标记：模板用它区分「激活/升星」与「展示」的按钮文案 */
+const collectionAction = ref('')
+const collectionPending = computed(() => (collectionAction.value && collectionActing.value ? collectionAction.value : ''))
+
+/** 藏品激活 / 升星：0→1 星就是「激活」，之后是升星，走同一个 upgrade 动作。 */
+function upgradeCollection(item: any) {
+  const id = accountId()
+  if (!id)
+    return
+  collectionAction.value = 'upgrade'
+  void collectionsStore.operate(id, 'upgrade', {
+    collectionId: Number(item.id),
+    expectedStarLevel: Number(item.starLevel) || 0,
+    expectedCosts: (item.nextStarCosts ?? []).map((cost: any) => ({ itemId: Number(cost.itemId), count: Number(cost.count) })),
+  }).then((result) => {
+    if (result?.ok)
+      toast.success(result.message || '藏品已更新')
+    else if (result?.error)
+      toast.error(result.error)
+  }).finally(() => {
+    collectionAction.value = ''
+  })
+}
+
+/** 藏品展示 / 取消展示 */
+function displayCollection(item: any, displayed: boolean) {
+  const id = accountId()
+  if (!id)
+    return
+  collectionAction.value = 'display'
+  void collectionsStore.operate(id, 'display', {
+    collectionId: Number(item.id),
+    displayed,
+    expectedDisplayItemId: collectionSnapshot.value?.display?.itemId ?? '0',
+  }).then((result) => {
+    if (result?.ok)
+      toast.success(result.message || '展示状态已更新')
+    else if (result?.error)
+      toast.error(result.error)
+  }).finally(() => {
+    collectionAction.value = ''
+  })
+}
+
+function reloadCollections() {
+  void collectionsStore.fetchSnapshot(accountId())
+}
 
 function place(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
   travelStore.place(accountId(), input).then(() => {
@@ -139,6 +239,9 @@ function markCardsRead(ids: string[]) {
     return
   travelStore.markCardsRead(accountId(), ids)
 }
+function claimBookProgress(target: number) {
+  travelStore.claimBookProgress(accountId(), target)
+}
 function joinPartner(partner: { uid: string, inviteCode: string, nickname: string }) {
   companion.value = partner
   activeTab.value = 'trip'
@@ -210,9 +313,10 @@ function claimInitial() {
       <ChuanshuMemoryTab
         v-else-if="activeTab === 'memory' || activeTab === 'diary'"
         :section="activeTab === 'diary' ? 'diary' : 'memory'"
-        :activity="activity"
+        :activity="memoryActivity"
         :card-holders="travelStore.cardHolders"
         :pending="pendingMap"
+        :collection-pending="collectionPending || undefined"
         @unlock-card="unlockCard"
         @load-holders="loadCardHolders"
         @request-card="requestCard"
@@ -221,6 +325,10 @@ function claimInitial() {
         @agree-request="agreeCardRequest"
         @decline-request="declineCardRequest"
         @mark-read="markCardsRead"
+        @claim-progress="claimBookProgress"
+        @upgrade-collection="upgradeCollection"
+        @display-collection="displayCollection"
+        @reload-collections="reloadCollections"
       />
     </div>
   </div>

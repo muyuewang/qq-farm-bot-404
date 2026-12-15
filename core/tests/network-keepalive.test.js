@@ -168,6 +168,13 @@ test('a background only backlog is not reported as gateway pressure', () => {
     assert.equal(shouldLogRequestPressure([], 60000, 0), false);
 });
 
+test('a single queued request is normal serialization, not gateway pressure', () => {
+    const oneBackground = [{ requestClass: 'background' }, { requestClass: 'farm' }];
+
+    assert.equal(countBlockingQueuedRequests(oneBackground), 1);
+    assert.equal(shouldLogRequestPressure(oneBackground, 60000, 0), false, 'pending=1/queued=1 属常态，不刷告警');
+});
+
 test('undispatchable requests are reported once per throttle window', () => {
     const queue = [{ requestClass: 'background' }, { requestClass: 'farm' }, { requestClass: 'critical' }];
 

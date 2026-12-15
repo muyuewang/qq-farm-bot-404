@@ -381,6 +381,10 @@ function createDataProvider(options: DataProviderOptions) {
         markTravelCardsRead: (accountRef: string, ids: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'markTravelCardsRead', ids)
         ),
+        /** 四川图鉴进度奖励：target 是档位门槛（5/10/20/30/40） */
+        claimBookProgressReward: (accountRef: string, target: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'claimBookProgressReward', target)
+        ),
         claimTravelPass: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelPass'),
         placeTravelItem: (accountRef: string, input: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'placeTravelItem', input)
@@ -415,6 +419,17 @@ function createDataProvider(options: DataProviderOptions) {
             callWorkerApi(resolveAccountRefId(accountRef), 'purchaseMallProduct', goodsId, count, slotType, expectedPrice)
         ),
         getRareShop: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getRareShop'),
+        /** 场景装扮：已拥有 + 已装备 + 道具店在售装扮 + 活动限时获取 */
+        getDecorState: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getDecorState'),
+        /** 宠物装扮：宠物店在售时装 + 活动限时时装（不含犬只与食物） */
+        getPetDecor: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getPetDecor'),
+        equipSkin: (accountRef: string, skinId: unknown, slotType: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'equipSkin', skinId, slotType)
+        ),
+        /** 通用商店购买（装扮商店用）：写前由 worker 复核价格与限购 */
+        buyShopGoods: (accountRef: string, shopId: unknown, goodsId: unknown, expectedPrice: unknown, count: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'buyShopGoods', shopId, goodsId, expectedPrice, count)
+        ),
         refreshRareShop: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'refreshRareShop'),
         purchaseRareShop: (accountRef: string, index: unknown, count: unknown, expected?: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'purchaseRareShop', index, count, expected)

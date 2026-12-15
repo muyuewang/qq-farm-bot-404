@@ -94,6 +94,10 @@ export interface AutomationConfig extends RanchAutomationConfig {
   travel_auto_guard_swap: boolean;
   /** 自动收取好友赠来的明信片（重复卡会由服务端折成碎片，一并收下） */
   travel_auto_claim_card: boolean;
+  /** 自动领取四川图鉴（卡册）进度达标但还没领的档位奖励 */
+  travel_auto_claim_book_progress: boolean;
+  /** 自动激活文创藏品（0→1 星，只激活不升星） */
+  travel_auto_activate_collection: boolean;
   /** 自动邀请同游：只在出发后 60 分钟窗口内、且只邀请白名单里的好友 */
   travel_auto_invite: boolean;
   /** 自动接受同游邀请：只接受白名单里的好友，自己已在旅行中时不接受 */

@@ -49,6 +49,31 @@ const CHANGED_PATHS = [
   'web/src/stores/account.ts',
   'web/src/stores/wx-login.ts',
   'web/src/views/Settings.vue',
+  // 旅行图鉴进度、限流与账号隔离
+  'core/src/config/account-config-rules.ts',
+  'core/src/controllers/admin/activity-center/travel-routes.ts',
+  'core/src/controllers/admin/commerce-routes.ts',
+  'core/src/core/worker-api.ts',
+  'core/src/proto/cardbookpb.proto',
+  'core/src/services/activity-center.ts',
+  'core/src/services/activity-center/travel.ts',
+  'core/src/services/collections.ts',
+  'core/src/services/travel-auto.ts',
+  'core/src/utils/proto.ts',
+  'core/src/utils/request-pressure.ts',
+  // 场景装扮与宠物装扮商店
+  'core/src/services/skin-shop.ts',
+  'web/src/components/activity/gameplays/chuanshu/ChuanshuMapTab.vue',
+  'web/src/components/activity/gameplays/chuanshu/ChuanshuMemoryTab.vue',
+  'web/src/components/pet/PetTravelPanel.vue',
+  'web/src/components/settings/AccountFeatureSettings.vue',
+  'web/src/components/shop/PetDecorPanel.vue',
+  'web/src/components/shop/ShopTabToolbar.vue',
+  'web/src/components/shop/SkinDecorPanel.vue',
+  'web/src/stores/setting.ts',
+  'web/src/stores/skin-shop.ts',
+  'web/src/stores/travel.ts',
+  'web/src/views/Shop.vue',
 ];
 
 test('本次改动路径清单非空且无重复', () => {

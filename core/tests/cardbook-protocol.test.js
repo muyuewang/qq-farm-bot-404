@@ -100,3 +100,44 @@ test('GetFriendCardCounts 回包（抓包原始 40B）解出 4 个好友，且�
     assert.equal(Number(withCount.counts[0].count), 3);
     assert.equal(Number(withCount.counts[0].valid), 1);
 });
+
+/**
+ * 四川图鉴进度奖励（2026-12-15 抓包 gate-obt 15:06/15:08）：
+ * 点 200 点券档后发出 ClaimBookProgressReward，协议形状与同源客户端一致。
+ * 请求 {reward: 档位门槛, book: 1}；回包 items + album{book:1, claimed:[档位]}。
+ * 抓包 body 是密文，这里断言 round-trip 与字段语义。
+ */
+test('ClaimBookProgressReward 请求 {reward:5, book:1} round-trip', async () => {
+    const root = new protobuf.Root();
+    await root.load(path.join(__dirname, '../src/proto/cardbookpb.proto'), { keepCase: true });
+    const type = root.lookupType('gamepb.cardbookpb.ClaimBookProgressRewardRequest');
+    const bytes = type.encode(type.fromObject({ reward: 5, book: 1 })).finish();
+    const decoded = type.decode(bytes);
+    assert.equal(Number(decoded.reward), 5);
+    assert.equal(Number(decoded.book), 1);
+});
+
+test('ClaimBookProgressReward 回包 album.claimed 是已领取档位门槛列表', async () => {
+    const root = new protobuf.Root();
+    await root.load(path.join(__dirname, '../src/proto/cardbookpb.proto'), { keepCase: true });
+    const type = root.lookupType('gamepb.cardbookpb.ClaimBookProgressRewardReply');
+    // {items:[{id:1002,count:200}], album:{book:1, claimed:[5,10]}}
+    const bytes = type.encode(type.fromObject({
+        items: [{ id: 1002, count: 200 }],
+        album: { book: 1, claimed: [5, 10] },
+    })).finish();
+    const decoded = type.decode(bytes);
+    assert.equal(Number(decoded.album.book), 1);
+    assert.deepEqual((decoded.album.claimed || []).map(Number), [5, 10]);
+});
+
+test('GetCardBook 回包 field 2 = albums，可解析 claimed 已领档位', async () => {
+    const types = await loadTypes();
+    // {1:[{1:1700001,2:1}], 2:[{1:1, 2:[5,10]}]}
+    const bytes = hex('0a0608a1e1671001120608011202050a');
+    const reply = types.bookReply.decode(bytes);
+    assert.equal(reply.cards.length, 1);
+    assert.equal(reply.albums.length, 1);
+    assert.equal(Number(reply.albums[0].book), 1);
+    assert.deepEqual((reply.albums[0].claimed || []).map(Number), [5, 10]);
+});

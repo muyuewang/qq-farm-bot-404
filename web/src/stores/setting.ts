@@ -63,6 +63,10 @@ export interface AutomationConfig {
   fertilizer_buy_organic?: boolean
   fertilizer_buy_normal?: boolean
   mall_coupon_gift_buy?: boolean
+  /** 自动领取四川图鉴进度达标档位的奖励 */
+  travel_auto_claim_book_progress?: boolean
+  /** 文创藏品收集到后自动激活（0→1 星，只激活不升星） */
+  travel_auto_activate_collection?: boolean
   mystery_shop_auto_buy?: boolean
   mystery_shop_allow_gold?: boolean
   mystery_shop_allow_coupon?: boolean

@@ -108,6 +108,10 @@ function harness(initial, hooks = {}) {
         deployTravelDog: async (dogId) => record('deploy-guard', { dogId }),
         getTravelCardInbox: async () => record('read-card-inbox', { messages: cur.inbox || [] }),
         claimTravelCardGift: async (message) => record('claim-card-gift', { ok: true, message, name: '茶馆', fragments: false }),
+        getBookProgress: async () => record('read-book-progress', hooks.bookProgress ? hooks.bookProgress() : { owned: 0, claimed: [], claimable: [] }),
+        claimBookProgressReward: async (target) => record('claim-book-progress', { ok: true, target, items: [], alreadyClaimed: false }),
+        getCollectionActivationCandidates: async () => record('read-collection-candidates', hooks.collectionCandidates ? hooks.collectionCandidates() : []),
+        activateCollection: async (input) => record('activate-collection', { ok: true, ...input }),
         getTravelInvites: async () => record('read-invites', hooks.invites ? hooks.invites() : {
             sent: cur.sentInvites || [], received: cur.receivedInvites || [], degraded: false,
         }),
@@ -846,4 +850,121 @@ test('自动邀请同游：窗口未开 / 名单降级 / 白名单为空都不�
     });
     await runTravelAutomation({ ...ONLY_TRAVEL_FLAGS, travel_auto_invite: true, travel_auto_invite_uids: [] }, blank.deps);
     assert.ok(!blank.names().includes('send-invite'));
+});
+
+// ===== 图鉴进度自动领取 / 文创藏品自动激活 =====
+
+test('图鉴进度自动领取：只领达标未领档位，已领的不重复领', async () => {
+    const h = harness(baseState(), {
+        bookProgress: () => ({ owned: 12, claimed: [5], claimable: [10] }),
+    });
+    const result = await runTravelAutomation({
+        ...ONLY_TRAVEL_FLAGS,
+        travel_auto_claim_book_progress: true,
+    }, h.deps);
+    assert.deepEqual(
+        h.calls.filter(call => call.name === 'claim-book-progress').map(call => call.value.target),
+        [10],
+        'claimed=[5] 已领过就只领 claimable 里的 10',
+    );
+    assert.equal(result.bookProgress, 1);
+});
+
+test('图鉴进度：开关关闭或无达标档位都不发领取请求', async () => {
+    // 开关关闭
+    const off = harness(baseState(), {
+        bookProgress: () => ({ owned: 40, claimed: [], claimable: [5, 10, 20] }),
+    });
+    await runTravelAutomation({ ...ONLY_TRAVEL_FLAGS }, off.deps);
+    assert.ok(!off.names().includes('read-book-progress'), '开关关闭连快照都不读');
+
+    // 开关开但都领过了
+    const none = harness(baseState(), {
+        bookProgress: () => ({ owned: 40, claimed: [5, 10, 20, 30, 40], claimable: [] }),
+    });
+    const result = await runTravelAutomation({ ...ONLY_TRAVEL_FLAGS, travel_auto_claim_book_progress: true }, none.deps);
+    assert.ok(!none.names().includes('claim-book-progress'));
+    assert.equal(result.bookProgress, 0);
+});
+
+test('文创藏品自动激活：只激活收集到且未激活的（0→1 星，只激活不升星）', async () => {
+    const h = harness(baseState(), {
+        collectionCandidates: () => [
+            { id: 730011, name: '蜀锦', starLevel: 0, ownCount: 2, expectedCosts: [{ itemId: 730011, count: 1 }] },
+            { id: 730012, name: '川剧脸谱', starLevel: 0, ownCount: 1, expectedCosts: [{ itemId: 730012, count: 1 }] },
+        ],
+    });
+    const result = await runTravelAutomation({
+        ...ONLY_TRAVEL_FLAGS,
+        travel_auto_activate_collection: true,
+    }, h.deps);
+    const activations = h.calls.filter(call => call.name === 'activate-collection');
+    assert.equal(activations.length, 2);
+    assert.deepEqual(activations.map(call => call.value.collectionId), [730011, 730012]);
+    assert.ok(activations.every(call => call.value.expectedStarLevel === 0), '激活只做 0→1 星，不做升星');
+    assert.equal(result.collections, 2);
+});
+
+test('文创藏品：开关关闭或无候选都不发激活请求', async () => {
+    const off = harness(baseState(), {
+        collectionCandidates: () => [{ id: 730011, name: '蜀锦', starLevel: 0, ownCount: 2, expectedCosts: [] }],
+    });
+    await runTravelAutomation({ ...ONLY_TRAVEL_FLAGS }, off.deps);
+    assert.ok(!off.names().includes('read-collection-candidates'));
+
+    const none = harness(baseState(), { collectionCandidates: () => [] });
+    const result = await runTravelAutomation({ ...ONLY_TRAVEL_FLAGS, travel_auto_activate_collection: true }, none.deps);
+    assert.ok(!none.names().includes('activate-collection'));
+    assert.equal(result.collections, 0);
+});
+
+test('图鉴/藏品低频检查：collectCheckState 未到间隔时整块跳过', async () => {
+    // lastAt 设为「现在」，30 分钟节流生效，两个快照都不读
+    const h = harness(baseState(), {
+        bookProgress: () => ({ owned: 40, claimed: [], claimable: [5] }),
+        collectionCandidates: () => [{ id: 730011, name: '蜀锦', starLevel: 0, ownCount: 2, expectedCosts: [] }],
+    });
+    h.deps.collectCheckState = { lastAt: Date.now() };
+    const result = await runTravelAutomation({
+        ...ONLY_TRAVEL_FLAGS,
+        travel_auto_claim_book_progress: true,
+        travel_auto_activate_collection: true,
+    }, h.deps);
+    assert.ok(!h.names().includes('read-book-progress'), '节流期内不读卡册');
+    assert.ok(!h.names().includes('read-collection-candidates'), '节流期内不读藏品');
+    assert.equal(result.bookProgress, 0);
+    assert.equal(result.collections, 0);
+});
+
+test('窗口期内提前读同游名单，排在领信等步骤之前，后面直接复用快照', async () => {
+    const h = harness(travelingState({
+        invites: { inviteOpen: true, sent: [], received: [] },
+        letters: [{ state: 1, letterId: '8', createdAt: 3, rewards: [{ id: '1005', count: 10 }] }],
+    }), {
+        invites: () => ({
+            sent: [{ uid: '1014343107', state: 1, pending: false, nickname: 'A' }],
+            received: [],
+            degraded: false,
+        }),
+        'claim-letter': cur => ({ ...cur, letters: [] }),
+    });
+
+    const result = await runTravelAutomation({
+        ...ONLY_TRAVEL_FLAGS,
+        travel_auto_claim_letter: true,
+        travel_auto_invite: true,
+        travel_auto_invite_uids: ['1014343107'],
+    }, h.deps);
+
+    assert.equal(h.names().filter(name => name === 'read-invites').length, 1, '只读一次名单，不重复打接口');
+    assert.ok(
+        h.names().indexOf('read-invites') < h.names().indexOf('claim-letter'),
+        '窗口期内名单读取必须排在领信等后续 RPC 之前',
+    );
+    assert.deepEqual(
+        h.calls.filter(call => call.name === 'send-invite').map(call => call.value.uid),
+        ['1014343107'],
+        '提前读到的名单要被后面的邀请步骤复用',
+    );
+    assert.equal(result.invited, 1);
 });

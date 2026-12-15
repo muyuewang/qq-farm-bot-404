@@ -8,6 +8,8 @@ const props = defineProps<{
   /** 好友持卡缓存（cardId → 好友列表），由页面按需拉取 */
   cardHolders?: Record<string, TravelCardHolderDto[]>
   pending?: Record<string, boolean>
+  /** 藏品系统的操作在途 action（upgrade/display），空串表示空闲 */
+  collectionPending?: string
   /** memory = 明信片册/文创藏品；diary = 拆出来的游历日记页（结构共用，样式不必复制） */
   section?: 'memory' | 'diary'
 }>()
@@ -20,6 +22,10 @@ const emit = defineEmits<{
   'agree-request': [message: string]
   'decline-request': [message: string]
   'mark-read': [ids: string[]]
+  'claim-progress': [target: number]
+  'upgrade-collection': [item: TravelCollectionDto]
+  'display-collection': [item: TravelCollectionDto, displayed: boolean]
+  'reload-collections': []
 }>()
 
 /** 旅行纪念两个分册：明信片册 / 文创藏品（游戏里就是这两个 tab） */
@@ -433,7 +439,12 @@ function stars(count: number) {
           </div>
         </header>
         <ul class="rewards">
-          <li v-for="row in activity?.collection.rewards ?? []" :key="row.target" class="rewards__row">
+          <li
+            v-for="row in activity?.collection.rewards ?? []"
+            :key="row.target"
+            class="rewards__row"
+            :class="{ 'is-claimed': row.state === 'claimed', 'is-claimable': row.state === 'claimable' }"
+          >
             <span class="rewards__icon">{{ row.item.name.slice(0, 1) }}</span>
             <div class="rewards__text">
               <b>{{ row.item.name }}</b>
@@ -441,7 +452,17 @@ function stars(count: number) {
             </div>
             <div class="rewards__need">
               <b>{{ row.target }} 种</b>
-              <small>{{ row.state === 'claimable' ? '可领取' : '未达成' }}</small>
+              <small v-if="row.state === 'claimed'">已领取</small>
+              <button
+                v-else-if="row.state === 'claimable'"
+                type="button"
+                class="rewards__claim"
+                :disabled="!!pending?.claimBookProgress"
+                @click="emit('claim-progress', row.target)"
+              >
+                {{ pending?.claimBookProgress ? '领取中' : '领取' }}
+              </button>
+              <small v-else>未达成</small>
             </div>
           </li>
         </ul>
@@ -459,6 +480,9 @@ function stars(count: number) {
           </div>
           <div class="panel__stat">
             <b>{{ ownedCollections }}</b><i>/</i><span>{{ collections.length }} 件</span>
+            <button type="button" class="panel__refresh" :disabled="!!collectionPending" title="刷新藏品状态" @click="emit('reload-collections')">
+              ↻
+            </button>
           </div>
         </header>
 
@@ -480,7 +504,11 @@ function stars(count: number) {
               <span v-else class="collect__mark">藏</span>
             </div>
             <b class="collect__name">{{ item.name }}</b>
-            <small class="collect__state">{{ item.owned ? (item.count > 1 ? `已收录 ×${item.count}` : '已收录') : '未收集' }}</small>
+            <small class="collect__state">
+              <template v-if="item.activated">{{ stars(item.starLevel || 1) }} · 已激活</template>
+              <template v-else-if="item.owned">已收集 · 待激活</template>
+              <template v-else>未收集</template>
+            </small>
           </article>
           <div v-if="!collections.length" class="empty">
             还没有藏品数据
@@ -650,12 +678,13 @@ function stars(count: number) {
           >
             <img v-if="pickedCollection.image" :src="travelAsset(pickedCollection.image)" alt="">
             <span v-else class="collect__mark">藏</span>
-            <span class="sview__star">{{ stars(pickedCollection.rarity) }}</span>
+            <span class="sview__star">{{ stars(pickedCollection.starLevel || (pickedCollection.activated ? 1 : pickedCollection.rarity)) }}</span>
           </div>
           <div class="sview__body">
             <div class="sview__tags">
               <span class="sview__tag">{{ pickedCollection.series || '蜀不胜数' }}</span>
-              <span class="sview__tag sview__tag--soft">{{ pickedCollection.owned ? '已收录' : '未收集' }}</span>
+              <span class="sview__tag sview__tag--soft">{{ pickedCollection.activated ? '已激活' : pickedCollection.owned ? '已收集' : '未收集' }}</span>
+              <span v-if="pickedCollection.displayed" class="sview__tag sview__tag--active">展示中</span>
             </div>
             <h3>{{ pickedCollection.name }}</h3>
             <p v-if="pickedCollection.effectDesc" class="sview__effect">
@@ -669,15 +698,45 @@ function stars(count: number) {
                 <dt>获取途径</dt>
                 <dd>{{ pickedCollection.wayDesc || '川蜀旅途中随机获得' }}</dd>
               </div>
-              <div>
-                <dt>陈列位置</dt>
-                <dd>珍藏室 · {{ pickedCollection.series || '蜀不胜数' }}系列</dd>
-              </div>
               <div v-if="pickedCollection.owned">
                 <dt>持有数量</dt>
                 <dd>{{ pickedCollection.count }} 件</dd>
               </div>
+              <div v-if="pickedCollection.activated">
+                <dt>当前星级</dt>
+                <dd>{{ pickedCollection.starLevel || 1 }} / {{ pickedCollection.maxStarLevel || 5 }}</dd>
+              </div>
+              <div v-if="pickedCollection.nextStarCosts?.length">
+                <dt>{{ pickedCollection.activated ? '升星材料' : '激活材料' }}</dt>
+                <dd class="sview__costs">
+                  <span v-for="cost in pickedCollection.nextStarCosts" :key="cost.itemId">{{ cost.name }} ×{{ cost.count }}</span>
+                </dd>
+              </div>
             </dl>
+            <!-- 藏品操作：有副本且满足条件时激活/升星，激活后可展示/取消展示 -->
+            <div v-if="pickedCollection.owned" class="sview__actions">
+              <button
+                type="button"
+                class="sview__action sview__action--primary"
+                :disabled="!!collectionPending || !pickedCollection.canUpgrade"
+                :title="!pickedCollection.canUpgrade ? '藏品副本不足或未满足解锁条件' : ''"
+                @click="emit('upgrade-collection', pickedCollection)"
+              >
+                {{ collectionPending === 'upgrade' ? '处理中' : pickedCollection.activated ? `升星 ${pickedCollection.starLevel || 1}→${(pickedCollection.starLevel || 1) + 1}` : '激活' }}
+              </button>
+              <button
+                v-if="pickedCollection.activated"
+                type="button"
+                class="sview__action"
+                :disabled="!!collectionPending"
+                @click="emit('display-collection', pickedCollection, !pickedCollection.displayed)"
+              >
+                {{ collectionPending === 'display' ? '处理中' : pickedCollection.displayed ? '取消展示' : '展示' }}
+              </button>
+            </div>
+            <p v-else class="sview__hint">
+              还没有这件藏品，川蜀旅途中获得后可激活。
+            </p>
           </div>
         </div>
       </div>
@@ -911,6 +970,28 @@ function stars(count: number) {
   font-size: 12px;
   color: var(--ui-muted);
 }
+.panel__refresh {
+  margin-left: 8px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ui-border);
+  border-radius: 7px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--ui-muted);
+  background: var(--ui-surface-solid);
+  cursor: pointer;
+}
+.panel__refresh:hover:not(:disabled) {
+  color: var(--ui-primary);
+  border-color: var(--ui-primary);
+}
+.panel__refresh:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .hint {
   margin: 10px 0 0;
   font-size: 11px;
@@ -1096,6 +1177,35 @@ function stars(count: number) {
 .rewards__need small {
   font-size: 10.5px;
   color: var(--ui-subtle);
+}
+/* 图鉴进度奖励三态：已领绿、可领高亮、未达成灰 */
+.rewards__row.is-claimed .rewards__need small {
+  color: var(--ui-primary);
+  font-weight: 700;
+}
+.rewards__row.is-claimed .rewards__icon {
+  color: #fff;
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
+}
+.rewards__claim {
+  min-width: 42px;
+  padding: 2px 9px;
+  border: 1px solid var(--ui-primary);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--ui-primary);
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+.rewards__claim:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.rewards__claim:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 .diary-empty {
   display: flex;
@@ -1363,6 +1473,49 @@ function stars(count: number) {
 .sview__tag--soft {
   color: var(--ui-muted);
   background: var(--ui-surface-soft);
+}
+.sview__tag--active {
+  color: #fff;
+  background: var(--ui-primary);
+}
+.sview__costs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.sview__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.sview__action {
+  flex: 1;
+  padding: 8px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ui-ink);
+  background: var(--ui-surface-solid);
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+.sview__action--primary {
+  color: #fff;
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
+}
+.sview__action:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.sview__action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.sview__hint {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  color: var(--ui-subtle);
 }
 .sview__body h3 {
   margin: 2px 0 0;

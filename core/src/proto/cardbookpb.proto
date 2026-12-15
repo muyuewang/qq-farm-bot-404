@@ -30,6 +30,14 @@ message GetCardBookRequest {
 message GetCardBookReply {
     // 只下发已拥有的卡；卡册 0 张时回包就是 0 字节（早前的抓包实测）。
     repeated CardBookCard cards = 1;
+    // 图册进度状态：albums[].claimed 是已领取的进度档位门槛（5/10/20/30/40）。
+    // 2026-12-15 抓包与同源客户端 AlbumSnapshot 对齐：field 2 = albums。
+    repeated CardBookAlbum albums = 2;
+}
+
+message CardBookAlbum {
+    int32 book = 1;
+    repeated uint32 claimed = 2;
 }
 
 message CardBookCard {
@@ -153,4 +161,23 @@ message ClearNewCardsRequest {
 
 message ClearNewCardsReply {
     repeated int64 card_ids = 1;
+}
+
+// ——— 图鉴进度奖励（CardBookService.ClaimBookProgressReward）———
+// 2026-12-15 抓包（gate-obt 15:06/15:08）：点「四川图鉴进度」的 200 点券档后发出。
+// 协议形状与同源客户端逆向一致：reward = 档位门槛（5/10/20/30/40），book = 图册 id（1）。
+// 回包下发领到的道具与已领取档位列表；album.claimed 是筛选后的 u32 列表。
+message ClaimBookProgressRewardRequest {
+    int64 reward = 1;
+    int32 book = 2;
+}
+
+message ClaimBookProgressRewardReply {
+    repeated corepb.Item items = 1;
+    ClaimBookProgressAlbum album = 2;
+}
+
+message ClaimBookProgressAlbum {
+    int32 book = 1;
+    repeated uint32 claimed = 2;
 }

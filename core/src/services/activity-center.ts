@@ -662,6 +662,10 @@ module.exports = {
     agreeTravelCardRequest: travelService.agreeTravelCardRequest,
     declineTravelCardRequest: travelService.declineTravelCardRequest,
     markTravelCardsRead: travelService.markTravelCardsRead,
+    /** 图鉴进度只读快照（自动化用） */
+    getBookProgress: travelService.getBookProgress,
+    /** 四川图鉴进度奖励（CardBookService.ClaimBookProgressReward） */
+    claimBookProgressReward: travelService.claimBookProgressReward,
     claimTravelPass: travelService.claimTravelPass,
     placeTravelItem: travelService.placeTravelItem,
     sendTravelInvite: travelService.sendTravelInvite,

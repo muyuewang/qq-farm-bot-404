@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TravelActivityDto, TravelCityDto } from '@/stores/travel'
+import type { TravelActivityDto, TravelCityDto, TravelCollectionDto } from '@/stores/travel'
 import { computed, ref, watch } from 'vue'
 import { travelAsset } from './assets'
 
@@ -75,6 +75,14 @@ const selected = computed<TravelCityDto | null>(() => (
   cities.value.find(city => city.id === selectedId.value) || null
 ))
 
+/** 该城关联的文创藏品（后端按 TravelCity.collect_list 归好 city 名），城详情底部展示这一类。 */
+const selectedCollections = computed<TravelCollectionDto[]>(() => {
+  const name = selected.value?.name
+  if (!name)
+    return []
+  return (props.activity?.collections || []).filter(item => item.city === name)
+})
+
 function select(city: TravelCityDto) {
   selectedId.value = city.id
 }
@@ -144,7 +152,7 @@ function select(city: TravelCityDto) {
             <p class="detail__desc">
               {{ selected.hidden && !selected.discovered ? '隐藏地点，首次到访后揭晓。' : selected.desc }}
             </p>
-            <div class="detail__cards">
+            <div v-if="selected.cards.length" class="detail__cards">
               <span class="detail__cards-title">明信片 {{ selected.cards.filter(card => card.owned).length }}/{{ selected.cards.length }}</span>
               <ul>
                 <li v-for="card in selected.cards" :key="card.id" :class="{ 'is-owned': card.owned }">
@@ -157,6 +165,23 @@ function select(city: TravelCityDto) {
                   >
                   <span v-else class="detail__card-fallback">{{ card.name.slice(0, 1) }}</span>
                   <small>{{ card.name }}</small>
+                </li>
+              </ul>
+            </div>
+            <!-- 文创藏品：官方城详情底部展示的就是这一类，未获得的按灰态显示 -->
+            <div v-if="selectedCollections.length" class="detail__cards">
+              <span class="detail__cards-title">文创藏品 {{ selectedCollections.filter(item => item.owned).length }}/{{ selectedCollections.length }}</span>
+              <ul>
+                <li v-for="item in selectedCollections" :key="item.id" :class="{ 'is-owned': item.owned }">
+                  <img
+                    v-if="item.image && !failedImages.has(`collect-${item.id}`)"
+                    :src="travelAsset(item.image)"
+                    alt=""
+                    loading="lazy"
+                    @error="markFailed(`collect-${item.id}`)"
+                  >
+                  <span v-else class="detail__card-fallback">{{ item.name.slice(0, 1) }}</span>
+                  <small>{{ item.name }}</small>
                 </li>
               </ul>
             </div>
