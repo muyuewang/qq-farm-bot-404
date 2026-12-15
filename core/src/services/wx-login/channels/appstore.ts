@@ -12,6 +12,8 @@ import {
 import type { ChannelCredential, ExchangeContext, OAuthSpec, RefreshContext, ScanChannel } from './types';
 import { ChannelExchangeError, loginBufferHostAppId } from './types';
 import { wsPing } from './ws';
+import { probeCallback } from './callback-probe';
+import { getAppstoreDeviceCookies, getDeviceGuid } from './device-identity';
 
 /** 应用宝宿主与小游戏运行时身份。 */
 export const APPSTORE_APP_ID = 'wxd44977328b36e647';
@@ -22,9 +24,21 @@ const USER_INFO_URL = `${YYB_HOST}/pc_yyb/pcyyb_get_user_info`;
 /** 桌面客户端的 WebSocket 激活端点：扫码前必须先注册 guid，否则 OAuth 回调 403。
  *  wss 主机是 yybadaccessuse（多一个 use），与 HTTP 的 yybadaccess 不是同一个主机。 */
 const SUBSCRIBE_URL = 'wss://yybadaccessuse.3g.qq.com/pcyyb/subscribe';
-/** 官方客户端身份与回调页来源，OAuth 网关同时校验这两项。 */
-export const YYB_CLIENT_UA = 'YYBAppClient/5.10.8200.6949';
+/** 官方应用宝客户端请求头（来自 2026-12-15 应用宝扫码抓包）。
+ *  二维码页、轮询、OAuth 回调都使用同一串完整 CEF UA；只写短 UA 会让网关回调失败。 */
+export const YYB_CLIENT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0 CefView/1.0 (Windows; en-us) YYBAppClient/5.10.8100.6910 Safari/537.36';
+/** 官方二维码 iframe 从应用宝个人页发起，回调则从微信授权页发起。 */
+export const YYB_QR_REFERER = 'https://pc.yyb.qq.com/';
 export const WEIXIN_REFERER = 'https://open.weixin.qq.com/';
+/** 官方二维码页内嵌样式：隐藏标题与状态栏，纯展示用，不参与授权。 */
+const QR_EMBED_HREF = 'data:text/css;base64,' + Buffer.from(
+    '\n.impowerBox .qrcode {width: 160px;margin-top:25px}\n' +
+    '.impowerBox .title {display: none;}\n' +
+    '.impowerBox .info {width: 206px;}\n' +
+    '.status_icon {display: none}\n' +
+    '.impowerBox .status {text-align: center;}\n' +
+    '.js_quick_login {margin-top: 20px}\n',
+).toString('base64');
 /** 官方网页脚本里的 Ual-Access 签名口令，非用户凭据。 */
 const LOGIN_BUFFER_ACCESS_KEY = 'wgrdg373hy26ww2';
 const DEFAULT_EXPIRES_IN_SECONDS = 7200;
@@ -179,9 +193,9 @@ function positiveSeconds(value: unknown, fallback = DEFAULT_EXPIRES_IN_SECONDS):
 }
 
 /**
- * 应用宝渠道：先经 subscribe 网关注册 32 位 guid，guid 同时充当 OAuth state
- * 并在回调时作为 Cookie 携带；换 buffer、刷新与手游助手共用同一套接口。
- * OAuth 网关同时校验：guid 已注册、state/Cookie guid 一致、客户端 UA、微信 Referer。
+ * 应用宝渠道：二维码页、轮询与 OAuth 回调全程携带官方桌面客户端 qq.com 设备 Cookie，
+ * OAuth state 固定为设备 guid（与 Cookie guid 一致）；换 buffer、刷新与手游助手共用同一套接口。
+ * OAuth 网关同时校验：设备 Cookie 身份（guid/qimei/appid 等）、客户端 UA、微信 Referer。
  */
 export const appstoreChannel: ScanChannel = {
     id: 'appstore',
@@ -191,39 +205,91 @@ export const appstoreChannel: ScanChannel = {
     canRefresh: true,
 
     async buildOAuth(): Promise<OAuthSpec> {
-        const guid = newAppStoreGuid();
-        await guidRegistrar.current(guid);
-        return buildOAuthUrl(APPSTORE_APP_ID, `${CALLBACK_URL}?login_type=WX`, guid, {
+        // state 用本机设备 guid：与 qq.com Cookie 里的 guid 同源，必须一致。
+        const guid = getDeviceGuid();
+        const params = new URLSearchParams({
+            appid: APPSTORE_APP_ID,
             fast_login: '1',
+            href: QR_EMBED_HREF,
+            redirect_uri: `${CALLBACK_URL}?login_type=WX`,
+            response_type: 'code',
+            scope: 'snsapi_login,snsapi_runtime_pcsdk',
             self_redirect: 'true',
+            state: guid,
         });
+        return {
+            url: `https://open.weixin.qq.com/connect/qrconnect?${params.toString()}`,
+            state: guid,
+            headers: {
+                'User-Agent': YYB_CLIENT_UA,
+                'Referer': YYB_QR_REFERER,
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+            },
+            cookies: getAppstoreDeviceCookies(),
+        };
     },
 
     async exchange(code: string, ctx: ExchangeContext): Promise<ChannelCredential> {
         const timeout = ctx.timeoutMs ?? 35_000;
         const guid = ctx.state;
         const host = new URL(YYB_HOST).hostname;
-        // state 与 Cookie: guid 必须一致，回调前把 guid 写进会话 cookie。
-        ctx.jar.set(host, 'guid', guid);
         const params = new URLSearchParams({ login_type: 'WX', code, state: guid });
-        const callback = await httpRequest(`${CALLBACK_URL}?${params.toString()}`, ctx.jar, {
+        const callbackUrl = `${CALLBACK_URL}?${params.toString()}`;
+        // 与官方抓包的回调请求逐项一致（无 Ual-Access-* 请求头，身份靠 qq.com Cookie）。
+        const officialHeaders: Record<string, string> = {
+            'sec-ch-ua': '"Not(A:Brand";v="8", "Chromium";v="144"',
+            'sec-ch-ua-mobile': '?0',
+            'sec-ch-ua-platform': '"Windows"',
+            'upgrade-insecure-requests': '1',
+            'User-Agent': YYB_CLIENT_UA,
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+            'Referer': WEIXIN_REFERER,
+            'Accept-Language': 'en-US,en;q=0.9',
+            'Sec-Fetch-Site': 'same-site',
+            'Sec-Fetch-Mode': 'navigate',
+            'Sec-Fetch-Dest': 'iframe',
+            'Priority': 'u=0, i',
+        };
+        const paramsNoState = new URLSearchParams({ login_type: 'WX', code });
+        // 默认用官方客户端形态（302 直接读 Cookie）；失败后依次尝试纯 Web 形态。
+        const outcome = await probeCallback(
+            'appstore',
+            callbackUrl,
             timeout,
-            headers: {
-                'User-Agent': YYB_CLIENT_UA,
-                'Referer': WEIXIN_REFERER,
-                'Ual-Access-Guid': guid,
+            [
+                { name: 'app-official', headers: officialHeaders, followRedirects: false },
+                { name: 'web-minimal', headers: { 'User-Agent': 'Mozilla/5.0' }, followRedirects: true },
+                {
+                    name: 'web-referer',
+                    headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': WEIXIN_REFERER },
+                    followRedirects: true,
+                },
+                { name: 'app-official-follow', headers: officialHeaders, followRedirects: true },
+                {
+                    name: 'web-no-state',
+                    url: `${CALLBACK_URL}?${paramsNoState.toString()}`,
+                    headers: { 'User-Agent': 'Mozilla/5.0' },
+                    followRedirects: true,
+                },
+            ],
+            (_res, jar) => {
+                const openid = jar.get(host, 'openid') || '';
+                const accessToken = jar.get(host, 'accesstoken') || '';
+                if (!openid || !accessToken) return null;
+                return {
+                    openid,
+                    accessToken,
+                    refreshToken: jar.get(host, 'refreshtoken') || '',
+                    loginType: jar.get(host, 'logintype') || 'WX',
+                    expiresIn: positiveSeconds(jar.get(host, 'expires_in')),
+                };
             },
-        });
-        if (callback.status < 200 || callback.status >= 400) {
-            throw new ChannelExchangeError('appstore', 'oauth_callback', `HTTP ${callback.status}`);
+            ctx.jar,
+        );
+        if (!outcome.ok || !outcome.value) {
+            throw new ChannelExchangeError('appstore', 'oauth_callback', `HTTP ${outcome.status}`);
         }
-        const openid = ctx.jar.get(host, 'openid') || '';
-        const accessToken = ctx.jar.get(host, 'accesstoken') || '';
-        if (!openid) throw new ChannelExchangeError('appstore', 'oauth_callback', 'callback did not provide openid');
-        if (!accessToken) throw new ChannelExchangeError('appstore', 'oauth_callback', 'callback did not provide access token');
-        const refreshToken = ctx.jar.get(host, 'refreshtoken') || '';
-        const loginType = ctx.jar.get(host, 'logintype') || 'WX';
-        const expiresIn = positiveSeconds(ctx.jar.get(host, 'expires_in'));
+        const { openid, accessToken, refreshToken, loginType, expiresIn } = outcome.value;
         const { loginBuffer, hostAppId } = await requestLoginBuffer({ openid, accessToken, refreshToken }, timeout);
         const nickname = await fetchNickname(openid, accessToken, guid, timeout);
         return {

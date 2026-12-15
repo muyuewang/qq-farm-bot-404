@@ -1,5 +1,16 @@
 # 微信连接适配与掉线诊断
 
+## 2026-12-15 应用宝 / 手游助手回调 403 `-107`：设备身份改为本机导入
+
+上一版把 403 归因为“缺 guid 激活”，但实测随机 guid + 订阅网关注册仍会 `403 / -107 RC_NO_AUTH_ERR`。抓包复核后确认真正的前置条件：回调必须携带官方客户端在 `qrconnect` 之前就存在的整套 `qq.com` 设备 Cookie（`guid` / `yybClient-id` / `qimei36` / `_qimei_*` / `nutty_uuid` / `pgv_pvid` 等），且应用宝的 OAuth `state` 必须等于该 Cookie 的 `guid`。
+
+- 新增 `channels/device-identity.ts`：从 `core/data/wx-device-identity.json` 读设备身份（`WX_DEVICE_IDENTITY_FILE` 可覆盖路径）；无文件时随机生成并落盘，同一安装复用同一身份。文件含指纹，已在 `.gitignore`（`core/data/`）里，不入库、不打印。
+- 新增 `tools/wx-import-identity.cjs <har...>`：从用户自己抓的官方客户端 HAR 提取上述 Cookie 写入身份文件；仓库不内置任何真实指纹。
+- 新增 `channels/callback-probe.ts`：回调按 `app-official → web-minimal → web-referer → app-official-follow → web-no-state` 多形态探测，每次尝试都从同一份会话身份 Cookie 出发；诊断日志只记 Cookie 名与响应片段，不记值。
+- 抓包对齐的形态修正：完整 CEF UA（应用宝 `...YYBAppClient/5.10.8100.6910...`、手游助手 `...SYZSAppClient/6.10.7110.578...`）；二维码页 Referer 为宿主首页，回调/轮询 Referer 为微信授权页；回调不再发 `Ual-Access-*`；手游助手 `state` 改为 `(Math.random()*100).toFixed(14)`；轮询改 `lp.open.weixin.qq.com`，`last=404` 只在上一轮为「已扫未确认」时携带。
+- `service.ts`：扫码会话注入设备 Cookie 并保存渠道请求头；`-107` 转成「设备身份未通过校验，先运行 `tools/wx-import-identity.cjs`」，其它回调失败补 HTTP 状态与缺失字段。
+- 自检：`node tools/wx-login-livecheck.cjs appstore 150`（真实扫码，日志只打脱敏指纹）。
+
 ## 2026-12-12 应用宝扫码链路修复（重新启用为默认渠道）
 
 此前 `pcyyb_oauth` 统一返回 `403 / -107`，被判定为授权入口关闭。逐项核对后确认 403 来自该 handler 的授权分支校验，缺任意一项即拒绝：

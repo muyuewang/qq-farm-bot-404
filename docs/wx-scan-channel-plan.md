@@ -231,3 +231,34 @@ P0–P2 约 3 天可以做到“换渠道能扫码、能取码”；P3 再把长
 
 上节的 403 来自授权分支的校验缺口，不是入口关闭：补齐 guid 注册（`wss://yybadaccessuse.3g.qq.com/pcyyb/subscribe` 的 PING/PONG）、state 与 `Cookie: guid` 一致、桌面客户端 UA、微信 Referer 以及带引号 cookie 的解析后，应用宝恢复可用并设为默认渠道，下拉顺序改为「应用宝 → 腾讯手游助手 → 雷电模拟器 → QQ 浏览器 → 腾讯电脑管家」。QQ 浏览器与腾讯电脑管家仍停用。实现细节见 [微信连接适配与掉线诊断](wechat-connection.md)。
 
+### 8.7 回调 403 `-107` 的正解：带官方客户端设备身份（2026-12-15）
+
+上节“注册 guid 就能过”的结论只对了一部分。抓包复核显示，`pcyyb_oauth` / `syzs_oauth` 回调除了微信 code 之外，还必须携带官方客户端在打开 `qrconnect` **之前**就已经存在的整套 `qq.com` Cookie：
+
+| Cookie | 作用 |
+|---|---|
+| `guid` | 设备 guid，且必须与 OAuth `state` 完全一致（应用宝 `state` 就是它） |
+| `yybClient-id` | 客户端实例 ID（应用宝与手游助手各自一个） |
+| `qimei36` / `_qimei_uuid42` / `_qimei_fingerprint` / `_qimei_h38` | 设备指纹族 |
+| `nutty_uuid` / `pgv_pvid` | 手游助手附带的设备实例标识 |
+| `appid` / `androws_version` / `login_method` 等 | 客户端形态声明 |
+
+缺这套身份、或 `state` 与 Cookie `guid` 对不上，同一 code 都会被判 `403 / -107 RC_NO_AUTH_ERR`；随机生成的 guid 同样通不过（订阅网关注册只解决会话激活，不签发设备身份）。因此本轮把身份来源改为**本机导入**：
+
+- `core/src/services/wx-login/channels/device-identity.ts`：读取 `core/data/wx-device-identity.json`；没有文件时随机生成一份并落盘，保证同一安装始终复用同一身份。可用 `WX_DEVICE_IDENTITY_FILE` 指定路径。该文件含设备指纹，已在 `.gitignore` 里（`core/data/`），**不入库、不打印**。
+- `tools/wx-import-identity.cjs <har...>`：从用户自己抓的官方客户端 HAR 里提取上述 Cookie 写入身份文件；仓库不内置任何人的真实指纹。
+- `core/src/services/wx-login/channels/callback-probe.ts`：回调按 `app-official → web-minimal → web-referer → app-official-follow → web-no-state` 多形态探测，每形态都从同一份会话身份 Cookie 出发；诊断日志只记 Cookie **名字**与响应片段，不记值。
+
+同轮其它与抓包对齐的细节：
+
+1. 官方 UA 是完整 CEF 串（`... CefView/1.0 (Windows; en-us) YYBAppClient/5.10.8100.6910 Safari/537.36`；手游助手 `SYZSAppClient/6.10.7110.578`），不是短标识。
+2. 二维码页 Referer 为宿主首页（`https://pc.yyb.qq.com/` / `https://pc.syzs.qq.com/`），回调与轮询 Referer 为 `https://open.weixin.qq.com/`。
+3. 回调请求不再发 `Ual-Access-*` 请求头，身份完全由设备 Cookie 承担。
+4. 轮询域名改为 `lp.open.weixin.qq.com`（`long.*` 在部分网络不可达）；`last=404` 只在上一次轮询为「已扫未确认」时携带，408 等待态不带。
+5. 手游助手 `state` 需为官方形状的数字浮点串 `(Math.random()*100).toFixed(14)`，整数形态已不被接受。
+6. 拿到 code 时只打脱敏指纹（`长度:前3***后3`）；`-107` 的中文提示会直接告诉用户去跑 `tools/wx-import-identity.cjs`。
+
+自检方式（真实扫码，日志已脱敏）：`node tools/wx-login-livecheck.cjs appstore 150`。
+
+若某台机器没有导入过身份，扫码会走到随机身份并被判 `-107`——这是设计上的安全默认：不用别人的指纹，也不把指纹写进仓库。
+

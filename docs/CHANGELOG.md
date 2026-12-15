@@ -4,6 +4,14 @@
 
 这里记录 QQ Farm Bot 已完成的重要功能和改进。最新记录在最前面。
 
+## 2026-12-15 · 微信扫码回调 403 修复（设备身份本机导入）
+
+- 定位 `pcyyb_oauth` / `syzs_oauth` 的 `403 -107 RC_NO_AUTH_ERR` 真正原因：回调除微信 code 外还需携带官方客户端在扫码前就存在的整套 `qq.com` 设备 Cookie，且应用宝 OAuth `state` 必须等于该 Cookie 的 `guid`；随机 guid 通不过。
+- 设备身份改由本机导入：新增 `channels/device-identity.ts`，从数据目录的 `wx-device-identity.json` 读取，无文件时随机生成并落盘，同一安装复用；仓库不内置任何真实指纹，文件不入库、不打印。新增 `tools/wx-import-identity.cjs`，从用户自己的官方客户端 HAR 提取身份。
+- 新增 `channels/callback-probe.ts`：回调按官方 / 纯 Web 多种形态依次探测，每次尝试从同一份会话身份出发，诊断日志只记 Cookie 名与响应片段。
+- 与抓包对齐：完整 CEF UA、二维码页与回调各自的 Referer、回调不再发 `Ual-Access-*`、手游助手 `state` 改数字浮点串、轮询改 `lp.open.weixin.qq.com` 且 `last=404` 仅在上一次已扫未确认时携带。
+- `-107` 提示改为直接指引导入设备身份，其它回调失败补上 HTTP 状态与缺失字段；新增 `tools/wx-login-livecheck.cjs` 做真实扫码自检（日志脱敏）。
+
 ## 2026-12-13 · 客户端 1.18.1.20 与 TSDK 双端升级
 
 - 客户端版本升到 `1.18.1.20_20261210`（微信第 95 版包内 `config.version` 为 1.18.1.20，QQ 与微信同版）；协议日期不变，proto 无需重生成。

@@ -98,6 +98,15 @@ export class CookieJar {
     clear(): void {
         this.byDomain.clear();
     }
+
+    /** 深拷贝：回调多形态探测时每次尝试都从同一份会话身份出发。 */
+    clone(): CookieJar {
+        const copy = new CookieJar();
+        for (const [domain, bucket] of this.byDomain) {
+            copy.byDomain.set(domain, new Map(bucket));
+        }
+        return copy;
+    }
 }
 
 export interface RequestOptions {
