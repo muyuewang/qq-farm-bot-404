@@ -164,12 +164,16 @@ message ClearNewCardsReply {
 }
 
 // ——— 图鉴进度奖励（CardBookService.ClaimBookProgressReward）———
-// 2026-12-15 抓包（gate-obt 15:06/15:08）：点「四川图鉴进度」的 200 点券档后发出。
-// 协议形状与同源客户端逆向一致：reward = 档位门槛（5/10/20/30/40），book = 图册 id（1）。
-// 回包下发领到的道具与已领取档位列表；album.claimed 是筛选后的 u32 列表。
+// 2026-12-15 抓包：点「四川图鉴进度」的 5 种档（点券 200）后发出。
+// 请求体 4B 是 TSDK 加密，用 cryptoWasm.decryptBuffer 还原为 08001001 → 第 1 档时字节如此。
+// 回包是明文：{items:[{id:1002, count:200, ...}], album:{book:1, claimed:[1]}}
+// claimed 存的是**档位序号**，不是门槛 5。
+// 【修正】field1=档位序号、field2 固定 1；此前曾按 field1 固定 0、field2=序号 拼字节，
+// 第 1 档字节恰好相同一直正常，第 2 档起（08 00 10 02）会被判 1000020 参数错误。
+// proto3 编码会省略默认值，所以请求体在 travel.ts 里按字节拼。
 message ClaimBookProgressRewardRequest {
-    int64 reward = 1;
-    int32 book = 2;
+    int64 tier = 1;     // 档位序号 1..5（对应门槛 5/10/20/30/40）
+    int32 field_2 = 2;  // 抓包固定 1
 }
 
 message ClaimBookProgressRewardReply {

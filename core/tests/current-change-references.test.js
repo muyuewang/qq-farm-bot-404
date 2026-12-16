@@ -74,6 +74,20 @@ const CHANGED_PATHS = [
   'web/src/stores/skin-shop.ts',
   'web/src/stores/travel.ts',
   'web/src/views/Shop.vue',
+  // 图鉴进度第 2 档修复、地图藏品同步、调试通道与 PWA
+  'core/src/controllers/admin/debug-routes.ts',
+  'docs/travel-protocol-reference.md',
+  'web/index.html',
+  'web/public/icons/apple-touch-icon-152.png',
+  'web/public/icons/apple-touch-icon-167.png',
+  'web/public/icons/apple-touch-icon.png',
+  'web/public/icons/favicon-32.png',
+  'web/public/icons/icon-192.png',
+  'web/public/icons/icon-512.png',
+  'web/public/icons/icon-maskable-192.png',
+  'web/public/icons/icon-maskable-512.png',
+  'web/public/manifest.webmanifest',
+  'web/src/layouts/DefaultLayout.vue',
 ];
 
 test('本次改动路径清单非空且无重复', () => {

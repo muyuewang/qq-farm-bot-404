@@ -379,6 +379,14 @@
 | `AgreeCardRequest` | `{1:收件箱 message}` | `{1:CardBookCard,2:gifts_left}` | 结构对齐，未实测 |
 | `RejectCardRequest` | `{1:收件箱 message}` | 空 | 结构对齐，未实测 |
 | `ClearNewCards` | `{1:repeated card_id}` | `{1:repeated card_id}` | 结构对齐，未实测 |
+| `ClaimBookProgressReward` | `{1:档位序号, 2:1}`（实发 `08011001`/`08021001`） | `{1:repeated Item, 2:{1:book,2:claimed 序号列表}}` | 实测（密文已解密，多档位实测） |
+
+`ClaimBookProgressReward` 是「四川图鉴进度」的领取：请求 4B 密文解密为 `08001001`，
+`field 1` 是**档位序号 1..5**（对应门槛 5/10/20/30/40），`field 2` 固定 **1**。
+第 1 档时 `08001001` 恰好两种解读一致，第 2 档必须发 `08 02 10 01`（回包 `claimed=[1,2]`），
+旧的 `08 00 10 02` 会被判 `1000020 参数错误`——按门槛发 `08051001` 同样报参数错误。
+回包 `album.claimed` 同样存序号；`GetCardBook` 不下发 `albums` 时，领取成功后由 `travel.ts`
+在进程内记一份（`claimedLocal`）兜底。
 
 `CardBookCard`：`1=card_id`（1700001=茶馆）、`2=count`、`3=fresh(1=新收录未查看)`、`4=field`（疑似获得时间戳）、`5=1`、`6/8=关联狗 id`（疑似）。
 `FriendCardCount`：`1=uid`、**`2=count`（持有张数）**、`3=valid`（可交易布尔）、`4=unlocked`。

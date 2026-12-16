@@ -62,6 +62,7 @@ async function loadTypes() {
         'AgreeCardRequestRequest', 'AgreeCardRequestReply',
         'RejectCardRequestRequest', 'RejectCardRequestReply',
         'ClearNewCardsRequest', 'ClearNewCardsReply',
+        'ClaimBookProgressRewardRequest', 'ClaimBookProgressRewardReply',
     ])
         types[`CardBook${name}`] = root.lookupType(`gamepb.cardbookpb.${name}`);
     return types;
@@ -1062,4 +1063,61 @@ test('名单里没有的 uid 才回退好友列表，且十分钟内只拉一次
 
     await service.getTravelCardHolders('1700003');
     assert.equal(friendListCalls, 1, 'TTL 内的第二次查询不该再拉好友列表');
+});
+
+/**
+ * 四川图鉴进度奖励（抓包 gate-obt 15:06/15:08，2026-12-16 实测修正）：
+ * 请求体 4B 密文解密成 `08001001`——field1 是档位序号、field2 固定 1。
+ * 第 1 档两种解读字节恰好相同，第 2 档起必须发 `08 02 10 01`，旧字节 `08 00 10 02`
+ * 会被判 1000020 参数错误。
+ */
+test('领取图鉴进度奖励发 08011001（field1=序号 1、field2=1），claimed 序号映射回门槛', async () => {
+    const types = await loadTypes();
+    const harness = buildHarness(types, {
+        ...replies,
+        // 抓包原文：{items:[{id:1002,count:200,...}], album:{book:1, claimed:[1]}}
+        ClaimBookProgressReward: '0a1108ea0710c801188092b8c398feffffff0112050801120101',
+    });
+    const result = await harness.service.claimBookProgressReward(undefined, 5);
+
+    const sent = harness.sent.filter(row => row.method === 'ClaimBookProgressReward');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].body.toString('hex'), '08011001');
+    assert.equal(result.alreadyClaimed, false);
+    assert.equal(result.tier, 1);
+    // 回包 claimed 是序号 1 → 对外仍按门槛 5 表达
+    assert.deepEqual(result.claimed, [5]);
+    assert.equal(result.items[0].id, '1002');
+    assert.equal(Number(result.items[0].count), 200);
+});
+
+test('第二档发 08021001（field1=序号 2），第三档是 08031001', async () => {
+    const types = await loadTypes();
+    for (const [target, hexBody] of [[10, '08021001'], [20, '08031001']]) {
+        const harness = buildHarness(types, {
+            ...replies,
+            ClaimBookProgressReward: '0a1108ea0710c801188092b8c398feffffff0112050801120102',
+        });
+        await harness.service.claimBookProgressReward(undefined, target);
+        const sent = harness.sent.filter(row => row.method === 'ClaimBookProgressReward');
+        assert.equal(sent[0].body.toString('hex'), hexBody);
+    }
+});
+
+test('领取图鉴进度奖励：服务端回「已领取」按幂等终态处理，不当失败', async () => {
+    const types = await loadTypes();
+    const harness = buildHarness(types, replies, {
+        ClaimBookProgressReward: { code: 1000032, message: '该档位已经领取' },
+    });
+    const result = await harness.service.claimBookProgressReward(undefined, 5);
+    assert.equal(result.alreadyClaimed, true);
+    assert.deepEqual(result.claimed, [5]);
+});
+
+test('领取图鉴进度奖励：非「已领取」的拒绝要继续抛错，方便界面显示原因', async () => {
+    const types = await loadTypes();
+    const harness = buildHarness(types, replies, {
+        ClaimBookProgressReward: { code: 1000020, message: '请求参数错误' },
+    });
+    await assert.rejects(harness.service.claimBookProgressReward(undefined, 5), /请求参数错误/);
 });

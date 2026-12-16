@@ -549,6 +549,8 @@ function stars(count: number) {
             <div class="sview__tags">
               <span class="sview__tag">{{ pickedCard.city || '四川' }}</span>
               <span class="sview__tag sview__tag--soft">{{ pickedCard.owned ? '已收录' : '未收录' }}</span>
+              <!-- 自己的持有张数来自卡册回包（GetCardBook，权威来源） -->
+              <span v-if="pickedCard.owned" class="sview__tag sview__tag--hold">自己持有 {{ pickedCard.count }} 张</span>
             </div>
             <h3>{{ pickedCard.name }}</h3>
             <p class="sview__desc">
@@ -611,12 +613,18 @@ function stars(count: number) {
                 </span>
               </button>
             </div>
-            <p class="share__tip">
-              <template v-if="holders.length">
-                {{ holders.length }} 位好友持有这张卡 ·
-              </template>
-              重复卡赠出后自己仍保留一张
-            </p>
+            <div class="share__tip">
+              <!-- 自己的持有数来自卡册（GetCardBook）；好友持卡数来自服务器 GetFriendCardCounts，
+                   但服务端不按卡区分、多数账号只下发可交易位，故只数 count>0 的真实持有者。 -->
+              <p>自己持有 {{ pickedCard.count }} 张<template v-if="askRows.length"> · 服务器返回 {{ askRows.length }} 位好友持有这张卡</template></p>
+              <!-- 把两个入口的禁用原因直接写出来，按钮灰着也知道为什么 -->
+              <p class="share__why">
+                赠送：{{ giftBlocked() || `自己留 1 张后可赠出（今日剩 ${quota?.giveLeft ?? 0} 次）` }}
+              </p>
+              <p class="share__why">
+                索要：{{ askBlocked() || `向持有这张卡的好友索要（今日剩 ${quota?.askLeft ?? 0} 次）` }}
+              </p>
+            </div>
 
             <!-- 收件箱：好友赠来的卡与好友发起的求卡。没有消息时整块隐藏 -->
             <div v-if="inbox.length" class="inbox">
@@ -1456,6 +1464,9 @@ function stars(count: number) {
   gap: 8px;
   flex: 1;
   min-width: 0;
+  /* 手机端弹层是 column 布局：flex 子项默认 min-height:auto 无法收缩，
+     文字区会被大图挤出可视区。设 0 才能正常内部滚动。 */
+  min-height: 0;
   padding: 22px 22px 20px;
   overflow-y: auto;
 }
@@ -1473,6 +1484,10 @@ function stars(count: number) {
 .sview__tag--soft {
   color: var(--ui-muted);
   background: var(--ui-surface-soft);
+}
+.sview__tag--hold {
+  color: var(--chuanshu-accent, #c96a35);
+  background: color-mix(in srgb, var(--chuanshu-accent, #c96a35) 12%, transparent);
 }
 .sview__tag--active {
   color: #fff;
@@ -1569,12 +1584,23 @@ function stars(count: number) {
   from { opacity: 0; transform: translateY(8px) scale(0.985); }
 }
 @media (max-width: 640px) {
+  /* 手机端卡片宽度用 100%（=100vw-40px，扣掉弹层左右各 20px padding），
+     不再超出 grid 容器 → place-items:center 能真正居中、不偏右 */
   .sview__card {
     flex-direction: column;
-  }
-  .sview__art {
     width: 100%;
-    height: 190px;
+  }
+  /* 文创藏品原图仅 100×100，用约 160px 方图居中，避免铺满时过高又发糊 */
+  .sview__art {
+    width: min(160px, 42%);
+    height: auto;
+    aspect-ratio: 1 / 1;
+    align-self: center;
+    margin-inline: auto;
+  }
+  .sview__art img {
+    width: 100%;
+    height: 100%;
   }
 }
 /* 明信片详情：竖版卡面 + 碎片进度 + 好友持卡 */
@@ -1598,7 +1624,7 @@ function stars(count: number) {
 .sview__art--card img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   filter: none;
 }
 .sview__art--card.is-locked img {
@@ -1767,6 +1793,12 @@ function stars(count: number) {
   font-size: 10.5px;
   line-height: 1.6;
   color: var(--ui-subtle);
+}
+.share__tip p {
+  margin: 0;
+}
+.share__why {
+  color: var(--ui-muted);
 }
 .holders__head {
   display: flex;
@@ -2056,9 +2088,15 @@ function stars(count: number) {
   color: var(--ui-subtle);
 }
 @media (max-width: 640px) {
-  .sview__card--card .sview__art {
+  /* 明信片册：卡片宽度 100%（=100vw-40px），不超出弹层 padding → 真正居中不偏右 */
+  .sview__card--card {
     width: 100%;
-    aspect-ratio: 16 / 10;
+  }
+  .sview__card--card .sview__art {
+    width: min(150px, 40%);
+    aspect-ratio: 3 / 4;
+    align-self: center;
+    margin-inline: auto;
   }
 }
 
