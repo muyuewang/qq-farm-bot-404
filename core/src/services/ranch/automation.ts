@@ -86,6 +86,9 @@ const FRIEND_CONTROLS: Record<string, string> = {
     stroke: 'ranch_stroke', steal: 'ranch_friend_steal', produceFriend: 'ranch_friend_produce',
     cleanFriend: 'ranch_friend_clean', putMosquito: 'ranch_friend_mosquito',
 };
+const FRIEND_ACTION_KEYS = Object.values(FRIEND_CONTROLS);
+/** 好友牧场总开关只门控好友动作；关闭后保留子动作配置，重新打开即可恢复。 */
+const friendMasterOn = (auto = getAutomation()) => auto.ranch_friend_enabled === true;
 const enabled = (key: string) => getAutomation()[key] === true;
 /** 罐头相关日志统一带事件名，方便在运行日志里区分普通罐头与有机罐头。 */
 function logCanFeed(canLabel: string, message: string, result: 'skipped' | 'ok'): void {
@@ -94,7 +97,7 @@ function logCanFeed(canLabel: string, message: string, result: 'skipped' | 'ok')
     });
 }
 // 次数已用完的动作当天不再排队，等次日重置时间。
-const canInteract = (action: string) => enabled(FRIEND_CONTROLS[action]) && !interactions.getInteractionQuotaResetAt(action);
+const canInteract = (action: string) => friendMasterOn() && enabled(FRIEND_CONTROLS[action]) && !interactions.getInteractionQuotaResetAt(action);
 
 /** 通知类唤醒：只在对应开关打开、当前没有正在跑的轮次、且不在退避期时才提前排期。 */
 function wakeRanchCheck(key: string): void {
@@ -163,13 +166,20 @@ function getRoutineState(): any {
     // 未解锁时不再返回 nextCheckAt=0，避免外层每一轮都尝试切场景。
     if (!isUnlocked()) return { doneToday: true, nextCheckAt: Infinity };
     const auto = getAutomation();
-    const strokeReset = auto.ranch_stroke ? interactions.getInteractionQuotaResetAt('stroke') : 0;
-    const mosquitoReset = auto.ranch_friend_mosquito ? interactions.getInteractionQuotaResetAt('putMosquito') : 0;
+    const friendOn = friendMasterOn(auto);
+    const strokeReset = friendOn && auto.ranch_stroke ? interactions.getInteractionQuotaResetAt('stroke') : 0;
+    const mosquitoReset = friendOn && auto.ranch_friend_mosquito ? interactions.getInteractionQuotaResetAt('putMosquito') : 0;
+    // 总开关关闭时，子动作即使仍为 true 也不能被当作「有活要干」排入巡查。
+    const friendWork = friendOn && (
+        auto.ranch_stroke && !strokeReset
+        || auto.ranch_friend_mosquito && !mosquitoReset
+        || auto.ranch_friend_steal || auto.ranch_friend_produce || auto.ranch_friend_clean
+    );
     // 互动次数用完后仍要保留一个未来的唤醒时间（次日重置），否则当天再也不巡查。
-    const work = auto.ranch_stroke && !strokeReset || auto.ranch_friend_mosquito && !mosquitoReset
+    const work = friendWork
         || RANCH_SWITCH_KEYS.some((key: string) => ![
             'ranch_task', 'ranch_illustrated', 'ranch_share', 'ranch_daily_benefit', 'ranch_activate_shed', 'ranch_grass_buy',
-            'ranch_market_organic', ...RANCH_MARKET_SWITCH_KEYS, 'ranch_stroke', 'ranch_friend_mosquito',
+            'ranch_market_organic', ...RANCH_MARKET_SWITCH_KEYS, 'ranch_friend_enabled', ...FRIEND_ACTION_KEYS,
         ].includes(key) && auto[key]);
     // 图鉴待补领与一级棚待激活都是「有事要办」的信号，不能因为其余开关都关着就判定无事可做。
     const routineDue = work || auto.ranch_activate_shed && shedCheckPending || auto.ranch_illustrated && (pendingBookKinds.size > 0 || Date.now() >= nextBookCheckAt)

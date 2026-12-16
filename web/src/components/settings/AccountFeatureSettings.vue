@@ -12,7 +12,7 @@ import BaseSwitch from '@/components/ui/BaseSwitch.vue'
 import { CHARITY_FLOWER_ACTIVITY_WINDOW, CHUANSHU_ACTIVITY_WINDOW, isWithinActivityWindowMs, MILK_TEA_ACTIVITY_WINDOW, MILK_TEA_BUSINESS_WINDOW, PET_DIARY_ACTIVITY_WINDOW, RAIN_POEM_ACTIVITY_WINDOW, SHARE_REWARD_ACTIVITY_WINDOW, WISH_SIGN_ACTIVITY_WINDOW } from '@/constants/activity-windows'
 import { useRanchStore } from '@/stores/ranch'
 import { useFriendStore } from '@/stores/friend'
-import { isRanchFeedStage, isRanchSwitchDefaultOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal } from '@/utils/ranch'
+import { isRanchActionActive, isRanchFeedStage, isRanchGroupOn, isRanchSwitchDefaultOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal, setRanchGroupEnabled } from '@/utils/ranch'
 
 type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'activity' | 'ranch'
 
@@ -75,8 +75,8 @@ const ranchSwitchGroups = computed(() => RANCH_AUTOMATION_GROUPS.map((group) => 
   return {
     ...group,
     items,
-    // 整组一键开关：组内全部开着才算开；打开时补齐该组全部动作。
-    allOn: items.length > 0 && items.every(item => automation.value.automation[item.key] === true),
+    // 好友牧场读独立总开关；其余分组仍是「组内全部开着才算开」的批量开关。
+    allOn: isRanchGroupOn(group.key, automation.value.automation),
   }
 }))
 /** 时机说明随选择变化：只给选项名，用户没法判断哪种更省罐头。 */
@@ -87,13 +87,12 @@ const feedStageHints = computed(() => {
     organic: hint(automation.value.automation.ranch_feed_organic_stage, 'near_harvest'),
   }
 })
-function setRanchGroup(group: { items: ReadonlyArray<{ key: string }> }, enabled: boolean) {
-  group.items.forEach((item) => {
-    automation.value.automation[item.key] = enabled
-  })
+function setRanchGroup(group: { key: 'own' | 'friend' | 'reward' }, enabled: boolean) {
+  setRanchGroupEnabled(group.key, automation.value.automation, enabled)
   emit('save', 'ranch', true)
 }
-const ranchEnabledCount = computed(() => ranchKeys.filter(key => automation.value.automation[key] === true).length)
+// 子动作勾着但好友牧场总开关关闭时不算生效，避免模块摘要虚报已开启的自动动作数。
+const ranchEnabledCount = computed(() => ranchKeys.filter(key => isRanchActionActive(key, automation.value.automation)).length)
 const ranchStrategyLabel = computed(() => (RANCH_STRATEGY_OPTIONS || []).find(item => item.value === automation.value?.automation?.ranch_strategy)?.label || '未设置')
 const ranchCheckMinutes = computed(() => {
   const minutes = Number(automation.value.automation.ranch_check_minutes)
@@ -223,7 +222,7 @@ function summaryTags(key: ModuleKey) {
       ranchEnabledCount.value > 0 ? `${ranchEnabledCount.value}/${ranchKeys.length} 项自动动作` : '未开启牧场自动化',
       `巡查间隔 ${ranchCheckMinutes.value} 分钟`,
       `补栏策略：${ranchStrategyLabel.value}`,
-      automation.value.automation.ranch_friend_steal === true ? '含好友牧场' : '仅自家牧场',
+      automation.value.automation.ranch_friend_enabled === true ? '含好友牧场' : '仅自家牧场',
     ]
   }
   return [
@@ -277,10 +276,11 @@ function setModuleEnabled(key: ModuleKey, enabled: boolean) {
     automation.value.automation.mystery_shop_auto_buy = enabled
   }
   else if (key === 'ranch') {
-    // 后端没有牧场总开关：关闭即清掉全部牧场动作，开启只恢复服务端默认动作。
+    // 后端没有牧场总开关：关闭即清掉全部牧场动作并关闭好友牧场总开关，开启只恢复服务端默认动作。
     ranchKeys.forEach((ranchKey) => {
       automation.value.automation[ranchKey] = enabled && isRanchSwitchDefaultOn(ranchKey)
     })
+    automation.value.automation.ranch_friend_enabled = false
   }
   else {
     automation.value.automation.task = enabled
@@ -927,7 +927,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
                     </div>
                   </div>
                   <BaseSwitch
-                    :aria-label="`一键${group.allOn ? '关闭' : '开启'}${group.title}`"
+                    :aria-label="group.masterKey ? `${group.title}总开关` : `一键${group.allOn ? '关闭' : '开启'}${group.title}`"
                     :model-value="group.allOn"
                     :disabled="saving"
                     @update:model-value="setRanchGroup(group, !!$event)"
@@ -948,12 +948,17 @@ watch(() => props.currentAccountId, loadQixiFriends)
                         {{ setting.desc }}
                       </p>
                     </div>
-                    <BaseSwitch v-model="automation.automation[setting.key]" class="shrink-0" :aria-labelledby="`ranch-setting-${setting.key}`" />
+                    <BaseSwitch
+                      v-model="automation.automation[setting.key]"
+                      class="shrink-0"
+                      :disabled="saving || (!!group.masterKey && group.allOn !== true)"
+                      :aria-labelledby="`ranch-setting-${setting.key}`"
+                    />
                   </div>
                 </div>
 
                 <p v-if="group.key === 'friend'" class="text-xs text-amber-600 dark:text-amber-400">
-                  这些动作会真实进入好友牧场并在对方牧场内操作，抚摸与放蚊子受每日次数限制；后端每轮巡查最多拜访三位好友。
+                  「好友牧场」是独立总开关：关闭后下方动作都不会执行，但会保留各自的勾选，重新打开总开关即可恢复；单独关闭「自动偷取好友产物」不会关闭总开关或其他动作。这些动作会真实进入好友牧场并在对方牧场内操作，抚摸与放蚊子受每日次数限制；后端每轮巡查最多拜访三位好友。
                 </p>
               </section>
 

@@ -1179,10 +1179,14 @@ export function affordability(balance: string | null | undefined, priceCount: un
 
 export type RanchAutomationGroup = 'own' | 'friend' | 'reward'
 
-/** 设置页二级分组；好友牧场三项会真实拜访好友，单独成组便于提示。 */
-export const RANCH_AUTOMATION_GROUPS: ReadonlyArray<{ key: RanchAutomationGroup, title: string, detail: string }> = [
+/**
+ * 设置页二级分组。`masterKey` 表示该组使用独立持久化的总开关：
+ * 总开关只负责门控组内动作，不随任一子动作开关变化，也不会在关闭时清空子动作。
+ * 没有 masterKey 的分组仍是一键全选/全不选的批量开关。
+ */
+export const RANCH_AUTOMATION_GROUPS: ReadonlyArray<{ key: RanchAutomationGroup, title: string, detail: string, masterKey?: string }> = [
   { key: 'own', title: '自家牧场', detail: '收获、催产、补栏、升级、出售、牧草、罐头、清理与集市兑换' },
-  { key: 'friend', title: '好友牧场', detail: '进入好友牧场偷取、清理、抚摸与放蚊子，每轮巡查最多拜访三位好友' },
+  { key: 'friend', title: '好友牧场', detail: '总开关控制偷取、清理、抚摸与放蚊子；各动作可独立开关，每轮巡查最多拜访三位好友', masterKey: 'ranch_friend_enabled' },
   { key: 'reward', title: '每日奖励', detail: '领取牧场任务奖励、图鉴奖励、每日分享礼包与商店福利' },
 ]
 
@@ -1216,6 +1220,9 @@ export const RANCH_AUTOMATION_SWITCHES: ReadonlyArray<{ key: string, label: stri
   { key: 'ranch_daily_benefit', label: '自动领取每日福利', desc: '领取牧场商店每日免费福利，每天一次', group: 'reward' },
 ]
 
+/** 好友牧场总开关门控的五个动作；总开关本身不在这份清单里，设置页也不会把它渲染成子动作。 */
+export const RANCH_FRIEND_ACTION_KEYS: ReadonlyArray<string> = RANCH_AUTOMATION_SWITCHES.filter(item => item.group === 'friend').map(item => item.key)
+
 /** 与 core/src/config/ranch-automation.ts 的 RANCH_AUTOMATION_DEFAULTS 逐 key、逐值对应，改动需同步。 */
 export const RANCH_AUTOMATION_DEFAULTS = {
   ranch_harvest: false,
@@ -1242,6 +1249,8 @@ export const RANCH_AUTOMATION_DEFAULTS = {
   ranch_clean: false,
   // 解锁一级棚免费，但仍会改动账号状态，按保守默认关闭；上游默认开启。
   ranch_activate_shed: false,
+  // 好友牧场独立总开关，只门控好友动作；旧配置中已有好友动作开启时由后端迁移为开启。
+  ranch_friend_enabled: false,
   ranch_stroke: false,
   ranch_friend_steal: false,
   ranch_friend_produce: false,
@@ -1271,6 +1280,45 @@ export function isRanchSwitchDefaultOn(key: string) {
   // 幼崽优先顺序这类数组项不参与开关判定，但必须留在类型里，否则整块默认值无法断言。
   const defaults = RANCH_AUTOMATION_DEFAULTS as Record<string, boolean | number | string | number[]>
   return RANCH_AUTOMATION_SWITCHES.some(item => item.key === key) && defaults[key] === true
+}
+
+/** 分组开关的显示状态：好友牧场读独立总开关，其余分组仍按「组内全部开启」的一键开关显示。 */
+export function isRanchGroupOn(groupKey: RanchAutomationGroup, state: Record<string, unknown> | null | undefined) {
+  if (!state)
+    return false
+  const group = RANCH_AUTOMATION_GROUPS.find(item => item.key === groupKey)
+  if (!group)
+    return false
+  if (group.masterKey)
+    return state[group.masterKey] === true
+  const items = RANCH_AUTOMATION_SWITCHES.filter(item => item.group === groupKey)
+  return items.length > 0 && items.every(item => state[item.key] === true)
+}
+
+/**
+ * 切换分组开关。好友牧场只切换独立总开关，五个子动作的勾选原样保留；
+ * 其他分组保持一键全选/全不选的批量行为。
+ */
+export function setRanchGroupEnabled(groupKey: RanchAutomationGroup, state: Record<string, unknown> | null | undefined, enabled: boolean) {
+  if (!state)
+    return
+  const group = RANCH_AUTOMATION_GROUPS.find(item => item.key === groupKey)
+  if (!group)
+    return
+  if (group.masterKey) {
+    state[group.masterKey] = enabled
+    return
+  }
+  RANCH_AUTOMATION_SWITCHES.filter(item => item.group === groupKey).forEach((item) => {
+    state[item.key] = enabled
+  })
+}
+
+/** 子动作当前是否真正生效：好友动作还要求「好友牧场」总开关处于开启状态。 */
+export function isRanchActionActive(key: string, state: Record<string, unknown> | null | undefined) {
+  if (!state || state[key] !== true)
+    return false
+  return !RANCH_FRIEND_ACTION_KEYS.includes(key) || state.ranch_friend_enabled === true
 }
 
 /**

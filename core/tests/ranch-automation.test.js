@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { RANCH_AUTOMATION_DEFAULTS, RANCH_FEED_STAGES, RANCH_NEAR_HARVEST_MS, RANCH_SWITCH_KEYS, RANCH_ANIMAL_OPTIONS, normalizeRanchSetting } = require('../dist/config/ranch-automation');
+const { RANCH_AUTOMATION_DEFAULTS, RANCH_FEED_STAGES, RANCH_FRIEND_ACTION_KEYS, RANCH_NEAR_HARVEST_MS, RANCH_SWITCH_KEYS, RANCH_ANIMAL_OPTIONS, normalizeRanchSetting } = require('../dist/config/ranch-automation');
 
 // 桩件只覆盖 automation 模块在 require 期绑定的依赖，全部使用固定数据，不连服务端。
 function loadAutomation({ automation = {}, unlocked = true, taskState = { doneToday: true, nextCheckAt: 0 }, shareState = { doneToday: true, nextCheckAt: 0 }, goods = {}, raw = { cells: { facilities: [] } }, prepareAction = async () => ({ skipped: true }), operate = async () => ({ status: 'skipped' }), stateDeps = {}, friendDeps = {}, cubs = null, logs = [] } = {}) {
@@ -400,6 +400,84 @@ test('旧配置只有总开关时迁移成便便与松果两个独立开关', ()
     assert.deepEqual(migrateRanchMarketAutomation({ ranch_grass: true }), { ranch_grass: true }, '缺少旧总开关时不填充');
 });
 
+test('好友牧场是独立总开关，五个好友动作各自保留开关', () => {
+    assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_friend_enabled, false, '总开关保守默认关闭');
+    assert.deepEqual([...RANCH_FRIEND_ACTION_KEYS], [
+        'ranch_stroke', 'ranch_friend_steal', 'ranch_friend_produce', 'ranch_friend_clean', 'ranch_friend_mosquito',
+    ]);
+    assert.ok(RANCH_SWITCH_KEYS.includes('ranch_friend_enabled'), '总开关必须可持久化，不能只由前端推导');
+    for (const key of RANCH_FRIEND_ACTION_KEYS) assert.notEqual(key, 'ranch_friend_enabled');
+});
+
+test('好友牧场总开关迁移与保存：旧配置有子动作则开启，明确关闭后子动作原样保留', () => {
+    const { DEFAULT_ACCOUNT_CONFIG, normalizeAccountConfig } = require('../dist/config/account-config-rules');
+
+    const legacyOn = normalizeAccountConfig({
+        automation: { ranch_friend_steal: true, ranch_stroke: true, ranch_friend_mosquito: true },
+    }, DEFAULT_ACCOUNT_CONFIG, 'stored');
+    assert.equal(legacyOn.automation.ranch_friend_enabled, true, '旧配置已有好友动作时必须继续执行');
+    assert.equal(legacyOn.automation.ranch_friend_steal, true);
+    assert.equal(legacyOn.automation.ranch_stroke, true);
+
+    const legacyOff = normalizeAccountConfig({
+        automation: { ranch_friend_steal: false, ranch_friend_mosquito: false },
+    }, DEFAULT_ACCOUNT_CONFIG, 'stored');
+    assert.equal(legacyOff.automation.ranch_friend_enabled, false, '旧配置没有好友动作时不得凭空开启');
+
+    const explicitOff = normalizeAccountConfig({
+        automation: { ranch_friend_enabled: false, ranch_friend_steal: true, ranch_stroke: true },
+    }, DEFAULT_ACCOUNT_CONFIG, 'patch');
+    assert.equal(explicitOff.automation.ranch_friend_enabled, false);
+    assert.equal(explicitOff.automation.ranch_friend_steal, true, '关闭总开关不得清空子动作勾选');
+    assert.equal(explicitOff.automation.ranch_stroke, true, '关闭总开关不得清空子动作勾选');
+
+    const explicitOn = normalizeAccountConfig({
+        automation: { ranch_friend_enabled: true },
+    }, DEFAULT_ACCOUNT_CONFIG, 'patch');
+    assert.equal(explicitOn.automation.ranch_friend_enabled, true);
+    assert.equal(explicitOn.automation.ranch_friend_steal, false, '打开总开关不得顺手打开偷取');
+});
+
+test('好友牧场总开关关闭时不排巡查、不拜访，重新开启后保留的子动作恢复', async () => {
+    const visits = [];
+    const automation = {
+        ranch_friend_enabled: false,
+        ranch_friend_steal: true,
+        ranch_stroke: true,
+        ranch_friend_mosquito: true,
+    };
+    const level = loadAutomation({
+        automation,
+        friendDeps: {
+            roster: () => [{ gid: 1, name: 'A' }],
+            onVisit: gid => visits.push(gid),
+        },
+    });
+
+    assert.equal(level.getRoutineState().doneToday, true, '总开关关闭时子动作仍为 true 也不能排入巡查');
+    await level.run({ farmDeadline: () => Infinity, canContinue: () => true });
+    assert.deepEqual(visits, [], '总开关关闭时不得进入好友牧场');
+
+    automation.ranch_friend_enabled = true;
+    assert.equal(level.getRoutineState().doneToday, false, '重新打开总开关后保留的子动作应恢复排程');
+    await level.run({ farmDeadline: () => Infinity, canContinue: () => true });
+    assert.deepEqual(visits, [1], '重新打开总开关后应按保留的子动作拜访好友');
+});
+
+test('好友牧场总开关打开但没有任何子动作时不拜访好友', async () => {
+    const visits = [];
+    const level = loadAutomation({
+        automation: { ranch_friend_enabled: true },
+        friendDeps: {
+            roster: () => [{ gid: 1, name: 'A' }],
+            onVisit: gid => visits.push(gid),
+        },
+    });
+    assert.equal(level.getRoutineState().doneToday, true);
+    await level.run({ farmDeadline: () => Infinity, canContinue: () => true });
+    assert.deepEqual(visits, []);
+});
+
 test('连接不可继续时牧场不切场景、不执行动作，按重进场窗口退避', async () => {
     const calls = [];
     const level = loadAutomation({
@@ -421,7 +499,7 @@ test('牧场好友阶段按场景独立同步名单，并过滤黑名单', async
         const rosterCalls = [];
         const visits = [];
         const level = loadAutomation({
-            automation: { ranch_friend_steal: true },
+            automation: { ranch_friend_enabled: true, ranch_friend_steal: true },
             friendDeps: {
                 roster: () => roster,
                 blacklist: () => blacklist,
@@ -448,7 +526,7 @@ test('拜访被判定不是好友时请求主进程拉黑，其他网关错误�
         const blacklistRequests = [];
         const logs = [];
         const level = loadAutomation({
-            automation: { ranch_friend_steal: true },
+            automation: { ranch_friend_enabled: true, ranch_friend_steal: true },
             logs,
             friendDeps: {
                 roster: () => [{ gid: 7, name: 'C' }],
@@ -481,7 +559,7 @@ test('拜访被判定不是好友时请求主进程拉黑，其他网关错误�
 test('名单为空时不拜访任何好友', async () => {
     const visits = [];
     const level = loadAutomation({
-        automation: { ranch_friend_steal: true },
+        automation: { ranch_friend_enabled: true, ranch_friend_steal: true },
         friendDeps: { roster: () => [], onVisit: gid => visits.push(gid) },
     });
     await level.run({ farmDeadline: () => Infinity, canContinue: () => true });
