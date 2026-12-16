@@ -314,7 +314,7 @@ async function handleLogout() {
             <span class="i-carbon-color-palette" />
           </button>
           <a
-            href="https://github.com/xxxscarlxrd404/qq-farm-bot"
+            href="https://github.com/muyuewang/qq-farm-bot-404"
             target="_blank"
             rel="noopener noreferrer"
             class="sidebar-icon-button"
