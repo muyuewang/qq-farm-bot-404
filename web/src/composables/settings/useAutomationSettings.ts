@@ -3,7 +3,7 @@ import { storeToRefs } from 'pinia'
 import { ref } from 'vue'
 import api from '@/api'
 import { useSettingStore } from '@/stores/setting'
-import { RANCH_AUTOMATION_DEFAULTS } from '@/utils/ranch'
+import { RANCH_AUTOMATION_DEFAULTS, RANCH_FRIEND_ACTION_KEYS } from '@/utils/ranch'
 
 type AlertType = 'primary' | 'danger'
 
@@ -187,12 +187,18 @@ export function useAutomationSettings({
 
   function syncLocalAutomationSettings() {
     if (settings.value) {
-      localAutomationSettings.value.automation = settings.value.automation
+      const savedAutomation = settings.value.automation as Record<string, any> | undefined
+      localAutomationSettings.value.automation = savedAutomation
         ? {
             ...defaultAutomation,
-            ...settings.value.automation,
+            ...savedAutomation,
           }
         : { ...defaultAutomation }
+      // 旧服务端配置没有好友牧场总开关时，与后端迁移规则一致：已有任一好友动作开启就视为开启，
+      // 避免合并默认值后把仍保存着 true 的子动作误门控掉。
+      if (savedAutomation && typeof savedAutomation.ranch_friend_enabled !== 'boolean') {
+        localAutomationSettings.value.automation.ranch_friend_enabled = RANCH_FRIEND_ACTION_KEYS.some(key => savedAutomation[key] === true)
+      }
 
       localAutomationSettings.value.automation.fertilizer_land_types = normalizeFertilizerLandTypes(localAutomationSettings.value.automation.fertilizer_land_types)
       localAutomationSettings.value.automation.qixi_friend_priority = normalizeQixiFriendPriority(localAutomationSettings.value.automation.qixi_friend_priority)
