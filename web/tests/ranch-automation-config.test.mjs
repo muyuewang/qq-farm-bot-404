@@ -14,6 +14,7 @@ import {
   RANCH_AUTOMATION_SWITCHES,
   RANCH_BAG_FALLBACK_OPTIONS,
   RANCH_FRIEND_ACTION_KEYS,
+  RANCH_GIANT_BOOK_FALLBACK_OPTIONS,
   RANCH_STRATEGY_OPTIONS,
 } from '../src/utils/ranch.ts'
 
@@ -25,6 +26,7 @@ const configSource = read('../../core/src/config/ranch-automation.ts')
 const serviceSource = read('../../core/src/services/ranch/automation.ts')
 const settingsSource = read('../src/components/settings/AccountFeatureSettings.vue')
 const automationComposable = read('../src/composables/settings/useAutomationSettings.ts')
+const bulkSettingsSource = read('../src/utils/bulk-account-settings.mjs')
 
 function parseScalar(raw) {
   const value = raw.replace(/\s+as\s+[\s\S]+$/, '').replace(/,$/, '').trim()
@@ -133,10 +135,16 @@ test('每个开关都对应后端一个真实自动动作', () => {
 })
 
 test('策略选项与巡查区间边界取自后端校验规则', () => {
-  const allowed = configSource.match(/key === 'ranch_strategy'\s*\?\s*\[([^\]]*)\]\s*:\s*\[([^\]]*)\]/)
-  assert.ok(allowed, '后端策略白名单结构变化，请同步设置页选项')
-  assert.deepEqual(RANCH_STRATEGY_OPTIONS.map(item => item.value), [...allowed[1].matchAll(/'([^']+)'/g)].map(match => match[1]))
-  assert.deepEqual(RANCH_BAG_FALLBACK_OPTIONS.map(item => item.value), [...allowed[2].matchAll(/'([^']+)'/g)].map(match => match[1]))
+  const strategies = configSource.match(/export const RANCH_STRATEGIES = \[([^\]]*)\] as const/)
+  const fallbacks = configSource.match(/export const RANCH_FALLBACK_STRATEGIES = \[([^\]]*)\] as const/)
+  assert.ok(strategies && fallbacks, '后端策略白名单结构变化，请同步设置页选项')
+  const values = match => [...match[1].matchAll(/'([^']+)'/g)].map(item => item[1])
+  assert.deepEqual(RANCH_STRATEGY_OPTIONS.map(item => item.value), values(strategies))
+  assert.deepEqual(RANCH_BAG_FALLBACK_OPTIONS.map(item => item.value), values(fallbacks))
+  assert.deepEqual(RANCH_GIANT_BOOK_FALLBACK_OPTIONS.map(item => item.value), values(fallbacks))
+  assert.match(settingsSource, /ranch_strategy === 'giant_book'/)
+  assert.match(settingsSource, /v-model="automation\.automation\.ranch_giant_book_fallback"/)
+  assert.match(bulkSettingsSource, /'ranch_giant_book_fallback'/, '批量复制牧场设置时应包含巨大图鉴回退字段')
 
   const range = configSource.match(/number\s*<\s*(\d+)\s*\|\|\s*number\s*>\s*(\d+)/)
   assert.ok(range, '后端巡查间隔校验结构变化，请同步设置页边界')
@@ -154,6 +162,8 @@ test('窝与棚的指定动物按后端 kind 判定，仅 preferred 路径真正
   assert.equal(ranchUsesPreferredAnimal('bag_priority', 'preferred'), true)
   assert.equal(ranchUsesPreferredAnimal('bag_priority', 'level'), false)
   assert.equal(ranchUsesPreferredAnimal('level', 'preferred'), false)
+  assert.equal(ranchUsesPreferredAnimal('giant_book', 'level', 'preferred'), true)
+  assert.equal(ranchUsesPreferredAnimal('giant_book', 'preferred', 'level'), false)
   assert.equal(ranchUsesPreferredAnimal(undefined, undefined), false)
 })
 

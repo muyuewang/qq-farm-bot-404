@@ -12,7 +12,7 @@ import BaseSwitch from '@/components/ui/BaseSwitch.vue'
 import { CHARITY_FLOWER_ACTIVITY_WINDOW, CHUANSHU_ACTIVITY_WINDOW, isWithinActivityWindowMs, MILK_TEA_ACTIVITY_WINDOW, MILK_TEA_BUSINESS_WINDOW, PET_DIARY_ACTIVITY_WINDOW, RAIN_POEM_ACTIVITY_WINDOW, SHARE_REWARD_ACTIVITY_WINDOW, WISH_SIGN_ACTIVITY_WINDOW } from '@/constants/activity-windows'
 import { useRanchStore } from '@/stores/ranch'
 import { useFriendStore } from '@/stores/friend'
-import { isRanchActionActive, isRanchFeedStage, isRanchGroupOn, isRanchSwitchDefaultOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal, setRanchGroupEnabled } from '@/utils/ranch'
+import { isRanchActionActive, isRanchFeedStage, isRanchGroupOn, isRanchSwitchDefaultOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_GIANT_BOOK_FALLBACK_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal, setRanchGroupEnabled } from '@/utils/ranch'
 
 type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'activity' | 'ranch'
 
@@ -98,7 +98,11 @@ const ranchCheckMinutes = computed(() => {
   const minutes = Number(automation.value.automation.ranch_check_minutes)
   return Number.isInteger(minutes) ? minutes : RANCH_AUTOMATION_DEFAULTS.ranch_check_minutes
 })
-const ranchNeedsPreferred = computed(() => ranchUsesPreferredAnimal(automation.value.automation.ranch_strategy, automation.value.automation.ranch_bag_fallback))
+const ranchNeedsPreferred = computed(() => ranchUsesPreferredAnimal(
+  automation.value.automation.ranch_strategy,
+  automation.value.automation.ranch_bag_fallback,
+  automation.value.automation.ranch_giant_book_fallback,
+))
 const ranchCoopOptions = computed(() => ranchAnimalOptions('窝'))
 const ranchShedOptions = computed(() => ranchAnimalOptions('棚'))
 
@@ -968,13 +972,17 @@ watch(() => props.currentAccountId, loadQixiFriends)
                     补栏策略
                   </div>
                   <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    仅在「自动购买幼崽」开启时参与选品；背包已有的幼崽先放养，缺额才按策略在商店购买。
+                    仅在「自动购买幼崽」开启时参与选品；选定动物后先放养背包里的同种幼崽，缺额再在商店购买。「按背包库存」会优先消耗任意适用幼崽。
                   </div>
                 </div>
                 <div class="grid gap-3 sm:grid-cols-2">
                   <BaseSelect v-model="automation.automation.ranch_strategy" label="养殖策略" :options="RANCH_STRATEGY_OPTIONS" />
                   <BaseSelect v-if="automation.automation.ranch_strategy === 'bag_priority'" v-model="automation.automation.ranch_bag_fallback" label="背包缺货时回退" :options="RANCH_BAG_FALLBACK_OPTIONS" />
+                  <BaseSelect v-else-if="automation.automation.ranch_strategy === 'giant_book'" v-model="automation.automation.ranch_giant_book_fallback" label="没有可用目标时回退" :options="RANCH_GIANT_BOOK_FALLBACK_OPTIONS" />
                 </div>
+                <p v-if="automation.automation.ranch_strategy === 'giant_book'" class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                  以巨大图鉴显示“巨无霸”为完成标志；窝、棚分别按图鉴顺序推进，只补空位、不替换已有动物。图鉴读取失败时本轮不执行自动补栏。
+                </p>
                 <div v-if="ranchNeedsPreferred" class="grid gap-3 sm:grid-cols-2">
                   <BaseSelect v-model="automation.automation.ranch_coop_animal" label="窝指定动物" :options="ranchCoopOptions" />
                   <BaseSelect v-model="automation.automation.ranch_shed_animal" label="棚指定动物" :options="ranchShedOptions" />

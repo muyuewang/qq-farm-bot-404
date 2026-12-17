@@ -6,6 +6,7 @@ export {};
 
 const { inScene, rpc } = require('./transport');
 const { animalMap, mutationMap, itemDto, quantity, sumItems, signature, error } = require('./model');
+const { normalizeGiantBookState } = require('./giant-book-target');
 const illustratedSort = new Map(illustratedConfig.map(row => [row.param, row.sort]));
 // 普通产物 id → 巨大产物 id：图鉴里「巨大」页签按巨大产物单独展示条目与图标。
 const giantProducts = new Map<number, number>();
@@ -13,12 +14,44 @@ for (const [animalId, mutation] of mutationMap) {
     const animal = animalMap.get(animalId);
     if (animal?.product_item?.id) giantProducts.set(animal.product_item.id, mutation.giant_product_item);
 }
+// 巨大图鉴动物与普通产物 ID 的对应关系；后续按 Illustrated.json.sort 排序，与官方页面一致。
+const giantBookTargets = [];
+for (const animalId of mutationMap.keys()) {
+    const animal = animalMap.get(animalId);
+    const fruitId = Number(animal?.product_item?.id) || 0;
+    if (!fruitId) continue;
+    giantBookTargets.push({ animalId: Number(animalId), fruitId, name: animal?.name || '', sort: Number(illustratedSort.get(fruitId) ?? fruitId) });
+}
 
 // 普通图鉴接口单独抽出来：自动补领只需要「有没有可领」和奖励列表，不必拉整份动物列表。
 async function readNormalBook(): Promise<any> {
     const normal = await rpc('book', { type: 101 });
     if (normal.type !== 101) throw error('RANCH_RESPONSE_MISMATCH', '牧场图鉴类型不匹配');
     return normal;
+}
+
+/**
+ * 自动点亮巨大图鉴的轻量只读入口：只读取普通产物图鉴列表中的 giant 子结构。
+ * 与官方 MCIllustratedEntryModel 保持一致，完成“巨无霸”只认 giant.unlocked && giant.tier === 4。
+ * 列表为空、协议类型异常或缺少任何可识别巨大图鉴条目时抛错，由自动补栏跳过本轮而不是回退消费。
+ */
+async function readGiantBookEntries(): Promise<any[]> {
+    const normal = await readNormalBook();
+    if (!Array.isArray(normal.list)) throw error('RANCH_RESPONSE_MISMATCH', '牧场图鉴列表格式无效，无法确认巨大图鉴进度');
+    if (!normal.list.length) throw error('RANCH_RESPONSE_MISMATCH', '牧场图鉴列表为空，无法确认巨大图鉴进度');
+    const byFruit = new Map<number, any>();
+    for (const entry of normal.list) {
+        const fruitId = Number(entry?.fruit_id) || 0;
+        if (fruitId) byFruit.set(fruitId, entry);
+    }
+    const entries = giantBookTargets.flatMap(target => {
+        const row = byFruit.get(target.fruitId);
+        if (!row) return [];
+        const giant = normalizeGiantBookState(row.giant);
+        return [{ ...target, giantUnlocked: giant.unlocked, giantTier: giant.tier, complete: giant.complete }];
+    }).sort((a: any, b: any) => a.sort - b.sort || a.fruitId - b.fruitId || a.animalId - b.animalId);
+    if (!entries.length) throw error('RANCH_RESPONSE_MISMATCH', '牧场巨大图鉴条目缺失，无法确认巨大图鉴进度');
+    return entries;
 }
 
 function weightLevelDto(level: any): any {
@@ -150,4 +183,4 @@ async function claimBook(plan: any): Promise<{ rewards: any[]; completed: number
     return { rewards, completed: plan.count };
 }
 
-module.exports = { getBook, prepareBookClaim, claimBook, clearGiantBookNew };
+module.exports = { getBook, getGiantBookEntries: readGiantBookEntries, prepareBookClaim, claimBook, clearGiantBookNew };
