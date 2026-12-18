@@ -523,11 +523,11 @@ watch(() => props.currentAccountId, loadQixiFriends)
         <span>{{ currentAccountName ? `正在配置：${currentAccountName}` : '请先在账号管理中选择账号' }}</span>
       </div>
 
-      <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <article
           v-for="([key, info]) in visibleModules"
           :key="key"
-          class="group min-h-[184px] flex flex-col border border-gray-200 rounded-lg bg-white p-4 transition dark:border-gray-700 hover:border-[var(--theme-primary)] dark:bg-gray-800 hover:shadow-sm"
+          class="group min-h-[184px] min-w-0 flex flex-col border border-gray-200 rounded-lg bg-white p-4 transition dark:border-gray-700 hover:border-[var(--theme-primary)] dark:bg-gray-800 hover:shadow-sm"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0 flex items-center gap-3">
