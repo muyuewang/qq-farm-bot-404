@@ -425,8 +425,13 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
             cfg.automation.ranch_activate_shed = false;
         }
         // 旧配置只有 ranch_market_organic，先迁移成便便/松果两个独立开关再逐项归一化。
-        // 好友牧场总开关同样在旧配置缺少时由已有好友动作推导，已有配置不改写子动作。
-        for (const [k, v] of Object.entries(migrateRanchFriendMasterAutomation(migrateRanchMarketAutomation(src.automation)))) {
+        // 好友牧场总开关只在读取旧配置时由已有好友动作推导；patch 缺省字段表示保持当前值，
+        // 不能被单键补丁（/api/automation 会逐键提交）覆盖。
+        const srcAutomation = migrateRanchMarketAutomation(src.automation);
+        const automationPatch = source === 'stored'
+            ? migrateRanchFriendMasterAutomation(srcAutomation)
+            : srcAutomation;
+        for (const [k, v] of Object.entries(automationPatch)) {
             if (!ALLOWED_AUTOMATION_KEYS.has(k)) continue;
             if (k === 'fertilizer') {
                 cfg.automation.fertilizer = normalizeFertilizerMode(v, cfg.automation.fertilizer);

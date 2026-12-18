@@ -233,6 +233,10 @@ const CHANGED_PATHS = [
   'web/src/stores/qingmei.ts',
   'core/src/services/friend-interaction-items.ts',
   'core/src/utils/tsdk-v3.9.0.1797539261.wasm',
+  // 好友牧场总开关逐键保存修复
+  'README.md',
+  'docs/README.md',
+  'docs/ranch-friend-master-persist-fix.md',
 ];
 
 test('本次改动路径清单非空且无重复', () => {
