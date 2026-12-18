@@ -23,6 +23,8 @@ const { createScheduler, getSchedulerRegistrySnapshot } = require('../services/s
 const { checkDailyShareStatus, getShareDailyState } = require('../services/share');
 const { refreshActivityWindows } = require('../services/activity-windows');
 const { startTravelTimer } = require('../services/travel-auto');
+const { startPetCareTimer } = require('../services/pet-care-auto');
+const { createQingMeiAutomation, isQingMeiAutomationEnabled, QINGMEI_CHECK_INTERVAL_MS } = require('../services/qingmei-auto');
 const { isRareShopAutomationEnabled } = require('../services/rare-shop-auto');
 const { resetSessionGains, recordOperation, initStatsWithPersistence, saveStats } = require('../services/stats');
 const { ATTRIBUTION_LOGIN_SYNC, observeBalance: observeLedgerBalance } = require('../services/currency-ledger');
@@ -531,7 +533,9 @@ async function runStartupSequence(canContinue: () => boolean = () => session.log
         startRareShopTimer();
         startCloseFriendTimer();
         startSolarTermClaimTimer();
+        startQingMeiTimer();
         startTravelTimer(workerScheduler, () => session.loginReady);
+        startPetCareTimer(workerScheduler, () => session.loginReady);
     } catch (e: any) {
         log('系统', `登录启动序列执行失败: ${e.message}`, { module: 'system', event: '启动序列', result: 'error' });
     }
@@ -685,6 +689,64 @@ function startSolarTermClaimTimer(): void {
     });
 }
 
+// 琼酿换万金 10 分钟一轮，相位取 46 分钟，避开节令/神秘商人/稀有商店/旅行的到期时刻。
+const QINGMEI_CHECK_PHASE_MS = 46 * 60 * 1000;
+let qingMeiAutomation: any = null;
+
+async function runQingMeiTick(): Promise<void> {
+    if (!session.loginReady) return;
+    const automation = getAutomation() || {};
+    if (!isQingMeiAutomationEnabled(automation)) return;
+    if (!qingMeiAutomation) {
+        const {
+            getCurrentQingMeiActivity,
+            claimQingMeiDailySeed,
+            startQingMeiBrew,
+            continueQingMeiBrew,
+            settleQingMeiBrew,
+        } = require('../services/activity-center');
+        const { getServerTimeSec } = require('../utils/utils');
+        qingMeiAutomation = createQingMeiAutomation({
+            getActivity: getCurrentQingMeiActivity,
+            claimSeed: claimQingMeiDailySeed,
+            startBrew: (ingredients: Array<{ uid: string, count: number }>) => startQingMeiBrew(ingredients),
+            continueBrew: continueQingMeiBrew,
+            settleBrew: settleQingMeiBrew,
+            getServerTimeSec,
+            log,
+        });
+    }
+    try {
+        await qingMeiAutomation.runQingMeiAutomation({
+            claimSeed: automation.qingmei_auto_claim_seed === true,
+            brewSell: automation.qingmei_auto_brew_sell === true,
+        });
+    } catch (e: any) {
+        log('活动', `琼酿换万金自动任务失败: ${e.message}`, {
+            module: 'activity',
+            event: '琼酿换万金自动',
+            result: 'error',
+        });
+    }
+}
+
+function stopQingMeiTimer(): void {
+    workerScheduler.clear('qingmei_initial');
+    workerScheduler.clear('qingmei_interval');
+}
+
+function startQingMeiTimer(): void {
+    stopQingMeiTimer();
+    if (!session.loginReady || !isQingMeiAutomationEnabled(getAutomation())) return;
+    // 首跑 260s，避开登录后节令/旅行/宠物等首轮同步。
+    workerScheduler.setTimeoutTask('qingmei_initial', 260000, () => {
+        runExclusiveAutomationTask('qingmei', runQingMeiTick).catch(() => null);
+    });
+    workerScheduler.setIntervalTask('qingmei_interval', QINGMEI_CHECK_INTERVAL_MS, () => {
+        runExclusiveAutomationTask('qingmei', runQingMeiTick).catch(() => null);
+    }, { phaseMs: QINGMEI_CHECK_PHASE_MS });
+}
+
 // 好友互动自动化首跑延后 2.5 分钟：登录后先让农场主循环跑完一轮，
 // 再进好友农场放道具，避免一上来就多个场景切换互相打断。
 const CLOSE_FRIEND_FIRST_RUN_DELAY_MS = 150 * 1000;
@@ -788,6 +850,7 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
             startRareShopTimer();
             startCloseFriendTimer();
             startSolarTermClaimTimer();
+            startQingMeiTimer();
             if (!!prevAuto?.star_solar_claim !== !!nextAuto?.star_solar_claim) {
                 // 刚打开就查一次：节令窗口只有几天，不该为了等一个半小时的间隔错过可领的。
                 workerScheduler.setTimeoutTask('solar_term_claim_after_save', 800, () => {
@@ -811,6 +874,7 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
                 });
             }
                 startTravelTimer(workerScheduler, () => session.loginReady);
+                startPetCareTimer(workerScheduler, () => session.loginReady);
         }
     }
 

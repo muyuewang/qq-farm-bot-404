@@ -25,6 +25,7 @@ export const RANCH_VIEWS = [
   'overview',
   'animals',
   'facilities',
+  'lab',
   'bag',
   'shop',
   'market',
@@ -42,6 +43,7 @@ export const RANCH_VIEW_LABELS: Record<RanchView, string> = {
   overview: '牧场概览',
   animals: '栏舍',
   facilities: '设施',
+  lab: '培育所',
   bag: '背包',
   shop: '牧场商店',
   market: '交易市场',
@@ -65,6 +67,7 @@ export const RANCH_ACTIONS = [
   'sell',
   'clean',
   'activateShed',
+  'activateFacility',
   'upgrade',
   'speedUpUpgrade',
   'completeUpgrade',
@@ -106,6 +109,8 @@ export const RANCH_ACTION_FIELDS: Record<RanchAction, string[]> = {
   clean: [],
   /** 一级棚激活：后端只读 facilityId，指向 state=3 的 6002001 实例。 */
   activateShed: ['facilityId'],
+  /** 动物培育所激活：后端只读 facilityId，指向 state=3 的 8001001 实例。 */
+  activateFacility: ['facilityId'],
   upgrade: ['facilityId'],
   /** 沙漏加速：seconds 是要扣掉的沙漏秒数，后端会按升级剩余时间再截断一次。 */
   speedUpUpgrade: ['facilityId', 'seconds'],
@@ -142,6 +147,7 @@ export const RANCH_ACTION_REQUIRED: Record<RanchAction, string[][]> = {
   sell: [['all'], ['uid', 'count']],
   clean: [],
   activateShed: [['facilityId']],
+  activateFacility: [['facilityId']],
   upgrade: [['facilityId']],
   speedUpUpgrade: [['facilityId', 'seconds']],
   completeUpgrade: [['facilityId']],
@@ -553,6 +559,7 @@ export interface RanchFacility {
   id: string
   facilityId: number
   name: string
+  description: string
   moduleType: number
   level: number
   capacity: number
@@ -586,6 +593,7 @@ function mapFacility(raw: any, serverTimeMs: unknown, resources: RanchResource[]
     id: text(facility.id),
     facilityId: number(facility.facilityId, 0) || 0,
     name: text(facility.name) || `设施${facility.facilityId}`,
+    description: text(facility.description),
     moduleType: number(facility.moduleType, 0) || 0,
     level: number(facility.level, 0) || 0,
     capacity,
@@ -909,6 +917,53 @@ export type RanchDailyBenefit = NonNullable<ReturnType<typeof mapDailyBenefit>>
 
 export type RanchFriendRanch = NonNullable<ReturnType<typeof mapFriendRanch>>
 
+export interface RanchLabAnimal {
+  id: number
+  name: string
+  shineItemId: number
+  shineName: string
+  layer: number | null
+  image: string
+  description: string
+}
+
+export interface RanchLab {
+  available: boolean
+  active: boolean
+  facilityId: string
+  facilityName: string
+  description: string
+  remaining: number
+  resetTimeMs: number
+  levelCode: number
+  animals: RanchLabAnimal[]
+}
+
+function mapRanchLab(raw: unknown): RanchLab | null {
+  if (!raw || typeof raw !== 'object')
+    return null
+  const lab = raw as Record<string, any>
+  return {
+    available: lab.available === true,
+    active: lab.active === true,
+    facilityId: text(lab.facilityId),
+    facilityName: text(lab.facilityName) || '动物培育所',
+    description: text(lab.description),
+    remaining: number(lab.remaining, 0) || 0,
+    resetTimeMs: number(lab.resetTimeMs, 0) || 0,
+    levelCode: number(lab.levelCode, 0) || 0,
+    animals: list(lab.animals).map((animal: any) => ({
+      id: number(animal.id, 0) || 0,
+      name: text(animal.name) || `动物${animal.id}`,
+      shineItemId: number(animal.shineItemId, 0) || 0,
+      shineName: text(animal.shineName),
+      layer: animal.layer === null || animal.layer === undefined ? null : (number(animal.layer, 0) || null),
+      image: text(animal.image),
+      description: text(animal.description),
+    })),
+  }
+}
+
 export interface RanchState {
   unlocked: boolean
   reason: string
@@ -939,6 +994,8 @@ export interface RanchState {
   friendRanch: ReturnType<typeof mapFriendRanch>
   dailyShare: ReturnType<typeof mapDailyShare>
   dailyBenefit: ReturnType<typeof mapDailyBenefit>
+  /** 动物培育所，只有 lab 视图会带。 */
+  lab: RanchLab | null
 }
 
 /** 活动分区：只按服务端毫秒时钟和起止时间分三态，起止时间都没下发时不猜状态。 */
@@ -1037,6 +1094,7 @@ export function mapRanchState(state?: Record<string, any> | null): RanchState | 
     friendRanch: state.friendRanch === undefined ? null : mapFriendRanch(state.friendRanch, serverTime),
     dailyShare: state.dailyShare === undefined ? null : mapDailyShare(state.dailyShare),
     dailyBenefit: state.dailyBenefit === undefined ? null : mapDailyBenefit(state.dailyBenefit),
+    lab: state.lab === undefined ? null : mapRanchLab(state.lab),
   }
 }
 

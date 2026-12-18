@@ -103,11 +103,11 @@ test('图鉴与物品静态表收录新条目，且不覆盖既有条目', () =>
     for (const id of [2165, 101627, 20533, 40533, 204013]) {
         assert.ok(itemIds.has(id), `物品 ${id} 必须已收录`);
     }
-    // 以薯换福热更后的蜜薯条目必须保持本仓库口径，不能被全量配置回退。
+    // 蜜薯条目以最新官方配置为准，保持活动归属与描述，不被旧占位条目覆盖。
     const sweetPotato = itemInfo.find(row => row.id === 1032);
     assert.ok(sweetPotato);
-    assert.match(sweetPotato.desc, /以薯换福/);
-    assert.equal(sweetPotato.layer, 26);
+    assert.match(sweetPotato.desc, /蜜薯/);
+    assert.equal(sweetPotato.activity_id, 2026110708);
 });
 
 test('贴图清单与来源表登记了 Crop_533，且图标文件齐全', () => {
@@ -144,12 +144,12 @@ test('新物品条目进入官方物品表', () => {
     assert.equal(gift.type, 11);
 });
 
-test('TSDK 双端独立构建不变，客户端版本随 1.18.1.20 保持对齐', () => {
+test('TSDK 双端独立构建不变，客户端版本随 1.18.2.24 保持对齐', () => {
     const runtimeSource = fs.readFileSync(path.join(ROOT, 'core/src/utils/tsdk-runtime.ts'), 'utf8');
-    assert.match(runtimeSource, /'v3\.9\.0\.1797075610'/);
+    assert.match(runtimeSource, /'v3\.9\.0\.1797539261'/);
     assert.match(runtimeSource, /'v3\.9\.0\.1797074874'/);
-    assert.equal(TSDK_VERSION, 'v3.9.0.1797075610');
-    assert.equal(TSDK_BUILDS.qq.version, 'v3.9.0.1797075610');
+    assert.equal(TSDK_VERSION, 'v3.9.0.1797539261');
+    assert.equal(TSDK_BUILDS.qq.version, 'v3.9.0.1797539261');
     assert.equal(TSDK_BUILDS.wx.version, 'v3.9.0.1797074874');
     assert.equal(TSDK_BUILDS.qq.sha256, TSDK_SHA256);
     assert.notEqual(TSDK_BUILDS.qq.sha256, TSDK_BUILDS.wx.sha256);
@@ -157,7 +157,7 @@ test('TSDK 双端独立构建不变，客户端版本随 1.18.1.20 保持对齐'
 
     for (const [relative, expected] of [
         ['core/src/utils/tsdk.wasm', TSDK_SHA256],
-        ['core/src/utils/tsdk-v3.9.0.1797075610.wasm', TSDK_SHA256],
+        ['core/src/utils/tsdk-v3.9.0.1797539261.wasm', TSDK_SHA256],
         ['core/src/utils/tsdk-wx.wasm', TSDK_BUILDS.wx.sha256],
         ['core/src/utils/tsdk-v3.9.0.1797074874.wasm', TSDK_BUILDS.wx.sha256],
     ]) {
@@ -166,6 +166,7 @@ test('TSDK 双端独立构建不变，客户端版本随 1.18.1.20 保持对齐'
     }
 
     const configSource = fs.readFileSync(path.join(ROOT, 'core/src/config/config.ts'), 'utf8');
-    assert.match(configSource, /DEFAULT_CLIENT_VERSION = '1\.18\.1\.20_20261210'/);
+    assert.match(configSource, /DEFAULT_CLIENT_VERSION = '1\.18\.2\.24_20261218'/);
     assert.match(configSource, /DEFAULT_WX_CLIENT_VERSION = '1\.18\.1\.20_20261210'/);
 });
+

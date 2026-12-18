@@ -13,6 +13,8 @@ const ROUTES: Record<string, [string, string, string, string?]> = {
     facility: ['homesteadpb.HomesteadService', 'GetFacilityDetail', 'RanchGetFacilityDetail'],
     // 21 级开放的棚需要单独激活（state=3 → 1），光靠 upgrade 不会自动解锁。
     activateShed: ['homesteadpb.HomesteadService', 'ActivateFacility', 'RanchActivateFacility'],
+    activateFacility: ['homesteadpb.HomesteadService', 'ActivateFacility', 'RanchActivateFacility'],
+    lab: ['ranchlabpb.RanchLabService', 'GetLabInfo', 'RanchGetLabInfo'],
     upgrade: ['homesteadpb.HomesteadService', 'UpgradeBuilding', 'RanchUpgradeBuilding'],
     // 沙漏（1006）加速：扣的是沙漏秒数，减的是建筑升级剩余时间。
     speedUpUpgrade: ['homesteadpb.HomesteadService', 'SpeedUpBuildingUpgrade', 'RanchSpeedUpBuildingUpgrade'],

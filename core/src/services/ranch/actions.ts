@@ -3,7 +3,7 @@ import { RANCH_FEED_STAGES, RANCH_NEAR_HARVEST_MS } from '../../config/ranch-aut
 export {};
 
 const { rpc, inScene } = require('./transport');
-const { loadBag, loadRaw, snapshot, balance, taskList, catalog, market, canCatalog, ranchMallCatalog, canLockRanchItem, resourceBalance, salePrices, shedAwaitingActivation } = require('./state');
+const { loadBag, loadRaw, snapshot, balance, taskList, catalog, market, canCatalog, ranchMallCatalog, canLockRanchItem, resourceBalance, salePrices, shedAwaitingActivation, facilityAwaitingActivation } = require('./state');
 const { animalMap, cubMap, canMap, facilityMap, itemMap, taskMap, error, positiveId, positiveCount, quantity, itemDto, sumItems, signature } = require('./model');
 const reservations = require('./operation-state');
 const { recordOperation } = require('../stats');
@@ -17,7 +17,7 @@ const DIRECT_ACTIONS = new Set(['feed', 'produce', 'harvest', 'clean']);
 const FRIEND_INTERACTIONS = new Set(['stroke', 'putMosquito', 'cleanFriend', 'produceFriend']);
 const LABELS: Record<string, string> = {
     buy: '购买牧场商品', place: '放养幼崽', addGrass: '补充牧草', useCan: '添加罐头', feed: '喂养动物',
-    produce: '牧场生产', harvest: '牧场收获', sell: '出售牧场产物', clean: '清理牧场', activateShed: '解锁牧场棚',
+    produce: '牧场生产', harvest: '牧场收获', sell: '出售牧场产物', clean: '清理牧场', activateShed: '解锁牧场棚', activateFacility: '解锁动物培育所',
     upgrade: '升级牧场设施',
     speedUpUpgrade: '沙漏加速升级',
     completeUpgrade: '完成牧场升级', claimTasks: '领取牧场任务', reportEntry: '完成牧场引导', exchange: '集市兑换',
@@ -270,12 +270,17 @@ async function planAction(action: string, input: any, raw: any, produceTargets?:
         plan.count = requested.length;
         // 单批出售给出具体物品名与数量，便于在日志里对上卖的是哪一条。
         if (input.all !== true) plan.label = `出售${plan.costItems[0].name} ×${plan.costItems[0].count}`;
-    } else if (action === 'activateShed') {
-        const id = positiveId(input.facilityId, '牧场棚');
-        const shed = shedAwaitingActivation(raw);
-        plan.count = Number(quantity(shed?.instance_id) === id);
+    } else if (action === 'activateShed' || action === 'activateFacility') {
+        const id = positiveId(input.facilityId, action === 'activateFacility' ? '动物培育所' : '牧场棚');
+        const facility = action === 'activateFacility'
+            ? facilityAwaitingActivation(raw, id)
+            : shedAwaitingActivation(raw);
+        const matched = facility && quantity(facility.instance_id) === id ? facility : null;
+        plan.count = matched ? 1 : 0;
+        plan.route = 'activateShed';
         plan.payload = { instance_id: id };
-        plan.marker = shed?.facility_id;
+        plan.marker = matched ? { facilityId: matched.facility_id, moduleType: matched.module_type } : null;
+        if (matched?.module_type === 10) plan.label = `解锁${facilityMap.get(Number(matched.facility_id))?.name || '动物培育所'}`;
     } else if (action === 'upgrade' || action === 'speedUpUpgrade' || action === 'completeUpgrade') {
         const id = positiveId(input.facilityId, '牧场设施');
         const facility = raw.cells.facilities.find((row: any) => quantity(row.instance_id) === id && [6, 7, 8].includes(row.module_type));
@@ -523,10 +528,13 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
                     actualCosts = [itemDto({ id: plan.bucketId, count: used })];
                     // 留下本次回包的动物行，喂养后自动生产只针对这几只。
                     fedResults = reply.op_results;
-                } else if (action === 'activateShed') {
-                    const shed = reply.facility;
-                    if (quantity(shed?.instance_id) !== plan.payload.instance_id || shed.facility_id !== plan.marker
-                        || shed.module_type !== 7 || shed.state !== 1 || !shed.ranch) unknown(action, '棚的激活状态不匹配');
+                } else if (action === 'activateShed' || action === 'activateFacility') {
+                    const facility = reply.facility;
+                    if (quantity(facility?.instance_id) !== plan.payload.instance_id
+                        || facility.facility_id !== plan.marker?.facilityId
+                        || facility.module_type !== plan.marker?.moduleType
+                        || facility.state !== 1
+                        || (plan.marker?.moduleType === 7 && !facility.ranch)) unknown(action, '设施的激活状态不匹配');
                 } else if (action === 'upgrade') {
                     if (quantity(reply.upgrade?.inst_id) !== plan.payload.inst_id || reply.upgrade.target_level !== plan.next.level || reply.upgrade.target_facility_id !== plan.next.facility_id) unknown(action, '建筑升级目标不匹配');
                 } else if (action === 'speedUpUpgrade') {

@@ -1071,7 +1071,7 @@ test('名单里没有的 uid 才回退好友列表，且十分钟内只拉一次
  * 第 1 档两种解读字节恰好相同，第 2 档起必须发 `08 02 10 01`，旧字节 `08 00 10 02`
  * 会被判 1000020 参数错误。
  */
-test('领取图鉴进度奖励发 08011001（field1=序号 1、field2=1），claimed 序号映射回门槛', async () => {
+test('领取图鉴进度奖励固定发 08001001，claimed 序号映射回门槛', async () => {
     const types = await loadTypes();
     const harness = buildHarness(types, {
         ...replies,
@@ -1082,7 +1082,8 @@ test('领取图鉴进度奖励发 08011001（field1=序号 1、field2=1），cla
 
     const sent = harness.sent.filter(row => row.method === 'ClaimBookProgressReward');
     assert.equal(sent.length, 1);
-    assert.equal(sent[0].body.toString('hex'), '08011001');
+    // 抓包解密是 08001001：官方客户端固定发送 08 00 10 01，不传档位序号
+    assert.equal(sent[0].body.toString('hex'), '08001001');
     assert.equal(result.alreadyClaimed, false);
     assert.equal(result.tier, 1);
     // 回包 claimed 是序号 1 → 对外仍按门槛 5 表达
@@ -1091,16 +1092,17 @@ test('领取图鉴进度奖励发 08011001（field1=序号 1、field2=1），cla
     assert.equal(Number(result.items[0].count), 200);
 });
 
-test('第二档发 08021001（field1=序号 2），第三档是 08031001', async () => {
+test('第二档/第三档仍固定发送 08001001（官方客户端 3333.har 实测）', async () => {
     const types = await loadTypes();
-    for (const [target, hexBody] of [[10, '08021001'], [20, '08031001']]) {
+    for (const [target, claimedTier] of [[10, 2], [20, 3]]) {
+        const replyHex = `0a1108ea0710c801188092b8c398feffffff011205080112010${claimedTier}`;
         const harness = buildHarness(types, {
             ...replies,
-            ClaimBookProgressReward: '0a1108ea0710c801188092b8c398feffffff0112050801120102',
+            ClaimBookProgressReward: replyHex,
         });
         await harness.service.claimBookProgressReward(undefined, target);
         const sent = harness.sent.filter(row => row.method === 'ClaimBookProgressReward');
-        assert.equal(sent[0].body.toString('hex'), hexBody);
+        assert.equal(sent[0].body.toString('hex'), '08001001');
     }
 });
 

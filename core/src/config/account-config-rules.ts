@@ -2,6 +2,7 @@ import type { AccountConfig, AutomationConfig, BagSeedFallbackStrategy, Fertiliz
 const { parseHourOfDay } = require('../utils/hour-of-day');
 const { RANCH_AUTOMATION_DEFAULTS, normalizeRanchSetting, migrateRanchMarketAutomation, migrateRanchFriendMasterAutomation } = require('./ranch-automation');
 const { normalizeTravelSwitches } = require('./travel-activity-window');
+const { normalizeQingMeiSwitches } = require('./qingmei-activity-window');
 
 
 const ALLOWED_PLANTING_STRATEGIES: PlantingStrategy[] = ['preferred', 'level', 'max_exp', 'max_fert_exp', 'max_profit', 'max_fert_profit', 'bag_priority', 'task_priority'];
@@ -84,6 +85,8 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         travel_auto_claim_book_progress: true,
         /** 文创藏品收集到后自动激活（0→1 星，只激活不额外升星） */
         travel_auto_activate_collection: true,
+        /** 藏品评分达标后自动领取档位奖励（一次打包领所有达标档） */
+        travel_auto_claim_collection_score: true,
         // 同游邀请 / 接受默认关：必须先填白名单，否则等于给全部好友发邀请
         travel_auto_invite: false,
         travel_auto_accept_invite: false,
@@ -93,6 +96,14 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         // 想留着自己点掉或录屏时再打开这个跳过开关。
         skip_auto_social_cleanup: false,
         show_manual_fertilizer: true,
+        // 宠物看护：看护剩余时长不足目标天数时自动买狗粮并喂食；默认只花金币，点券需另开开关，钻石永不自动花。
+        pet_auto_feed: true,
+        pet_auto_feed_target_days: 3,
+        pet_auto_feed_use_coupon: false,
+        /** 琼酿换万金：每日自动领取黑布林种子 */
+        qingmei_auto_claim_seed: true,
+        /** 琼酿换万金：自动酿造并分享出售 */
+        qingmei_auto_brew_sell: true,
     },
     plantingStrategy: 'max_exp',
     prioritize2x2Crops: false,
@@ -338,6 +349,7 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
     }
     // 限时活动结束后把历史开关一并归一化为关闭，配置保存时写回，定时任务也不会再被拉起。
     normalizeTravelSwitches(automation as Record<string, any>);
+    normalizeQingMeiSwitches(automation as Record<string, any>);
 
     const rawBlacklist: number[] = Array.isArray(base.friendBlacklist) ? base.friendBlacklist : [];
     const rawRanchFriendBlacklist: number[] = Array.isArray(base.ranchFriendBlacklist) ? base.ranchFriendBlacklist : [];
@@ -434,6 +446,10 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
                 (cfg.automation as any)[k] = normalizeCloseFriendAutoIntervalMinutes(v);
             } else if (k === 'close_friend_auto_gids') {
                 (cfg.automation as any)[k] = normalizeKnownFriendGids(v, []);
+            } else if (k === 'pet_auto_feed_target_days') {
+                // 目标天数同样是数值，落布尔兜底会写成 true。
+                const parsed = Math.floor(Number(v));
+                (cfg.automation as any)[k] = Number.isFinite(parsed) && parsed > 0 ? Math.min(30, parsed) : DEFAULT_ACCOUNT_CONFIG.automation.pet_auto_feed_target_days;
             } else {
                 (cfg.automation as any)[k] = !!v;
             }

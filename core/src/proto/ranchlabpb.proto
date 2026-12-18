@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package gamepb.ranchlabpb;
+
+// 动物培育所（RanchLabService）
+// 2026-12-18 抓包（3333333.har）：
+//   GetLabInfo 请求体为空
+//   回包 field 1 = 当前培育所信息（抓包账号：field2=3, field4=3, field6=1797782400000, field9=1）
+//   界面显示「剩余培育次数 6/6」，field2 + field4 = 6；
+//   培育写协议尚未抓到（当时松果不足，客户端在本地拦截），这里只定义查询回包。
+message LabInfo {
+    int32 field_2 = 2;
+    int32 field_4 = 4;
+    int64 reset_time_ms = 6;
+    int32 field_9 = 9;
+}
+
+message GetLabInfoRequest {
+}
+
+message GetLabInfoReply {
+    repeated LabInfo info = 1;
+}

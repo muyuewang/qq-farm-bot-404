@@ -87,11 +87,12 @@ function requestSpeedUp(facility: RanchFacility) {
  * 这一步免费但会改变账号状态，所以做成显式确认，不走自动流程。
  */
 function requestActivate(facility: RanchFacility) {
+  const isLab = Number(facility.moduleType) === 10
   emit('request', {
-    action: 'activateShed',
+    action: isLab ? 'activateFacility' : 'activateShed',
     input: { facilityId: facility.id },
     title: `解锁${facility.name}`,
-    note: '解锁本身不消耗资源，解锁后该棚才可放养动物、补充牧草与升级。',
+    note: isLab ? '解锁本身不消耗资源，解锁后可查看培育次数与可培育动物。' : '解锁本身不消耗资源，解锁后该棚才可放养动物、补充牧草与升级。',
   })
 }
 
@@ -112,7 +113,9 @@ function lockedText(facility: RanchFacility) {
 
 /** 待激活的一级棚单独说明，避免和「等级不足未开放」混为一谈。 */
 function pendingText(facility: RanchFacility) {
-  return `牧场已下发该${facility.name}，解锁后即可放养动物。`
+  return Number(facility.moduleType) === 10
+    ? `牧场已下发该${facility.name}，解锁后可查看培育信息。`
+    : `牧场已下发该${facility.name}，解锁后即可放养动物。`
 }
 </script>
 

@@ -24,6 +24,10 @@ const SHOP_SERVICE = 'gamepb.shoppb.ShopService';
 const SKIN_SERVICE = 'gamepb.skinpb.SkinService';
 const PET_SHOP_ID = 3;
 const PROPS_SHOP_ID = 4;
+/** 狗粮物品 ID，与 services/pets.ts 的 DOG_FOOD_DURATIONS 一一对应。 */
+const DOG_FOOD_ITEM_IDS = new Set([90004, 90005, 90006]);
+/** 狗粮若也在宠物店/道具店动态下发，作为商城清单的回退；只扫这两个已知存在的商店。 */
+const DOG_FOOD_SHOP_IDS = [3, 4];
 /** 背包中的场景装扮 type（ItemInfo.type） */
 const DECOR_ITEM_TYPE = 18;
 /** 宠物皮肤 / 犬只的 ItemInfo.type */
@@ -327,6 +331,41 @@ async function equipSkin(skinIdInput: unknown, slotTypeInput: unknown): Promise<
     };
 }
 
+/**
+ * 狗粮在售商品（自动化用，只读）。
+ *
+ * ShopInfo 回包只给金额，币种由官方 Goods 配置的 price_id 决定，所以这里把
+ * currencyId 一并带出：调用方必须确认是 1001 金币才允许自动购买，
+ * 静态表里查不到商品时 currencyId=0，一律不猜币种、不发写请求。
+ */
+async function getDogFoodShop(): Promise<any[]> {
+    for (const shopId of DOG_FOOD_SHOP_IDS) {
+        let reply: any;
+        try {
+            reply = decode('ShopInfoReply', (await sendMsgAsync(SHOP_SERVICE, 'ShopInfo', encode('ShopInfoRequest', { shop_id: toLong(shopId) }))).body);
+        } catch { continue; }
+        const offers: any[] = [];
+        for (const g of (reply.goods_list || [])) {
+            const itemId = num(g.item_id);
+            if (!DOG_FOOD_ITEM_IDS.has(itemId)) continue;
+            const discountActive = num(g.discount_price) > 0 && num(g.discount_start_time) > 0 && num(g.discount_end_time) > 0;
+            offers.push({
+                shopId,
+                goodsId: num(g.id),
+                itemId,
+                itemCount: Math.max(1, num(g.item_count)),
+                currencyId: priceIdOf(num(g.id)),
+                price: discountActive ? num(g.discount_price) : num(g.price),
+                unlocked: !!g.unlocked,
+                limitCount: num(g.limit_count),
+                bought: num(g.bought_num),
+            });
+        }
+        if (offers.length) return offers;
+    }
+    return [];
+}
+
 /** 购买商品（写操作）。写前重新读商店，复核商品、价格与限购，防前端篡改。 */
 async function buyShopGoods(shopIdInput: unknown, goodsIdInput: unknown, expectedPriceInput: unknown, countInput: unknown): Promise<any> {
     const shopId = num(shopIdInput);
@@ -360,4 +399,4 @@ async function buyShopGoods(shopIdInput: unknown, goodsIdInput: unknown, expecte
     };
 }
 
-module.exports = { getDecorState, getPetDecor, getPetShop, equipSkin, buyShopGoods };
+module.exports = { getDecorState, getPetDecor, getPetShop, getDogFoodShop, equipSkin, buyShopGoods };

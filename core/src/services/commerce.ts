@@ -503,11 +503,55 @@ async function purchaseMysteryOffer(npcIdInput: unknown): Promise<any> {
     });
 }
 
+/**
+ * 狗粮在售清单（看护自动化用，只读）。
+ *
+ * 官方小程序的狗粮在「商城」里卖，MallGoods 自带奖励物品与币种（price.id），
+ * 可以严格筛出「金币(1001) + 奖励含 1/3/5 天狗粮」的商品，不需要猜币种。
+ * ShopService 各商店的狗粮动态商品作为回退一并合入（币种由 Goods.price_id 决定）。
+ */
+const DOG_FOOD_ITEM_IDS = new Set([90004, 90005, 90006]);
+/** 只读扫描这些商城分页找狗粮；purchaseMallProduct 只允许买 1/4/5。 */
+const DOG_FOOD_MALL_SLOTS = [1, 2, 3, 4, 5, 6];
+const DOG_FOOD_PURCHASABLE_SLOTS = new Set([1, 4, 5]);
+
+async function getDogFoodOffers(): Promise<any[]> {
+    const offers: any[] = [];
+    for (const slotType of DOG_FOOD_MALL_SLOTS) {
+        let catalog: any;
+        try { catalog = await getMallCatalog(slotType, 0); } catch { continue; }
+        for (const goods of (catalog?.goods || [])) {
+            const reward = (goods?.rewards || []).find((item: any) => DOG_FOOD_ITEM_IDS.has(Math.max(0, toNum(item?.id))));
+            if (!reward) continue;
+            offers.push({
+                source: 'mall',
+                shopId: slotType,
+                goodsId: Math.max(0, toNum(goods?.id)),
+                itemId: Math.max(0, toNum(reward?.id)),
+                itemCount: Math.max(1, toNum(reward?.count)),
+                currencyId: Math.max(0, toNum(goods?.price?.id)),
+                price: Math.max(0, toNum(goods?.price?.count)),
+                balance: goods?.price?.balance ?? null,
+                unlocked: goods?.purchasable === true,
+                canPurchase: DOG_FOOD_PURCHASABLE_SLOTS.has(slotType),
+                limitCount: Math.max(0, toNum(goods?.limit?.max)),
+                bought: Math.max(0, toNum(goods?.limit?.bought)),
+            });
+        }
+    }
+    try {
+        const shopOffers = await require('./skin-shop').getDogFoodShop();
+        for (const offer of (shopOffers || [])) offers.push({ ...offer, source: 'shop' });
+    } catch { /* 商店读取失败不影响商城清单 */ }
+    return offers;
+}
+
 module.exports = {
     getPropsShop,
     purchaseProps,
     getMallCatalog,
     purchaseMallProduct,
+    getDogFoodOffers,
     getMysteryShop,
     resetMysteryShopCacheForTest,
     purchaseMysteryOffer,

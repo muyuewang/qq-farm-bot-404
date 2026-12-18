@@ -67,6 +67,17 @@ export interface AutomationConfig {
   travel_auto_claim_book_progress?: boolean
   /** 文创藏品收集到后自动激活（0→1 星，只激活不升星） */
   travel_auto_activate_collection?: boolean
+  /** 藏品评分达标后自动领取档位奖励（一次打包领所有达标档） */
+  travel_auto_claim_collection_score?: boolean
+  pet_auto_feed?: boolean
+  /** 目标看护天数（1~30） */
+  pet_auto_feed_target_days?: number
+  /** 允许自动用点券买狗粮 */
+  pet_auto_feed_use_coupon?: boolean
+  /** 琼酿换万金：每日自动领取黑布林种子 */
+  qingmei_auto_claim_seed?: boolean
+  /** 琼酿换万金：自动酿造并分享出售 */
+  qingmei_auto_brew_sell?: boolean
   mystery_shop_auto_buy?: boolean
   mystery_shop_allow_gold?: boolean
   mystery_shop_allow_coupon?: boolean

@@ -10,5 +10,17 @@
     "icon": "gui/texture/mutant/icon/big/spriteFrame",
     "tips": "饲养或好友照料动物有概率出现",
     "pro": 10
+  },
+  {
+    "mutation_type": 2,
+    "name": "闪耀",
+    "enable_flag": true,
+    "content_version": 20261125,
+    "tag": 0,
+    "activity_id": 0,
+    "fruit_name": "闪耀动物",
+    "icon": "gui/texture/mutant/icon/shine/spriteFrame",
+    "tips": "饲养闪耀动物出现",
+    "pro": 100
   }
 ]

@@ -99,6 +99,60 @@
     "is_show_text": 0
   },
   {
+    "id": 92001,
+    "task_type": "成长任务",
+    "desc": "完成1次收获",
+    "condition": "收获自己N次",
+    "total_progress": 1,
+    "group": null,
+    "is_show_text": 0
+  },
+  {
+    "id": 92002,
+    "task_type": "成长任务",
+    "desc": "购买1个白萝卜种子",
+    "condition": "购买道具",
+    "total_progress": 1,
+    "group": null,
+    "is_show_text": 0
+  },
+  {
+    "id": 92003,
+    "task_type": "成长任务",
+    "desc": "种植1个白萝卜",
+    "condition": "种植N个X种子",
+    "total_progress": 1,
+    "group": null,
+    "is_show_text": 0
+  },
+  {
+    "id": 92004,
+    "task_type": "成长任务",
+    "desc": "售卖果实获得金币",
+    "condition": "售卖果实得到金币",
+    "total_progress": 5,
+    "group": null,
+    "is_show_text": 0
+  },
+  {
+    "id": 92005,
+    "task_type": "成长任务",
+    "desc": "打开好友面板",
+    "condition": "客户端上报进度",
+    "total_progress": 1,
+    "group": null,
+    "is_show_text": 0
+  },
+  {
+    "id": 92006,
+    "task_type": "成长任务",
+    "desc": "完成1次收获",
+    "condition": "收获自己N次",
+    "total_progress": 1,
+    "group": null,
+    "is_show_text": 0
+  },
+  {
     "id": 100001,
     "task_type": "成长任务",
     "desc": "等级提升至2级",
@@ -3388,7 +3442,7 @@
     "task_type": "家园成长任务",
     "desc": "给牧草机添加牧草",
     "condition": "给自己牧草机添加N份食材",
-    "total_progress": 1,
+    "total_progress": 10,
     "group": 2001,
     "is_show_text": 0
   },
@@ -4529,8 +4583,8 @@
   {
     "id": 300130,
     "task_type": "家园成长任务",
-    "desc": "领养6个幼崽",
-    "condition": "购买N个幼崽",
+    "desc": "完成6次收获",
+    "condition": "收获 N 次（主副都算）",
     "total_progress": 6,
     "group": 2001,
     "is_show_text": 0
@@ -4538,9 +4592,9 @@
   {
     "id": 300131,
     "task_type": "家园成长任务",
-    "desc": "完成6次收获",
-    "condition": "收获 N 次（主副都算）",
-    "total_progress": 6,
+    "desc": "窝升级至9级",
+    "condition": "拥有X建筑N等级",
+    "total_progress": 9,
     "group": 2001,
     "is_show_text": 0
   },
@@ -4583,6 +4637,15 @@
   {
     "id": 300136,
     "task_type": "家园成长任务",
+    "desc": "牧草机升级至9级",
+    "condition": "拥有X建筑N等级",
+    "total_progress": 9,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300137,
+    "task_type": "家园成长任务",
     "desc": "等级提升至72级",
     "condition": "达到牧场等级",
     "total_progress": 72,
@@ -4590,7 +4653,7 @@
     "is_show_text": 0
   },
   {
-    "id": 300137,
+    "id": 300138,
     "task_type": "家园成长任务",
     "desc": "完成6次收获",
     "condition": "收获 N 次（主副都算）",
@@ -4599,7 +4662,16 @@
     "is_show_text": 0
   },
   {
-    "id": 300138,
+    "id": 300139,
+    "task_type": "家园成长任务",
+    "desc": "棚升级至9级",
+    "condition": "拥有X建筑N等级",
+    "total_progress": 9,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300140,
     "task_type": "家园成长任务",
     "desc": "等级提升至74级",
     "condition": "达到牧场等级",
@@ -4608,7 +4680,7 @@
     "is_show_text": 0
   },
   {
-    "id": 300139,
+    "id": 300141,
     "task_type": "家园成长任务",
     "desc": "完成6次收获",
     "condition": "收获 N 次（主副都算）",
@@ -4617,7 +4689,7 @@
     "is_show_text": 0
   },
   {
-    "id": 300140,
+    "id": 300142,
     "task_type": "家园成长任务",
     "desc": "等级提升至76级",
     "condition": "达到牧场等级",
@@ -4626,7 +4698,160 @@
     "is_show_text": 0
   },
   {
-    "id": 300141,
+    "id": 300143,
+    "task_type": "家园成长任务",
+    "desc": "完成6次收获",
+    "condition": "收获 N 次（主副都算）",
+    "total_progress": 6,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300144,
+    "task_type": "家园成长任务",
+    "desc": "窝升级至10级",
+    "condition": "拥有X建筑N等级",
+    "total_progress": 10,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300145,
+    "task_type": "家园成长任务",
+    "desc": "等级提升至78级",
+    "condition": "达到牧场等级",
+    "total_progress": 78,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300146,
+    "task_type": "家园成长任务",
+    "desc": "完成6次收获",
+    "condition": "收获 N 次（主副都算）",
+    "total_progress": 6,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300147,
+    "task_type": "家园成长任务",
+    "desc": "等级提升至80级",
+    "condition": "达到牧场等级",
+    "total_progress": 80,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300148,
+    "task_type": "家园成长任务",
+    "desc": "完成6次收获",
+    "condition": "收获 N 次（主副都算）",
+    "total_progress": 6,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300149,
+    "task_type": "家园成长任务",
+    "desc": "牧草机升至10级",
+    "condition": "拥有X建筑N等级",
+    "total_progress": 10,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300150,
+    "task_type": "家园成长任务",
+    "desc": "等级提升至82级",
+    "condition": "达到牧场等级",
+    "total_progress": 82,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300151,
+    "task_type": "家园成长任务",
+    "desc": "完成6次收获",
+    "condition": "收获 N 次（主副都算）",
+    "total_progress": 6,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300152,
+    "task_type": "家园成长任务",
+    "desc": "棚升至10级",
+    "condition": "拥有X建筑N等级",
+    "total_progress": 10,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300153,
+    "task_type": "家园成长任务",
+    "desc": "等级提升至84级",
+    "condition": "达到牧场等级",
+    "total_progress": 84,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300154,
+    "task_type": "家园成长任务",
+    "desc": "完成6次收获",
+    "condition": "收获 N 次（主副都算）",
+    "total_progress": 6,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300155,
+    "task_type": "家园成长任务",
+    "desc": "等级提升至86级",
+    "condition": "达到牧场等级",
+    "total_progress": 86,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300156,
+    "task_type": "家园成长任务",
+    "desc": "完成6次收获",
+    "condition": "收获 N 次（主副都算）",
+    "total_progress": 6,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300157,
+    "task_type": "家园成长任务",
+    "desc": "等级提升至88级",
+    "condition": "达到牧场等级",
+    "total_progress": 88,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300158,
+    "task_type": "家园成长任务",
+    "desc": "完成6次收获",
+    "condition": "收获 N 次（主副都算）",
+    "total_progress": 6,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300159,
+    "task_type": "家园成长任务",
+    "desc": "等级提升至90级",
+    "condition": "达到牧场等级",
+    "total_progress": 90,
+    "group": 2001,
+    "is_show_text": 0
+  },
+  {
+    "id": 300160,
     "task_type": "家园成长任务",
     "desc": "完成6次收获",
     "condition": "收获 N 次（主副都算）",
@@ -4657,6 +4882,33 @@
     "task_type": "家园每日任务",
     "desc": "完成1次收获",
     "condition": "任意收获N次(主客态)",
+    "total_progress": 1,
+    "group": 1003,
+    "is_show_text": 0
+  },
+  {
+    "id": 400004,
+    "task_type": "家园每日任务",
+    "desc": "每日登录游戏",
+    "condition": "每日登录N次",
+    "total_progress": 1,
+    "group": 1001,
+    "is_show_text": 0
+  },
+  {
+    "id": 400005,
+    "task_type": "家园每日任务",
+    "desc": "收取1次产物",
+    "condition": "任意收获N次(主客态)",
+    "total_progress": 1,
+    "group": 1002,
+    "is_show_text": 0
+  },
+  {
+    "id": 400006,
+    "task_type": "家园每日任务",
+    "desc": "在1个好友牧场进行互动",
+    "condition": "好友牧场交互N次",
     "total_progress": 1,
     "group": 1003,
     "is_show_text": 0

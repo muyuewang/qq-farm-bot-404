@@ -310,6 +310,19 @@ async function getActivationCandidates(): Promise<any[]> {
     return out;
 }
 
+/**
+ * 藏品「评分奖励」自动领取候选（自动化用，只读）：
+ * 已达标（reached）但还没领（!claimed）的档位。评分奖励一次领取会打包所有达标档位，
+ * 所以这里只需判断「有没有可领的」，返回达标档位列表供日志展示；真正领取交给 claimCollectionRewards。
+ * 复用 getCollectionsSnapshot 的快照合并与 fresh 语义：激活藏品后总评分可能上升，这里读到的是最新评分。
+ */
+async function getScoreRewardCandidates(): Promise<any[]> {
+    const snapshot = await getCollectionsSnapshot();
+    return (snapshot?.milestones || [])
+        .filter((row: any) => row.reached === true && row.claimed !== true)
+        .map((row: any) => ({ level: row.level, score: row.score }));
+}
+
 function getMutationCatalog(): any {
     const effects = mutants.filter((row: any) => !row.hide_ui).sort((a: any, b: any) => a.sort - b.sort).map((row: any) => {
         const [action, value] = String(row.actions).split(':').map(Number);
@@ -332,4 +345,4 @@ function getMutationCatalog(): any {
     };
 }
 
-module.exports = { getCollectionsSnapshot, normalizeCollections, getActivationCandidates, getMutationCatalog, prepareCollectionUpgrade, upgradeCollection, claimCollectionRewards, setCollectionDisplay, operateCollections };
+module.exports = { getCollectionsSnapshot, normalizeCollections, getActivationCandidates, getScoreRewardCandidates, getMutationCatalog, prepareCollectionUpgrade, upgradeCollection, claimCollectionRewards, setCollectionDisplay, operateCollections };

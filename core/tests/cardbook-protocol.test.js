@@ -102,31 +102,24 @@ test('GetFriendCardCounts 回包（抓包原始 40B）解出 4 个好友，且�
 });
 
 /**
- * 四川图鉴进度奖励（抓包 gate-obt 15:06/15:08，2026-12-16 实测修正）：
- * 点第一档（门槛 5 种 → 点券 200）后发出 ClaimBookProgressReward。
- * 请求体 4B 密文用 cryptoWasm 还原为 `08001001`：field1=档位序号、field2=固定 1。
- * 第 1 档两种解读字节恰好相同，第 2 档起必须发 `08 02 10 01`，旧字节 `08 00 10 02`
- * 会被判 1000020 参数错误。回包是明文，album.claimed 同样是序号。
+ * 四川图鉴进度奖励（2026-12-18 第二档抓包 3333.har）：
+ * 进度 12/40 点第 2 档，官方客户端请求体解密后仍是 `08001001`（field1=0、field2=1），
+ * 回包 album.claimed=[1,2]；服务端按账号当前可领进度发放下一档，客户端不传档位序号。
  */
-test('ClaimBookProgressReward 请求体 field1=档位序号、field2=1（不是 field1 固定 0）', async () => {
+test('ClaimBookProgressReward 请求体固定 08001001（2026-12-18 第二档抓包）', async () => {
     const protobufRoot = new protobuf.Root();
     await protobufRoot.load(path.join(__dirname, '../src/proto/cardbookpb.proto'), { keepCase: true });
     const type = protobufRoot.lookupType('gamepb.cardbookpb.ClaimBookProgressRewardRequest');
 
-    // 抓包解密得到的 08001001：field2=1（field1=0 是第 1 档时的历史字节）。
     const captured = type.decode(hex('08001001'));
+    assert.equal(Number(captured.field_1), 0);
     assert.equal(Number(captured.field_2), 1);
 
-    // 第 2 档正确字节是 08021001（field1=2）。
-    const second = type.decode(hex('08021001'));
-    assert.equal(Number(second.tier), 2);
-    assert.equal(Number(second.field_2), 1);
-
-    // 断言源码按字节拼的顺序是 [0x08, tier, 0x10, 0x01]
+    // 断言源码按字节拼的顺序是 [0x08, 0x00, 0x10, 0x01]
     const fs = require('node:fs');
     const src = fs.readFileSync(path.join(__dirname, '../src/services/activity-center/travel.ts'), 'utf8');
-    assert.match(src, /Buffer\.from\(\[0x08, tier & 0x7f, 0x10, 0x01\]\)/,
-        'claimProgressPayload 必须按 08 <tier> 10 01 拼字节');
+    assert.match(src, /Buffer\.from\(\[0x08, 0x00, 0x10, 0x01\]\)/,
+        'claimProgressPayload 必须固定发送 08001001，不传档位序号');
 });
 
 test('ClaimBookProgressReward 回包 album.claimed 是档位序号（抓包实测领第一档后为 [1]）', async () => {

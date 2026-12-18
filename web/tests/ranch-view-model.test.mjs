@@ -147,7 +147,7 @@ function baseState(overrides = {}) {
 }
 
 test('RANCH_VIEWS、动作表与必填分支表一一对应，页面无法拼出后端不认识的动作', () => {
-  assert.equal(RANCH_VIEWS.length, 12)
+  assert.equal(RANCH_VIEWS.length, 13)
   const actions = [...RANCH_ACTIONS, 'acknowledge']
   assert.deepEqual([...actions].sort(), Object.keys(RANCH_ACTION_FIELDS).sort())
   assert.deepEqual([...actions].sort(), Object.keys(RANCH_ACTION_REQUIRED).sort())

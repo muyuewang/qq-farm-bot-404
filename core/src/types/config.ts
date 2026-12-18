@@ -98,6 +98,8 @@ export interface AutomationConfig extends RanchAutomationConfig {
   travel_auto_claim_book_progress: boolean;
   /** 自动激活文创藏品（0→1 星，只激活不升星） */
   travel_auto_activate_collection: boolean;
+  /** 藏品总评分达标后自动领取对应档位的评分奖励（一次打包领取所有达标档） */
+  travel_auto_claim_collection_score: boolean;
   /** 自动邀请同游：只在出发后 60 分钟窗口内、且只邀请白名单里的好友 */
   travel_auto_invite: boolean;
   /** 自动接受同游邀请：只接受白名单里的好友，自己已在旅行中时不接受 */
@@ -113,6 +115,16 @@ export interface AutomationConfig extends RanchAutomationConfig {
    */
   skip_auto_social_cleanup: boolean;
   show_manual_fertilizer: boolean;
+  /** 宠物看护：看护时长不足目标天数时自动买狗粮并喂食 */
+  pet_auto_feed: boolean;
+  /** 目标看护天数（1~30，默认 3） */
+  pet_auto_feed_target_days: number;
+  /** 允许自动用点券买狗粮（默认关闭，钻石永不自动花） */
+  pet_auto_feed_use_coupon: boolean;
+  /** 琼酿换万金：每日自动领取黑布林种子 */
+  qingmei_auto_claim_seed: boolean;
+  /** 琼酿换万金：自动酿造并分享出售 */
+  qingmei_auto_brew_sell: boolean;
 }
 
 export interface IntervalConfig {

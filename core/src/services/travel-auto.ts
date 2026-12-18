@@ -41,6 +41,8 @@ const INVITE_READ_QUIET_MS = 1500;
 const MAX_BOOK_PROGRESS_CLAIMS_PER_TICK = 5;
 /** 一轮最多激活几件文创藏品（只做 0→1 激活，不做升星）。 */
 const MAX_COLLECTION_ACTIVATIONS_PER_TICK = 6;
+/** 一轮最多处理几档藏品评分奖励（一次领取打包所有达标档，这里只限制判断数量）。 */
+const MAX_SCORE_REWARD_CLAIMS_PER_TICK = 10;
 /**
  * 图鉴进度 / 藏品激活是「有就领一次、之后靠 claimed/star 去重」的低频动作，
  * 但读取快照本身要发 GetCardBook / GetCollections。避免每 10 分钟都打这两个接口，
@@ -223,6 +225,8 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
         claimBookProgressReward,
         getCollectionActivationCandidates,
         activateCollection,
+        getScoreRewardCandidates,
+        claimCollectionRewards,
         // 图鉴/藏品低频检查的进程级时间戳对象（worker 传），失败/无变化时也按间隔推进。
         collectCheckState,
         getTravelInvites,
@@ -249,7 +253,7 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
     };
     const summary: any = {
         initial: 0, letters: 0, settle: 0, pass: 0, cards: 0, accepted: 0, invited: 0,
-        bought: 0, trip: 0, guard: 0, bookProgress: 0, collections: 0, errors: 0,
+        bought: 0, trip: 0, guard: 0, bookProgress: 0, collections: 0, collectionScore: 0, errors: 0,
     };
     const run = async (title: string, action: string, fn: () => Promise<any>) => {
         try {
@@ -423,17 +427,18 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
         }
     }
 
-    // 4.5) 图鉴进度自动领取 + 文创藏品自动激活（低频区块，共用一次节流）。
-    //      这两类都是「有就做一次、之后靠服务端 claimed/star 去重」的动作，
+    // 4.5) 图鉴进度自动领取 + 文创藏品自动激活 + 藏品评分奖励自动领取（低频区块，共用一次节流）。
+    //      这三类都是「有就做一次、之后靠服务端 claimed/star 去重」的动作，
     //      但读快照本身要发 GetCardBook / GetCollections，故按进程级时间戳节流，
     //      避免每 10 分钟都打这两个只读接口（网关限流主因）。
     const wantBookClaim = automation.travel_auto_claim_book_progress === true && getBookProgress && claimBookProgressReward;
     const wantCollectionActivate = automation.travel_auto_activate_collection === true && getCollectionActivationCandidates && activateCollection;
-    if (wantBookClaim || wantCollectionActivate) {
+    const wantScoreReward = automation.travel_auto_claim_collection_score === true && getScoreRewardCandidates && claimCollectionRewards;
+    if (wantBookClaim || wantCollectionActivate || wantScoreReward) {
         const nowMs = Date.now();
         const lastCheck = number(collectCheckState?.lastAt);
         if (collectCheckState && nowMs - lastCheck < COLLECT_CHECK_INTERVAL_MS) {
-            skip('collect-throttled', '图鉴进度/藏品激活距上次检查不足 30 分钟，跳过本轮');
+            skip('collect-throttled', '图鉴进度/藏品激活/评分奖励距上次检查不足 30 分钟，跳过本轮');
         } else {
             // 推进时间戳：即便本轮读失败也按间隔前进，避免异常时每轮都重试打接口。
             if (collectCheckState) collectCheckState.lastAt = nowMs;
@@ -476,6 +481,29 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
                         summary.collections++;
                         tlog(`已激活文创藏品「${item.name || item.id}」`, 'success', {
                             action: 'activate-collection', collectionId: String(item.id),
+                        });
+                        await pause(STEP_SPACER_MS);
+                    }
+                }
+            }
+
+            if (wantScoreReward) {
+                // 放在藏品激活之后读候选：激活会提升总评分，这里能拿到最新快照（getCollectionsSnapshot 每次重新读）。
+                const candidates = await run('读取藏品评分奖励候选', 'read-score-reward', () => getScoreRewardCandidates());
+                const list = (candidates || []).slice(0, MAX_SCORE_REWARD_CLAIMS_PER_TICK);
+                if (!list.length) {
+                    skip('no-score-reward', '藏品评分奖励暂无达标未领的档位');
+                } else {
+                    const scores = list.map((row: any) => number(row.score)).join('/');
+                    const result = await run('领取藏品评分奖励', 'claim-score-reward', () => claimCollectionRewards());
+                    if (!result || result.skipped) {
+                        // 服务端回读发现没有可领的（并发/已领），视为本轮无事，不报错。
+                        if (result?.skipped) skip('score-reward-skipped', '藏品评分奖励领取时服务端已无可领档位');
+                    } else {
+                        summary.collectionScore++;
+                        const rewardText = (result.rewards || []).map((item: any) => `${item.name || item.id}×${item.count}`).join('、');
+                        tlog(`已领取藏品评分奖励（达标档位 ${scores} 分）${rewardText ? `：${rewardText}` : ''}`, 'success', {
+                            action: 'claim-score-reward', scores,
                         });
                         await pause(STEP_SPACER_MS);
                     }
@@ -802,6 +830,14 @@ async function runTravelTick(scheduler: any, isReady: () => boolean): Promise<vo
             activateCollection: (input: any) => {
                 const collections = require('./collections');
                 return collections.operateCollections('upgrade', input);
+            },
+            getScoreRewardCandidates: () => {
+                const collections = require('./collections');
+                return collections.getScoreRewardCandidates();
+            },
+            claimCollectionRewards: () => {
+                const collections = require('./collections');
+                return collections.operateCollections('claim');
             },
             collectCheckState,
             getTravelInvites: () => service.getTravelInvites(),

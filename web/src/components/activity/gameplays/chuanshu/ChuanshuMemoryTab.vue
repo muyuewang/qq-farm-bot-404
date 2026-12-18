@@ -282,6 +282,12 @@ function artStyle(card: TravelCardDto) {
 function stars(count: number) {
   return '★'.repeat(Math.max(1, Math.min(5, count || 1)))
 }
+
+/** 文创藏品品质，与图鉴一致：普通 / 稀有 / 珍品 / 天工 */
+const COLLECTION_RARITY_NAMES = ['', '普通', '稀有', '珍品', '天工']
+function collectionRarityName(rarity: number) {
+  return COLLECTION_RARITY_NAMES[rarity] || ''
+}
 </script>
 
 <template>
@@ -690,6 +696,7 @@ function stars(count: number) {
           </div>
           <div class="sview__body">
             <div class="sview__tags">
+              <span v-if="collectionRarityName(pickedCollection.rarity)" class="sview__tag sview__tag--rare">{{ collectionRarityName(pickedCollection.rarity) }}</span>
               <span class="sview__tag">{{ pickedCollection.series || '蜀不胜数' }}</span>
               <span class="sview__tag sview__tag--soft">{{ pickedCollection.activated ? '已激活' : pickedCollection.owned ? '已收集' : '未收集' }}</span>
               <span v-if="pickedCollection.displayed" class="sview__tag sview__tag--active">展示中</span>
@@ -717,7 +724,10 @@ function stars(count: number) {
               <div v-if="pickedCollection.nextStarCosts?.length">
                 <dt>{{ pickedCollection.activated ? '升星材料' : '激活材料' }}</dt>
                 <dd class="sview__costs">
-                  <span v-for="cost in pickedCollection.nextStarCosts" :key="cost.itemId">{{ cost.name }} ×{{ cost.count }}</span>
+                  <span v-for="cost in pickedCollection.nextStarCosts" :key="cost.itemId">
+                    <img v-if="cost.image" :src="cost.image" alt="">
+                    {{ cost.name }}<b>×{{ Number(cost.count).toLocaleString() }}</b>
+                  </span>
                 </dd>
               </div>
             </dl>
@@ -1496,7 +1506,25 @@ function stars(count: number) {
 .sview__costs {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 6px;
+}
+.sview__costs > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ui-surface-soft, rgba(0, 0, 0, 0.04));
+  font-size: 11.5px;
+}
+.sview__costs img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+.sview__tag--rare {
+  color: var(--ui-primary);
+  background: var(--ui-primary-soft, rgba(0, 0, 0, 0.06));
 }
 .sview__actions {
   display: flex;

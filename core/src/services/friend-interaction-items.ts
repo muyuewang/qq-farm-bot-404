@@ -45,7 +45,7 @@ function isFarmPlacementItemMetadata(info: any): boolean {
 function isSelfFarmPlacementItemMetadata(info: any): boolean {
     if (!isFarmPlacementItemMetadata(info)) return false;
     const text = `${String(info.desc || '')} ${String(info.effectDesc || '')}`;
-    return /自己农场|我的农场/.test(text);
+    return /自己农场|我的农场|自己或好友农场/.test(text);
 }
 
 /**

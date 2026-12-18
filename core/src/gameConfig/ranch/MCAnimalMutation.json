@@ -111,6 +111,86 @@
   },
   {
     "mutation_type": 1,
+    "animal_id": 60013,
+    "base_weight": 3300,
+    "weight": "20000,40000;40000,70000;70000,90000;90000,100001",
+    "giant_scale": 15000,
+    "giant_cub_item_id": 65013,
+    "giant_product_item": 2065013,
+    "giant_byproduct_item": 1065013
+  },
+  {
+    "mutation_type": 1,
+    "animal_id": 60014,
+    "base_weight": 170,
+    "weight": "20000,40000;40000,70000;70000,90000;90000,100001",
+    "giant_scale": 15000,
+    "giant_cub_item_id": 65014,
+    "giant_product_item": 2065014,
+    "giant_byproduct_item": 1065014
+  },
+  {
+    "mutation_type": 1,
+    "animal_id": 60015,
+    "base_weight": 1600,
+    "weight": "20000,40000;40000,70000;70000,90000;90000,100001",
+    "giant_scale": 15000,
+    "giant_cub_item_id": 65015,
+    "giant_product_item": 2065015,
+    "giant_byproduct_item": 1065015
+  },
+  {
+    "mutation_type": 1,
+    "animal_id": 60016,
+    "base_weight": 330,
+    "weight": "20000,40000;40000,70000;70000,90000;90000,100001",
+    "giant_scale": 15000,
+    "giant_cub_item_id": 65016,
+    "giant_product_item": 2065016,
+    "giant_byproduct_item": 1065016
+  },
+  {
+    "mutation_type": 1,
+    "animal_id": 60017,
+    "base_weight": 1500,
+    "weight": "20000,40000;40000,70000;70000,90000;90000,100001",
+    "giant_scale": 15000,
+    "giant_cub_item_id": 65017,
+    "giant_product_item": 2065017,
+    "giant_byproduct_item": 1065017
+  },
+  {
+    "mutation_type": 1,
+    "animal_id": 60018,
+    "base_weight": 1300,
+    "weight": "20000,40000;40000,70000;70000,90000;90000,100001",
+    "giant_scale": 15000,
+    "giant_cub_item_id": 65018,
+    "giant_product_item": 2065018,
+    "giant_byproduct_item": 1065018
+  },
+  {
+    "mutation_type": 1,
+    "animal_id": 60019,
+    "base_weight": 370,
+    "weight": "20000,40000;40000,70000;70000,90000;90000,100001",
+    "giant_scale": 15000,
+    "giant_cub_item_id": 65019,
+    "giant_product_item": 2065019,
+    "giant_byproduct_item": 1065019
+  },
+  {
+    "mutation_type": 1,
+    "animal_id": 60020,
+    "base_weight": 1200,
+    "weight": "20000,40000;40000,70000;70000,90000;90000,100001",
+    "giant_scale": 15000,
+    "giant_cub_item_id": 65020,
+    "giant_product_item": 2065020,
+    "giant_byproduct_item": 1065020
+  },
+  {
+    "mutation_type": 1,
     "animal_id": 70001,
     "base_weight": 20000,
     "weight": "20000,40000;40000,70000;70000,90000;90000,100001",
@@ -231,42 +311,42 @@
   },
   {
     "mutation_type": 1,
-    "animal_id": 60013,
-    "base_weight": 3300,
+    "animal_id": 70013,
+    "base_weight": 14000,
     "weight": "20000,40000;40000,70000;70000,90000;90000,100001",
     "giant_scale": 15000,
-    "giant_cub_item_id": 65013,
-    "giant_product_item": 2065013,
-    "giant_byproduct_item": 1065013
+    "giant_cub_item_id": 75013,
+    "giant_product_item": 2075013,
+    "giant_byproduct_item": 1075013
   },
   {
     "mutation_type": 1,
-    "animal_id": 60014,
-    "base_weight": 170,
+    "animal_id": 70014,
+    "base_weight": 2200,
     "weight": "20000,40000;40000,70000;70000,90000;90000,100001",
     "giant_scale": 15000,
-    "giant_cub_item_id": 65014,
-    "giant_product_item": 2065014,
-    "giant_byproduct_item": 1065014
+    "giant_cub_item_id": 75014,
+    "giant_product_item": 2075014,
+    "giant_byproduct_item": 1075014
   },
   {
     "mutation_type": 1,
-    "animal_id": 60015,
-    "base_weight": 1600,
+    "animal_id": 70015,
+    "base_weight": 330000,
     "weight": "20000,40000;40000,70000;70000,90000;90000,100001",
     "giant_scale": 15000,
-    "giant_cub_item_id": 65015,
-    "giant_product_item": 2065015,
-    "giant_byproduct_item": 1065015
+    "giant_cub_item_id": 75015,
+    "giant_product_item": 2075015,
+    "giant_byproduct_item": 1075015
   },
   {
     "mutation_type": 1,
-    "animal_id": 60016,
-    "base_weight": 330,
+    "animal_id": 70016,
+    "base_weight": 18000,
     "weight": "20000,40000;40000,70000;70000,90000;90000,100001",
     "giant_scale": 15000,
-    "giant_cub_item_id": 65016,
-    "giant_product_item": 2065016,
-    "giant_byproduct_item": 1065016
+    "giant_cub_item_id": 75016,
+    "giant_product_item": 2075016,
+    "giant_byproduct_item": 1075016
   }
 ]

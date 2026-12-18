@@ -523,6 +523,11 @@ message GetGroupReply {
     ActivityData group = 1;
 }
 
+// 青酿/琼酿共用 QingMei 协议槽位。2026-12 新一期活动「琼酿换万金」：
+// 活动组 2026121700，日种子 2026121701（领种子 operate_type=4，field 103 grant_id=5，
+// 每日 24 个黑布林种子 item 20017），主活动 2026121702（type=12，黑布林 item 40017，
+// 金豆豆 item 1005；查询 7 / 开始酿造 14 槽 112 / 继续酿造 15 槽 113 / 出售 16 槽 114，
+// 分享上报 ShareService.ReportShare field1=32、field4=216）。
 message QingMeiDailySeedGrant {
     int64 grant_id = 1;
     ActivityItem item = 3;
@@ -543,6 +548,8 @@ message QingMeiBrewData {
     int64 base_price = 7;
     repeated int64 ingredient_item_ids = 8 [packed = true];
     int64 guaranteed_price = 9;
+    // 出售结算发放的道具 ID（2026-12-18 琼酿换万金实机 1005，即金豆豆）。
+    int64 reward_item_id = 10;
 }
 
 message QixiBridgeStage {

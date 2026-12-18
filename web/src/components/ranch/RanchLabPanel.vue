@@ -1,0 +1,142 @@
+<script setup lang="ts">
+import type { RanchFacility, RanchRequest, RanchState } from '@/utils/ranch'
+import { computed } from 'vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
+
+const props = defineProps<{ state: RanchState | null }>()
+const emit = defineEmits<{ request: [payload: RanchRequest], refresh: [] }>()
+
+const labFacility = computed<RanchFacility | null>(() => (props.state?.facilities || [])
+  .find(facility => Number(facility.moduleType) === 10) || null)
+const lab = computed(() => props.state?.lab || null)
+const animals = computed(() => lab.value?.animals || [])
+
+const resetText = computed(() => {
+  const time = Number(lab.value?.resetTimeMs) || 0
+  if (!time)
+    return '—'
+  return new Date(time).toLocaleString('zh-CN', { hour12: false })
+})
+
+function unlock() {
+  if (!labFacility.value)
+    return
+  emit('request', {
+    action: 'activateFacility',
+    input: { facilityId: labFacility.value.id },
+    title: `解锁${labFacility.value.name}`,
+    note: '解锁本身不消耗资源，解锁后可查看培育次数与可培育动物。',
+  })
+}
+</script>
+
+<template>
+  <div class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex min-w-0 items-center gap-3">
+        <span class="inline-grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-50 text-xl text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300">
+          <span class="i-carbon-chemistry" />
+        </span>
+        <div class="min-w-0">
+          <div class="text-base text-gray-900 font-semibold dark:text-gray-100">
+            {{ labFacility?.name || lab?.facilityName || '动物培育所' }}
+          </div>
+          <div class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+            {{ labFacility?.description || lab?.description || '消耗松果等材料研究闪耀幼崽' }}
+          </div>
+        </div>
+      </div>
+      <BaseButton variant="secondary" size="sm" @click="$emit('refresh')">
+        刷新
+      </BaseButton>
+    </div>
+
+    <div v-if="!labFacility && !lab" class="border border-gray-200 rounded-lg border-dashed px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700">
+      尚未找到动物培育所，请在牧场中解锁后再查看。
+    </div>
+
+    <section
+      v-else-if="labFacility && !labFacility.active"
+      class="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+    >
+      <div class="min-w-0">
+        <h3 class="text-base text-gray-900 font-semibold dark:text-gray-100">
+          {{ labFacility.name }}
+        </h3>
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          {{ labFacility.description || '消耗松果等材料研究闪耀幼崽' }}
+        </p>
+        <p v-if="!labFacility.canActivate" class="mt-2 text-xs text-amber-600 dark:text-amber-400">
+          当前状态暂不可解锁，请先在游戏内确认。
+        </p>
+      </div>
+      <BaseButton variant="primary" :disabled="!labFacility.canActivate" @click="unlock">
+        解锁{{ labFacility.name }}
+      </BaseButton>
+    </section>
+
+    <template v-else>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+          <div class="text-xs text-gray-500 dark:text-gray-400">
+            剩余培育次数
+          </div>
+          <div class="mt-1 text-2xl text-gray-900 font-bold dark:text-gray-100">
+            {{ lab?.remaining ?? 0 }}
+          </div>
+        </div>
+        <div class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+          <div class="text-xs text-gray-500 dark:text-gray-400">
+            培育次数重置时间
+          </div>
+          <div class="mt-1 text-lg text-gray-900 font-semibold dark:text-gray-100">
+            {{ resetText }}
+          </div>
+        </div>
+      </div>
+
+      <section class="space-y-3">
+        <div>
+          <div class="text-xs text-gray-500 dark:text-gray-400">
+            可培育动物
+          </div>
+          <div class="text-base text-gray-900 font-semibold dark:text-gray-100">
+            {{ animals.length }} 种闪耀幼崽
+          </div>
+        </div>
+        <div v-if="animals.length === 0" class="border border-gray-200 rounded-lg border-dashed px-6 py-8 text-center text-sm text-gray-500 dark:border-gray-700">
+          暂无可培育动物信息。
+        </div>
+        <div v-else class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <article
+            v-for="animal in animals"
+            :key="animal.id"
+            class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+          >
+            <div class="flex items-center gap-3">
+              <img v-if="animal.image" :src="animal.image" :alt="animal.shineName" class="h-14 w-14 shrink-0 object-contain">
+              <div class="min-w-0">
+                <h3 class="truncate text-base text-gray-900 font-semibold dark:text-gray-100">
+                  {{ animal.name }}
+                  <small v-if="animal.layer" class="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-xs text-emerald-700 font-normal dark:bg-emerald-900/30 dark:text-emerald-200">
+                    {{ animal.layer }}品
+                  </small>
+                </h3>
+                <div class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  {{ animal.shineName }}
+                </div>
+              </div>
+            </div>
+            <p class="mt-3 text-xs text-gray-500 leading-5 dark:text-gray-400">
+              {{ animal.description }}
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <p class="text-xs text-gray-500 dark:text-gray-400">
+        当前面板仅展示培育所状态与可培育动物，实际培育操作请在游戏内完成。
+      </p>
+    </template>
+  </div>
+</template>
