@@ -5,7 +5,7 @@ import shareRewardInstances from '../activity-data/share-reward-instances.json';
 import pendingContent from '../activity-data/pending-content.json';
 
 const LongModule = require('long');
-const { sendMsgAsync, GatewayError } = require('../utils/network');
+const { sendMsgAsync, GatewayError, getUserState } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { getItemById, getItemImageById, getEffectiveSellInfo, getMutantEffectsByIds } = require('../config/gameConfig');
 const { getServerTimeSec, getSystemDateKey } = require('../utils/utils');
@@ -351,6 +351,7 @@ const {
     activityWindowIsActive,
     serializeMutation,
     getActivityCenterSnapshot,
+    getUserState,
 });
 
 function readBagBalances(bagReply: any, currencyIds: string[]): Map<string, string> {

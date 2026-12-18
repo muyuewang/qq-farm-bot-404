@@ -51,10 +51,9 @@ interface RuntimeConfig extends SystemConfig {
 // 仓库沿用“版本_协议日期”拼法；12-11 构建的 1.18.1.14 + 20261210 已验证与线上一致。
 const DEFAULT_CLIENT_VERSION = '1.18.2.24_20261218';
 const DEFAULT_CLIENT_VERSION_UPDATED_AT = 1797577200000;
-// 微信同批次更新（包目录 94 → 95），游戏内版本同为 1.18.1.20；
-// 包体 V1MMWX 加密读不到明文，按同源构建取同一协议日期。
-const DEFAULT_WX_CLIENT_VERSION = '1.18.1.20_20261210';
-const DEFAULT_WX_CLIENT_VERSION_UPDATED_AT = 1797156300000;
+// 微信端 97 包更新到 1.18.2.25_20261218，与 QQ 端保持同批协议日期。
+const DEFAULT_WX_CLIENT_VERSION = '1.18.2.25_20261218';
+const DEFAULT_WX_CLIENT_VERSION_UPDATED_AT = 1797604560000;
 const DEFAULT_TIME_ZONE = 'Asia/Shanghai';
 
 function resolveClientVersion(savedVersion: unknown, savedUpdatedAt: unknown, platform = 'qq'): { clientVersion: string; clientVersionUpdatedAt: number } {

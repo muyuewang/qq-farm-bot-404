@@ -15,6 +15,9 @@ const ROUTES: Record<string, [string, string, string, string?]> = {
     activateShed: ['homesteadpb.HomesteadService', 'ActivateFacility', 'RanchActivateFacility'],
     activateFacility: ['homesteadpb.HomesteadService', 'ActivateFacility', 'RanchActivateFacility'],
     lab: ['ranchlabpb.RanchLabService', 'GetLabInfo', 'RanchGetLabInfo'],
+    research: ['ranchlabpb.RanchLabService', 'ResearchAnimal', 'RanchResearchAnimal'],
+    decor: ['ranchdecorpb.RanchDecorService', 'GetRanchDecorPanel', 'RanchGetRanchDecorPanel'],
+    placeDecor: ['ranchdecorpb.RanchDecorService', 'PlaceDecor', 'RanchPlaceDecor'],
     upgrade: ['homesteadpb.HomesteadService', 'UpgradeBuilding', 'RanchUpgradeBuilding'],
     // 沙漏（1006）加速：扣的是沙漏秒数，减的是建筑升级剩余时间。
     speedUpUpgrade: ['homesteadpb.HomesteadService', 'SpeedUpBuildingUpgrade', 'RanchSpeedUpBuildingUpgrade'],

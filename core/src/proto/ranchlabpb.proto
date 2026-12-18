@@ -2,15 +2,23 @@ syntax = "proto3";
 
 package gamepb.ranchlabpb;
 
+import "corepb.proto";
+
 // 动物培育所（RanchLabService）
-// 2026-12-18 抓包（3333333.har）：
-//   GetLabInfo 请求体为空
-//   回包 field 1 = 当前培育所信息（抓包账号：field2=3, field4=3, field6=1797782400000, field9=1）
-//   界面显示「剩余培育次数 6/6」，field2 + field4 = 6；
-//   培育写协议尚未抓到（当时松果不足，客户端在本地拦截），这里只定义查询回包。
+// 2026-12-18 抓包（3333333.har / 培育-喂养-成熟-放置.har）：
+//   GetLabInfo 请求体为空，回包 field 1 = 当前培育所信息。
+//   field1 = 已用松果培育次数；field2 = 松果培育次数上限（3）；
+//   field3 = 已用点券培育次数；field4 = 点券培育次数上限（3）；
+//   field5 = 下一档点券单价（30，仍有付费次数时下发）；
+//   field6 = 重置时间（毫秒）；field9 = 等级。
+//   ResearchAnimal 请求 {animal_id}，回包 field2 = 获得的闪耀幼崽，
+//   field3 = 培育后的 LabInfo（field1/field3 随培育次数递增）。
 message LabInfo {
+    int32 field_1 = 1;
     int32 field_2 = 2;
+    int32 field_3 = 3;
     int32 field_4 = 4;
+    int32 field_5 = 5;
     int64 reset_time_ms = 6;
     int32 field_9 = 9;
 }
@@ -20,4 +28,13 @@ message GetLabInfoRequest {
 
 message GetLabInfoReply {
     repeated LabInfo info = 1;
+}
+
+message ResearchAnimalRequest {
+    int64 animal_id = 1;
+}
+
+message ResearchAnimalReply {
+    repeated corepb.Item items = 2;
+    LabInfo info = 3;
 }

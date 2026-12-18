@@ -18,12 +18,14 @@ test('稀有商店沿用本项目组件体系，不使用参考仓库的 Naive �
     assert.doesNotMatch(panel, /NCard|NModal/)
 });
 
-test('看广告刷新改为禁用按钮加提示条，不再弹确认框', () => {
+test('看广告刷新可点击并带次数限制与加载反馈，不弹确认框', () => {
     const panel = read('web/src/components/shop/RareShopPanel.vue')
-    // 纯协议客户端拿不到广告平台回执，刷新必然是确定性失败：按钮禁用并直接说明原因。
-    assert.match(panel, /看广告刷新暂不可用/)
-    assert.match(panel, /disabled/)
-    assert.match(panel, /游戏内看完广告/)
+    assert.match(panel, /refreshByAd/)
+    assert.match(panel, /refreshRareShop/)
+    assert.match(panel, /:loading="rareRefreshing"/)
+    assert.match(panel, /adRemaining <= 0/)
+    assert.match(panel, /看广告刷新/)
+    assert.doesNotMatch(panel, /看广告刷新暂不可用/)
     assert.doesNotMatch(panel, /ConfirmModal/)
     assert.doesNotMatch(panel, /confirmRefresh/)
 });

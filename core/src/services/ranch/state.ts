@@ -308,7 +308,7 @@ async function ranchCareer(gid: number): Promise<any> {
 }
 
 async function getState(view = 'animals', shopId?: number, hostGid?: string): Promise<any> {
-    if (!['animals', 'facilities', 'bag', 'shop', 'market', 'tasks', 'friends', 'illustrated', 'activities', 'cans', 'overview', 'mall', 'lab'].includes(view)) throw error('INVALID_ARGUMENT', '未知牧场页面');
+    if (!['animals', 'facilities', 'bag', 'shop', 'market', 'tasks', 'friends', 'illustrated', 'activities', 'cans', 'overview', 'mall', 'lab', 'decor'].includes(view)) throw error('INVALID_ARGUMENT', '未知牧场页面');
     if (!isUnlocked()) return { unlocked: false, sceneId: 2, reason: '牧场尚未解锁，请先在游戏中完成开启条件' };
     return inScene(async (cells: any) => {
         const raw = await loadRaw(cells);
@@ -329,6 +329,7 @@ async function getState(view = 'animals', shopId?: number, hostGid?: string): Pr
         }
         if (view === 'illustrated') state.book = await require('./book').getBook();
         if (view === 'lab') state.lab = await require('./lab').getLabInfo(raw);
+        if (view === 'decor') state.decor = await require('./decor').getRanchDecorPanel(raw);
         if (view === 'activities') {
             state.dailyShare = require('./daily-share').getState();
             const reply = await rpc('activities', { game_scene_id: 2 });

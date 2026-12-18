@@ -13,6 +13,21 @@ message GuaranteeProgressV2 {
     int32 total = 3;
 }
 
+message IllustratedShineColorV2 {
+    int32 color = 1;
+    int32 count = 2;
+    int32 score = 3;
+    int32 tier = 4;
+}
+
+message IllustratedShineV2 {
+    int32 flag = 1;
+    repeated IllustratedShineColorV2 colors = 2;
+    int32 collected_colors = 3;
+    int32 progress_value = 4;
+    int32 is_new = 5;
+}
+
 message IllustratedInfoV2 {
     int32 fruit_id = 1;
     int32 rarity = 2;
@@ -22,6 +37,8 @@ message IllustratedInfoV2 {
     repeated corepb.Item reward = 6;
     bool is_new = 7;
     repeated GuaranteeProgressV2 guarantees = 8;
+    // 2026-12-18 抓包 type=102（闪耀图鉴）：成色数据 {colors, collected_colors,...}
+    IllustratedShineV2 shine = 10;
 }
 
 message GetIllustratedListV2Reply {

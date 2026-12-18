@@ -18,11 +18,12 @@ const toast = useToastStore()
 const TABS = [
   { value: 'animals', label: '动物图鉴' },
   { value: 'giant', label: '巨大图鉴' },
+  { value: 'shiny', label: '闪耀图鉴' },
   { value: 'reward', label: '图鉴奖励' },
   { value: 'mutation', label: '变异规则' },
 ] as const
 
-const tab = ref<'animals' | 'giant' | 'reward' | 'mutation'>('animals')
+const tab = ref<'animals' | 'giant' | 'shiny' | 'reward' | 'mutation'>('animals')
 
 const book = computed(() => props.state?.book ?? null)
 const animals = computed(() => book.value?.animals || [])
@@ -30,6 +31,18 @@ const mutations = computed(() => book.value?.mutations || [])
 const giantLevels = computed(() => book.value?.giant.levels || [])
 const normal = computed(() => book.value?.normal ?? null)
 const giant = computed(() => book.value?.giant ?? null)
+const shinyBook = computed(() => book.value?.shiny ?? null)
+const shinyAnimals = computed(() => shinyBook.value?.animals || [])
+const shinyUnlockedCount = computed(() => shinyAnimals.value.filter(entry => entry.hasShine).length)
+const selectedShinyId = ref<number | null>(null)
+const selectedShiny = computed(() => shinyAnimals.value.find(entry => entry.id === selectedShinyId.value) || null)
+const shinyColorDots: Record<number, string> = {
+  1: 'bg-amber-400',
+  2: 'bg-purple-500',
+  3: 'bg-sky-500',
+  4: 'bg-gray-200',
+  5: 'bg-gray-800',
+}
 const giantClaimable = computed(() => giantLevels.value.filter(level => level.canClaim))
 const unlockedCount = computed(() => animals.value.filter(animal => animal.unlocked).length)
 // 巨大图鉴按巨大产物单独成条目：图标与名称都取 giantItem，进度/解锁状态沿用所属动物。
@@ -61,6 +74,27 @@ function claimGiant() {
     title: `领取巨大化重量积分奖励（${giantClaimable.value.length} 档）`,
     note: '逐档领取巨大变异重量积分奖励，只领取服务端标记为可领取的档位。',
   })
+}
+
+function claimShiny() {
+  emit('request', {
+    action: 'claimIllustrated',
+    input: { kind: 'shiny' },
+    title: '领取闪耀图鉴奖励',
+    note: '按闪耀图鉴总分领取所有可领档位奖励，重复领取会被判为无需执行。',
+  })
+}
+
+function shinyTileName(entry: any) {
+  return [entry.layer ? `${entry.layer}品` : '', entry.name].filter(Boolean).join(' ')
+}
+
+function shinyColorSummary(entry: any) {
+  const colors = Array.isArray(entry.colors) ? entry.colors : []
+  const collected = colors.filter((color: any) => color.collected)
+  if (!collected.length)
+    return '暂无成色'
+  return collected.map((color: any) => `${color.colorName}${color.tierName ? `·${color.tierName}` : ''}`).join('、')
 }
 
 /**
@@ -143,6 +177,7 @@ function giantText(animal: any) {
         </div>
         <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
           <template v-if="tab === 'giant'">已收录 {{ giantUnlockedCount }} / {{ giantEntries.length }} 种巨大化</template>
+          <template v-else-if="tab === 'shiny'">已点亮 {{ shinyUnlockedCount }} / {{ shinyAnimals.length }} 种闪耀动物</template>
           <template v-else>已收录 {{ unlockedCount }} / {{ animals.length }} 种</template>
         </span>
         <BaseButton
@@ -158,7 +193,7 @@ function giantText(animal: any) {
       </div>
 
       <template v-if="tab === 'reward'">
-        <div class="grid gap-3 lg:grid-cols-2">
+        <div class="grid gap-3 lg:grid-cols-3">
           <div class="flex h-full min-w-0 flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800">
             <div class="flex items-start justify-between gap-2">
               <div>
@@ -216,7 +251,117 @@ function giantText(animal: any) {
               </p>
             </div>
           </div>
+
+          <div class="flex h-full min-w-0 flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-sm font-medium">
+                  闪耀图鉴 · {{ formatQuantity(shinyBook?.totalProgress ?? 0) }} 分
+                </p>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  下一档 {{ shinyBook?.nextProgress ? formatQuantity(shinyBook.nextProgress) : '已达最高' }}
+                </p>
+              </div>
+              <BaseButton variant="primary" size="sm" class="shrink-0" :disabled="!shinyBook?.canClaim" @click="claimShiny">
+                领取
+              </BaseButton>
+            </div>
+            <div class="mt-2 flex flex-wrap items-center gap-1.5">
+              <span v-for="buff in shinyBook?.buffs || []" :key="buff.attrId" class="rounded bg-amber-50 px-1.5 py-0.5 text-[12px] text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
+                {{ buff.name }} +{{ buff.percent }}%
+              </span>
+            </div>
+            <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+              本次可领奖励 {{ itemListLine(shinyBook?.rewards) }}
+            </p>
+            <p v-if="!shinyBook" class="mt-2 text-xs text-gray-500">
+              服务端未下发闪耀图鉴数据。
+            </p>
+          </div>
         </div>
+      </template>
+
+      <template v-else-if="tab === 'shiny'">
+        <div v-if="!shinyAnimals.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-8 text-center text-sm text-gray-500 dark:border-gray-700">
+          服务端未下发闪耀图鉴条目，请刷新后重试。
+        </div>
+        <template v-else>
+          <div
+            v-if="selectedShiny"
+            class="rounded-xl border border-amber-200 bg-white p-4 shadow-sm dark:border-amber-800/60 dark:bg-gray-800"
+          >
+            <div class="flex items-start gap-3">
+              <img v-if="selectedShiny.image" :src="selectedShiny.image" :alt="selectedShiny.name" class="h-14 w-14 shrink-0 rounded-lg object-contain">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="truncate text-sm text-gray-900 font-semibold dark:text-gray-100">
+                    {{ shinyTileName(selectedShiny) }}
+                  </p>
+                  <button
+                    type="button"
+                    class="shrink-0 text-xs text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                    @click="selectedShinyId = null"
+                  >
+                    关闭
+                  </button>
+                </div>
+                <p class="mt-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
+                  {{ selectedShiny.description || '牧场培育闪耀幼崽，成熟收获后触发闪耀变异。' }}
+                </p>
+              </div>
+            </div>
+            <div class="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+              <div
+                v-for="color in selectedShiny.colors"
+                :key="color.colorId"
+                class="flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs"
+                :class="color.collected ? 'border-amber-200 bg-amber-50/60 text-gray-900 dark:border-amber-800/50 dark:bg-amber-950/20 dark:text-gray-100' : 'border-gray-200 text-gray-400 dark:border-gray-700'"
+              >
+                <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="shinyColorDots[color.colorId] || 'bg-gray-400'" />
+                <span class="font-medium">{{ color.colorName }}</span>
+                <span class="ml-auto text-right">
+                  {{ color.collected ? `${color.tierName || ''} · ${color.score}` : '未收集' }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            <button
+              v-for="entry in shinyAnimals"
+              :key="entry.id"
+              type="button"
+              class="flex h-full min-w-0 flex-col border rounded-xl bg-white p-3 text-left shadow-sm transition dark:bg-gray-800"
+              :class="[
+                entry.hasShine ? 'border-amber-200 dark:border-amber-800/60' : 'border-gray-200 opacity-65 dark:border-gray-700',
+                selectedShinyId === entry.id ? 'ring-2 ring-amber-300/70 dark:ring-amber-600/60' : '',
+              ]"
+              @click="selectedShinyId = entry.id"
+            >
+              <div class="flex items-start gap-2">
+                <img v-if="entry.image" :src="entry.image" :alt="entry.name" class="h-10 w-10 shrink-0 rounded object-contain">
+                <div v-else class="i-carbon-star h-10 w-10 shrink-0 text-xl text-gray-300" />
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-sm font-medium">
+                    {{ shinyTileName(entry) }}
+                  </p>
+                  <p class="mt-0.5 truncate text-[12px] text-gray-500">
+                    稀有度 {{ entry.rarity }} · 闪耀成色 {{ entry.collectedColors }}/5
+                  </p>
+                </div>
+                <span v-if="entry.isNew" class="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">NEW</span>
+              </div>
+              <p class="mt-2 line-clamp-2 text-[12px] text-gray-500 dark:text-gray-400">
+                {{ entry.hasShine ? shinyColorSummary(entry) : '尚未点亮成色' }}
+              </p>
+              <div class="mt-auto flex min-h-5 flex-wrap items-center gap-1.5 pt-1.5 text-[12px]">
+                <span class="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
+                  <span class="i-carbon-star" />已点亮 {{ entry.collectedColors }}/5 色
+                </span>
+              </div>
+            </button>
+          </div>
+        </template>
       </template>
 
       <template v-else-if="tab === 'giant'">

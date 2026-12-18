@@ -237,6 +237,24 @@ const CHANGED_PATHS = [
   'README.md',
   'docs/README.md',
   'docs/ranch-friend-master-persist-fix.md',
+  // 牧场培育操作、闪耀装扮、闪耀图鉴、琼酿重复领取、稀有商店广告刷新与微信 TSDK
+  'core/src/config/ranch-animals.ts',
+  'core/src/proto/animalpb.proto',
+  'core/src/proto/illustratedpb.proto',
+  'core/src/proto/ranchdecorpb.proto',
+  'core/src/proto/ranchpb.proto',
+  'core/src/proto/shoppb.proto',
+  'core/src/services/ranch/book.ts',
+  'core/src/services/ranch/decor.ts',
+  'core/src/services/rare-shop-auto.ts',
+  'core/src/services/rare-shop.ts',
+  'core/src/utils/network.ts',
+  'core/src/utils/tsdk-wx.wasm',
+  'core/src/utils/tsdk-v3.9.0.1797585237.wasm',
+  'web/src/components/ranch/RanchDecorPanel.vue',
+  'web/src/components/ranch/RanchIllustratedPanel.vue',
+  'web/src/components/shop/RareShopPanel.vue',
+  'web/src/stores/ranch.ts',
 ];
 
 test('本次改动路径清单非空且无重复', () => {

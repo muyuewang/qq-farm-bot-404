@@ -147,10 +147,10 @@ test('新物品条目进入官方物品表', () => {
 test('TSDK 双端独立构建不变，客户端版本随 1.18.2.24 保持对齐', () => {
     const runtimeSource = fs.readFileSync(path.join(ROOT, 'core/src/utils/tsdk-runtime.ts'), 'utf8');
     assert.match(runtimeSource, /'v3\.9\.0\.1797539261'/);
-    assert.match(runtimeSource, /'v3\.9\.0\.1797074874'/);
+    assert.match(runtimeSource, /'v3\.9\.0\.1797585237'/);
     assert.equal(TSDK_VERSION, 'v3.9.0.1797539261');
     assert.equal(TSDK_BUILDS.qq.version, 'v3.9.0.1797539261');
-    assert.equal(TSDK_BUILDS.wx.version, 'v3.9.0.1797074874');
+    assert.equal(TSDK_BUILDS.wx.version, 'v3.9.0.1797585237');
     assert.equal(TSDK_BUILDS.qq.sha256, TSDK_SHA256);
     assert.notEqual(TSDK_BUILDS.qq.sha256, TSDK_BUILDS.wx.sha256);
     assert.notEqual(TSDK_BUILDS.qq.file, TSDK_BUILDS.wx.file);
@@ -159,7 +159,7 @@ test('TSDK 双端独立构建不变，客户端版本随 1.18.2.24 保持对齐'
         ['core/src/utils/tsdk.wasm', TSDK_SHA256],
         ['core/src/utils/tsdk-v3.9.0.1797539261.wasm', TSDK_SHA256],
         ['core/src/utils/tsdk-wx.wasm', TSDK_BUILDS.wx.sha256],
-        ['core/src/utils/tsdk-v3.9.0.1797074874.wasm', TSDK_BUILDS.wx.sha256],
+        ['core/src/utils/tsdk-v3.9.0.1797585237.wasm', TSDK_BUILDS.wx.sha256],
     ]) {
         const hash = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, relative))).digest('hex');
         assert.equal(hash, expected, `${relative} 必须与常量一致`);
@@ -167,6 +167,6 @@ test('TSDK 双端独立构建不变，客户端版本随 1.18.2.24 保持对齐'
 
     const configSource = fs.readFileSync(path.join(ROOT, 'core/src/config/config.ts'), 'utf8');
     assert.match(configSource, /DEFAULT_CLIENT_VERSION = '1\.18\.2\.24_20261218'/);
-    assert.match(configSource, /DEFAULT_WX_CLIENT_VERSION = '1\.18\.1\.20_20261210'/);
+    assert.match(configSource, /DEFAULT_WX_CLIENT_VERSION = '1\.18\.2\.25_20261218'/);
 });
 

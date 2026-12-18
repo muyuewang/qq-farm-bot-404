@@ -26,6 +26,7 @@ export const RANCH_VIEWS = [
   'animals',
   'facilities',
   'lab',
+  'decor',
   'bag',
   'shop',
   'market',
@@ -44,6 +45,7 @@ export const RANCH_VIEW_LABELS: Record<RanchView, string> = {
   animals: '栏舍',
   facilities: '设施',
   lab: '培育所',
+  decor: '牧场装扮',
   bag: '背包',
   shop: '牧场商店',
   market: '交易市场',
@@ -75,6 +77,8 @@ export const RANCH_ACTIONS = [
   'reportEntry',
   'exchange',
   'claimIllustrated',
+  'research',
+  'placeDecor',
   'claimDailyShare',
   'buyCan',
   'buyMall',
@@ -119,6 +123,8 @@ export const RANCH_ACTION_FIELDS: Record<RanchAction, string[]> = {
   reportEntry: ['entry'],
   exchange: ['goodsId', 'count'],
   claimIllustrated: ['kind'],
+  research: ['animalId'],
+  placeDecor: ['uid'],
   claimDailyShare: [],
   /** 礼包商城与罐头商城走同一套购买协议，只是目录判据不同。 */
   buyMall: ['goodsId', 'count', 'slotType'],
@@ -155,6 +161,8 @@ export const RANCH_ACTION_REQUIRED: Record<RanchAction, string[][]> = {
   reportEntry: [['entry']],
   exchange: [['goodsId', 'count']],
   claimIllustrated: [['kind']],
+  research: [['animalId']],
+  placeDecor: [['uid']],
   claimDailyShare: [],
   buyMall: [['goodsId', 'count']],
   setItemLock: [['locked', 'uid'], ['locked', 'itemUids']],
@@ -842,6 +850,42 @@ function mapBook(raw: any) {
         rewards: toItems(level.rewards),
       })),
     },
+    shiny: raw.shiny && typeof raw.shiny === 'object'
+      ? {
+          totalProgress: number(raw.shiny.totalProgress, 0) || 0,
+          nextProgress: number(raw.shiny.nextProgress, 0) || 0,
+          currentLevel: number(raw.shiny.currentLevel, 0) || 0,
+          canClaim: raw.shiny.canClaim === true,
+          hasClaimed: raw.shiny.hasClaimed === true,
+          rewards: toItems(raw.shiny.rewards),
+          buffs: list(raw.shiny.buffs).map((buff: any) => ({
+            attrId: number(buff.attrId, 0) || 0,
+            name: text(buff.name),
+            percent: number(buff.percent, 0) || 0,
+          })),
+          animals: list(raw.shiny.animals).map((entry: any) => ({
+            ...toItem(entry),
+            id: number(entry.id, 0) || 0,
+            rarity: number(entry.rarity, 0) || 0,
+            layer: number(entry.layer, 0) || 0,
+            unlocked: entry.unlocked === true,
+            progress: number(entry.progress, 0) || 0,
+            isNew: entry.isNew === true,
+            description: text(entry.description),
+            collectedColors: number(entry.collectedColors, 0) || 0,
+            hasShine: entry.hasShine === true,
+            colors: list(entry.colors).map((color: any) => ({
+              colorId: number(color.colorId, 0) || 0,
+              colorName: text(color.colorName),
+              collected: color.collected === true,
+              count: number(color.count, 0) || 0,
+              score: number(color.score, 0) || 0,
+              tier: number(color.tier, 0) || 0,
+              tierName: text(color.tierName),
+            })),
+          })),
+        }
+      : null,
     animals: list(raw.animals).map((entry: any) => ({
       ...toItem(entry),
       // 巨大图鉴按巨大产物单独成条目，必须保留该字段；toItem 只取通用五字段，直接展开会把它丢掉。
@@ -925,6 +969,7 @@ export interface RanchLabAnimal {
   layer: number | null
   image: string
   description: string
+  costItems: RanchItem[]
 }
 
 export interface RanchLab {
@@ -934,9 +979,55 @@ export interface RanchLab {
   facilityName: string
   description: string
   remaining: number
+  freeTotal: number
+  freeUsed: number
+  freeRemaining: number
+  paidTotal: number
+  paidUsed: number
+  paidRemaining: number
+  paidPrice: number
   resetTimeMs: number
   levelCode: number
   animals: RanchLabAnimal[]
+}
+
+export interface RanchDecorEntry {
+  uid: number | null
+  itemId: number
+  animalId: number | null
+  name: string
+  image: string
+  placed: boolean
+  slot: number
+  placedAtMs: number
+  colorId: number
+  colorName: string
+  colorValue: number
+  score: number
+  tier: number
+  tierName: string
+}
+
+export interface RanchDecorBuff {
+  colorId: number
+  colorName: string
+  buffName: string
+  desc: string
+  configId: number
+  count: number
+  percent: number
+}
+
+export interface RanchDecor {
+  panelType: number
+  limit: number
+  placedCount: number
+  placed: RanchDecorEntry[]
+  available: RanchDecorEntry[]
+  entries: RanchDecorEntry[]
+  buffs: RanchDecorBuff[]
+  hasBuff: boolean
+  updatedAtMs: number
 }
 
 function mapRanchLab(raw: unknown): RanchLab | null {
@@ -950,6 +1041,13 @@ function mapRanchLab(raw: unknown): RanchLab | null {
     facilityName: text(lab.facilityName) || '动物培育所',
     description: text(lab.description),
     remaining: number(lab.remaining, 0) || 0,
+    freeTotal: number(lab.freeTotal, 0) || 0,
+    freeUsed: number(lab.freeUsed, 0) || 0,
+    freeRemaining: number(lab.freeRemaining, 0) || 0,
+    paidTotal: number(lab.paidTotal, 0) || 0,
+    paidUsed: number(lab.paidUsed, 0) || 0,
+    paidRemaining: number(lab.paidRemaining, 0) || 0,
+    paidPrice: number(lab.paidPrice, 0) || 0,
     resetTimeMs: number(lab.resetTimeMs, 0) || 0,
     levelCode: number(lab.levelCode, 0) || 0,
     animals: list(lab.animals).map((animal: any) => ({
@@ -960,7 +1058,52 @@ function mapRanchLab(raw: unknown): RanchLab | null {
       layer: animal.layer === null || animal.layer === undefined ? null : (number(animal.layer, 0) || null),
       image: text(animal.image),
       description: text(animal.description),
+      costItems: toItems(animal.costItems),
     })),
+  }
+}
+
+function mapRanchDecor(raw: unknown): RanchDecor | null {
+  if (!raw || typeof raw !== 'object')
+    return null
+  const decor = raw as Record<string, any>
+  const mapEntry = (entry: any): RanchDecorEntry => ({
+    uid: entry?.uid === null || entry?.uid === undefined ? null : (number(entry.uid, 0) || null),
+    itemId: number(entry?.itemId, 0) || 0,
+    animalId: entry?.animalId === null || entry?.animalId === undefined ? null : (number(entry.animalId, 0) || null),
+    name: text(entry?.name) || '闪耀动物',
+    image: text(entry?.image),
+    placed: entry?.placed === true,
+    slot: number(entry?.slot, 0) || 0,
+    placedAtMs: number(entry?.placedAtMs, 0) || 0,
+    colorId: number(entry?.colorId, 0) || 0,
+    colorName: text(entry?.colorName) || '未知',
+    colorValue: entry?.colorValue === null || entry?.colorValue === undefined ? 0 : (entry.colorValue || 0),
+    score: number(entry?.score, 0) || 0,
+    tier: number(entry?.tier, 0) || 0,
+    tierName: text(entry?.tierName) || '未知',
+  })
+  const placed = list(decor.placed).map(mapEntry).sort((a, b) => a.slot - b.slot)
+  const available = list(decor.available).map(mapEntry)
+  const entries = list(decor.entries).map(mapEntry)
+  return {
+    panelType: number(decor.panelType, 0) || 3,
+    limit: number(decor.limit, 3) || 3,
+    placedCount: number(decor.placedCount, placed.length) || placed.length,
+    placed,
+    available,
+    entries,
+    buffs: list(decor.buffs).map((buff: any) => ({
+      colorId: number(buff.colorId, 0) || 0,
+      colorName: text(buff.colorName) || '未知',
+      buffName: text(buff.buffName),
+      desc: text(buff.desc),
+      configId: number(buff.configId, 0) || 0,
+      count: number(buff.count, 0) || 0,
+      percent: number(buff.percent, 0) || 0,
+    })),
+    hasBuff: decor.hasBuff === true,
+    updatedAtMs: number(decor.updatedAtMs, 0) || 0,
   }
 }
 
@@ -996,6 +1139,8 @@ export interface RanchState {
   dailyBenefit: ReturnType<typeof mapDailyBenefit>
   /** 动物培育所，只有 lab 视图会带。 */
   lab: RanchLab | null
+  /** 闪耀动物装扮与光环，只有 decor 视图会带。 */
+  decor: RanchDecor | null
 }
 
 /** 活动分区：只按服务端毫秒时钟和起止时间分三态，起止时间都没下发时不猜状态。 */
@@ -1095,6 +1240,7 @@ export function mapRanchState(state?: Record<string, any> | null): RanchState | 
     dailyShare: state.dailyShare === undefined ? null : mapDailyShare(state.dailyShare),
     dailyBenefit: state.dailyBenefit === undefined ? null : mapDailyBenefit(state.dailyBenefit),
     lab: state.lab === undefined ? null : mapRanchLab(state.lab),
+    decor: state.decor === undefined ? null : mapRanchDecor(state.decor),
   }
 }
 

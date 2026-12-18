@@ -1,0 +1,97 @@
+syntax = "proto3";
+
+package gamepb.ranchdecorpb;
+
+// 牧场装扮（RanchDecorService，2026-12-18 抓包）
+// GetRanchDecorPanel 请求 {2:1}，回包 field1 repeated DecorPanel：
+//   panel.field1 = 面板类型（3 = 闪耀动物放置/光环）；
+//   panel.field2 repeated DecorEntry，包含全部持有的闪耀成体：
+//     已放置条目带 field3（放置位 1..3）；未放置条目带 field4（物品 uid）。
+//     field5 = 成体物品 ID；field10.1.item.11.animals[0].7 = 成色
+//     {1:type, 2:{1:颜色(1黄金..5黑晶), 2:成色值, 3:档位}}。
+//   panel.field3 repeated DecorSlot（5 个色系）：
+//     field1 = 色系 1..5；field2 = 配置 ID(2001..2005)；
+//     field3 = 该色系在场数量；field7 = 当前光环加成（万分比*100，300=3%）。
+// PlaceDecor 请求 {1:item_uid, 2:1}，回包 field1 新放置条目，
+//   field2 更新后的 DecorPanel。
+message DecorShineColor {
+    int32 color = 1;
+    int32 score = 2;
+    int32 tier = 3;
+}
+
+message DecorShine {
+    int32 flag = 1;
+    DecorShineColor color = 2;
+}
+
+message DecorAnimal {
+    int64 item_id = 1;
+    int64 animal_id = 2;
+    DecorShine shine = 7;
+    int32 weight_x10 = 8;
+    int64 shine_item_id = 9;
+}
+
+message DecorAnimalList {
+    repeated DecorAnimal animals = 2;
+}
+
+message DecorItem {
+    int64 id = 1;
+    int64 count = 2;
+    int64 expire_time = 3;
+    int64 uid = 6;
+    int32 is_new = 7;
+    int32 flag = 9;
+    DecorAnimalList detail = 11;
+}
+
+message DecorItemBox {
+    repeated DecorItem items = 1;
+}
+
+message DecorEntry {
+    int32 type = 1;
+    int32 source = 2;
+    int32 slot_index = 3;
+    int64 item_uid = 4;
+    int64 item_id = 5;
+    int64 placed_at_ms = 6;
+    DecorItemBox data = 10;
+}
+
+message DecorSlot {
+    int32 color_index = 1;
+    int64 slot_id = 2;
+    int32 count = 3;
+    int32 flag = 4;
+    int32 base_value = 5;
+    int32 extra_value = 6;
+    int32 total_value = 7;
+}
+
+message DecorPanel {
+    int32 panel_type = 1;
+    repeated DecorEntry entries = 2;
+    repeated DecorSlot slots = 3;
+    int64 updated_at = 6;
+}
+
+message GetRanchDecorPanelRequest {
+    int32 panel_type = 2;
+}
+
+message GetRanchDecorPanelReply {
+    repeated DecorPanel panels = 1;
+}
+
+message PlaceDecorRequest {
+    int64 item_uid = 1;
+    int32 panel_type = 2;
+}
+
+message PlaceDecorReply {
+    repeated DecorEntry entries = 1;
+    repeated DecorPanel panels = 2;
+}

@@ -142,7 +142,7 @@ message RefreshShopInfoReply {
 
 message RefreshShopBuyRequest {
     int64 shop_id = 1;    // 8
-    int64 source = 2;     // 抓包为 1
+    int64 source = 2;     // 货架来源：1=普通货架，2=广告刷新货架（与 RefreshShopInfoReply.status 一致）
     int64 index = 3;      // RefreshShopGoods.index
     int64 count = 4;      // 购买份数
 }

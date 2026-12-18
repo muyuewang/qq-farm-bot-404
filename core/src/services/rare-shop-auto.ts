@@ -1,8 +1,9 @@
 export {};
 /**
- * 稀有商店每日自动化：看一次广告刷新货架，再把新刷出来的稀有种子买下来。
+ * 稀有商店自动化：每个货架轮次看一次广告刷新，再把新刷出来的稀有种子买下来。
  *
- * 一天一次是按系统时区自然日判定的，状态写在 data/rare-shop-state.json。
+ * 刷新一次按货架轮次判定（优先用服务端 nextRefreshTime 作为轮次键，缺失时退回自然日），
+ * 状态写在 data/rare-shop-state.json。每期广告刷新次数用完后不再重试。
  * 执行顺序刻意是「先买当前货架 → 再看广告刷新 → 再买新货架」：
  * 官方提示未购买货架会被刷新替换，先买不会浪费当前这一架。
  */
@@ -25,6 +26,7 @@ const RARE_SHOP_AUTOMATION_KEYS = [
 
 interface RareShopState {
     date: string;
+    cycleKey: string;
     refreshed: boolean;
     refreshedAt: number;
     bought: string[];
@@ -35,6 +37,11 @@ interface RareShopDecision {
     shouldRefresh: boolean;
     buyCandidates: any[];
     dateKey: string;
+    cycleKey: string;
+}
+
+interface TickOptions {
+    cycleKey?: string;
 }
 
 interface StateOptions {
@@ -48,7 +55,14 @@ interface RareShopPush {
 }
 
 function emptyState(): RareShopState {
-    return { date: '', refreshed: false, refreshedAt: 0, bought: [] };
+    return { date: '', cycleKey: '', refreshed: false, refreshedAt: 0, bought: [] };
+}
+
+/** 货架轮次键：优先用服务端 nextRefreshTime（秒或毫秒均可，统一取秒），缺失时退回自然日。 */
+function resolveCycleKey(shop: any, dateKey: string): string {
+    const next = Number(shop?.nextRefreshTime) || 0;
+    if (next > 0) return `next:${Math.floor(next > 1e12 ? next / 1000 : next)}`;
+    return `day:${dateKey}`;
 }
 
 function slotKey(slot: any): string {
@@ -69,32 +83,38 @@ function isCurrencyAllowed(currencyId: number, automation: any = {}): boolean {
     return false;
 }
 
-function normalizeState(raw: any, dateKey: string): RareShopState {
+function normalizeState(raw: any, dateKey: string, cycleKey?: string): RareShopState {
+    const key = String(cycleKey || `day:${dateKey}`);
     const base = emptyState();
-    if (!raw || typeof raw !== 'object') return { ...base, date: dateKey };
-    const sameDay = raw.date === dateKey;
+    if (!raw || typeof raw !== 'object') return { ...base, date: dateKey, cycleKey: key };
+    // 旧状态只有 date，没有 cycleKey：按自然日兼容，避免升级后误以为本轮次已经刷新。
+    const sameCycle = raw.cycleKey
+        ? raw.cycleKey === key
+        : (!key.startsWith('next:') && raw.date === dateKey);
     const bought: string[] = Array.isArray(raw.bought)
         ? (raw.bought as unknown[]).filter((item): item is string => typeof item === 'string')
         : [];
     return {
         date: dateKey,
-        refreshed: sameDay && raw.refreshed === true,
-        refreshedAt: sameDay && Number(raw.refreshedAt) > 0 ? Number(raw.refreshedAt) : 0,
-        bought: sameDay ? [...new Set(bought)] : [],
+        cycleKey: key,
+        refreshed: sameCycle && raw.refreshed === true,
+        refreshedAt: sameCycle && Number(raw.refreshedAt) > 0 ? Number(raw.refreshedAt) : 0,
+        bought: sameCycle ? [...new Set(bought)] : [],
     };
 }
 
-/** 纯决策函数：便于单测覆盖「一天一次」「币种开关」「已买过不再重复买」。 */
-function decideRareShopTick(shop: any, automation: any = {}, state: RareShopState = emptyState(), dateKey: string = getSystemDateKey()): RareShopDecision {
-    if (!isRareShopAutomationEnabled(automation)) return { skipped: 'disabled', shouldRefresh: false, buyCandidates: [], dateKey };
-    const normalized = normalizeState(state, dateKey);
+/** 纯决策函数：便于单测覆盖「每轮次一次」「币种开关」「已买过不再重复买」。 */
+function decideRareShopTick(shop: any, automation: any = {}, state: RareShopState = emptyState(), dateKey: string = getSystemDateKey(), options: TickOptions = {}): RareShopDecision {
+    const cycleKey = String(options.cycleKey || resolveCycleKey(shop, dateKey));
+    if (!isRareShopAutomationEnabled(automation)) return { skipped: 'disabled', shouldRefresh: false, buyCandidates: [], dateKey, cycleKey };
+    const normalized = normalizeState(state, dateKey, cycleKey);
     const bought = new Set(normalized.bought);
     const buyCandidates = (Array.isArray(shop?.goods) ? shop.goods : []).filter((slot: any) => {
         if (!slot?.available || slot.affordable !== true) return false;
         if (!isCurrencyAllowed(Number(slot?.price?.id) || 0, automation)) return false;
         return !bought.has(slotKey(slot));
     });
-    return { shouldRefresh: !normalized.refreshed, buyCandidates, dateKey };
+    return { shouldRefresh: !normalized.refreshed, buyCandidates, dateKey, cycleKey };
 }
 
 function readState(options: StateOptions = {}): Record<string, any> {
@@ -107,8 +127,8 @@ function readState(options: StateOptions = {}): Record<string, any> {
     }
 }
 
-function loadAccountState(accountId: string, dateKey: string, options: StateOptions = {}): RareShopState {
-    return normalizeState(readState(options)[accountId], dateKey);
+function loadAccountState(accountId: string, dateKey: string, options: StateOptions = {}, cycleKey?: string): RareShopState {
+    return normalizeState(readState(options)[accountId], dateKey, cycleKey);
 }
 
 function saveAccountState(accountId: string, state: RareShopState, options: StateOptions = {}): void {
@@ -169,7 +189,6 @@ async function checkRareShopTick(options: StateOptions & {
 
     const accountId = String(options.accountId || process.env.FARM_ACCOUNT_ID || 'default');
     const dateKey = getSystemDateKey();
-    const state = loadAccountState(accountId, dateKey, options);
     const commerce = require('./commerce');
     const getShop = options.getShop || commerce.getRareShop;
     const refresh = options.refresh || commerce.refreshRareShop;
@@ -185,7 +204,11 @@ async function checkRareShopTick(options: StateOptions & {
         return { skipped: 'error', bought: [], push: null };
     }
 
-    let decision = decideRareShopTick(shop, automation, state, dateKey);
+    const cycleKey = resolveCycleKey(shop, dateKey);
+    const state = loadAccountState(accountId, dateKey, options, cycleKey);
+    const tickOptions: TickOptions = { cycleKey };
+
+    let decision = decideRareShopTick(shop, automation, state, dateKey, tickOptions);
     const bought = await buySlots(decision.buyCandidates, buy, state);
 
     let refreshed = false;
@@ -195,27 +218,34 @@ async function checkRareShopTick(options: StateOptions & {
             refreshed = true;
             state.refreshed = true;
             state.refreshedAt = getServerTimeSec() * 1000;
-            log('商城', '稀有商店已通过免费广告刷新一架', {
+            state.cycleKey = resolveCycleKey(shop, dateKey);
+            tickOptions.cycleKey = state.cycleKey;
+            // 新货架库存补满，旧货架的已购记录不适用于新货架。
+            state.bought = [];
+            log('商城', '稀有商店已通过看广告刷新一架', {
                 module: 'shop', event: '稀有商店广告刷新', result: 'success',
             });
         } catch (error: any) {
-            // Issue #61：纯协议客户端拿不到广告平台回执，看广告刷新是确定性失败。
-            // 标记为当日已处理，避免每 30 分钟重试一次无效请求刷 warn 日志；自动购买不受影响。
+            // 本期次数已用完 / 旧版不可用：标记本轮次已处理，避免 30 分钟轮询反复重试；自动购买不受影响。
+            const periodUsed = error?.code === 'RARE_SHOP_AD_PERIOD_USED';
             const unavailable = error?.code === 'RARE_SHOP_AD_UNAVAILABLE';
-            logWarn('商城', unavailable
-                ? '看广告刷新暂不可用（需在游戏内真实看完广告），今日不再重试；自动购买继续正常执行'
-                : `稀有商店广告刷新失败: ${error.message}`, {
+            logWarn('商城', periodUsed
+                ? '本周期看广告刷新次数已用完，本轮次不再重试；自动购买继续正常执行'
+                : unavailable
+                    ? '看广告刷新暂不可用，今日不再重试；自动购买继续正常执行'
+                    : `稀有商店广告刷新失败: ${error.message}`, {
                 module: 'shop', event: '稀有商店广告刷新', result: 'error',
             });
-            if (unavailable) {
+            if (periodUsed || unavailable) {
                 state.refreshed = true;
                 state.refreshedAt = getServerTimeSec() * 1000;
+                state.cycleKey = cycleKey;
             }
         }
     }
 
     if (refreshed) {
-        decision = decideRareShopTick(shop, automation, state, dateKey);
+        decision = decideRareShopTick(shop, automation, state, dateKey, tickOptions);
         bought.push(...await buySlots(decision.buyCandidates, buy, state));
     }
     saveAccountState(accountId, state, options);
@@ -238,6 +268,7 @@ module.exports = {
     GOLD_ITEM_ID,
     DIAMOND_ITEM_ID,
     emptyState,
+    resolveCycleKey,
     slotKey,
     normalizeState,
     isRareShopAutomationEnabled,

@@ -14,7 +14,7 @@ const accountStore = useAccountStore()
 const shopStore = useShopStore()
 const toast = useToastStore()
 const { currentAccountId } = storeToRefs(accountStore)
-const { rare, rareLoading, rarePurchasingIndex, rareError } = storeToRefs(shopStore)
+const { rare, rareLoading, rareRefreshing, rarePurchasingIndex, rareError } = storeToRefs(shopStore)
 
 const selected = ref<RareShopSlot | null>(null)
 const quantityVisible = ref(false)
@@ -25,7 +25,7 @@ const L = {
   unavailable: '暂不可购买',
   unknownBalance: '余额未确认',
   buy: '购买',
-  empty: '当前没有稀有种子，可在游戏内看广告换架后再来购买。',
+  empty: '当前没有稀有种子，可点击上方「看广告刷新」换架后再来购买。',
   noAccount: '请先选择账号，再查看稀有商店。',
 }
 
@@ -80,6 +80,17 @@ function choose(slot: RareShopSlot) {
   quantityVisible.value = true
 }
 
+async function refreshByAd() {
+  const accountId = String(currentAccountId.value || '')
+  if (!accountId || rareRefreshing.value)
+    return
+  const result = await shopStore.refreshRareShop(accountId)
+  if (result.ok)
+    toast.success('稀有货架已刷新')
+  else
+    toast.error(result.error || '看广告刷新失败')
+}
+
 function closeQuantity() {
   if (rarePurchasingIndex.value !== null)
     return
@@ -127,30 +138,33 @@ watch(currentAccountId, () => {
           </span>
         </div>
         <p class="text-xs text-gray-500 dark:text-gray-400">
-          已购买的种子会保留；未购买的货架在刷新后会被替换。
+          看广告刷新每轮货架仅一次，成功后货架重新补满；未购买的货架在刷新后会被替换。
         </p>
       </div>
-      <span
-        class="shrink-0 cursor-not-allowed"
-        title="看广告刷新暂不可用：服务端只认手机端真实播放的广告回执，本工具无法代看广告；请在游戏内看完广告换架后点「重新读取」。"
+      <BaseButton
+        class="shrink-0"
+        size="sm"
+        variant="outline"
+        :loading="rareRefreshing"
+        :disabled="!currentAccountId || !rare || rareRefreshing || adRemaining <= 0"
+        :title="adRemaining <= 0 ? '本周期看广告刷新次数已用完' : '看广告刷新稀有货架，每轮货架仅一次'"
+        @click="refreshByAd"
       >
-        <BaseButton
-          size="sm"
-          variant="outline"
-          disabled
-        >
-          <span class="i-carbon-video" />
-          看广告刷新
-        </BaseButton>
-      </span>
+        <span class="i-carbon-video" />
+        看广告刷新
+      </BaseButton>
     </div>
 
-    <div class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-gray-600 dark:border-amber-800/50 dark:bg-amber-900/15 dark:text-gray-300">
-      <span class="i-carbon-warning-alt mt-0.5 shrink-0 text-sm text-amber-600 dark:text-amber-400" />
-      <span>
-        看广告刷新<strong class="text-gray-900 font-semibold dark:text-gray-100">暂不可用</strong>：服务端只认手机端真实播放的广告回执，本工具无法代看。需要换架时请在<strong class="text-gray-900 font-semibold dark:text-gray-100">游戏内看完广告</strong>，回来点「重新读取」即可同步最新货架；自动购买不受影响。
-      </span>
-    </div>
+    <ul class="space-y-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+      <li class="flex items-start gap-2">
+        <span class="i-carbon-video mt-0.5 shrink-0" />
+        <span>看广告刷新每轮货架<strong class="font-semibold">仅一次</strong>，成功后货架重新补满，可直接购买新刷出的稀有种子。</span>
+      </li>
+      <li class="flex items-start gap-2">
+        <span class="i-carbon-repeat mt-0.5 shrink-0" />
+        <span>自动流程到点后会先买当前货架，再看广告刷新并购买新货架；本周期次数用完不再重试。</span>
+      </li>
+    </ul>
 
     <div v-if="!currentAccountId" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
       {{ L.noAccount }}

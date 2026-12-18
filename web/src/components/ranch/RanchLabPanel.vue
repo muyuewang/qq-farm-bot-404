@@ -28,6 +28,15 @@ function unlock() {
     note: '解锁本身不消耗资源，解锁后可查看培育次数与可培育动物。',
   })
 }
+
+function research(animal: any) {
+  emit('request', {
+    action: 'research',
+    input: { animalId: animal.id },
+    title: `培育${animal.name}`,
+    note: `获得${animal.shineName || '闪耀幼崽'} ×1，并消耗本次培育费用与一次本周培育次数。`,
+  })
+}
 </script>
 
 <template>
@@ -76,13 +85,24 @@ function unlock() {
     </section>
 
     <template v-else>
-      <div class="grid gap-3 sm:grid-cols-2">
+      <div class="grid gap-3 sm:grid-cols-3">
         <div class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
           <div class="text-xs text-gray-500 dark:text-gray-400">
             剩余培育次数
           </div>
           <div class="mt-1 text-2xl text-gray-900 font-bold dark:text-gray-100">
             {{ lab?.remaining ?? 0 }}
+          </div>
+        </div>
+        <div class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+          <div class="text-xs text-gray-500 dark:text-gray-400">
+            松果 / 点券次数
+          </div>
+          <div class="mt-1 text-lg text-gray-900 font-semibold dark:text-gray-100">
+            {{ lab?.freeRemaining ?? 0 }}/{{ lab?.freeTotal ?? 0 }} · {{ lab?.paidRemaining ?? 0 }}/{{ lab?.paidTotal ?? 0 }}
+          </div>
+          <div v-if="(lab?.paidRemaining ?? 0) > 0" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            点券单价 {{ lab?.paidPrice ?? 30 }}
           </div>
         </div>
         <div class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
@@ -130,12 +150,30 @@ function unlock() {
             <p class="mt-3 text-xs text-gray-500 leading-5 dark:text-gray-400">
               {{ animal.description }}
             </p>
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-gray-700">
+              <div v-if="animal.costItems?.length" class="flex min-w-0 flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                <span v-for="cost in animal.costItems" :key="cost.id" class="inline-flex items-center gap-1">
+                  <img v-if="cost.image" :src="cost.image" :alt="cost.name" class="h-5 w-5 object-contain">
+                  {{ cost.name }} ×{{ cost.count }}
+                </span>
+              </div>
+              <span v-else class="text-xs text-gray-500 dark:text-gray-400">本周次数已用完</span>
+              <BaseButton
+                variant="primary"
+                size="sm"
+                class="shrink-0"
+                :disabled="(lab?.remaining ?? 0) <= 0 || !animal.costItems?.length"
+                @click="research(animal)"
+              >
+                培育
+              </BaseButton>
+            </div>
           </article>
         </div>
       </section>
 
       <p class="text-xs text-gray-500 dark:text-gray-400">
-        当前面板仅展示培育所状态与可培育动物，实际培育操作请在游戏内完成。
+        培育获得的闪耀幼崽会进入仓库；放养后成熟收获时触发闪耀变异，可在牧场「装扮」中放置获得光环加成。
       </p>
     </template>
   </div>

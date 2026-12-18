@@ -771,6 +771,19 @@ function handleNotify(msg: any): void {
             return;
         }
 
+        // 稀有商店换架推送：服务端确认广告完成后下发。
+        if (type === 'gamepb.shoppb.RefreshShopRefreshedNotify') {
+            try {
+                const notify = types.RefreshShopRefreshedNotify.decode(eventBody);
+                const goods = (notify.goods_list || [])
+                    .map((g: any) => `${toNum(g.index)}#物品${toNum(g.item_id)}x${toNum(g.item_count)}`)
+                    .join(', ');
+                log('稀有商店', `服务端推送换架: source=${toNum(notify.source)} 新货架=[${goods || '空'}]`, { module: 'shop', event: 'rare_shop_refreshed' });
+                networkEvents.emit('rareShopRefreshed', notify);
+            } catch {}
+            return;
+        }
+
         // 牧场设施变更通知：只处理自己牧场的推送，好友牧场由巡查自行拉取。
         if (type === 'gamepb.homesteadpb.FacilitiesNotify') {
             const notify = types.RanchFacilitiesNotify.decode(eventBody);

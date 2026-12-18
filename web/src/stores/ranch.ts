@@ -299,6 +299,8 @@ export const useRanchStore = defineStore('ranch', () => {
       canShop: previous.canShop,
       tasks: previous.tasks,
       book: previous.book,
+      lab: previous.lab,
+      decor: previous.decor,
       activities: previous.activities,
       friends: previous.friends,
       friendRanch: previous.friendRanch,

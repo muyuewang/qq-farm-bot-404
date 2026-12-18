@@ -255,7 +255,13 @@ export const useQingmeiStore = defineStore('qingmei', () => {
   }
 
   async function claimSeed(id: string) {
-    return operate('claimSeed', 'daily-seed/claim', {}, id)
+    const result = await operate('claimSeed', 'daily-seed/claim', {}, id)
+    // 服务端重复领取或查询回包延迟时，也立即把今日种子置为已领，避免页面继续显示可领取。
+    if (result.ok && state.value) {
+      state.value.dailySeed.claimed = true
+      state.value.actions.claimSeed = { enabled: false, available: false }
+    }
+    return result
   }
   async function startBrew(ingredients: Array<{ uid: string, count: string }>, id: string) {
     return operate('start', 'brew/start', { ingredients }, id)

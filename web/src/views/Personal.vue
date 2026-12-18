@@ -6,6 +6,7 @@ import FarmPanel from '@/components/FarmPanel.vue'
 import PetTravelPanel from '@/components/pet/PetTravelPanel.vue'
 import RanchAnimalsPanel from '@/components/ranch/RanchAnimalsPanel.vue'
 import RanchBagPanel from '@/components/ranch/RanchBagPanel.vue'
+import RanchDecorPanel from '@/components/ranch/RanchDecorPanel.vue'
 import RanchFacilitiesPanel from '@/components/ranch/RanchFacilitiesPanel.vue'
 import RanchLabPanel from '@/components/ranch/RanchLabPanel.vue'
 import RanchSceneHost from '@/components/ranch/RanchSceneHost.vue'
@@ -18,7 +19,7 @@ const sceneStore = useSceneStore()
 const { scene } = storeToRefs(sceneStore)
 
 type FarmTab = 'farm' | 'bag' | 'task' | 'travel'
-type RanchTab = 'animals' | 'facilities' | 'lab' | 'bag' | 'tasks'
+type RanchTab = 'animals' | 'facilities' | 'lab' | 'decor' | 'bag' | 'tasks'
 
 const FARM_TABS: Array<{ value: FarmTab, label: string, icon: string }> = [
   { value: 'farm', label: '我的农场', icon: 'i-carbon-sprout' },
@@ -35,11 +36,12 @@ const RANCH_TAB_META: Record<RanchTab, { label: string, icon: string }> = {
   animals: { label: '我的牧场', icon: 'i-carbon-wheat' },
   facilities: { label: '牧场设施', icon: 'i-carbon-building' },
   lab: { label: '动物培育所', icon: 'i-carbon-chemistry' },
+  decor: { label: '牧场装扮', icon: 'i-carbon-star' },
   bag: { label: '我的背包', icon: 'i-carbon-box' },
   tasks: { label: '我的任务', icon: 'i-carbon-task' },
 }
 
-const RANCH_TABS = (['animals', 'facilities', 'lab', 'bag', 'tasks'] as const)
+const RANCH_TABS = (['animals', 'facilities', 'lab', 'decor', 'bag', 'tasks'] as const)
   .map(value => ({ value, ...RANCH_TAB_META[value] }))
 
 const farmTab = ref<FarmTab>('farm')
@@ -99,6 +101,7 @@ function selectTab(value: string) {
             />
             <RanchFacilitiesPanel v-else-if="activeView === 'facilities'" :state="state" @request="onRequest" />
             <RanchLabPanel v-else-if="activeView === 'lab'" :state="state" @request="onRequest" @refresh="refresh()" />
+            <RanchDecorPanel v-else-if="activeView === 'decor'" :state="state" @request="onRequest" @refresh="refresh()" />
             <RanchBagPanel v-else-if="activeView === 'bag'" :state="state" @request="onRequest" />
             <RanchTasksPanel v-else-if="activeView === 'tasks'" :state="state" @request="onRequest" />
           </template>

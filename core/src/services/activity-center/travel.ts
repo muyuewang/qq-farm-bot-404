@@ -904,7 +904,13 @@ function createTravelService(deps: any) {
     async function buildTravelActivity(section: 'all' | 'trip' | 'memory') {
         const needTrip = section !== 'memory';
         const needMemory = section !== 'trip';
-        const [data, bagItems, guardDogId, cardQuota, diaries, bookOwned, travelMap] = await Promise.all([
+        const collectionsLive = needMemory
+            ? require('../collections').getCollectionsSnapshot().catch((cause: any) => {
+                logWarn('活动', `文创藏品实时状态读取失败，回退背包计数：${cause?.message || cause}`, { module: 'activity-center' });
+                return null;
+            })
+            : Promise.resolve(null);
+        const [data, bagItems, guardDogId, cardQuota, diaries, bookOwned, travelMap, collectionSnapshot] = await Promise.all([
             readInfo(),
             readBagItems(),
             needTrip ? readGuardDogId() : Promise.resolve(''),
@@ -912,7 +918,14 @@ function createTravelService(deps: any) {
             needMemory ? readDiaries() : Promise.resolve([]),
             needMemory ? readCardBookOwned() : Promise.resolve({ owned: new Set<string>(), counts: new Map<string, number>(), fresh: new Set<string>(), claimed: new Set<number>() }),
             needMemory ? getTravelMap() : Promise.resolve({ ok: true, cities: [] as any[] }),
+            collectionsLive,
         ]);
+        const liveCollections = new Map<string, any>();
+        for (const series of collectionSnapshot?.series || []) {
+            for (const item of series.items || []) {
+                liveCollections.set(String(item.id), { ...item, count: Number(item.ownCount || 0), owned: Boolean(item.activated) || Number(item.ownCount || 0) > 0 });
+            }
+        }
         // 背包与卡册取并集：卡册是权威来源，背包对已落袋的道具再做一层兜底。
         const owned = ownedCardIds(bagItems);
         for (const id of bookOwned.owned)
@@ -1080,6 +1093,7 @@ function createTravelService(deps: any) {
                 const id = str(row.id);
                 const held = counts.get(id) || 0;
                 const city = String(row.city || '');
+                const live = liveCollections?.get(id) || null;
                 return {
                     id,
                     name: String(row.name || ''),
@@ -1094,8 +1108,12 @@ function createTravelService(deps: any) {
                     city,
                     /** 获取途径文案：详情弹层直接用，避免前端再拼一遍 */
                     wayDesc: city ? `在川蜀·${city}旅行中有机会带回` : '川蜀旅途中随机获得',
-                    owned: held > 0,
-                    count: held,
+                    // 已激活（升星）的藏品会从背包消耗掉，不能只看背包持有数；以藏品实时状态为准。
+                    owned: Boolean(live?.owned) || held > 0,
+                    activated: Boolean(live?.activated),
+                    displayed: Boolean(live?.displayed),
+                    starLevel: Number(live?.starLevel || 0),
+                    count: Math.max(held, Number(live?.count || 0)),
                 };
             }),
             /** 卡牌碎片·川蜀（ItemInfo 1010）：明信片册顶部的持有数 */
