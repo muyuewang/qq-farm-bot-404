@@ -1,3 +1,4 @@
+// 覆盖 web/src/utils/bulk-account-settings.mjs 的批量牧场设置复制字段。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { saveBulkAccountSettings } from '../src/utils/bulk-account-settings.mjs'
@@ -65,6 +66,8 @@ test('批量保存限定种植收获、土地施肥、偷菜和牧场，保留�
       qixi_dew_use: false,
       fertilizer: 'normal_ripen',
       ranch_harvest: true,
+      ranch_strategy: 'giant_book',
+      ranch_giant_book_fallback: 'preferred',
     },
   }
   const api = createMockApi(initial)
@@ -82,6 +85,8 @@ test('批量保存限定种植收获、土地施肥、偷菜和牧场，保留�
     friend_steal: true,
     fertilizer: 'normal_ripen',
     ranch_harvest: true,
+    ranch_strategy: 'giant_book',
+    ranch_giant_book_fallback: 'preferred',
   })
   assert.equal(api.calls.filter(call => call.method === 'GET').length, 2)
 })

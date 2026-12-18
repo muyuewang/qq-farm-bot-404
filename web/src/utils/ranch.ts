@@ -1265,6 +1265,8 @@ export const RANCH_AUTOMATION_DEFAULTS = {
   ranch_check_minutes: 5,
   ranch_strategy: 'level',
   ranch_bag_fallback: 'level',
+  // 后端 ranch_giant_book_fallback：自动点亮巨大图鉴没有可购买目标时的回退。
+  ranch_giant_book_fallback: 'level',
   ranch_coop_animal: 0,
   ranch_shed_animal: 0,
   // 背包幼崽放养优先顺序，空数组表示不干预（按等级从高到低）。
@@ -1322,22 +1324,30 @@ export function isRanchActionActive(key: string, state: Record<string, unknown> 
 }
 
 /**
- * 「指定动物」何时真正生效：策略直接选 preferred，或按背包库存缺货后回退到 preferred。
- * 与 core/src/services/ranch/automation.ts 的 selectAnimal 一致，其余情况下窝/棚指定项不参与选品。
+ * 「指定动物」何时真正生效：策略直接选 preferred，或按背包库存/巨大图鉴目标缺货后回退到 preferred。
+ * 与 core/src/services/ranch/giant-book-target.ts 的策略解析一致，其余情况下窝/棚指定项不参与选品。
  */
-export function ranchUsesPreferredAnimal(strategy: unknown, bagFallback: unknown) {
-  return strategy === 'preferred' || (strategy === 'bag_priority' && bagFallback === 'preferred')
+export function ranchUsesPreferredAnimal(strategy: unknown, bagFallback: unknown, giantBookFallback?: unknown) {
+  return strategy === 'preferred'
+    || (strategy === 'bag_priority' && bagFallback === 'preferred')
+    || (strategy === 'giant_book' && giantBookFallback === 'preferred')
 }
 
 export const RANCH_STRATEGY_OPTIONS: Array<{ value: string, label: string, desc: string }> = [
   { value: 'level', label: '按等级优先', desc: '优先养殖当前等级允许的最高档动物' },
   { value: 'preferred', label: '按指定动物', desc: '优先养殖窝/棚各自指定的动物' },
   { value: 'bag_priority', label: '按背包库存', desc: '优先放养背包里已有的幼崽' },
+  { value: 'giant_book', label: '自动点亮巨大图鉴', desc: '按巨大图鉴顺序补栏尚未达成“巨无霸”的动物，没有可购买目标时回退' },
 ]
 
 export const RANCH_BAG_FALLBACK_OPTIONS: Array<{ value: string, label: string, desc: string }> = [
   { value: 'level', label: '按等级优先', desc: '指定动物缺货时回退到等级优先' },
   { value: 'preferred', label: '按指定动物', desc: '指定动物缺货时不放养' },
+]
+
+export const RANCH_GIANT_BOOK_FALLBACK_OPTIONS: Array<{ value: string, label: string, desc: string }> = [
+  { value: 'level', label: '按等级优先', desc: '没有可购买的未点亮目标时回退到等级优先' },
+  { value: 'preferred', label: '按指定动物', desc: '没有可购买的未点亮目标时养殖窝/棚指定动物' },
 ]
 
 /**
