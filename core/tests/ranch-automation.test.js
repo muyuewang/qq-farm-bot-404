@@ -447,6 +447,28 @@ test('好友牧场总开关迁移与保存：旧配置有子动作则开启，�
     assert.equal(explicitOn.automation.ranch_friend_steal, false, '打开总开关不得顺手打开偷取');
 });
 
+test('好友牧场总开关在逐键补丁保存时不会被其它动作覆盖', () => {
+    const { DEFAULT_ACCOUNT_CONFIG, normalizeAccountConfig } = require('../dist/config/account-config-rules');
+
+    // 复现 /api/automation：整个 automation 对象按 Object.entries 逐键提交。
+    // 总开关后面的任意单键补丁都不得因缺省字段而把它重新推导成 false。
+    let persisted = normalizeAccountConfig({}, DEFAULT_ACCOUNT_CONFIG, 'stored');
+    const fullAutomation = { ...RANCH_AUTOMATION_DEFAULTS, ranch_friend_enabled: true };
+    let masterSaved = false;
+    for (const [key, value] of Object.entries(fullAutomation)) {
+        persisted = normalizeAccountConfig({ automation: { [key]: value } }, persisted, 'patch');
+        if (key === 'ranch_friend_enabled') masterSaved = true;
+        if (masterSaved) assert.equal(persisted.automation.ranch_friend_enabled, true, `逐键保存处理 ${key} 后总开关被意外关闭`);
+    }
+    assert.equal(persisted.automation.ranch_friend_steal, false, '总开关开启不应顺带打开任何好友子动作');
+
+    // 明确关闭总开关后，再单独更新好友子动作，也必须保持关闭并保留子动作配置。
+    persisted = normalizeAccountConfig({ automation: { ranch_friend_enabled: false } }, persisted, 'patch');
+    persisted = normalizeAccountConfig({ automation: { ranch_friend_steal: true } }, persisted, 'patch');
+    assert.equal(persisted.automation.ranch_friend_enabled, false, '单键更新子动作不得把明确关闭的总开关重新打开');
+    assert.equal(persisted.automation.ranch_friend_steal, true, '关闭总开关时仍应保留子动作配置');
+});
+
 test('好友牧场总开关关闭时不排巡查、不拜访，重新开启后保留的子动作恢复', async () => {
     const visits = [];
     const automation = {
