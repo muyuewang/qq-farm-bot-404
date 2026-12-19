@@ -10,11 +10,34 @@ function createRequestType() {
     };
 }
 
+// 2026-12-19 只读取证确认：GetGroup(2026121700) 的 children 里，2026121701 下发
+// qingmei_daily_seed（claimed / grant），2026121702 下发 qingmei_brew。
+function groupReply(claimed) {
+    return {
+        group: {
+            children: [
+                {
+                    activity: { activity_id: '2026121701', type: 4 },
+                    qingmei_daily_seed: {
+                        claimed,
+                        grant: { grant_id: '5', item: { item_id: '20017', count: '24' } },
+                    },
+                },
+                { activity: { activity_id: '2026121702', type: 12 }, qingmei_brew: {} },
+            ],
+        },
+    };
+}
+
+// 用真实 proto 编码同一结构的脱敏固定 hex：日种子子节点挂在 field 103（ba06）。
+const GROUP_REPLY_HEX = '0a3e0a0808e4d390c6071801121b0a0808e5d390c6071804ba060e0801120a08051a0608b19c01101812150a0808e6d390c607180ce20608180338904e50ed07';
+
 function createHarness(overrides = {}) {
     const calls = [];
     let replyQueue = [];
     const types = {
         QueryActivityRequest: createRequestType(),
+        GetGroupRequest: createRequestType(),
         ClaimQingMeiDailySeedRequest: createRequestType(),
         StartQingMeiBrewRequest: createRequestType(),
         ContinueQingMeiBrewRequest: createRequestType(),
@@ -25,6 +48,9 @@ function createHarness(overrides = {}) {
                 if (next !== undefined) return next;
                 return JSON.parse(buffer.toString('utf8'));
             },
+        },
+        GetGroupReply: {
+            decode: () => replyQueue.shift() || {},
         },
     };
     const shareCalls = [];
@@ -101,15 +127,7 @@ test('琼酿换万金读取 2026121702 状态并识别已领取种子', async ()
         },
         qingmei_quote: { round: 1, unit_price: '11000', total_gold: '44' },
     });
-    h.pushReply({
-        data: {
-            activity: { activity_id: '2026121701', name: Buffer.from('琼酿换万金', 'utf8') },
-            qingmei_daily_seed: {
-                claimed: true,
-                grant: { grant_id: '5', item: { item_id: '20017', count: '24' } },
-            },
-        },
-    });
+    h.pushReply(groupReply(true));
 
     const snapshot = await h.service.getCurrentQingMeiActivity();
     assert.equal(snapshot.activityId, '2026121702');
@@ -126,7 +144,10 @@ test('琼酿换万金读取 2026121702 状态并识别已领取种子', async ()
     assert.equal(snapshot.actions.continue.enabled, true);
     assert.equal(h.calls[0].service, 'gamepb.activitypb.ActivityService');
     assert.deepEqual(h.calls[0].body, { activity_id: '2026121702', operate_type: 7 });
-    assert.deepEqual(h.calls[1].body, { activity_id: '2026121701', operate_type: 7 });
+    assert.equal(h.calls[1].method, 'GetGroup');
+    assert.deepEqual(h.calls[1].body, { group_id: '2026121700' });
+    // 不再对日种子活动发未经证实的 Operate(type=7) 查询（它会回 1034004）。
+    assert.equal(h.calls.some(call => call.body.activity_id === '2026121701' && call.body.operate_type === 7), false);
 });
 
 test('琼酿换万金领种子使用 2026121701 / grant_id=5，出售使用分享 32/216 与 1.5 倍模式', async () => {
@@ -171,12 +192,7 @@ test('未领取账号读取日种子活动回包，不被主活动 field_22 误�
             qingmei_brew: {},
         },
     });
-    h.pushReply({
-        data: {
-            activity: { activity_id: '2026121701' },
-            qingmei_daily_seed: { claimed: false, grant: { grant_id: '5', item: { item_id: '20017', count: '24' } } },
-        },
-    });
+    h.pushReply(groupReply(false));
     const next = await h.service.getCurrentQingMeiActivity();
     assert.equal(next.dailySeed.claimed, false);
     assert.equal(next.actions.claimSeed.enabled, true);
@@ -202,12 +218,7 @@ test('领取成功后当日内按账号记住已领取，日种子查询回 fals
             qingmei_brew: {},
         },
     });
-    h.pushReply({
-        data: {
-            activity: { activity_id: '2026121701' },
-            qingmei_daily_seed: { claimed: false, grant: { grant_id: '5', item: { item_id: '20017', count: '24' } } },
-        },
-    });
+    h.pushReply(groupReply(false));
     const next = await h.service.getCurrentQingMeiActivity();
     assert.equal(next.dailySeed.claimed, true);
     assert.equal(next.actions.claimSeed.enabled, false);
@@ -217,12 +228,7 @@ test('领取成功后当日内按账号记住已领取，日种子查询回 fals
     h.pushReply({
         data: { activity: { activity_id: '2026121702', field_21: '24', field_22: '1' }, qingmei_brew: {} },
     });
-    h.pushReply({
-        data: {
-            activity: { activity_id: '2026121701' },
-            qingmei_daily_seed: { claimed: false, grant: { grant_id: '5', item: { item_id: '20017', count: '24' } } },
-        },
-    });
+    h.pushReply(groupReply(false));
     const other = await h.service.getCurrentQingMeiActivity();
     assert.equal(other.dailySeed.claimed, false);
     assert.equal(other.actions.claimSeed.enabled, true);
@@ -261,13 +267,66 @@ test('服务端返回重复领取 1034014 时回包快照与后续查询都显�
     h.pushReply({
         data: { activity: { activity_id: '2026121702', field_21: '24', field_22: '1' }, qingmei_brew: {} },
     });
-    h.pushReply({
-        data: {
-            activity: { activity_id: '2026121701' },
-            qingmei_daily_seed: { claimed: false, grant: { grant_id: '5', item: { item_id: '20017', count: '24' } } },
-        },
-    });
+    h.pushReply(groupReply(false));
     const next = await h.service.getCurrentQingMeiActivity();
     assert.equal(next.dailySeed.claimed, true);
     assert.equal(next.actions.claimSeed.enabled, false);
+});
+
+test('GetGroup 读取失败时按未领取展示，不再回退到日种子活动的 Operate 查询', async () => {
+    const calls = [];
+    const h = createHarness({
+        sendMsgAsync: async (service, method, body) => {
+            calls.push({ service, method, body: JSON.parse(body.toString('utf8')) });
+            if (method === 'GetGroup') throw new Error('网关请求失败');
+            return { body: Buffer.from('{}') };
+        },
+    });
+    h.pushReply({
+        data: { activity: { activity_id: '2026121702', field_21: '24', field_22: '1' }, qingmei_brew: {} },
+    });
+    const next = await h.service.getCurrentQingMeiActivity();
+    assert.equal(next.dailySeed.claimed, false);
+    assert.equal(next.actions.claimSeed.enabled, true);
+    assert.deepEqual(calls.map(call => call.method), ['Operate', 'GetGroup']);
+    assert.equal(calls.some(call => call.body.activity_id === '2026121701' && call.body.operate_type === 7), false);
+});
+
+test('GetGroup 回包缺少日种子子节点时按未领取展示', async () => {
+    const h = createHarness();
+    h.pushReply({
+        data: { activity: { activity_id: '2026121702', field_21: '24', field_22: '1' }, qingmei_brew: {} },
+    });
+    h.pushReply({
+        group: { children: [{ activity: { activity_id: '2026121702', type: 12 }, qingmei_brew: {} }] },
+    });
+    const next = await h.service.getCurrentQingMeiActivity();
+    assert.equal(next.dailySeed.claimed, false);
+    assert.equal(next.dailySeed.grantId, '5');
+    assert.equal(next.dailySeed.reward.itemId, '20017');
+    assert.equal(next.dailySeed.reward.count, '24');
+    assert.equal(next.actions.claimSeed.enabled, true);
+});
+
+test('固定 hex 回归：GetGroupReply 子节点 field 103 下发已领取的日种子', () => {
+    const path = require('node:path');
+    const protobuf = require('protobufjs');
+    const root = new protobuf.Root();
+    root.loadSync(
+        ['corepb.proto', 'autumn-activities.proto', 'milk-tea.proto', 'pet-diary.proto', 'activitypb.proto']
+            .map(name => path.join(__dirname, '../src/proto', name)),
+        { keepCase: true },
+    );
+    const GetGroupReply = root.lookupType('gamepb.activitypb.GetGroupReply');
+    const decoded = GetGroupReply.toObject(
+        GetGroupReply.decode(Buffer.from(GROUP_REPLY_HEX, 'hex')),
+        { longs: String, bytes: String, defaults: false },
+    );
+    const daily = decoded.group.children.find(child => child.activity.activity_id === '2026121701');
+    assert.equal(daily.activity.type, '4');
+    assert.equal(daily.qingmei_daily_seed.claimed, true);
+    assert.equal(daily.qingmei_daily_seed.grant.grant_id, '5');
+    assert.equal(daily.qingmei_daily_seed.grant.item.item_id, '20017');
+    assert.equal(daily.qingmei_daily_seed.grant.item.count, '24');
+    assert.match(GROUP_REPLY_HEX, /ba060e/); // field 103, len 14
 });
