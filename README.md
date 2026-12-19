@@ -379,6 +379,7 @@ pnpm -C core exec tsx ../tools/audit-capture-compatibility.js <capture-dir>
 - [配置存储、迁移与缓存](docs/config-storage.md)
 - [好友牧场总开关持久化修复](docs/ranch-friend-master-persist-fix.md)
 - [2026-10-22 游戏版本与资源对齐](docs/game-update-20261022.md)
+- [扫码登录后启动窗口误报 500 修复](docs/login-startup-500-fix.md)
 - [雨落成诗活动协议与实现](docs/weather-activity.md)
 - [神秘商人、游戏商城与购买协议](docs/shop-protocols.md)
 - [好友宠物缓存与每日同步](docs/friend-pet-cache.md)

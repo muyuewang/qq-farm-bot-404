@@ -55,9 +55,23 @@ function getAccountIds(ctx: AdminContext): string[] {
     return getAccountList(ctx).map((account: any) => String(account.id || '')).filter(Boolean);
 }
 
+// 启动/停号过程中 Worker 尚未就绪、连接正在切换都属于预期状态，不能按内部错误返回 500；
+// 否则前端会在扫码登录后的启动窗口里误报“服务器错误 500”，并把正常启动显示成失败。
+const SOFT_RUNTIME_ERRORS = [
+    '账号未运行',
+    '账号未连接',
+    '账号已离线',
+    '账号连接已断开',
+    '连接未打开',
+    '账号尚未登录',
+];
+
 const isSoftRuntimeError = (err: any): boolean => {
-    const message = String(typeof err === 'string' ? err : err?.message || '');
-    return message === '账号未运行' || message === 'API Timeout';
+    const message = String(typeof err === 'string' ? err : err?.message || '').trim();
+    if (message === 'API Timeout' || message === 'Request Timeout') return true;
+    return SOFT_RUNTIME_ERRORS.some(prefix => message === prefix
+        || message.startsWith(`${prefix}:`)
+        || message.startsWith(`${prefix} `));
 };
 
 function isGatewayProtocolError(err: any): boolean {
