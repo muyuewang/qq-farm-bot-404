@@ -32,6 +32,10 @@ export interface QingmeiIngredient extends QingmeiItem {
   key: string
   mutantTypes: string[]
   mutantTypeNames: string[]
+  /** 琼酿活动内单个黑布林的折算金豆单价（1 或 2，来自后端变异效果估价）。 */
+  qingmeiUnitGold: number
+  /** 变异次数（官方选择界面金色徽标显示的数字）。 */
+  qingmeiMutantCount: number
 }
 
 export interface QingmeiQuote {
@@ -39,6 +43,33 @@ export interface QingmeiQuote {
   unitPrice: string
   totalGold: string
   doubled: boolean
+}
+
+/** 特惠商城（slot 5）黑布林礼包实时目录项；kind=coupon 点券礼包（每日限购）/ diamond 钻石礼包（永久限购）。 */
+export interface QingmeiMallOffer {
+  goodsId: string
+  kind: 'coupon' | 'diamond'
+  name: string
+  rewards: QingmeiItem[]
+  price: {
+    id: string
+    name: string
+    count: string
+    balance: string | null
+  }
+  limit: {
+    type: number
+    typeName: string
+    bought: number
+    max: number
+    remaining: number
+  } | null
+  purchasable: boolean
+  purchaseStatus: string
+  unavailableReason: string
+  discountText: string
+  isDiscounted: boolean
+  discountEndTime: number
 }
 
 export interface QingmeiActivity {
@@ -63,12 +94,17 @@ export interface QingmeiActivity {
   finished: boolean
   quotePrices: string[]
   quoteTotals: string[]
+  /** 真实首轮报价倍率（quote_prices[0]/base_price）；未开始酿造时为 null。 */
+  quoteRate: number | null
   quote: QingmeiQuote | null
   dailySeed: {
     claimed: boolean
     grantId: string
     reward: QingmeiItem
   }
+  /** 特惠商城里奖励含黑布林种子的礼包（点券/钻石）；目录读取失败时为空数组 */
+  mallOffers: QingmeiMallOffer[]
+  mallError: string
   actions: {
     claimSeed: QingmeiAction
     start: QingmeiAction
@@ -115,6 +151,41 @@ function normalizeAction(value: unknown): QingmeiAction {
   const action = record(value)
   return { enabled: bool(action.enabled), available: bool(action.available) }
 }
+function normalizeMallOffer(value: unknown): QingmeiMallOffer | null {
+  const raw = record(value)
+  const kind = text(raw.kind)
+  if (kind !== 'coupon' && kind !== 'diamond')
+    return null
+  const price = record(raw.price)
+  const limitRaw = raw.limit && typeof raw.limit === 'object' ? record(raw.limit) : null
+  return {
+    goodsId: text(raw.goodsId, raw.goods_id),
+    kind,
+    name: text(raw.name),
+    rewards: list(raw.rewards).map(item => normalizeItem(item)),
+    price: {
+      id: text(price.id),
+      name: text(price.name),
+      count: text(price.count, '0'),
+      balance: price.balance === null || price.balance === undefined ? null : text(price.balance),
+    },
+    limit: limitRaw
+      ? {
+          type: num(limitRaw.type),
+          typeName: text(limitRaw.typeName),
+          bought: num(limitRaw.bought),
+          max: num(limitRaw.max),
+          remaining: num(limitRaw.remaining),
+        }
+      : null,
+    purchasable: bool(raw.purchasable),
+    purchaseStatus: text(raw.purchaseStatus),
+    unavailableReason: text(raw.unavailableReason),
+    discountText: text(raw.discountText),
+    isDiscounted: bool(raw.isDiscounted),
+    discountEndTime: num(raw.discountEndTime),
+  }
+}
 function normalizeActivity(value: unknown): QingmeiActivity | null {
   const raw = record(value)
   if (!Object.keys(raw).length) return null
@@ -138,6 +209,8 @@ function normalizeActivity(value: unknown): QingmeiActivity | null {
         key: text(item.key) || `${uid}:${strings(item.mutantTypes).join(',')}`,
         mutantTypes: strings(item.mutantTypes),
         mutantTypeNames: strings(item.mutantTypeNames),
+        qingmeiUnitGold: Math.max(1, num(item.qingMeiUnitGold ?? item.qingmeiUnitGold) || 1),
+        qingmeiMutantCount: num(item.qingMeiMutantCount ?? item.qingmeiMutantCount),
       }
     }),
     balance: raw.balance === null || raw.balance === undefined ? null : text(raw.balance),
@@ -153,6 +226,7 @@ function normalizeActivity(value: unknown): QingmeiActivity | null {
     finished: bool(raw.finished),
     quotePrices: strings(raw.quotePrices),
     quoteTotals: strings(raw.quoteTotals),
+    quoteRate: raw.quoteRate === null || raw.quoteRate === undefined ? null : num(raw.quoteRate),
     quote: quote ? {
       round: num(quote.round),
       unitPrice: text(quote.unitPrice, '0'),
@@ -164,6 +238,8 @@ function normalizeActivity(value: unknown): QingmeiActivity | null {
       grantId: text(dailySeed.grantId, '5'),
       reward: normalizeItem(dailySeed.reward),
     },
+    mallOffers: list(raw.mallOffers).map(normalizeMallOffer).filter(Boolean) as QingmeiMallOffer[],
+    mallError: text(raw.mallError),
     actions: {
       claimSeed: normalizeAction(actions.claimSeed),
       start: normalizeAction(actions.start),
@@ -272,6 +348,10 @@ export const useQingmeiStore = defineStore('qingmei', () => {
   async function settleBrew(id: string) {
     return operate('settle', 'brew/settle', {}, id)
   }
+  /** 购买特惠商城黑布林礼包：kind=coupon 点券礼包（每日限购）/ diamond 钻石礼包（永久限购）。 */
+  async function purchaseMallOffer(kind: 'coupon' | 'diamond', id: string) {
+    return operate(kind === 'coupon' ? 'buy_coupon' : 'buy_diamond', 'mall/purchase', { kind }, id)
+  }
 
-  return { state, loading, pending, error, load, claimSeed, startBrew, continueBrew, settleBrew, clear }
+  return { state, loading, pending, error, load, claimSeed, startBrew, continueBrew, settleBrew, purchaseMallOffer, clear }
 })

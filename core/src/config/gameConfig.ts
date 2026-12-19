@@ -884,6 +884,12 @@ function getMutantEffectsByIds(ids: Array<number | string> | undefined | null): 
     return result;
 }
 
+/** 返回原始 MutantEffect 配置行（含 actions 等 DTO 未透出的字段），供活动估价等场景使用。 */
+function getMutantEffectRaw(id: number | string): MutantEffectItem | undefined {
+    const numeric = Number(id) || 0;
+    return numeric > 0 ? mutantEffectMap.get(numeric) : undefined;
+}
+
 function getMutantTypeNames(ids: Array<number | string> | undefined | null): string[] {
     return getMutantEffectsByIds(ids).map(effect => effect.name);
 }
@@ -1010,6 +1016,7 @@ module.exports = {
     getAllLandConfigs,
     getMutantEffectById,
     getMutantEffectsByIds,
+    getMutantEffectRaw,
     getMutantTypeNames,
     getIllustratedTypeByParam,
     getIllustratedSortByParam,

@@ -405,6 +405,9 @@ export class WorkerApiDispatcher {
                 case 'claimQingMeiDailySeed':
                     result = await require('../services/activity-center').claimQingMeiDailySeed();
                     break;
+                case 'purchaseQingMeiMallOffer':
+                    result = await require('../services/activity-center').purchaseQingMeiMallOffer(args[0]);
+                    break;
                 case 'startQingMeiBrew':
                     result = await require('../services/activity-center').startQingMeiBrew(args[0]);
                     break;

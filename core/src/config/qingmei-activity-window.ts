@@ -16,6 +16,8 @@ export function isQingMeiActivityActive(nowSec = Date.now() / 1000): boolean {
 const QINGMEI_AUTOMATION_SWITCHES = [
     'qingmei_auto_claim_seed',
     'qingmei_auto_brew_sell',
+    'qingmei_auto_buy_coupon',
+    'qingmei_auto_buy_diamond',
 ] as const;
 
 /** 活动结束后把该活动的持久化开关全部归一化为关闭，防止历史配置再次拉起定时任务。 */

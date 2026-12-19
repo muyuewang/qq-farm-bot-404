@@ -19,7 +19,6 @@ const rootKeys = [
   'goldenBugRoundLimit',
   'stealDelaySeconds',
   'stealMatureDelayMinutes',
-  'stealBlacklist',
 ]
 
 const automationKeys = [

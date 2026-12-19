@@ -701,6 +701,7 @@ async function runQingMeiTick(): Promise<void> {
         const {
             getCurrentQingMeiActivity,
             claimQingMeiDailySeed,
+            purchaseQingMeiMallOffer,
             startQingMeiBrew,
             continueQingMeiBrew,
             settleQingMeiBrew,
@@ -709,6 +710,7 @@ async function runQingMeiTick(): Promise<void> {
         qingMeiAutomation = createQingMeiAutomation({
             getActivity: getCurrentQingMeiActivity,
             claimSeed: claimQingMeiDailySeed,
+            purchaseMallOffer: (kind: 'coupon' | 'diamond') => purchaseQingMeiMallOffer(kind),
             startBrew: (ingredients: Array<{ uid: string, count: number }>) => startQingMeiBrew(ingredients),
             continueBrew: continueQingMeiBrew,
             settleBrew: settleQingMeiBrew,
@@ -720,6 +722,8 @@ async function runQingMeiTick(): Promise<void> {
         await qingMeiAutomation.runQingMeiAutomation({
             claimSeed: automation.qingmei_auto_claim_seed === true,
             brewSell: automation.qingmei_auto_brew_sell === true,
+            buyCoupon: automation.qingmei_auto_buy_coupon === true,
+            buyDiamond: automation.qingmei_auto_buy_diamond === true,
         });
     } catch (e: any) {
         log('活动', `琼酿换万金自动任务失败: ${e.message}`, {
