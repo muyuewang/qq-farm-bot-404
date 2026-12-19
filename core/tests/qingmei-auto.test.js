@@ -94,20 +94,40 @@ function harness({ state, settleError } = {}) {
 }
 
 test('琼酿换万金自动化开关默认开启，配置归一化与定时参数正确', () => {
-    assert.deepEqual([...QINGMEI_AUTOMATION_KEYS], ['qingmei_auto_claim_seed', 'qingmei_auto_brew_sell']);
+    assert.deepEqual([...QINGMEI_AUTOMATION_KEYS], [
+        'qingmei_auto_claim_seed',
+        'qingmei_auto_brew_sell',
+        'qingmei_auto_buy_coupon',
+        'qingmei_auto_buy_diamond',
+    ]);
     for (const key of QINGMEI_AUTOMATION_KEYS) {
         assert.equal(ALLOWED_AUTOMATION_KEYS.has(key), true, `${key} 应在白名单里`);
-        assert.equal(DEFAULT_ACCOUNT_CONFIG.automation[key], true, `${key} 默认开`);
+        // 领种子/酿造是免费收益，默认开；点券与钻石购买是付费动作，默认关。
+        assert.equal(DEFAULT_ACCOUNT_CONFIG.automation[key], key !== 'qingmei_auto_buy_coupon' && key !== 'qingmei_auto_buy_diamond', `${key} 默认值不对`);
     }
     const saved = normalizeAccountConfig({
-        automation: { qingmei_auto_claim_seed: false, qingmei_auto_brew_sell: 'yes' },
+        automation: {
+            qingmei_auto_claim_seed: false,
+            qingmei_auto_brew_sell: 'yes',
+            qingmei_auto_buy_coupon: true,
+            qingmei_auto_buy_diamond: true,
+        },
     }, { automation: DEFAULT_ACCOUNT_CONFIG.automation }).automation;
     assert.equal(saved.qingmei_auto_claim_seed, false);
     assert.equal(saved.qingmei_auto_brew_sell, true);
+    assert.equal(saved.qingmei_auto_buy_coupon, true);
+    assert.equal(saved.qingmei_auto_buy_diamond, true);
     assert.equal(QINGMEI_CHECK_INTERVAL_MS, 10 * 60 * 1000);
     assert.equal(isQingMeiAutomationEnabled({ qingmei_auto_claim_seed: true }), true);
     assert.equal(isQingMeiAutomationEnabled({ qingmei_auto_brew_sell: true }), true);
-    assert.equal(isQingMeiAutomationEnabled({ qingmei_auto_claim_seed: false, qingmei_auto_brew_sell: false }), false);
+    assert.equal(isQingMeiAutomationEnabled({ qingmei_auto_buy_coupon: true }), true);
+    assert.equal(isQingMeiAutomationEnabled({ qingmei_auto_buy_diamond: true }), true);
+    assert.equal(isQingMeiAutomationEnabled({
+        qingmei_auto_claim_seed: false,
+        qingmei_auto_brew_sell: false,
+        qingmei_auto_buy_coupon: false,
+        qingmei_auto_buy_diamond: false,
+    }), false);
 });
 
 test('两开关全关时只发查询，不领种子也不酿造', async () => {
@@ -222,4 +242,3 @@ test('写操作失败即中止本轮，不盲目重试，并记错误日志', as
     assert.ok(h.errorLogs()[0].message.includes('酿造出售失败'));
     assert.ok(QINGMEI_TASK_SPACER_MS > 0);
 });
-

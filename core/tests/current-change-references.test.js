@@ -255,6 +255,13 @@ const CHANGED_PATHS = [
   'web/src/components/ranch/RanchIllustratedPanel.vue',
   'web/src/components/shop/RareShopPanel.vue',
   'web/src/stores/ranch.ts',
+  // 琼酿换万金：特惠商城礼包购买、变异单价/预计可卖、批量同步排除不偷名单
+  'core/src/config/gameConfig.ts',
+  'core/src/controllers/admin/activity-center/qingmei-routes.ts',
+  'core/tests/qingmei-auto.test.js',
+  'core/tests/qingmei-mall-offer.test.js',
+  'stop.bat',
+  'web/src/utils/bulk-account-settings.mjs',
 ];
 
 test('本次改动路径清单非空且无重复', () => {

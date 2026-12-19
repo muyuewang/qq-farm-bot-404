@@ -578,9 +578,11 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
             skip('invite-no-list', '已开启自动邀请同游，但白名单为空（不会邀请任何人）');
         } else if (!isTraveling(state)) {
             skip('invite-not-traveling', '当前没有宠物犬在旅行，暂无同游邀请窗口');
-        } else if (joinedCompanion) {
-            // 刚接受别人的邀请=自己成了同行方，这一趟不该再拉第三个人
-            skip('invite-joined', '本轮刚接受好友的同游邀请，不再邀请其他人');
+        } else if (joinedCompanion || number(state?.invites?.companionCount) > 0) {
+            // 已有同行者：本轮刚接受别人的邀请，或本趟行程服务端已下发 companionCount > 0。
+            // 只看 joinedCompanion 不够——那是本轮临时变量，上一轮接受的人这轮会漏判，
+            // 于是继续去读名单、撞网关限流，白报一条「本轮不邀请」。以服务端下发为准。
+            skip('invite-joined', '本趟行程已有同行者，不再邀请其他人');
         } else if (state?.invites?.inviteOpen !== true) {
             skip('invite-closed', '同游邀请窗口未开启（出发已超过 60 分钟或已归来）');
         } else {

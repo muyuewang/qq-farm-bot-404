@@ -104,6 +104,10 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         qingmei_auto_claim_seed: true,
         /** 琼酿换万金：自动酿造并分享出售 */
         qingmei_auto_brew_sell: true,
+        /** 琼酿换万金：自动用点券买特惠商城每日限购黑布林礼包（涉及付费货币，默认关） */
+        qingmei_auto_buy_coupon: false,
+        /** 琼酿换万金：自动用钻石买特惠商城永久限购黑布林礼包（涉及付费货币，默认关） */
+        qingmei_auto_buy_diamond: false,
     },
     plantingStrategy: 'max_exp',
     prioritize2x2Crops: false,

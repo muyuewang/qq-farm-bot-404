@@ -138,7 +138,7 @@ const activityKeys = computed(() => [
   ...(showChuanshuActivity.value
     ? ['travel_auto_enabled', 'travel_auto_claim_letter', 'travel_auto_claim_settle', 'travel_auto_claim_pass', 'travel_auto_claim_initial', 'travel_auto_claim_card', 'travel_auto_claim_book_progress', 'travel_auto_activate_collection', 'travel_auto_claim_collection_score', 'travel_auto_invite', 'travel_auto_accept_invite', 'travel_auto_buy_food', 'travel_auto_guard_swap']
     : []),
-  ...(showQingMeiActivity.value ? ['qingmei_auto_claim_seed', 'qingmei_auto_brew_sell'] : []),
+  ...(showQingMeiActivity.value ? ['qingmei_auto_claim_seed', 'qingmei_auto_brew_sell', 'qingmei_auto_buy_coupon', 'qingmei_auto_buy_diamond'] : []),
   ...(showMilkTeaActivity.value ? ['mall_coupon_gift_buy', 'milk_tea_cashier', 'milk_tea_wages', 'milk_tea_share_daily', 'milk_tea_share_rewards', 'milk_tea_fund_rewards'] : []),
   ...(showMilkTeaBusiness.value ? ['milk_tea_upgrade', 'milk_tea_craft', 'milk_tea_boost', 'milk_tea_hire', 'milk_tea_seed_buy'] : []),
   ...(showRainPoemActivity.value
@@ -236,7 +236,7 @@ function summaryTags(key: ModuleKey) {
     automation.value.automation.pet_auto_feed && `宠物看护 ${automation.value.automation.pet_auto_feed_target_days || 3} 天`,
     automation.value.automation.star_solar_claim && '节令小札',
     showChuanshuActivity.value && automation.value.automation.travel_auto_enabled && '川蜀纪行·宠物旅行',
-    showQingMeiActivity.value && (automation.value.automation.qingmei_auto_claim_seed || automation.value.automation.qingmei_auto_brew_sell) && '琼酿换万金',
+    showQingMeiActivity.value && (automation.value.automation.qingmei_auto_claim_seed || automation.value.automation.qingmei_auto_brew_sell || automation.value.automation.qingmei_auto_buy_coupon || automation.value.automation.qingmei_auto_buy_diamond) && '琼酿换万金',
     SHOW_STAR_ACTIVITY && starFestivalEnabled.value && '心许千灯星垂野',
     SHOW_QIXI_ACTIVITY && qixiActivityEnabled.value && '鹊桥寄情',
     showRainPoemActivity.value && rainPoemActivityEnabled.value && '雨落成诗',
@@ -1066,7 +1066,12 @@ watch(() => props.currentAccountId, loadQixiFriends)
                 <div class="grid gap-3 sm:grid-cols-2">
                   <BaseSwitch v-model="automation.automation.qingmei_auto_claim_seed" label="自动领取每日黑布林种子" />
                   <BaseSwitch v-model="automation.automation.qingmei_auto_brew_sell" label="自动酿造并分享出售" />
+                  <BaseSwitch v-model="automation.automation.qingmei_auto_buy_coupon" label="自动用点券购买每日限购黑布林礼包" />
+                  <BaseSwitch v-model="automation.automation.qingmei_auto_buy_diamond" label="自动用钻石购买永久限购黑布林礼包" />
                 </div>
+                <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                  特惠商城活动礼包：点券礼包每份 60 点券（每日限购 1 次）、钻石礼包每份 60 钻石（永久限购 6 次），每份含黑布林种子 ×12。两项都会消耗付费货币，默认关闭；只购买实时目录显示可购且限购未满的礼包，价格、余额与限购以后端实时校验为准，失败当天不再重试，活动结束后自动关闭。
+                </p>
               </section>
 
               <section v-if="showChuanshuActivity" class="border border-gray-100 rounded-lg p-4 space-y-3 dark:border-gray-700">
