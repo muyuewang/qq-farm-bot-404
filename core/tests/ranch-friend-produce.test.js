@@ -1,5 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '../..');
 
 /**
  * 好友牧场「一键帮忙生产」（上游 PR#185）。
@@ -11,12 +15,13 @@ const assert = require('node:assert/strict');
  */
 const HOST_GID = '88001';
 
-function loadFriends({ ranches = defaultRanches(), reply = null } = {}) {
+function loadFriends({ ranches = defaultRanches(), reply = null, leaveError = null, gatewayLoad = { heartbeatMisses: 0 } } = {}) {
     const mock = (name, exports) => {
         const id = require.resolve(`../dist/${name}`);
         require.cache[id] = { id, filename: id, loaded: true, exports };
     };
     const sent = [];
+    const invalidations = [];
     const makeError = (code, message) => Object.assign(new Error(message), { code });
     const quantity = value => (value === undefined || value === null || value === '' ? 0 : Number(value));
 
@@ -25,7 +30,10 @@ function loadFriends({ ranches = defaultRanches(), reply = null } = {}) {
         rpc: async (route, payload) => {
             sent.push({ route, payload });
             if (route === 'enterFriend') return { basic: { gid: payload.host_gid, name: '好友甲' }, homestead_cells: { facilities: [] } };
-            if (route === 'leaveFriend') return {};
+            if (route === 'leaveFriend') {
+                if (leaveError) throw leaveError;
+                return {};
+            }
             if (route === 'animals') return { ranches };
             return reply ?? {
                 remaining_times: 0,
@@ -37,12 +45,14 @@ function loadFriends({ ranches = defaultRanches(), reply = null } = {}) {
             };
         },
     });
-    // 保留真实 network 的其余导出（getWs 等），只替换本测试关心的两项。
+    // 保留真实 network 的其余导出（getWs 等），只替换本测试关心的几项。
     const realNetwork = require('../dist/utils/network');
     mock('utils/network', {
         ...realNetwork,
         getUserState: () => ({ gid: '99001' }),
         networkEvents: { emit: () => {} },
+        getGatewayLoad: () => gatewayLoad,
+        invalidateGameScene: reason => invalidations.push(reason),
     });
     mock('services/ranch/model', {
         error: makeError,
@@ -66,7 +76,7 @@ function loadFriends({ ranches = defaultRanches(), reply = null } = {}) {
 
     const id = require.resolve('../dist/services/ranch/friends');
     delete require.cache[id];
-    return { friends: require(id), sent };
+    return { friends: require(id), sent, invalidations };
 }
 
 function defaultRanches() {
@@ -148,4 +158,31 @@ test('帮忙生产：好友没有就绪动物时跳过并给出可理解的提�
     assert.equal(result.notice, '好友当前没有可帮生产的动物');
     assert.equal(result.refreshRequired, true);
     assert.equal(sent.filter(row => row.route === 'produce').length, 0, '没有可帮的动物时不能发写请求');
+});
+
+test('离场失败统一走瞬时网关错误分流，只有明确错误才失效会话', () => {
+    const source = fs.readFileSync(path.join(ROOT, 'core/src/services/ranch/friends.ts'), 'utf8');
+    assert.match(source, /isTransientGatewayError\(error, network\.getGatewayLoad\?\.\(\)\)/);
+    assert.match(source, /if \(!transient\) network\.invalidateGameScene\(/);
+});
+
+test('离开好友牧场超时不得销毁会话，判死交给心跳策略', async () => {
+    const { friends, sent, invalidations } = loadFriends({
+        leaveError: new Error('请求超时: RanchLeaveHomestead (stage=pending, pending=2, queued=0)'),
+    });
+    const result = await friends.withFriendVisit(HOST_GID, async () => ({ ok: true }));
+    assert.equal(result.refreshRequired, true);
+    assert.equal(result.sceneRestored, false);
+    assert.doesNotMatch(result.notice, /重新登录/);
+    assert.equal(sent.filter(row => row.route === 'leaveFriend').length, 1);
+    assert.deepEqual(invalidations, [], '网关静默导致的离场超时不能提前 invalidateGameScene');
+});
+
+test('离开好友牧场遇到明确的服务端错误仍需失效会话', async () => {
+    const { friends, invalidations } = loadFriends({
+        leaveError: Object.assign(new Error('gamepb.visitpb.VisitService.LeaveHomestead 错误: code=1'), { name: 'GatewayError' }),
+    });
+    const result = await friends.withFriendVisit(HOST_GID, async () => ({ ok: true }));
+    assert.equal(result.refreshRequired, true);
+    assert.equal(invalidations.length, 1);
 });

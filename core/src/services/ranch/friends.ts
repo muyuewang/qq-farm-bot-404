@@ -9,6 +9,7 @@ const reservations = require('./operation-state');
 const { recordOperation } = require('../stats');
 const { getAmbientSendContext, runWithSendContext } = require('./context');
 const { getServerTimeSec, logWarn } = require('../../utils/utils');
+const { isTransientGatewayError } = require('../../utils/low-priority-gate');
 
 // 每个账号 Worker 只记住「服务端确认已经用完」的次数，按游戏日（北京时间）自然失效。
 // 这样当天不必反复查询 opTimes，也不会因为本地缓存把次数永久判死。
@@ -63,9 +64,17 @@ async function withFriendVisit(hostGid: unknown, run: (entry: any, host: string)
                 try {
                     await runWithSendContext({ check: () => null, onSent: () => {} }, () => rpc('leaveFriend', { host_gid: host }));
                 } catch (error: any) {
-                    logWarn('牧场', `离开好友牧场失败：${error.message}`, { module: 'ranch', event: 'ranch_friend_leave' });
-                    network.invalidateGameScene('好友牧场离场未确认，需要重新登录');
-                    if (result) Object.assign(result, { sceneRestored: false, refreshRequired: true, notice: '好友牧场离场未确认，账号需重新登录；请核对操作结果' });
+                    // 离场超时通常只是网关无回包，不能越过心跳判死窗口直接销毁会话。
+                    const transient = isTransientGatewayError(error, network.getGatewayLoad?.());
+                    logWarn('牧场', `离开好友牧场失败：${error.message}`, { module: 'ranch', event: 'ranch_friend_leave', transient });
+                    if (!transient) network.invalidateGameScene('好友牧场离场未确认，需要重新登录');
+                    if (result) Object.assign(result, {
+                        sceneRestored: false,
+                        refreshRequired: true,
+                        notice: transient
+                            ? '好友牧场离场未确认，网关暂时无回包；请刷新核对操作结果'
+                            : '好友牧场离场未确认，账号需重新登录；请核对操作结果',
+                    });
                 }
             }
         }
