@@ -14,6 +14,10 @@ const BUY_COOLDOWN_MS: number = 10 * 60 * 1000;
 const MAX_ROUNDS: number = 100;
 const BUY_PER_ROUND: number = 10;
 const FREE_GIFTS_DAILY_KEY: string = 'mall_free_gifts';
+// 只读商城分页探测时，不开放的分页会回 1031002「商品不可购买」；
+// 调用方（如宠物看护扫描 DOG_FOOD_MALL_SLOTS）本就按「跳过该分页」处理，
+// 登记为预期错误码避免每轮在日志里打一条原始协议告警。
+const MALL_GOODS_NOT_PURCHASABLE_CODE: number = 1031002;
 
 let lastBuyAt: number = 0;
 let buyDoneDateKey: string = '';
@@ -29,7 +33,12 @@ async function getMallListBySlotType(slotType: number = 1, subSlotType: number =
         is_manual_open: Number(subSlotType) === 1,
         global_scene_id: 1,
     })).finish();
-    const { body: replyBody } = await sendMsgAsync('gamepb.mallpb.MallService', 'GetMallListBySlotType', body);
+    const { body: replyBody } = await sendMsgAsync(
+        'gamepb.mallpb.MallService',
+        'GetMallListBySlotType',
+        body,
+        { expectedErrorCodes: [MALL_GOODS_NOT_PURCHASABLE_CODE] },
+    );
     return types.GetMallListBySlotTypeResponse.decode(replyBody);
 }
 
