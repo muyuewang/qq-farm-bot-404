@@ -87,6 +87,21 @@ function isGatewayYieldError(error: any): boolean {
         || message.includes('尚未登录');
 }
 
+/**
+ * 场景恢复/离场失败是否只是「网关状态不确定」，而不是服务端明确拒绝了场景操作。
+ *
+ * 请求超时（stage=pending）、让路、队列满、连接未打开都只说明这条连接当时没收到回包，
+ * 不代表场景状态错误；心跳已漏拍时更是连接整体静默。这类情况必须把判死权留给
+ * keepalive-policy 的 MAX_HEARTBEAT_MISSES，否则 20s 的默认请求超时会在 miss 2/5
+ * 时就通过 invalidateGameScene 提前销毁会话（2026-12-19 掉线复盘）。
+ */
+function isTransientGatewayError(error: any, load: GatewayLoadLike | null | undefined = null): boolean {
+    if (Number(load?.heartbeatMisses) > 0) return true;
+    if (isGatewayYieldError(error)) return true;
+    const message = String((error && error.message) || error || '');
+    return message.includes('请求超时:') || message.includes('stage=pending');
+}
+
 module.exports = {
     GATEWAY_STALL_PENDING_MS,
     BUSINESS_BACKOFF_MIN_MS,
@@ -98,4 +113,5 @@ module.exports = {
     isGatewayHealthyForBusiness,
     nextBusinessBackoffMs,
     isGatewayYieldError,
+    isTransientGatewayError,
 };

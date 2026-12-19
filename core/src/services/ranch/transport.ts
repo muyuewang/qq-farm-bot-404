@@ -5,6 +5,7 @@ const { types } = require('../../utils/proto');
 const { runExclusiveAutomationTask } = require('../automation-lock');
 const { getAmbientSendContext, runWithSendContext } = require('./context');
 const { logWarn } = require('../../utils/utils');
+const { isTransientGatewayError } = require('../../utils/low-priority-gate');
 const { error } = require('./model');
 
 const ROUTES: Record<string, [string, string, string, string?]> = {
@@ -102,9 +103,18 @@ function inScene(run: (cells: any) => Promise<any>): Promise<any> {
                     // 调用方取消后仍在原队列任务中恢复场景。
                     await runWithSendContext({ check: () => null, onSent: () => {} }, () => network.loginGameScene(previous));
                 } catch (error: any) {
-                    logWarn('牧场', `恢复场景 ${previous} 失败：${error.message}`, { module: 'ranch', event: 'ranch_scene_restore' });
-                    network.invalidateGameScene('牧场操作结束后场景恢复未确认，需要重新登录');
-                    if (result) Object.assign(result, { sceneRestored: false, refreshRequired: true, notice: '场景恢复未确认，账号需重新登录；请刷新核对操作结果' });
+                    // 网关静默时的普通超时不代表场景状态错误：判死权交给 keepalive-policy，
+                    // 只有服务端明确拒绝才知道场景确实不可信。
+                    const transient = isTransientGatewayError(error, network.getGatewayLoad?.());
+                    logWarn('牧场', `恢复场景 ${previous} 失败：${error.message}`, { module: 'ranch', event: 'ranch_scene_restore', transient });
+                    if (!transient) network.invalidateGameScene('牧场操作结束后场景恢复未确认，需要重新登录');
+                    if (result) Object.assign(result, {
+                        sceneRestored: false,
+                        refreshRequired: true,
+                        notice: transient
+                            ? '场景恢复未确认，网关暂时无回包；请刷新核对操作结果'
+                            : '场景恢复未确认，账号需重新登录；请刷新核对操作结果',
+                    });
                 }
             }
         }

@@ -1,10 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
+const ROOT = path.resolve(__dirname, '../..');
 const CELL_FIXTURE = { id: 101 };
+const SCENE_TIMEOUT = '请求超时: PlayerSceneLogin (stage=pending, pending=2, queued=0, active=Heartbeat 6.98s(#284))';
 
 // 网络与 proto 用固定桩件，场景串行锁和发送上下文走真实实现。
-function loadTransport({ unlocked = true, globalSceneId = 1, restoreFails = false, swapSocket = false, contextChecks = [] } = {}) {
+function loadTransport({ unlocked = true, globalSceneId = 1, restoreFails = false, restoreError = null, gatewayLoad = { heartbeatMisses: 0 }, swapSocket = false, contextChecks = [] } = {}) {
     const events = [];
     let socket = { id: 'first' };
     let scene = globalSceneId;
@@ -15,6 +19,7 @@ function loadTransport({ unlocked = true, globalSceneId = 1, restoreFails = fals
     mock('utils/network', {
         getUserState: () => ({ unlockedSceneIds: unlocked ? [1, 2] : [1], globalSceneId: scene }),
         getWs: () => socket,
+        getGatewayLoad: () => gatewayLoad,
         invalidateGameScene: reason => events.push({ kind: 'invalidate', reason }),
         sendMsgAsync: async (service, method, body, options = {}) => {
             events.push({ kind: 'attempt', service, method });
@@ -26,7 +31,7 @@ function loadTransport({ unlocked = true, globalSceneId = 1, restoreFails = fals
         },
         loginGameScene: async id => {
             events.push({ kind: 'login', id });
-            if (restoreFails && id === globalSceneId) throw new Error('游戏场景登录回包不完整');
+            if (restoreFails && id === globalSceneId) throw restoreError || new Error('游戏场景登录回包不完整');
             scene = id;
             return id === 2 ? { big_farm_scene_ext_data: Buffer.alloc(0) } : null;
         },
@@ -91,6 +96,48 @@ test('场景恢复失败要标记重新登录，并把结果标成未确认', as
     assert.match(result.notice, /重新登录/);
     assert.ok(h.events.some(e => e.kind === 'invalidate'), '未确认的场景必须失效，避免后续操作沿用错误状态');
     assert.ok(h.events.some(e => e.kind === 'warn'));
+});
+
+test('场景恢复只是请求超时时不得销毁会话，把判死交给心跳策略', async () => {
+    const h = loadTransport({ globalSceneId: 1, restoreFails: true, restoreError: new Error(SCENE_TIMEOUT) });
+    const { result } = await h.enterScene();
+    assert.equal(result.sceneRestored, false);
+    assert.equal(result.refreshRequired, true);
+    assert.doesNotMatch(result.notice, /重新登录/);
+    assert.ok(!h.events.some(e => e.kind === 'invalidate'), '网关无回包导致的普通超时不能提前 invalidateGameScene');
+    assert.ok(h.events.some(e => e.kind === 'warn'));
+});
+
+test('心跳已漏拍时，场景回包不完整也先交给 keepalive 判死', async () => {
+    const gatewayLoad = { heartbeatMisses: 2, oldestPendingAgeMs: 6980 };
+    const h = loadTransport({ globalSceneId: 1, restoreFails: true, gatewayLoad });
+    const { result } = await h.enterScene();
+    assert.equal(result.refreshRequired, true);
+    assert.ok(!h.events.some(e => e.kind === 'invalidate'), '连接已经静默，场景回包错误不能越过 5 次心跳判死窗口');
+});
+
+test('网关让路与队列满同样只是连接层不确定，不销毁会话', async () => {
+    const busy = Object.assign(new Error('网关繁忙，后台请求已让路: PlayerSceneLogin'), { name: 'GatewayBusyError' });
+    const queued = new Error('请求等待队列已满: PlayerSceneLogin (class=farm, limit=8)');
+    for (const restoreError of [busy, queued]) {
+        const h = loadTransport({ globalSceneId: 1, restoreFails: true, restoreError });
+        const { result } = await h.enterScene();
+        assert.equal(result.refreshRequired, true);
+        assert.ok(!h.events.some(e => e.kind === 'invalidate'));
+    }
+});
+
+test('瞬时网关错误判定不吞掉服务端明确错误', () => {
+    const { isTransientGatewayError } = require('../dist/utils/low-priority-gate');
+    assert.equal(isTransientGatewayError(new Error(SCENE_TIMEOUT)), true);
+    assert.equal(isTransientGatewayError(new Error('请求超时: PlayerSceneLogin (stage=queued, pending=0)')), true);
+    assert.equal(isTransientGatewayError(new Error('连接未打开: PlayerSceneLogin')), true);
+    assert.equal(isTransientGatewayError(new Error('游戏场景登录回包不完整'), { heartbeatMisses: 2 }), true);
+    assert.equal(isTransientGatewayError(new Error('游戏场景登录回包不完整'), { heartbeatMisses: 0 }), false);
+    assert.equal(isTransientGatewayError(Object.assign(new Error('gamepb.globalscenepb.GlobalSceneService.PlayerSceneLogin 错误: code=1'), { name: 'GatewayError' })), false);
+    const gate = fs.readFileSync(path.join(ROOT, 'core/src/utils/low-priority-gate.ts'), 'utf8');
+    assert.match(gate, /function isTransientGatewayError/);
+    assert.match(gate, /heartbeatMisses\) > 0\)/);
 });
 
 test('操作期间断线重连后不再补发场景恢复', async () => {
