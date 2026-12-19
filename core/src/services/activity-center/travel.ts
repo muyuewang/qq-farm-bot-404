@@ -904,22 +904,29 @@ function createTravelService(deps: any) {
     async function buildTravelActivity(section: 'all' | 'trip' | 'memory') {
         const needTrip = section !== 'memory';
         const needMemory = section !== 'trip';
-        const collectionsLive = needMemory
-            ? require('../collections').getCollectionsSnapshot().catch((cause: any) => {
+        // 串行读取，不要让这些只读 RPC 并发压满网关：
+        // 一次进宠物旅行首屏如果同时发 GetTravelInfo/Bag/GetDogInfo/GetDailyQuota/
+        // GetDiaries/GetCardBook/GetMap/GetCollections，网关会整段无回包，心跳连续
+        // miss 5 次后账号被 forced offline（2026-12-19 03:54 实测）。串行后每次只发一个，
+        // 心跳有窗口插队；同时 trip 分区不读日记/地图/卡册/藏品，首屏只走 3 个轻量 RPC。
+        const data = await readInfo();
+        const bagItems = await readBagItems();
+        const guardDogId = needTrip ? await readGuardDogId() : '';
+        const cardQuota = needMemory ? await readCardQuota() : null;
+        const diaries = needMemory ? await readDiaries() : [];
+        const bookOwned = needMemory
+            ? await readCardBookOwned()
+            : { owned: new Set<string>(), counts: new Map<string, number>(), fresh: new Set<string>(), claimed: new Set<number>() };
+        const travelMap = needMemory ? await getTravelMap() : { ok: true, cities: [] as any[] };
+        let collectionSnapshot: any = null;
+        if (needMemory) {
+            try {
+                collectionSnapshot = await require('../collections').getCollectionsSnapshot();
+            } catch (cause: any) {
                 logWarn('活动', `文创藏品实时状态读取失败，回退背包计数：${cause?.message || cause}`, { module: 'activity-center' });
-                return null;
-            })
-            : Promise.resolve(null);
-        const [data, bagItems, guardDogId, cardQuota, diaries, bookOwned, travelMap, collectionSnapshot] = await Promise.all([
-            readInfo(),
-            readBagItems(),
-            needTrip ? readGuardDogId() : Promise.resolve(''),
-            needMemory ? readCardQuota() : Promise.resolve(null),
-            needMemory ? readDiaries() : Promise.resolve([]),
-            needMemory ? readCardBookOwned() : Promise.resolve({ owned: new Set<string>(), counts: new Map<string, number>(), fresh: new Set<string>(), claimed: new Set<number>() }),
-            needMemory ? getTravelMap() : Promise.resolve({ ok: true, cities: [] as any[] }),
-            collectionsLive,
-        ]);
+                collectionSnapshot = null;
+            }
+        }
         const liveCollections = new Map<string, any>();
         for (const series of collectionSnapshot?.series || []) {
             for (const item of series.items || []) {
