@@ -365,6 +365,46 @@ function payload<T>(response: any): T {
   return response.data.data as T
 }
 
+/**
+ * 操作完成后只覆盖当前 tab 用到的字段。后端分区接口仍会返回完整 DTO 骨架，
+ * 但没读的分组是空值，前端按字段白名单合并，避免把别的 tab 冲成空。
+ */
+const SECTION_FIELDS = {
+  trip: [
+    'trip',
+    'settlePending',
+    'level',
+    'exp',
+    'nextLevelExp',
+    'levelSkills',
+    'guardDogId',
+    'dogs',
+    'foods',
+    'toys',
+    'letters',
+    'wallet',
+    'invites',
+  ],
+  memory: [
+    'activityId',
+    'groupId',
+    'title',
+    'serverTime',
+    'beginTime',
+    'endTime',
+    'active',
+    'cities',
+    'diaries',
+    'collection',
+    'collections',
+    'cardChip',
+    'cardQuota',
+    'letterTemplates',
+    'cardInbox',
+    'cardFresh',
+  ],
+} as const
+
 function failMessage(error: unknown): string {
   const value = (error as ActivityRecord)?.response as ActivityRecord | undefined
   const data = (value?.data ?? {}) as ActivityRecord
@@ -394,6 +434,8 @@ export const useTravelStore = defineStore('travel', () => {
   let sectionQueue: Promise<void> = Promise.resolve()
   let lastSectionStartedAt = 0
   const SECTION_REQUEST_GAP_MS = 650
+  /** 首屏 trip 在途 Promise 与发起账号：同一账号并发 load 复用同一请求，避免重复打网关。 */
+  let pendingLoad: { accountId: string, promise: Promise<boolean> } | null = null
   /** 已领信件记录：服务端领完就从 TravelData.field 9 删掉，只能自己在本地留档 */
   const letterLog = ref<TravelLetterLogDto[]>([])
   /** 好友持卡缓存按账号 + 卡片隔离，避免切账号显示前一账号的数据 */
@@ -440,6 +482,7 @@ export const useTravelStore = defineStore('travel', () => {
    */
   function resetForAccount(id: string) {
     sequence++
+    pendingLoad = null
     loadedAccountId.value = ''
     activity.value = null
     pass.value = null
@@ -468,40 +511,65 @@ export const useTravelStore = defineStore('travel', () => {
     }
     if (!force && loadedAccountId.value === id && activity.value)
       return true
-    const version = ++sequence
-    loading.value = true
-    error.value = ''
-    try {
-      const response = await api.get('/api/activity-center/travel', {
-        headers: { 'x-account-id': id },
-        skipErrorToast: true,
-      } as any)
-      if (version !== sequence)
-        return false
-      const next = payload<TravelActivityDto>(response)
-      // 网关限流时后端的 invites 是空数组，直接覆盖会让「好友」瞬间清零、要手工刷新才回来。
-      // degraded 且新名单为空时沿用同一账号上一次的名单，其它字段仍用新的。
-      const previous = activity.value
-      if (next.invites?.degraded && previous && loadedAccountId.value === id) {
-        if (!next.invites.sent.length)
-          next.invites.sent = previous.invites.sent
-        if (!next.invites.received.length)
-          next.invites.received = previous.invites.received
+    // 同一账号上一个 trip 请求还在途（首次进页面 + 立刻切 tab 等并发触发）：
+    // 复用同一请求，不再重复打网关；强制刷新时仍去重，但结果照常写回。
+    if (pendingLoad && pendingLoad.accountId === id)
+      return pendingLoad.promise
+    const task = (async () => {
+      const version = ++sequence
+      loading.value = true
+      error.value = ''
+      try {
+        // 首屏只拉 trip 分区：GetTravelInfo / Bag / GetDogInfo + 邀请名单，避免全量一次性
+        // 并发 GetTravelInfo/Bag/GetDogInfo/GetDailyQuota/GetDiaries/GetCardBook/GetMap/GetCollections
+        // 把网关压到整段无回包、心跳超时账号被停。地图/纪念/日记等 memory 分区在切到对应 tab 时再 loadSection。
+        const response = await api.get('/api/activity-center/travel/trip', {
+          headers: { 'x-account-id': id },
+          skipErrorToast: true,
+        } as any)
+        if (version !== sequence)
+          return false
+        const next = payload<Partial<TravelActivityDto>>(response)
+        const previous = activity.value
+        // 分区接口返回的是完整 DTO 骨架，但 memory 相关字段是空的。首次加载直接采用；
+        // 二次加载时只按白名单覆盖 trip 字段，保留已通过 loadSection 拿到的 memory 字段。
+        let merged: TravelActivityDto
+        if (previous) {
+          merged = { ...previous }
+          for (const key of SECTION_FIELDS.trip)
+            (merged as any)[key] = (next as any)[key]
+        }
+        else {
+          merged = next as TravelActivityDto
+        }
+        // 网关限流时后端的 invites 是空数组，直接覆盖会让「好友」瞬间清零、要手工刷新才回来。
+        // degraded 且新名单为空时沿用同一账号上一次的名单，其它字段仍用新的。
+        if (next.invites?.degraded && previous && loadedAccountId.value === id) {
+          if (!next.invites.sent.length)
+            merged.invites = { ...merged.invites, sent: previous.invites.sent }
+          if (!next.invites.received.length)
+            merged.invites = { ...merged.invites, received: previous.invites.received }
+        }
+        activity.value = merged
+        loadedAccountId.value = id
+        letterLog.value = readLetterLog(id)
+        return true
       }
-      activity.value = next
-      loadedAccountId.value = id
-      letterLog.value = readLetterLog(id)
-      return true
-    }
-    catch (loadError) {
-      if (version === sequence)
-        error.value = failMessage(loadError)
-      return false
-    }
-    finally {
-      if (version === sequence)
-        loading.value = false
-    }
+      catch (loadError) {
+        if (version === sequence)
+          error.value = failMessage(loadError)
+        return false
+      }
+      finally {
+        if (version === sequence)
+          loading.value = false
+      }
+    })().finally(() => {
+      if (pendingLoad?.promise === task)
+        pendingLoad = null
+    })
+    pendingLoad = { accountId: id, promise: task }
+    return task
   }
 
   async function loadPass(accountId: string) {
@@ -578,22 +646,6 @@ export const useTravelStore = defineStore('travel', () => {
       return result
     }, () => loadSection(id, 'trip'))
   }
-
-  /**
-   * 操作完成后只覆盖当前 tab 用到的字段。后端分区接口仍会返回完整 DTO 骨架，
-   * 但没读的分组是空值，前端按字段白名单合并，避免把别的 tab 冲成空。
-   */
-  const SECTION_FIELDS = {
-    trip: [
-      'trip', 'settlePending', 'level', 'exp', 'nextLevelExp', 'levelSkills',
-      'guardDogId', 'dogs', 'foods', 'toys', 'letters', 'wallet', 'invites',
-    ],
-    memory: [
-      'activityId', 'groupId', 'title', 'serverTime', 'beginTime', 'endTime', 'active',
-      'cities', 'diaries', 'collection', 'collections', 'cardChip', 'cardQuota', 'letterTemplates',
-      'cardInbox', 'cardFresh',
-    ],
-  } as const
 
   /**
    * 邀请动作后只刷邀请列表。全量 load 会并发发 GetTravelInfo / Bag / GetDogInfo /
@@ -1016,6 +1068,7 @@ export const useTravelStore = defineStore('travel', () => {
     settlePending,
     claimableCount,
     load,
+    loadSection,
     loadInvites,
     loadPass,
     place,

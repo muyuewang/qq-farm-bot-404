@@ -47,11 +47,41 @@ const selfName = computed(() => String(accountStore.currentAccount?.nick || acco
 
 const pendingMap = computed<Record<string, boolean>>(() => pending.value ?? {})
 
+/** memory 分区（地图 / 纪念 / 日记）按需串行加载；同一时刻只保留一个在途请求。 */
+let memoryRequest: Promise<unknown> | null = null
+
+async function loadMemorySection(id: string) {
+  if (!id)
+    return false
+  if (memoryRequest)
+    return memoryRequest
+  const task = (async () => {
+    // trip 首屏还没回来时直接切到 memory tab：先等 trip 建好骨架，再补 memory 分区。
+    if (!activity.value || travelStore.loadedAccountId !== id)
+      await travelStore.load(id, true)
+    const ok = await travelStore.loadSection(id, 'memory')
+    // 后端 memory 分区本身已读藏品；此处等它完成后再刷新藏品 store 的实时快照
+    // （与 upgrade/display 所需的升星材料），两个 GetCollections 串行而非并发。
+    // 切号后旧账号的这一轮结果不得写入新账号的 collections store。
+    if (ok && accountId() === id && travelStore.loadedAccountId === id)
+      await collectionsStore.fetchSnapshot(id)
+    return ok
+  })().finally(() => {
+    // 只清理自己这一轮：切号后可能有新的 memoryRequest 在跑，不能被旧任务的 finally 清掉。
+    if (memoryRequest === task)
+      memoryRequest = null
+  })
+  memoryRequest = task
+  return task
+}
+
 async function refresh() {
   const id = accountId()
   if (!id)
     return
   await travelStore.load(id, true)
+  if (activeTab.value === 'map' || activeTab.value === 'memory' || activeTab.value === 'diary')
+    await loadMemorySection(id)
 }
 
 refresh()
@@ -59,6 +89,7 @@ refresh()
 watch(currentAccountId, (nextId) => {
   companion.value = null
   activeTab.value = 'trip'
+  memoryRequest = null
   // 切换账号时同步清空上一账号的页面快照，再为新账号发起全量初始化
   void travelStore.load(String(nextId || ''), true)
   collectionsStore.clearCollectionsData()
@@ -72,7 +103,7 @@ watch(currentAccountId, (nextId) => {
  */
 watch(activeTab, (tab) => {
   if ((tab === 'map' || tab === 'memory' || tab === 'diary') && accountId())
-    void collectionsStore.fetchSnapshot(accountId())
+    void loadMemorySection(accountId())
 }, { immediate: true })
 
 /** 把藏品系统的真实星级/持有/展示状态覆盖到川蜀藏品 DTO 上 */

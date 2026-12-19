@@ -13,6 +13,11 @@ const API_CALL_TIMEOUTS_MS: Record<string, number> = {
     scanWeatherFriends: 60000,
     getWeatherFriends: 30000,
     clearRanchIllustratedNew: 40000,
+    // 旅行面板改为严格串行读多个只读 RPC（避免并发压满网关、心跳超时掉线）：
+    // 单次调用内部可能串 5~8 个 RPC，默认 10s 不够，放宽到与内部 rpc 超时相称的预算。
+    getTravelActivity: 60000,
+    getTravelTrip: 45000,
+    getTravelMemory: 60000,
 };
 
 interface WorkerManagerOptions {
