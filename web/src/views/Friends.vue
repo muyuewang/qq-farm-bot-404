@@ -13,6 +13,7 @@ import FriendsTabs from '@/components/friends/FriendsTabs.vue'
 import RanchFriendsPanel from '@/components/ranch/RanchFriendsPanel.vue'
 import RanchSceneHost from '@/components/ranch/RanchSceneHost.vue'
 import { useAccountStore } from '@/stores/account'
+import { useCloseFriendStore } from '@/stores/close-friend'
 import { useFriendStore } from '@/stores/friend'
 import { useSceneStore } from '@/stores/scene'
 import { useStatusStore } from '@/stores/status'
@@ -23,6 +24,7 @@ const GID_BATCH_SEPARATOR_RE = /[,，\s]+/
 
 const accountStore = useAccountStore()
 const friendStore = useFriendStore()
+const closeFriendStore = useCloseFriendStore()
 const statusStore = useStatusStore()
 const sceneStore = useSceneStore()
 const toast = useToastStore()
@@ -109,6 +111,18 @@ const isQqAccount = computed(() => {
 const knownFriendGidCount = computed(() => knownFriendGids.value.length)
 const knownFriendGidSet = computed(() => new Set(knownFriendGids.value.map(Number)))
 const friendGidSet = computed(() => new Set(friends.value.map(f => Number(f.gid))))
+/**
+ * 普通好友列表（GetGameFriendsReply 的 GameFriend）没有亲密度字段；官方「建立关系」
+ * 面板里的普通好友亲密度由 GetCloseFriendCandidates 下发，随 /api/close-friend 概览
+ * 的 candidates 分区缓存。这里按 gid 合并到好友卡片，只展示候选里确实有数值的好友。
+ */
+const candidateIntimacyByGid = computed(() => {
+  const list = closeFriendStore.overview?.candidates?.candidates ?? []
+  return new Map<string, number>(list.map((item: any) => [
+    String(item?.gid ?? ''),
+    Number(item?.intimacy) || 0,
+  ]))
+})
 const blacklistGidSet = computed(() => new Set(blacklist.value.map(item => Number(item.gid))))
 const stealBlacklistGidSet = computed(() => new Set(stealBlacklist.value.map(item => Number(item.gid))))
 
@@ -274,6 +288,9 @@ async function loadData() {
       friendStore.fetchBlacklist(currentAccountId.value)
       friendStore.fetchStealBlacklist(currentAccountId.value)
       friendStore.fetchInteractRecords(currentAccountId.value)
+      // 概览有后端缓存且是响应式 store，避免 loadData 每次重复请求；账号切换时已清空。
+      if (!closeFriendStore.overview)
+        closeFriendStore.fetchOverview(currentAccountId.value)
       if (isQqAccount.value) {
         friendStore.fetchKnownFriendSettings(currentAccountId.value)
       }
@@ -296,6 +313,7 @@ watch(currentAccountId, (newId, oldId) => {
   if (oldId !== undefined && newId !== oldId) {
     friendStore.clearFriendData()
     statusStore.clearAccountScopedData()
+    closeFriendStore.clearCloseFriendData()
   }
   loadData()
 }, { immediate: true })
@@ -791,6 +809,7 @@ async function handleBatchAddKnownFriendGids() {
               :blacklist-gid-set="blacklistGidSet"
               :steal-blacklist-gid-set="stealBlacklistGidSet"
               :known-friend-gid-set="knownFriendGidSet"
+              :candidate-intimacy-by-gid="candidateIntimacyByGid"
               :expanded-friends="expandedFriends"
               :friend-lands="friendLands"
               :friend-lands-loading="friendLandsLoading"
