@@ -39,6 +39,8 @@ export const useFarmStore = defineStore('farm', () => {
   const dogSkillGiftPendingCount = ref(0)
   const dogSkillGiftLoading = ref(false)
   const dogSkillGiftError = ref('')
+  const pendingLandsFetches = new Map<string, Promise<void>>()
+  const pendingDogSkillFetches = new Map<string, Promise<void>>()
 
   function clearFarmData() {
     lands.value = []
@@ -59,24 +61,32 @@ export const useFarmStore = defineStore('farm', () => {
   async function fetchLands(accountId: string) {
     if (!accountId)
       return
-    const requestedId = String(accountId)
+    const key = String(accountId)
+    const pending = pendingLandsFetches.get(key)
+    if (pending)
+      return pending
+    const request = fetchLandsOnce(key).finally(() => {
+      if (pendingLandsFetches.get(key) === request)
+        pendingLandsFetches.delete(key)
+      loading.value = pendingLandsFetches.size > 0
+    })
+    pendingLandsFetches.set(key, request)
     loading.value = true
-    try {
-      const { data } = await api.get('/api/lands', {
-        headers: { 'x-account-id': accountId },
-      })
-      if (!isCurrentAccount(requestedId))
-        return
-      if (data && data.ok) {
-        lands.value = data.data.lands || []
-        summary.value = data.data.summary || {}
-        weather.value = data.data.weather || null
-        // 已放置的互动道具数量有服务端上限（同种同时在场上限 1），页面要据此提示先清理。
-        socialEvents.value = Array.isArray(data.data.socialEvents) ? data.data.socialEvents : []
-      }
-    }
-    finally {
-      loading.value = false
+    return request
+  }
+
+  async function fetchLandsOnce(requestedId: string) {
+    const { data } = await api.get('/api/lands', {
+      headers: { 'x-account-id': requestedId },
+    })
+    if (!isCurrentAccount(requestedId))
+      return
+    if (data && data.ok) {
+      lands.value = data.data.lands || []
+      summary.value = data.data.summary || {}
+      weather.value = data.data.weather || null
+      // 已放置的互动道具数量有服务端上限（同种同时在场上限 1），页面要据此提示先清理。
+      socialEvents.value = Array.isArray(data.data.socialEvents) ? data.data.socialEvents : []
     }
   }
 
@@ -96,21 +106,32 @@ export const useFarmStore = defineStore('farm', () => {
   async function fetchDogSkillGiftStatus(accountId: string) {
     if (!accountId)
       return
+    const key = String(accountId)
+    const pending = pendingDogSkillFetches.get(key)
+    if (pending)
+      return pending
+    const request = fetchDogSkillGiftStatusOnce(key).finally(() => {
+      if (pendingDogSkillFetches.get(key) === request)
+        pendingDogSkillFetches.delete(key)
+      dogSkillGiftLoading.value = pendingDogSkillFetches.size > 0
+    })
+    pendingDogSkillFetches.set(key, request)
     dogSkillGiftLoading.value = true
+    return request
+  }
+
+  async function fetchDogSkillGiftStatusOnce(requestedId: string) {
     dogSkillGiftError.value = ''
     try {
       const { data } = await api.get('/api/dog/skill-gifts', {
-        headers: { 'x-account-id': accountId },
+        headers: { 'x-account-id': requestedId },
       })
-      if (isCurrentAccount(accountId) && data?.ok)
+      if (isCurrentAccount(requestedId) && data?.ok)
         dogSkillGiftPendingCount.value = Math.max(0, Number(data.data?.pendingCount) || 0)
     }
     catch (error: any) {
-      if (isCurrentAccount(accountId))
+      if (isCurrentAccount(requestedId))
         dogSkillGiftError.value = String(error?.response?.data?.error || error?.message || '礼包状态读取失败')
-    }
-    finally {
-      dogSkillGiftLoading.value = false
     }
   }
 

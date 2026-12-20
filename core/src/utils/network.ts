@@ -36,7 +36,6 @@ const {
     selectDispatchIndex,
 } = require('./request-priority');
 const { getAmbientRequestClass } = require('./request-context');
-const { GatewayPacer } = require('./gateway-pacing');
 const { startAceRuntime, stopAceRuntime, getAceDiagnostics } = require('../services/ace');
 
 // ============ 事件发射器 (用于推送通知) ============
@@ -60,8 +59,6 @@ interface ConnectionContext {
     startedMono?: number;
     onlineMono?: number;
     heartbeat?: { attempts: number; replies: number; failures: number };
-    /** 每条 Gateway 连接独立的出站节流器，断线重连后重新计时。 */
-    pacer: any;
 }
 
 interface SendMsgOptions {
@@ -489,23 +486,6 @@ async function sendMsg(context: ConnectionContext, serviceName: string, methodNa
             pending.callback(new Error(`连接未打开: ${methodName}`));
         }
         return false;
-    }
-    const pacingClass = pending?.requestClass || (hooks as any)?.requestClass;
-    if (pacingClass !== 'critical') {
-        // 与心跳/ACE 的保留槽位分开：业务请求按单连接最小间隔排队发送，
-        // 避免同一秒内连续业务请求挤占心跳并触发服务端挂起会话。
-        await context.pacer.waitTurn(getGatewayLoad());
-        if (pending && pendingCallbacks.get(seq) !== pending) return false;
-        if (hooks && (hooks as any).settled) return false;
-        if (!isCurrentConnection(context) || context.socket.readyState !== WebSocket.OPEN) {
-            if (pending) {
-                pendingCallbacks.delete(seq);
-                pending.callback(new Error(`连接未打开: ${methodName}`));
-            }
-            return false;
-        }
-        // 节流等待不应被当作服务端请求老化。
-        if (pending) pending.startedMono = performance.now();
     }
     const blocked = hooks?.beforeSend?.();
     if (blocked) throw blocked;
@@ -1421,7 +1401,6 @@ function connect(code: string | null, onLoginSuccess?: () => void): void {
         loginInitialized: false,
         clientVersion,
         startedMono: performance.now(),
-        pacer: new GatewayPacer(),
     };
     currentConnection = context;
     ws = socket;

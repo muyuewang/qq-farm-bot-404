@@ -13,6 +13,7 @@ function changedSourcePaths() {
         .filter(Boolean)
         .map(line => line.slice(3).trim())
         .filter(file => file
+            && fs.existsSync(path.join(ROOT, file))
             && !file.startsWith('.codebuddy/backup/')
             && !file.startsWith('.openidea/')
             && !file.startsWith('web/dist/')

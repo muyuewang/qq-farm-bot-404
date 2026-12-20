@@ -277,10 +277,9 @@ const CHANGED_PATHS = [
   'web/src/components/ranch/RanchAnimalsPanel.vue',
   'web/src/components/ranch/RanchFriendsPanel.vue',
   'web/src/composables/settings/useAutomationSettings.ts',
-  // 网关发送节流、自动化任务最小间隔与低频任务相位错峰
+  // 自动化任务最小间隔与低频任务相位错峰
   'core/src/services/automation-lock.ts',
   'core/src/services/scheduler.ts',
-  'core/src/utils/gateway-pacing.ts',
 ];
 
 test('本次改动路径清单非空且无重复', () => {
