@@ -13,6 +13,7 @@ const props = defineProps<{
   blacklistGidSet: Set<number>
   stealBlacklistGidSet: Set<number>
   knownFriendGidSet: Set<number>
+  candidateIntimacyByGid: Map<string, number>
   expandedFriends: Set<string>
   friendLands: Record<string, any[]>
   friendLandsLoading: Record<string, boolean>
@@ -85,6 +86,13 @@ function goToPage(page: number) {
               class="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
             >
               金币 {{ formatFriendGold(friend.gold) }}
+            </span>
+            <span
+              v-if="(candidateIntimacyByGid.get(String(friend.gid)) ?? 0) > 0"
+              class="rounded bg-pink-50 px-1.5 py-0.5 text-pink-600 dark:bg-pink-900/20 dark:text-pink-300"
+              title="来自密友候选列表的亲密度"
+            >
+              ♡ 亲密度 {{ candidateIntimacyByGid.get(String(friend.gid)) }}
             </span>
             <span
               v-if="friend.petState === 'other' || friend.petState === 'protect'"
