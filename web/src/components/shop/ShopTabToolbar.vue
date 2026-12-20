@@ -30,11 +30,11 @@ const L = {
 const tabs: Array<{ value: ShopTab, label: string }> = [
   { value: 'seed', label: L.seed },
   { value: 'decoration', label: L.decoration },
+  { value: 'rare', label: L.rare },
+  { value: 'limited', label: '限时商店' },
+  { value: 'mystery', label: L.mystery },
   { value: 'skin', label: '场景装扮' },
   { value: 'petDecor', label: '宠物装扮' },
-  { value: 'rare', label: L.rare },
-  { value: 'limited', label: '限时商城' },
-  { value: 'mystery', label: L.mystery },
 ]
 
 function tabClasses(active: boolean) {

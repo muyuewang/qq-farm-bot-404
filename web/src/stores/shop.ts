@@ -761,13 +761,13 @@ export const useShopStore = defineStore('shop', () => {
       }
       else {
         limitedMall.value = null
-        limitedMallError.value = String(data?.error || data?.errorMessage || '获取限时商城失败')
+        limitedMallError.value = String(data?.error || data?.errorMessage || '获取限时商店失败')
       }
     }
     catch (err: any) {
       if (requestId === limitedMallRequestId && isCurrentAccount(requestedId)) {
         limitedMall.value = null
-        limitedMallError.value = requestError(err, '获取限时商城失败')
+        limitedMallError.value = requestError(err, '获取限时商店失败')
       }
     }
     finally {

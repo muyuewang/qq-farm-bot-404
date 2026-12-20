@@ -233,7 +233,7 @@ async function refreshAll() {
   await Promise.all([
     shopStore.refreshAll(currentAccountId.value),
     refreshDiamond(),
-    // 装扮与限时商城按需读取：切到对应 tab 时再拉，避免进商城就多发 RPC。
+    // 装扮与限时商店按需读取：切到对应 tab 时再拉，避免进商城就多发 RPC。
     tab.value === 'skin' ? skinShop.fetchDecor(currentAccountId.value, true) : Promise.resolve(null),
     tab.value === 'petDecor' ? skinShop.fetchPetDecor(currentAccountId.value, true) : Promise.resolve(null),
     tab.value === 'limited' ? shopStore.fetchLimitedMall(currentAccountId.value) : Promise.resolve(null),

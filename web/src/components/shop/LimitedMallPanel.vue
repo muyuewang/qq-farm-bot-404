@@ -183,7 +183,7 @@ onUnmounted(() => {
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-700 dark:text-gray-200">
           <span class="inline-flex items-center gap-1.5 font-medium">
             <span class="i-carbon-timer text-amber-500" />
-            限时商城
+            限时商店
           </span>
           <span v-if="shopStatus" class="text-xs text-gray-500 dark:text-gray-400">
             {{ shopStatus }}
@@ -237,11 +237,11 @@ onUnmounted(() => {
     </div>
 
     <div v-if="!currentAccountId" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
-      请先选择账号，再查看限时商城。
+      请先选择账号，再查看限时商店。
     </div>
 
     <div v-else-if="limitedMallLoading && !limitedMall" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
-      正在读取限时商城...
+      正在读取限时商店...
     </div>
 
     <div v-else-if="limitedMallError && !limitedMall" class="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
@@ -259,7 +259,7 @@ onUnmounted(() => {
         <article
           v-for="item in goods"
           :key="item.id"
-          class="min-h-[260px] min-w-0 flex flex-col overflow-hidden border rounded-lg bg-white shadow-sm dark:bg-gray-800"
+          class="h-full min-h-[272px] min-w-0 flex flex-col overflow-hidden border rounded-lg bg-white shadow-sm dark:bg-gray-800"
           :class="getAction(item).enabled ? 'border-gray-200 dark:border-gray-700' : 'border-gray-200 opacity-70 dark:border-gray-700'"
         >
           <div class="relative grid h-24 shrink-0 place-items-center bg-gradient-to-br from-amber-50 to-white dark:from-amber-950/20 dark:to-gray-900/30">
@@ -301,36 +301,42 @@ onUnmounted(() => {
               <span v-if="discountRemaining(item)" class="text-amber-600 dark:text-amber-400">{{ discountRemaining(item) }}</span>
             </div>
 
-            <div class="mt-auto flex items-end justify-between gap-2 pt-2">
-              <div class="min-w-0">
-                <div v-if="item.isFree" class="text-sm text-emerald-600 font-bold dark:text-emerald-400">
-                  免费
+            <div class="mt-auto pt-2">
+              <div class="min-h-[36px] flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div v-if="item.isFree" class="text-sm text-emerald-600 font-bold dark:text-emerald-400">
+                    免费
+                  </div>
+                  <div v-else class="flex flex-wrap items-center gap-1 text-sm text-amber-600 font-bold dark:text-amber-400">
+                    <img v-if="item.price.image" :src="item.price.image" :alt="item.price.name" class="h-4 w-4 shrink-0 object-contain">
+                    <span>{{ formatCurrencyAmountByLabel(item.price.count, item.price.name) }}</span>
+                    <span class="text-[11px] font-normal text-gray-500 dark:text-gray-400">{{ item.price.name }}</span>
+                    <del v-if="item.originalPrice" class="text-[11px] font-normal text-gray-400">{{ formatCurrencyAmountByLabel(item.originalPrice, item.price.name) }}</del>
+                  </div>
+                  <div v-if="item.price.balance !== null && !item.isFree" class="mt-0.5 text-[11px] text-gray-400 truncate">
+                    余额 {{ formatCurrencyAmountByLabel(item.price.balance, item.price.name) }}
+                  </div>
                 </div>
-                <div v-else class="flex flex-wrap items-center gap-1 text-sm text-amber-600 font-bold dark:text-amber-400">
-                  <img v-if="item.price.image" :src="item.price.image" :alt="item.price.name" class="h-4 w-4 object-contain">
-                  <span>{{ formatCurrencyAmountByLabel(item.price.count, item.price.name) }}</span>
-                  <span class="text-[11px] font-normal text-gray-500 dark:text-gray-400">{{ item.price.name }}</span>
-                  <del v-if="item.originalPrice" class="text-[11px] font-normal text-gray-400">{{ formatCurrencyAmountByLabel(item.originalPrice, item.price.name) }}</del>
-                </div>
-                <div v-if="item.price.balance !== null && !item.isFree" class="mt-0.5 text-[11px] text-gray-400 truncate">
-                  余额 {{ formatCurrencyAmountByLabel(item.price.balance, item.price.name) }}
-                </div>
+                <BaseButton
+                  variant="primary"
+                  size="sm"
+                  class="shrink-0"
+                  :loading="limitedMallPurchasingId === item.id"
+                  :disabled="!getAction(item).enabled || limitedMallPurchasingId !== null"
+                  :title="getAction(item).reason"
+                  @click="choose(item)"
+                >
+                  {{ getAction(item).label }}
+                </BaseButton>
               </div>
-              <BaseButton
-                variant="primary"
-                size="sm"
-                class="shrink-0"
-                :loading="limitedMallPurchasingId === item.id"
-                :disabled="!getAction(item).enabled || limitedMallPurchasingId !== null"
+              <p
+                class="mt-1 h-4 truncate text-[11px] leading-4"
+                :class="!getAction(item).enabled && getAction(item).reason ? 'text-amber-600 dark:text-amber-400' : 'text-transparent'"
                 :title="getAction(item).reason"
-                @click="choose(item)"
               >
-                {{ getAction(item).label }}
-              </BaseButton>
+                {{ !getAction(item).enabled && getAction(item).reason ? getAction(item).reason : '\u00A0' }}
+              </p>
             </div>
-            <p v-if="!getAction(item).enabled && getAction(item).reason" class="mt-1 truncate text-[11px] text-amber-600 dark:text-amber-400" :title="getAction(item).reason">
-              {{ getAction(item).reason }}
-            </p>
           </div>
         </article>
       </div>
