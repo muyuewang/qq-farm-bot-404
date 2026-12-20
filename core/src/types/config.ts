@@ -44,7 +44,6 @@ export interface AutomationConfig extends RanchAutomationConfig {
   mystery_shop_purchase_notify: boolean;
   rare_shop_auto_refresh: boolean;
   rare_shop_allow_gold: boolean;
-  rare_shop_allow_diamond: boolean;
   rare_shop_purchase_notify: boolean;
   /**
    * 好友互动自动化（密友玩法）：对选定好友放农场级互动道具、领取密友互动与等级的奖励。

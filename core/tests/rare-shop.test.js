@@ -278,7 +278,7 @@ test('本周期次数已用完不再重试，自动购买照常执行；新轮�
     let refreshCalls = 0;
     const buyCalls = [];
     const common = {
-        automation: { rare_shop_auto_refresh: true, rare_shop_allow_gold: true, rare_shop_allow_diamond: false },
+        automation: { rare_shop_auto_refresh: true, rare_shop_allow_gold: true },
         accountId: 'test',
         filePath,
         getShop: async () => shop,
@@ -319,7 +319,6 @@ test('每日一次：同日已刷新不再刷新，买过的货架不重复买',
     const auto = {
         rare_shop_auto_refresh: true,
         rare_shop_allow_gold: true,
-        rare_shop_allow_diamond: false,
     };
     const shop = {
         goods: [
@@ -346,6 +345,24 @@ test('每日一次：同日已刷新不再刷新，买过的货架不重复买',
     assert.equal(disabled.shouldRefresh, false);
 });
 
+test('自动购买只允许金币，旧配置残留的钻石开关不再生效', () => {
+    const auto = {
+        rare_shop_auto_refresh: true,
+        rare_shop_allow_gold: true,
+        rare_shop_allow_diamond: true,
+    };
+    const shop = {
+        goods: [
+            { index: 1, reward: { id: 20304, count: 4 }, price: { id: 1004, count: 12 }, available: true, affordable: true },
+        ],
+    };
+    assert.equal(rareAuto.isCurrencyAllowed(rareAuto.GOLD_ITEM_ID, auto), true);
+    assert.equal(rareAuto.isCurrencyAllowed(1004, auto), false);
+    assert.equal(rareAuto.isCurrencyAllowed(1004, { rare_shop_allow_diamond: true }), false);
+    const decision = rareAuto.decideRareShopTick(shop, auto, rareAuto.emptyState(), '2026-12-20');
+    assert.deepEqual(decision.buyCandidates, []);
+});
+
 test('每日自动化：按剩余颗数买整格，余额不足时按余额压数量', async () => {
     const fs = require('node:fs');
     const os = require('node:os');
@@ -364,7 +381,7 @@ test('每日自动化：按剩余颗数买整格，余额不足时按余额压�
     };
     const calls = [];
     const result = await rareAuto.checkRareShopTick({
-        automation: { rare_shop_auto_refresh: true, rare_shop_allow_gold: true, rare_shop_allow_diamond: false },
+        automation: { rare_shop_auto_refresh: true, rare_shop_allow_gold: true },
         accountId: 'test',
         filePath,
         getShop: async () => shop,
@@ -407,5 +424,6 @@ test('稀有商店从协议到路由、worker 与前端设置完整接线', () =
     assert.match(read('core/src/core/worker.ts'), /startRareShopTimer\(\)/);
     assert.match(read('core/src/core/worker.ts'), /rareShopConfigChanged\(prevAuto, nextAuto\)/);
     assert.match(read('core/src/config/account-config-rules.ts'), /rare_shop_auto_refresh: false/);
-    assert.match(read('core/src/types/config.ts'), /rare_shop_allow_diamond: boolean/);
+    assert.match(read('core/src/types/config.ts'), /rare_shop_allow_gold: boolean/);
+    assert.doesNotMatch(read('core/src/types/config.ts'), /rare_shop_allow_diamond/);
 });

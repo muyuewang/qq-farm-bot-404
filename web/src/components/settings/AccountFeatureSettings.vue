@@ -232,7 +232,6 @@ function summaryTags(key: ModuleKey) {
   if (key === 'rare_shop') {
     const currencies = [
       automation.value.automation.rare_shop_allow_gold !== false && '金币',
-      automation.value.automation.rare_shop_allow_diamond === true && '钻石',
     ].filter(Boolean)
     return [
       automation.value.automation.rare_shop_auto_refresh === true ? '自动刷新并购买' : '未开启自动购买',
@@ -902,10 +901,9 @@ watch(() => props.currentAccountId, loadQixiFriends)
                   </div>
                   <div class="grid gap-3 sm:grid-cols-2">
                     <BaseSwitch v-model="automation.automation.rare_shop_allow_gold" label="金币" />
-                    <BaseSwitch v-model="automation.automation.rare_shop_allow_diamond" label="钻石" />
                   </div>
                   <p class="mt-3 text-xs text-gray-500 leading-5 dark:text-gray-400">
-                    只购买已开启币种且余额足够的货架；关闭总开关后不会自动购买或刷新。
+                    自动购买只使用金币，且只买余额足够的货架；关闭总开关后不会自动购买或刷新。
                   </p>
                 </div>
               </section>

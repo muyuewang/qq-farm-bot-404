@@ -60,7 +60,6 @@ interface AutomationSettings {
     mystery_shop_allow_gold_bean: boolean
     rare_shop_auto_refresh: boolean
     rare_shop_allow_gold: boolean
-    rare_shop_allow_diamond: boolean
     rare_shop_purchase_notify: boolean
     fertilizer: string
     skip_own_weed_bug: boolean
@@ -347,20 +346,6 @@ watch(() => props.currentAccountId, loadQixiFriends)
                   </div>
                 </div>
                 <BaseSwitch v-model="settings.automation.rare_shop_allow_gold" />
-              </div>
-              <div class="flex items-center justify-between gap-4 border border-gray-200 rounded-xl px-4 py-3 dark:border-gray-700">
-                <div class="min-w-0 flex items-center gap-3">
-                  <span class="inline-grid h-9 w-9 shrink-0 place-items-center rounded-full bg-cyan-50 text-cyan-600 dark:bg-cyan-900/25 dark:text-cyan-300"><span class="i-carbon-diamond text-lg" /></span>
-                  <div>
-                    <div class="text-sm text-gray-800 font-medium dark:text-gray-100">
-                      钻石
-                    </div>
-                    <div class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                      允许使用钻石自动购买
-                    </div>
-                  </div>
-                </div>
-                <BaseSwitch v-model="settings.automation.rare_shop_allow_diamond" />
               </div>
               <div class="flex items-center justify-between gap-4 border border-gray-200 rounded-xl px-4 py-3 dark:border-gray-700">
                 <div class="min-w-0 flex items-center gap-3">

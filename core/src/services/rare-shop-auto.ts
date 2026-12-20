@@ -14,13 +14,11 @@ const { getSystemDateKey, getServerTimeSec, log, logWarn } = require('../utils/u
 
 const RARE_SHOP_STATE_FILE = getDataFile('rare-shop-state.json');
 const GOLD_ITEM_ID = 1001;
-const DIAMOND_ITEM_ID = 1004;
 const RARE_SHOP_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 
 const RARE_SHOP_AUTOMATION_KEYS = [
     'rare_shop_auto_refresh',
     'rare_shop_allow_gold',
-    'rare_shop_allow_diamond',
     'rare_shop_purchase_notify',
 ] as const;
 
@@ -78,9 +76,8 @@ function rareShopConfigChanged(prevAuto: any = {}, nextAuto: any = {}): boolean 
 }
 
 function isCurrencyAllowed(currencyId: number, automation: any = {}): boolean {
-    if (currencyId === GOLD_ITEM_ID) return automation.rare_shop_allow_gold !== false;
-    if (currencyId === DIAMOND_ITEM_ID) return automation.rare_shop_allow_diamond === true;
-    return false;
+    // 自动购买只允许金币；钻石不提供自动购买开关，旧配置残留字段也不再生效。
+    return currencyId === GOLD_ITEM_ID && automation.rare_shop_allow_gold !== false;
 }
 
 function normalizeState(raw: any, dateKey: string, cycleKey?: string): RareShopState {
@@ -266,7 +263,6 @@ module.exports = {
     RARE_SHOP_CHECK_INTERVAL_MS,
     RARE_SHOP_AUTOMATION_KEYS,
     GOLD_ITEM_ID,
-    DIAMOND_ITEM_ID,
     emptyState,
     resolveCycleKey,
     slotKey,

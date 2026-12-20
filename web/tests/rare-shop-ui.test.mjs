@@ -66,7 +66,8 @@ test('当前账号设置页把稀有商店作为独立卡片，并渲染自动�
     assert.ok(merchantIndex >= 0 && rareIndex > merchantIndex && rareIndex < activityIndex, '稀有商店卡片应排在神秘商人与日常与活动之间')
 
     const summaryBlock = panel.slice(panel.indexOf('function summaryTags('), panel.indexOf('function moduleEnabled('))
-    assert.match(summaryBlock, /if \(key === 'rare_shop'\) \{[\s\S]*?rare_shop_allow_diamond === true && '钻石'[\s\S]*?rare_shop_purchase_notify === true && '购买提醒'/)
+    assert.match(summaryBlock, /if \(key === 'rare_shop'\) \{[\s\S]*?rare_shop_allow_gold !== false && '金币'[\s\S]*?rare_shop_purchase_notify === true && '购买提醒'/)
+    assert.doesNotMatch(panel, /rare_shop_allow_diamond/)
     assert.match(panel, /if \(key === 'rare_shop'\)\s*\n\s*return automation\.value\.automation\.rare_shop_auto_refresh === true/)
     assert.match(panel, /else if \(key === 'rare_shop'\) \{\s*\n\s*automation\.value\.automation\.rare_shop_auto_refresh = enabled\s*\n\s*\}/)
 
@@ -74,15 +75,19 @@ test('当前账号设置页把稀有商店作为独立卡片，并渲染自动�
     const modalEnd = panel.indexOf(`v-else-if="activeModule === 'ranch'"`, modalStart)
     assert.ok(modalStart >= 0 && modalEnd > modalStart, '应能定位独立的稀有商店配置弹窗')
     const modal = panel.slice(modalStart, modalEnd)
-    for (const field of ['rare_shop_auto_refresh', 'rare_shop_allow_gold', 'rare_shop_allow_diamond', 'rare_shop_purchase_notify'])
+    for (const field of ['rare_shop_auto_refresh', 'rare_shop_allow_gold', 'rare_shop_purchase_notify'])
         assert.ok(modal.includes(`v-model="automation.automation.${field}"`), `稀有商店弹窗应渲染 ${field} 开关`)
+    assert.doesNotMatch(modal, /rare_shop_allow_diamond|label="钻石"/)
 
     const defaults = read('web/src/composables/settings/useAutomationSettings.ts')
     assert.match(defaults, /rare_shop_auto_refresh: false/)
     assert.match(defaults, /rare_shop_allow_gold: true/)
-    assert.match(defaults, /rare_shop_allow_diamond: false/)
     assert.match(defaults, /rare_shop_purchase_notify: false/)
+    assert.doesNotMatch(defaults, /rare_shop_allow_diamond/)
     const settingStore = read('web/src/stores/setting.ts')
     assert.match(settingStore, /rare_shop_auto_refresh\?: boolean/)
-    assert.match(settingStore, /rare_shop_allow_diamond\?: boolean/)
+    assert.doesNotMatch(settingStore, /rare_shop_allow_diamond/)
+
+    const legacySettings = read('web/src/components/settings/AutomationSettingsTab.vue')
+    assert.doesNotMatch(legacySettings, /rare_shop_allow_diamond|label="钻石"|允许使用钻石自动购买/)
 });
