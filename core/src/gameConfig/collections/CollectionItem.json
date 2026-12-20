@@ -10,7 +10,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_5_1",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 2002,
@@ -23,7 +23,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_5_2",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 2002,
@@ -36,7 +36,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_5_3",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 2002,
@@ -49,7 +49,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_5_4",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 2002,
@@ -62,7 +62,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_5_5",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 2002,
@@ -75,7 +75,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_5_6",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 1001,
@@ -88,7 +88,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_1_1",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 1001,
@@ -101,7 +101,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_1_2",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 1001,
@@ -114,7 +114,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_1_3",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 1001,
@@ -127,7 +127,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_1_4",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 1001,
@@ -140,7 +140,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_1_5",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 1001,
@@ -153,7 +153,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_1_6",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 2001,
@@ -166,7 +166,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_2_1",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 2001,
@@ -179,7 +179,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_2_2",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 2001,
@@ -192,7 +192,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_2_3",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 2001,
@@ -205,7 +205,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_2_4",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 2001,
@@ -218,7 +218,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_2_5",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 2001,
@@ -231,7 +231,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_2_6",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 3001,
@@ -244,7 +244,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_3_1",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 3001,
@@ -257,7 +257,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_3_2",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 3001,
@@ -270,7 +270,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_3_3",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 3001,
@@ -283,7 +283,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_3_4",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 3001,
@@ -296,7 +296,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_3_5",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 3001,
@@ -309,7 +309,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_3_6",
     "category": "1",
     "sceneScale": 625,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.1]"
   },
   {
     "series_id": 4001,
@@ -322,7 +322,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_4_1",
     "category": "1",
     "sceneScale": 800,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.5]"
   },
   {
     "series_id": 4001,
@@ -335,7 +335,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_4_2",
     "category": "1",
     "sceneScale": 800,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.5]"
   },
   {
     "series_id": 4001,
@@ -348,7 +348,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_4_3",
     "category": "1",
     "sceneScale": 800,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.5]"
   },
   {
     "series_id": 4001,
@@ -361,7 +361,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_4_4",
     "category": "1",
     "sceneScale": 800,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.5]"
   },
   {
     "series_id": 4001,
@@ -374,7 +374,7 @@
     "share_res": "gui/texture/collectDetail/img_collect_4_5",
     "category": "1",
     "sceneScale": 800,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.5]"
   },
   {
     "series_id": 4001,
@@ -387,6 +387,84 @@
     "share_res": "gui/texture/collectDetail/img_collect_4_6",
     "category": "1",
     "sceneScale": 800,
-    "offsetY": null
+    "starEffectParam": "[0,0,1.5]"
+  },
+  {
+    "series_id": 3002,
+    "item_id": 730011,
+    "unlock_condition_ids": null,
+    "display_order": 1,
+    "icon_res": "spine/v2/collection/zhenpin/730011/730011",
+    "plant_res_type": null,
+    "plant_res": null,
+    "share_res": "gui/texture/collectDetail/img_collect_6_1",
+    "category": 1,
+    "sceneScale": 625,
+    "starEffectParam": "[0,0,1,5]"
+  },
+  {
+    "series_id": 3002,
+    "item_id": 730012,
+    "unlock_condition_ids": null,
+    "display_order": 2,
+    "icon_res": "spine/v2/collection/zhenpin/730012/730012",
+    "plant_res_type": null,
+    "plant_res": null,
+    "share_res": "gui/texture/collectDetail/img_collect_6_2",
+    "category": 1,
+    "sceneScale": 625,
+    "starEffectParam": "[0,0,1,5]"
+  },
+  {
+    "series_id": 3002,
+    "item_id": 730013,
+    "unlock_condition_ids": null,
+    "display_order": 3,
+    "icon_res": "spine/v2/collection/zhenpin/730013/730013",
+    "plant_res_type": null,
+    "plant_res": null,
+    "share_res": "gui/texture/collectDetail/img_collect_6_3",
+    "category": 1,
+    "sceneScale": 625,
+    "starEffectParam": "[0,0,1,5]"
+  },
+  {
+    "series_id": 3002,
+    "item_id": 730014,
+    "unlock_condition_ids": null,
+    "display_order": 4,
+    "icon_res": "spine/v2/collection/zhenpin/730014/730014",
+    "plant_res_type": null,
+    "plant_res": null,
+    "share_res": "gui/texture/collectDetail/img_collect_6_4",
+    "category": 1,
+    "sceneScale": 625,
+    "starEffectParam": "[0,0,1,5]"
+  },
+  {
+    "series_id": 3002,
+    "item_id": 730015,
+    "unlock_condition_ids": null,
+    "display_order": 5,
+    "icon_res": "spine/v2/collection/zhenpin/730015/730015",
+    "plant_res_type": null,
+    "plant_res": null,
+    "share_res": "gui/texture/collectDetail/img_collect_6_5",
+    "category": 1,
+    "sceneScale": 625,
+    "starEffectParam": "[0,0,1,5]"
+  },
+  {
+    "series_id": 3002,
+    "item_id": 730016,
+    "unlock_condition_ids": null,
+    "display_order": 6,
+    "icon_res": "spine/v2/collection/zhenpin/730016/730016",
+    "plant_res_type": null,
+    "plant_res": null,
+    "share_res": "gui/texture/collectDetail/img_collect_6_6",
+    "category": 1,
+    "sceneScale": 625,
+    "starEffectParam": "[0,0,1,5]"
   }
 ]

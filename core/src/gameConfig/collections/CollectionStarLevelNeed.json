@@ -1,35 +1,5 @@
 [
   {
-    "series_id": 2002,
-    "star_level": 1,
-    "items_need": "0:1",
-    "category": 1
-  },
-  {
-    "series_id": 2002,
-    "star_level": 2,
-    "items_need": "0:2;1001:3000000",
-    "category": 1
-  },
-  {
-    "series_id": 2002,
-    "star_level": 3,
-    "items_need": "0:4;1001:6000000",
-    "category": 1
-  },
-  {
-    "series_id": 2002,
-    "star_level": 4,
-    "items_need": "0:8;1001:12000000",
-    "category": 1
-  },
-  {
-    "series_id": 2002,
-    "star_level": 5,
-    "items_need": "0:16;1001:24000000",
-    "category": 1
-  },
-  {
     "series_id": 1001,
     "star_level": 1,
     "items_need": "0:1",
@@ -50,13 +20,13 @@
   {
     "series_id": 1001,
     "star_level": 4,
-    "items_need": "0:8;1001:8000000",
+    "items_need": "0:5;1001:10000000",
     "category": 1
   },
   {
     "series_id": 1001,
     "star_level": 5,
-    "items_need": "0:16;1001:16000000",
+    "items_need": "0:6;1001:15000000",
     "category": 1
   },
   {
@@ -80,13 +50,43 @@
   {
     "series_id": 2001,
     "star_level": 4,
-    "items_need": "0:8;1001:12000000",
+    "items_need": "0:5;1001:15000000",
     "category": 1
   },
   {
     "series_id": 2001,
     "star_level": 5,
-    "items_need": "0:16;1001:24000000",
+    "items_need": "0:6;1001:22500000",
+    "category": 1
+  },
+  {
+    "series_id": 2002,
+    "star_level": 1,
+    "items_need": "0:1",
+    "category": 1
+  },
+  {
+    "series_id": 2002,
+    "star_level": 2,
+    "items_need": "0:2;1001:3000000",
+    "category": 1
+  },
+  {
+    "series_id": 2002,
+    "star_level": 3,
+    "items_need": "0:4;1001:6000000",
+    "category": 1
+  },
+  {
+    "series_id": 2002,
+    "star_level": 4,
+    "items_need": "0:5;1001:15000000",
+    "category": 1
+  },
+  {
+    "series_id": 2002,
+    "star_level": 5,
+    "items_need": "0:6;1001:22500000",
     "category": 1
   },
   {
@@ -110,13 +110,43 @@
   {
     "series_id": 3001,
     "star_level": 4,
-    "items_need": "0:8;1001:20000000",
+    "items_need": "0:5;1001:25000000",
     "category": 1
   },
   {
     "series_id": 3001,
     "star_level": 5,
-    "items_need": "0:16;1001:40000000",
+    "items_need": "0:6;1001:37500000",
+    "category": 1
+  },
+  {
+    "series_id": 3002,
+    "star_level": 1,
+    "items_need": "0:1",
+    "category": 1
+  },
+  {
+    "series_id": 3002,
+    "star_level": 2,
+    "items_need": "0:2;1001:5000000",
+    "category": 1
+  },
+  {
+    "series_id": 3002,
+    "star_level": 3,
+    "items_need": "0:4;1001:10000000",
+    "category": 1
+  },
+  {
+    "series_id": 3002,
+    "star_level": 4,
+    "items_need": "0:5;1001:25000000",
+    "category": 1
+  },
+  {
+    "series_id": 3002,
+    "star_level": 5,
+    "items_need": "0:6;1001:37500000",
     "category": 1
   },
   {
@@ -140,13 +170,13 @@
   {
     "series_id": 4001,
     "star_level": 4,
-    "items_need": "0:8;1001:100000000",
+    "items_need": "0:5;1001:125000000",
     "category": 1
   },
   {
     "series_id": 4001,
     "star_level": 5,
-    "items_need": "0:16;1001:200000000",
+    "items_need": "0:6;1001:187500000",
     "category": 1
   }
 ]
