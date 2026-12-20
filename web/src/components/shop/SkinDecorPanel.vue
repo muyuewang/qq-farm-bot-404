@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { skinSlotLabel, useSkinShopStore } from '@/stores/skin-shop'
+import { useSkinShopStore } from '@/stores/skin-shop'
 import { useToastStore } from '@/stores/toast'
 import { formatCurrencyAmountByLabel } from '@/utils/number-format'
+import { groupSkinSlots } from '@/utils/skin-slot'
 
 const props = defineProps<{ accountId: string }>()
 
@@ -14,6 +15,8 @@ const toast = useToastStore()
 const mode = ref<'owned' | 'shop' | 'activity'>('owned')
 
 const owned = computed(() => store.decor?.owned ?? [])
+/** 已拥有按槽位分组：owned 是「每件装扮一条」，slots 才是「每个槽位一组」。 */
+const slotGroups = computed(() => groupSkinSlots(store.decor?.slots))
 const shopDecor = computed(() => store.decor?.shopDecor ?? [])
 const activityGroups = computed(() => {
   const groups = store.decor?.activityGroups ?? {}
@@ -81,18 +84,18 @@ function priceText(goods: any) {
 
     <!-- 已拥有：按槽位分组，点一下切换装备 -->
     <div v-else-if="mode === 'owned'" class="space-y-4">
-      <div v-if="!owned.length" class="rounded-xl border border-dashed border-gray-200 px-4 py-10 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
+      <div v-if="!slotGroups.length" class="rounded-xl border border-dashed border-gray-200 px-4 py-10 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
         还没有已拥有的装扮，去「可购买」或活动里看看。
       </div>
       <template v-else>
-        <section v-for="row in owned" :key="row.slotType" class="space-y-2">
+        <section v-for="group in slotGroups" :key="group.slotType" class="space-y-2">
           <div class="flex items-center gap-2">
-            <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">{{ skinSlotLabel(row.slotType) }}</h3>
-            <span class="text-xs text-gray-500 dark:text-gray-400">{{ store.decor?.slots?.[String(row.slotType)]?.length || 0 }} 件</span>
+            <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">{{ group.label }}</h3>
+            <span class="text-xs text-gray-500 dark:text-gray-400">{{ group.items.length }} 件</span>
           </div>
           <div class="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-3">
             <article
-              v-for="item in store.decor?.slots?.[String(row.slotType)] || []"
+              v-for="item in group.items"
               :key="item.skinId"
               class="flex min-w-0 flex-col overflow-hidden border rounded-lg bg-white shadow-sm dark:bg-gray-800"
               :class="equippedIds.has(item.skinId)
