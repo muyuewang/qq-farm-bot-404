@@ -98,6 +98,12 @@ watch(() => [props.show, props.request] as const, ([show]) => {
         <p v-if="request.note" class="mt-2 text-xs text-gray-500 leading-5 dark:text-gray-400">
           {{ request.note }}
         </p>
+        <p
+          v-if="handle?.quote?.message && handle.quote.message !== request.note"
+          class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 leading-5 dark:bg-amber-950/40 dark:text-amber-300"
+        >
+          {{ handle.quote.message }}
+        </p>
 
         <div v-if="ranchStore.quoting" class="mt-4 rounded-lg bg-gray-50 p-4 text-center text-sm text-gray-500 dark:bg-gray-900/40">
           正在向服务端取价，请稍候…

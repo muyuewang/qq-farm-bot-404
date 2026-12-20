@@ -2,18 +2,29 @@ syntax = "proto3";
 
 package gamepb.ranchdecorpb;
 
-// 牧场装扮（RanchDecorService，2026-12-18 抓包）
+import "corepb.proto";
+
+// 牧场装扮（RanchDecorService，2026-12-18 / 2026-12-20 抓包）
 // GetRanchDecorPanel 请求 {2:1}，回包 field1 repeated DecorPanel：
 //   panel.field1 = 面板类型（3 = 闪耀动物放置/光环）；
-//   panel.field2 repeated DecorEntry，包含全部持有的闪耀成体：
-//     已放置条目带 field3（放置位 1..3）；未放置条目带 field4（物品 uid）。
+//   panel.field2 repeated DecorEntry，包含持有的闪耀成体：
+//     已放置条目带 field3（放置位实例 ID，只增不复用，如 1、2、3，收回后重新放置会分配 4）；
+//     未放置条目带 field4（物品 uid）。
 //     field5 = 成体物品 ID；field10.1.item.11.animals[0].7 = 成色
 //     {1:type, 2:{1:颜色(1黄金..5黑晶), 2:成色值, 3:档位}}。
+//     field8 = 闪耀礼包掉落状态：field1 待领取礼包数量，field2 每周期掉
+//     落数量，field3 下次掉落时间（毫秒），field4 掉落周期（14400000=4小时）。
 //   panel.field3 repeated DecorSlot（5 个色系）：
 //     field1 = 色系 1..5；field2 = 配置 ID(2001..2005)；
 //     field3 = 该色系在场数量；field7 = 当前光环加成（万分比*100，300=3%）。
 // PlaceDecor 请求 {1:item_uid, 2:1}，回包 field1 新放置条目，
 //   field2 更新后的 DecorPanel。
+// ClaimDecorRewards 请求 {1: [slot_index]}（packed int32，如 0a0102 表示领取
+//   2 号装扮位）；回包 field1 repeated corepb.Item 奖励（300001 闪耀礼包 ×2），
+//   field3 更新后的 DecorPanel，field4 {1:slot_index,2:数量}。
+// RecallDecor 请求 {1:slot_index}（varint，如 08 03 表示收回 3 号装扮位）；
+//   回包 field1 repeated DecorItem 回到仓库的闪耀成体，field3 更新后的 DecorPanel，
+//   field6 更新时间。
 message DecorShineColor {
     int32 color = 1;
     int32 score = 2;
@@ -51,6 +62,13 @@ message DecorItemBox {
     repeated DecorItem items = 1;
 }
 
+message DecorDropState {
+    int32 pending_count = 1;
+    int32 cycle_count = 2;
+    int64 next_drop_at_ms = 3;
+    int64 interval_ms = 4;
+}
+
 message DecorEntry {
     int32 type = 1;
     int32 source = 2;
@@ -58,6 +76,7 @@ message DecorEntry {
     int64 item_uid = 4;
     int64 item_id = 5;
     int64 placed_at_ms = 6;
+    DecorDropState drop = 8;
     DecorItemBox data = 10;
 }
 
@@ -94,4 +113,29 @@ message PlaceDecorRequest {
 message PlaceDecorReply {
     repeated DecorEntry entries = 1;
     repeated DecorPanel panels = 2;
+}
+
+message ClaimDecorRewardsRequest {
+    repeated int32 slot_index = 1 [packed = true];
+}
+
+message DecorClaimedSlot {
+    int32 slot_index = 1;
+    int32 count = 2;
+}
+
+message ClaimDecorRewardsReply {
+    repeated corepb.Item rewards = 1;
+    DecorPanel updated_panel = 3;
+    DecorClaimedSlot claimed_slot = 4;
+}
+
+message RecallDecorRequest {
+    int32 slot_index = 1;
+}
+
+message RecallDecorReply {
+    repeated DecorItem recalled = 1;
+    DecorPanel updated_panel = 3;
+    int64 updated_at = 6;
 }

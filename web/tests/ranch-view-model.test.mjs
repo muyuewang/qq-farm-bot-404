@@ -709,3 +709,14 @@ test('喂养请求按桶类型带不同的时机字段，未登记字段仍被�
   assert.ok(RANCH_FIELD_LABELS.normalStage)
   assert.ok(RANCH_FIELD_LABELS.organicStage)
 })
+
+test('牧场装扮面板提供闪耀礼包领取与收回入口，报价弹窗展示服务端提示', () => {
+  const decor = readFileSync(resolve(here, '../../web/src/components/ranch/RanchDecorPanel.vue'), 'utf8')
+  assert.match(decor, /claimDecorReward/)
+  assert.match(decor, /recallDecor/)
+  assert.match(decor, /entry\.pendingGifts/)
+  assert.match(decor, /领取礼包/)
+  assert.match(decor, /收回/)
+  const dialog = readFileSync(resolve(here, '../../web/src/components/ranch/RanchQuoteDialog.vue'), 'utf8')
+  assert.match(dialog, /handle\?\.quote\?\.message/)
+})

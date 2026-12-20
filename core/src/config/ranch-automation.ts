@@ -53,6 +53,11 @@ export const RANCH_AUTOMATION_DEFAULTS = {
     // 有机罐头默认留到快收获时再用：成熟期离收获不足 10 分钟才投，长度不会被收获重置。
     ranch_feed_organic_stage: 'near_harvest' as RanchFeedStage,
     ranch_clean: false,
+    // 培育会消耗松果/点券，自动放置会调整闪耀动物装扮位，均改动账号状态，保守默认关闭。
+    ranch_lab_auto: false,
+    ranch_decor_place: false,
+    // 领取闪耀动物掉落礼包只收下已掉落的奖励，默认开启。
+    ranch_decor_gift: true,
     // 好友牧场是独立总开关：只负责门控下面五个好友动作，不随单个动作的开关变化。
     // 默认关闭；旧配置里已有好友动作开启时由迁移函数补齐为开启。
     ranch_friend_enabled: false,
@@ -101,6 +106,9 @@ export const RANCH_OWN_ACTION_KEYS = [
     'ranch_feed_normal',
     'ranch_feed_organic',
     'ranch_clean',
+    'ranch_lab_auto',
+    'ranch_decor_place',
+    'ranch_decor_gift',
 ] as const;
 
 /** 受「每日奖励」总开关门控的动作。 */

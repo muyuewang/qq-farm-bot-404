@@ -24,6 +24,8 @@ const LABELS: Record<string, string> = {
     claimIllustrated: '领取牧场图鉴奖励',
     research: '培育闪耀幼崽',
     placeDecor: '放置闪耀动物装扮',
+    recallDecor: '收回闪耀动物装扮',
+    claimDecorReward: '领取闪耀礼包',
     claimDailyShare: '领取每日首次分享礼包',
     buyCan: '购买牧场罐头', buyMall: '购买牧场商城商品', setItemLock: '设置物品锁定',
     release: '放生动物',
@@ -357,6 +359,23 @@ async function planAction(action: string, input: any, raw: any, produceTargets?:
         plan.payload = prepared.payload;
         plan.label = prepared.label;
         plan.marker = prepared.marker;
+    } else if (action === 'recallDecor') {
+        const prepared = await require('./decor').prepareRecallDecor(raw, input.slot);
+        plan.route = 'recallDecor';
+        plan.payload = prepared.payload;
+        plan.label = prepared.label;
+        plan.message = prepared.message;
+        plan.costItems = prepared.costItems;
+        plan.expectedRewards = prepared.expectedRewards;
+        plan.marker = prepared.marker;
+    } else if (action === 'claimDecorReward') {
+        const prepared = await require('./decor').prepareClaimDecorReward(raw, input.slot);
+        plan.route = 'claimDecorReward';
+        plan.payload = prepared.payload;
+        plan.label = prepared.label;
+        plan.costItems = prepared.costItems;
+        plan.expectedRewards = prepared.expectedRewards;
+        plan.marker = prepared.marker;
     } else if (action === 'claimIllustrated') {
         plan.bookClaim = await require('./book').prepareBookClaim(input.kind);
         plan.label = plan.bookClaim.kind === 'normal' ? '领取牧场普通图鉴奖励' : plan.bookClaim.kind === 'giant' ? '领取牧场巨大图鉴奖励' : '领取牧场闪耀图鉴奖励';
@@ -496,6 +515,15 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
             } else if (action === 'placeDecor') {
                 reply = await rpc(plan.route, plan.payload, true);
                 require('./decor').verifyPlaceDecorReply(reply, plan.marker);
+                completed = 1;
+            } else if (action === 'recallDecor') {
+                reply = await rpc(plan.route, plan.payload, true);
+                require('./decor').verifyRecallDecorReply(reply, plan.marker);
+                completed = 1;
+            } else if (action === 'claimDecorReward') {
+                reply = await rpc(plan.route, plan.payload, true);
+                const claimed = require('./decor').verifyClaimDecorRewardReply(reply, plan.marker);
+                rewards = claimed.rewards;
                 completed = 1;
             } else if (action === 'reportEntry') {
                 for (const entry of plan.reportTasks) {
@@ -689,8 +717,8 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
             }
             // 单批出售与放养一样给出具体收益，一键出售数量太多时仍沿用汇总提示。
             const notice = before.recipient ? `已向${before.recipient.name}赠送 ${completed} 份牧草`
-                : action === 'placeDecor' || action === 'research' ? `${plan.label}完成`
-                : action === 'release' || action === 'sell' && input.all !== true ? `${plan.label}完成${rewards.length ? `，获得 ${sumItems(rewards).map((item: any) => `${item.name} ×${item.count}`).join('、')}` : ''}`
+                : action === 'placeDecor' || action === 'recallDecor' || action === 'research' ? `${plan.label}完成`
+                : action === 'release' || action === 'claimDecorReward' || action === 'sell' && input.all !== true ? `${plan.label}完成${rewards.length ? `，获得 ${sumItems(rewards).map((item: any) => `${item.name} ×${item.count}`).join('、')}` : ''}`
                 : plan.resultKeys && completed < plan.count ? `已完成 ${completed} / ${plan.count} 项，其余状态已变化，请刷新核对` : undefined;
             return { status: skipped ? 'skipped' : 'confirmed', snapshot: after && !before.recipient ? snapshot(after) : null,
                 refreshRequired: !after || !!before.recipient, costs: actualCosts, notice,
