@@ -262,6 +262,11 @@ const CHANGED_PATHS = [
   'core/tests/qingmei-mall-offer.test.js',
   'stop.bat',
   'web/src/utils/bulk-account-settings.mjs',
+  // iOS Safari 移动端视口、安全区与账号菜单点击修复
+  'web/src/App.vue',
+  'web/src/components/Sidebar.vue',
+  'web/src/components/TopAccountMenu.vue',
+  'web/src/style.css',
 ];
 
 test('本次改动路径清单非空且无重复', () => {

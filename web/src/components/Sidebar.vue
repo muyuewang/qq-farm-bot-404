@@ -372,6 +372,8 @@ async function handleLogout() {
   height: 100%;
   width: min(17rem, calc(100% - 3rem));
   flex-direction: column;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   border-right: 1px solid var(--surface-border);
   background: var(--surface-1);
   transform: translateX(-100%);

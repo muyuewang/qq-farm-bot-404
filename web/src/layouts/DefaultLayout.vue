@@ -105,15 +105,19 @@ onUnmounted(() => {
 <style scoped>
 .app-shell {
   display: flex;
-  height: 100dvh;
-  width: 100vw;
+  height: 100%;
+  width: 100%;
+  max-width: 100%;
+  min-height: 0;
   overflow: hidden;
   background: var(--app-bg);
 }
 
 .app-main {
   display: flex;
+  height: 100%;
   min-width: 0;
+  min-height: 0;
   flex: 1;
   flex-direction: column;
   overflow: hidden;
@@ -123,11 +127,11 @@ onUnmounted(() => {
   position: relative;
   z-index: 30;
   display: flex;
-  height: var(--topbar-h);
+  height: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
   flex: none;
   align-items: center;
   gap: 0.75rem;
-  padding: 0 var(--shell-gutter);
+  padding: env(safe-area-inset-top, 0px) max(var(--shell-gutter), env(safe-area-inset-right, 0px)) 0 max(var(--shell-gutter), env(safe-area-inset-left, 0px));
   border-bottom: 1px solid var(--surface-border);
   background: color-mix(in srgb, var(--surface-1) 86%, transparent);
   backdrop-filter: blur(14px);
@@ -169,6 +173,8 @@ onUnmounted(() => {
 }
 
 .app-scroll {
+  width: 100%;
+  max-width: 100%;
   min-height: 0;
   flex: 1;
   overflow-y: auto;
@@ -182,7 +188,7 @@ onUnmounted(() => {
 .app-content {
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: 1.25rem var(--shell-gutter) calc(1.5rem + env(safe-area-inset-bottom));
+  padding: 1.25rem max(var(--shell-gutter), env(safe-area-inset-right, 0px)) calc(1.5rem + env(safe-area-inset-bottom, 0px)) max(var(--shell-gutter), env(safe-area-inset-left, 0px));
 }
 
 .custom-scrollbar::-webkit-scrollbar {

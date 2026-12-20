@@ -181,12 +181,12 @@ async function openDropdown() {
   showAccountDropdown.value = true
   await nextTick()
   updateDropdownPos()
-  menuSurface.value?.querySelector<HTMLElement>('button')?.focus()
+  menuSurface.value?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
 }
 
 function closeDropdown() {
   showAccountDropdown.value = false
-  triggerRef.value?.focus()
+  triggerRef.value?.focus({ preventScroll: true })
 }
 
 function toggleDropdown() {
@@ -217,12 +217,6 @@ function updateDropdownPos() {
     left,
     width,
   }
-}
-
-function onMenuFocusout(event: FocusEvent) {
-  const next = event.relatedTarget as Node | null
-  if (!menuSurface.value?.contains(next) && !triggerRef.value?.contains(next))
-    showAccountDropdown.value = false
 }
 
 function selectAccount(acc: any) {
@@ -311,7 +305,6 @@ async function handleAccountSaved() {
         class="account-menu-surface fixed z-[9999] overflow-y-auto border border-[var(--surface-border-strong)] rounded-xl bg-[var(--surface-1)] py-1 shadow-[var(--shadow-3)]"
         :style="{ top: `${dropdownPos.top}px`, left: `${dropdownPos.left}px`, width: `${dropdownPos.width}px`, maxHeight: `${dropdownPos.maxHeight}px` }"
         @keydown.escape.stop.prevent="closeDropdown"
-        @focusout="onMenuFocusout"
       >
         <div class="custom-scrollbar max-h-72 overflow-y-auto">
           <template v-if="accounts.length > 0">
