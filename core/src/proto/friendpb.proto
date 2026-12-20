@@ -34,6 +34,14 @@ message BigFarmStatus {
 }
 
 // ============ 好友信息 ============
+// 好友亲密度（2026-12-20 实机 FriendService.GetAll 回包 + 游戏界面对拍）：
+// 界面「Lv59 / ♡50」的好友是唯一带 GameFriend field 29 的条目，内容为 `18 32` = {3:50}；
+// 其余 6 位好友都没有该字段。field 3 判为亲密度值，1/2 号位无样本，暂不建模。
+// 该好友是密友互动道具自动化的固定目标，亲密度未达 100，因此「可建立关系」候选为空。
+message FriendIntimacy {
+    int64 value = 3;
+}
+
 message GameFriend {
     int64 gid = 1;
     string open_id = 2;
@@ -54,6 +62,7 @@ message GameFriend {
     int64 last_active_time = 19;
     gamepb.weatherpb.WeatherStatus weather = 20;
     BigFarmStatus big_farm_status = 23;
+    FriendIntimacy intimacy = 29;
     // field 11 reserved
     // Illustrated illustrated = 12;  // 略
     // repeated AvatarFrame equip_avatar_frames = 13;  // 略
