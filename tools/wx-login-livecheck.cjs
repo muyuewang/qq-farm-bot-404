@@ -5,9 +5,10 @@
  *   3. 轮询 lp.open.weixin.qq.com 直到 405 拿到 code；
  *   4. confirm() 走渠道回调 → loginBuffer → 昵称，并打印结果。
  *
- * 用法：node tools/wx-login-livecheck.cjs [appstore|gameassist|ldplayer] [timeoutSeconds]
+ * 用法：node tools/wx-login-livecheck.cjs [appstore|appstore2|gameassist|ldplayer] [timeoutSeconds]
  *
- * 注意：这是真实扫码自检，会真的完成一次微信登录；日志只输出脱敏后的设备标识与凭据。
+ * 注意：这是真实扫码自检，会真的完成一次微信登录；只允许在用户明确授权的测试账号/环境中手动运行。
+ * 日志只输出脱敏后的设备标识与凭据存在性；应用宝2在人工验收通过前仍保持渠道不可选。
  */
 
 const fs = require('node:fs');
@@ -17,6 +18,9 @@ const { spawn } = require('node:child_process');
 
 const CHANNEL = (process.argv[2] || 'appstore').toLowerCase();
 const TIMEOUT_SEC = Number(process.argv[3] || 150);
+const { getChannel } = require('../core/dist/services/wx-login/channels/registry');
+const selectedChannel = getChannel(CHANNEL);
+const CHANNEL_LABEL = selectedChannel.id === CHANNEL ? selectedChannel.label : CHANNEL;
 
 const log = (...args) => console.log(`[live ${new Date().toISOString().slice(11, 19)}]`, ...args);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -46,12 +50,30 @@ function findBrowser() {
 async function main() {
     const { WxLoginService } = require('../core/dist/services/wx-login/service');
     const service = new WxLoginService();
+    let session = null;
+    const cleanup = () => {
+        if (!session) return;
+        try { service.destroy(session); } catch { /* ignore */ }
+        session = null;
+    };
+    // 异常退出也释放应用宝2注册长连接；destroy 对已释放的会话幂等。
+    process.once('exit', cleanup);
     log('creating QR session for channel:', CHANNEL);
-    const { session, qr } = await service.createQrSession(CHANNEL);
+    const created = await service.createQrSession(CHANNEL);
+    session = created.session;
+    const qr = created.qr;
+    const cookieNames = session.jar && typeof session.jar.entries === 'function'
+        ? [...session.jar.entries('yybadaccess.3g.qq.com').keys()].join(',')
+        : [...((session.cookies && typeof session.cookies.keys === 'function') ? session.cookies.keys() : [])].join(',');
     log(
-        'session ready | state:', mask(session.state),
+        'session ready | channel:', session.channel || CHANNEL,
+        '| state:', mask(session.state),
+        '| guid:', mask(session.guid),
         '| uuid:', session.uuid,
-        '| cookie names:', [...session.jar.entries('yybadaccess.3g.qq.com').keys()].join(','),
+        '| cookie names:', cookieNames,
+        ...(session.registration && typeof session.registration.active === 'function'
+            ? ['| registration active:', session.registration.active()]
+            : []),
     );
 
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wx-livecheck-'));
@@ -61,7 +83,7 @@ async function main() {
     fs.writeFileSync(htmlPath, `<!doctype html><html><head><meta charset="utf-8"><title>微信扫码登录自检</title>
 <style>body{margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;font-family:system-ui;background:#f5f7fa}
 h1{font-size:22px;font-weight:600;margin:0 0 6px}p{margin:0 0 16px;color:#555}img{width:360px;height:360px;image-rendering:pixelated}</style></head>
-<body><h1>微信扫码登录自检 · ${CHANNEL}</h1><p>请用微信扫描下方二维码并确认登录（约 2.5 分钟内有效）</p>
+<body><h1>微信扫码登录自检 · ${CHANNEL_LABEL}</h1><p>请用微信扫描下方二维码并确认登录（约 2.5 分钟内有效）</p>
 <img src="qr.png" alt="QR"></body></html>`);
 
     const browser = findBrowser();
@@ -98,6 +120,7 @@ h1{font-size:22px;font-weight:600;margin:0 0 6px}p{margin:0 0 16px;color:#555}im
     }
     if (status !== 'authorized') {
         log('RESULT: FAILED (扫码未完成) status =', status);
+        cleanup();
         if (child) try { child.kill(); } catch { /* ignore */ }
         process.exitCode = 1;
         return;
@@ -106,15 +129,29 @@ h1{font-size:22px;font-weight:600;margin:0 0 6px}p{margin:0 0 16px;color:#555}im
     const started = Date.now();
     try {
         const result = await service.confirm(session);
+        const credential = result.credential || {};
         log('RESULT: SUCCESS in', Date.now() - started, 'ms');
-        log('openid:', mask(result.openid));
-        log('nickname:', result.credential && session.nickname ? session.nickname : '(empty)');
-        log('loginBuffer length:', String(result.loginBuffer || '').length, '| hostAppId:', result.credential.hostAppId);
-        log('refreshtoken present:', Boolean(result.refreshtoken), '| accesstoken present:', Boolean(result.accesstoken), '| expires_in:', result.expires_in);
+        log('provider:', credential.provider || session.channel || CHANNEL, '| openid:', mask(result.openid || credential.openid));
+        const nickname = session.nickname || credential.nickname || '';
+        log('nickname:', nickname || '(empty)');
+        log(
+            'loginBuffer length:', String(result.loginBuffer || credential.loginBuffer || '').length,
+            '| hostAppId:', credential.hostAppId || session.hostAppId || '',
+        );
+        log(
+            'refreshToken present:', Boolean(credential.refreshToken || result.refreshtoken),
+            '| accessToken present:', Boolean(credential.accessToken || result.accesstoken),
+            '| expiresIn:', credential.expiresIn ?? result.expires_in,
+        );
+        log(
+            'registration active after confirm:',
+            Boolean(session.registration && typeof session.registration.active === 'function' && session.registration.active()),
+        );
     } catch (error) {
         log('RESULT: FAILED at confirm:', String(error?.message || error));
         process.exitCode = 1;
     } finally {
+        cleanup();
         if (child) try { child.kill(); } catch { /* ignore */ }
     }
 }
