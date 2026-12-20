@@ -1,6 +1,5 @@
-export {};
-
 import { appstoreChannel } from './appstore';
+import { appstore2Channel } from './appstore2';
 import { gameassistChannel } from './gameassist';
 import { qbbrowserChannel } from './qbbrowser';
 import { ldplayerChannel } from './ldplayer';
@@ -9,6 +8,7 @@ import type { ChannelId, ScanChannel } from './types';
 
 const CHANNELS: Record<ChannelId, ScanChannel> = {
     appstore: appstoreChannel,
+    appstore2: appstore2Channel,
     gameassist: gameassistChannel,
     qbbrowser: qbbrowserChannel,
     ldplayer: ldplayerChannel,
@@ -19,16 +19,18 @@ const CHANNELS: Record<ChannelId, ScanChannel> = {
 const DEFAULT_CHANNEL: ChannelId = 'appstore';
 
 /** 下拉展示顺序：默认渠道在前，其余可用渠道次之，停用渠道排在后面便于对照。 */
-const CHANNEL_ORDER: ChannelId[] = ['appstore', 'gameassist', 'ldplayer', 'qbbrowser', 'pcmgr'];
+const CHANNEL_ORDER: ChannelId[] = ['appstore', 'appstore2', 'gameassist', 'ldplayer', 'qbbrowser', 'pcmgr'];
 
 /**
  * 临时停用的渠道。
  * - qbbrowser：PBProxy `WXAuth` 与后续 GetWxLoginBuffer 链路实测被拒，真实扫码同样失败。
  * - pcmgr：`jprx` 换凭据与原生传输在真实凭据下失败，暂不可用。
+ * - appstore2：分阶段迁移中，扫码会话接入后仍需完成只滚 token 与保活验证；
+ *   阶段 6 真实验收通过前保持不可用，不影响默认的旧应用宝。
  * 应用宝扫码链路（guid 注册 + UA/Referer/state 校验）已补齐，不再停用。
  * 保留实现与展示，恢复启用时只需从这里移除对应 id。
  */
-const UNAVAILABLE: ChannelId[] = ['qbbrowser', 'pcmgr'];
+const UNAVAILABLE: ChannelId[] = ['appstore2', 'qbbrowser', 'pcmgr'];
 
 export interface ChannelSummary {
     id: ChannelId;

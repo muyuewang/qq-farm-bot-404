@@ -1,11 +1,11 @@
-export {};
-
 import type { CookieJar } from './http';
+import type { ScanStatus, WxLoginSession } from '../service';
+import type { WxCredentialSnapshot } from '../types';
 
 /** 扫码渠道。与账号持久化的 provider 字段一一对应。 */
-export type ChannelId = 'appstore' | 'gameassist' | 'qbbrowser' | 'ldplayer' | 'pcmgr';
+export type ChannelId = 'appstore' | 'appstore2' | 'gameassist' | 'qbbrowser' | 'ldplayer' | 'pcmgr';
 
-export const CHANNEL_IDS: ChannelId[] = ['appstore', 'gameassist', 'qbbrowser', 'ldplayer', 'pcmgr'];
+export const CHANNEL_IDS: ChannelId[] = ['appstore', 'appstore2', 'gameassist', 'qbbrowser', 'ldplayer', 'pcmgr'];
 
 /** 渠道兑换出的可持久化凭据。loginBuffer 之后统一交给原生协议层取 Code。 */
 export interface ChannelCredential {
@@ -47,6 +47,23 @@ export interface OAuthSpec {
     cookies?: Record<string, string>;
 }
 
+/**
+ * 渠道专属扫码生命周期策略。
+ *
+ * 只有显式提供 `login` 的新渠道才由 `WxLoginService` 分派到这里的
+ * createQrSession / poll / confirm / issueCode；未提供时仍走旧 ScanChannel 流程。
+ */
+export interface ChannelLoginStrategy {
+    createQrSession: () => Promise<{ session: WxLoginSession; qr: Buffer }>;
+    poll: (session: WxLoginSession) => Promise<ScanStatus>;
+    confirm: (session: WxLoginSession) => Promise<ChannelCredential>;
+    issueCode?: (
+        session: WxLoginSession | Pick<WxCredentialSnapshot, 'loginBuffer'>,
+        appId: string,
+        options?: { accountId?: string },
+    ) => Promise<string>;
+}
+
 /** 渠道兑换失败：stage 用于分层诊断，code 只保留数字业务码。 */
 export class ChannelExchangeError extends Error {
     readonly stage: string;
@@ -73,9 +90,11 @@ export interface ScanChannel {
     /** 没有刷新能力时，掉线只能重扫；自动连回排程必须跳过。 */
     canRefresh: boolean;
     /** 可能需要先做会话激活（如应用宝的 guid 注册），允许异步。 */
-    buildOAuth(): OAuthSpec | Promise<OAuthSpec>;
-    exchange(code: string, ctx: ExchangeContext): Promise<ChannelCredential>;
-    refresh?(credential: ChannelCredential, ctx: RefreshContext): Promise<ChannelCredential>;
+    buildOAuth: () => OAuthSpec | Promise<OAuthSpec>;
+    exchange: (code: string, ctx: ExchangeContext) => Promise<ChannelCredential>;
+    refresh?: (credential: ChannelCredential, ctx: RefreshContext) => Promise<ChannelCredential>;
+    /** 新渠道可选的独立扫码生命周期；存在时由服务层显式分派。 */
+    login?: ChannelLoginStrategy;
 }
 
 /** 从 loginBuffer（base64 protobuf：1=ticket 2=device 3=hostAppId）里读宿主 AppID。 */
@@ -103,7 +122,7 @@ export function loginBufferHostAppId(loginBuffer: string): string {
         let shift = 0n;
         while (offset < raw.length) {
             const byte = raw[offset++];
-            length |= BigInt(byte & 0x7f) << shift;
+            length |= BigInt(byte & 0x7F) << shift;
             if (!(byte & 0x80)) break;
             shift += 7n;
         }

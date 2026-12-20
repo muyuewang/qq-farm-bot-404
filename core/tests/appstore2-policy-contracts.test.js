@@ -53,18 +53,16 @@ test('应用宝2策略静态契约：第 1 步模块独立存在，关键保护�
     assert.doesNotMatch(dns, /120\.241\.131\.173/, '已下线旧短链兜底 IP 不应回归');
 });
 
-test('应用宝2第 1 步隔离：旧应用宝与共享运行链路尚未引用 appstore2', () => {
+test('应用宝2阶段 1 边界：旧原生协议、旧应用宝文件和后台运行链不引用 appstore2', () => {
     const legacyFiles = [
         'core/src/services/wx-login/native-protocol.ts',
         'core/src/services/wx-login/service.ts',
-        'core/src/services/wx-login/credential-store.ts',
         'core/src/services/wx-login/channels/appstore.ts',
-        'core/src/services/wx-login/channels/registry.ts',
         'core/src/runtime/runtime-engine.ts',
         'core/src/runtime/wx-kickout-recovery.ts',
     ];
     for (const file of legacyFiles) {
-        assert.doesNotMatch(read(file), /appstore2/, `${file} 在第 1 步不应接入新渠道`);
+        assert.doesNotMatch(read(file), /appstore2/, `${file} 不应点名渠道分支或引用新实现`);
     }
 });
 
@@ -85,4 +83,50 @@ test('应用宝2原生取码静态契约：独立新模块存在，旧原生协�
     const legacyNative = read('core/src/services/wx-login/native-protocol.ts');
     assert.match(legacyNative, /export async function getNativeWxLoginCode\(loginBuffer: string, appId: string\)/);
     assert.doesNotMatch(legacyNative, /appstore2|createNativeWxLoginGetter|sessionCacheKey/);
+});
+
+test('应用宝2阶段 3并存契约：渠道/服务/路由只做显式分派，默认与不可用状态保持', () => {
+    const registration = read('core/src/services/wx-login/appstore2/qr-registration.ts');
+    assert.match(registration, /wss:\/\/yybadaccessuse\.3g\.qq\.com\/pcyyb\/subscribe/);
+    assert.match(registration, /socket!?\.ping\(JSON\.stringify\(\{ guid, type: 2 \}\)\)/);
+    assert.match(registration, /socket\.once\('pong'/);
+    assert.match(registration, /socket\.terminate\(\)/);
+    assert.match(registration, /_socket\?\.unref/);
+
+    const flow = read('core/src/services/wx-login/appstore2/qr-flow.ts');
+    assert.match(flow, /if \(session\.oauthCallbackAttempted \|\| !\/\^\[a-f0-9\]\{32\}\$\/\.test\(session\.guid/);
+    assert.match(flow, /session\.oauthCallbackAttempted = true/);
+    assert.match(flow, /session\.oauthCode = undefined/);
+    assert.match(flow, /finally \{\s*session\.registration\?\.release\(\);/);
+    assert.match(flow, /redirect: 'manual'/);
+    assert.match(flow, /provider: 'appstore2'/);
+    assert.match(flow, /return getNativeWxLoginCode\(loginBuffer, appId/);
+
+    const expiry = read('core/src/services/wx-login/appstore2/task-expiry.ts');
+    assert.match(expiry, /scheduleUnrefTimer/);
+    assert.match(expiry, /unref/);
+
+    const channel = read('core/src/services/wx-login/channels/appstore2.ts');
+    assert.match(channel, /id: 'appstore2'/);
+    assert.match(channel, /label: '应用宝2'/);
+    assert.match(channel, /login: createAppstore2LoginStrategy\(\)/);
+
+    const registry = read('core/src/services/wx-login/channels/registry.ts');
+    assert.match(registry, /const DEFAULT_CHANNEL: ChannelId = 'appstore';/);
+    assert.match(registry, /'appstore', 'appstore2', 'gameassist', 'ldplayer', 'qbbrowser', 'pcmgr'/);
+    assert.match(registry, /UNAVAILABLE: ChannelId\[\] = \['appstore2', 'qbbrowser', 'pcmgr'\]/);
+
+    const store = read('core/src/services/wx-login/credential-store.ts');
+    assert.match(store, /SUPPORTED_PROVIDERS = \['appstore', 'appstore2', 'gameassist', 'qbbrowser', 'ldplayer', 'pcmgr'\]/);
+
+    const service = read('core/src/services/wx-login/service.ts');
+    assert.match(service, /if \(channel\.login\) return channel\.login\.createQrSession\(\)/);
+    assert.match(service, /if \(sessionChannel\.login\) return sessionChannel\.login\.poll\(session\)/);
+    assert.match(service, /if \(channel\.id === provider && channel\.login\?\.issueCode\)/);
+    assert.match(service, /session\.registration\?\.release\(\)/);
+
+    const routes = read('core/src/controllers/admin/wx-login-routes.ts');
+    assert.match(routes, /cleanupTimer\?: ReturnType<typeof setTimeout>/);
+    assert.match(routes, /task\.cleanupTimer = scheduleUnrefTimer\(TASK_TTL_MS \+ 1_000/);
+    assert.match(routes, /clearTimeout\(task\.cleanupTimer\)/);
 });

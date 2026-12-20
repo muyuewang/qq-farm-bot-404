@@ -1,7 +1,7 @@
 export {};
 
 /** 扫码渠道标识；旧记录没有该字段时按应用宝处理。 */
-export type WxCredentialProvider = 'appstore' | 'gameassist' | 'qbbrowser' | 'ldplayer' | 'pcmgr';
+export type WxCredentialProvider = 'appstore' | 'appstore2' | 'gameassist' | 'qbbrowser' | 'ldplayer' | 'pcmgr';
 
 /** 扫码成功后可持久化的微信长凭据；不是一次性农场 Code。 */
 export interface WxCredentialSnapshot {

@@ -1,6 +1,6 @@
 # 应用宝2扫码与自动续期：分支改动大纲
 
-> 状态：阶段 1～2 已完成（新增 `appstore2` 纯策略模块与独立原生取码实现），尚未接入扫码与运行链路。
+> 状态：阶段 1～3 已完成（纯策略模块、独立原生取码、应用宝2渠道与长连接扫码会话已接入）；渠道保持不可用，尚未接入续期与保活。
 > 分支：`feat/appstore2-login`  
 > 分支基线：`e1faea42`（2026-12-20）  
 > 参考实现：`602832789/qq-farm-bot@3a25a4b2eb3aebeda093de13c44b9f352c92c39c`  
@@ -185,6 +185,16 @@ core/tests/appstore2-*.test.js                    # 新渠道策略与隔离测�
 - 凭据库测试断言 `provider: 'appstore2'` 存读后不会变成 `appstore`。
 - 新渠道仍不可选，直到阶段 4～5 完成并经过阶段 6。
 
+落地记录（2026-12-20）：
+
+- 新增 `appstore2/qr-registration.ts`（subscribe 长连接注册、PONG 后保持、幂等 release、底层连接与超时 unref）、`appstore2/qr-flow.ts`（建码、轮询、单次 OAuth 回调、UAL 签名换 loginBuffer、尽力昵称）、`appstore2/task-expiry.ts` 与 `channels/appstore2.ts`。
+- `ScanChannel` 增加可选 `ChannelLoginStrategy`，`WxLoginService` 仅在 `channel.login` 存在时对 createQrSession / poll / confirm / issueCode 分派；同时支持注入渠道解析器供隔离测试。旧 `appstore` 对象、旧原生协议与后台保活文件未改。
+- `appstore2` 显示名固定为“应用宝2”，排在旧“应用宝”之后，默认渠道仍是 `appstore`；注册到渠道与凭据库 provider 白名单，但仍在 `UNAVAILABLE` 中，阶段 4～5 完成前无法通过接口建码。
+- 会话持有注册连接与短期 Cookie，OAuth code 在回调请求开始前清除；业务拒绝或网络失败不重放 code，回调后换 buffer 失败保留 Cookie 以便仅续接 buffer。确认成功后由服务写回现有 `WxLoginSession`/`WxCredentialSnapshot`，`provider` 保持 `appstore2`、`providerData.guid` 留存 guid，注册对象和 Cookie 不进入账号或凭据库；`destroy` 释放注册连接并清理。
+- 扫码任务管理器为 `appstore2` 增加不阻塞进程退出的到期清理定时器，并在 destroy/取消/异常/淘汰路径清除；旧渠道任务无需该定时器。
+- 新增 `appstore2-qr-registration.test.js`、`appstore2-qr-flow.test.js`、`appstore2-channel.test.js` 及 1 项并存静态契约，共 17 项新测试；覆盖注册 PONG/关闭/错误/超时/PING 失败、建码失败释放、轮询状态、302 直取凭据、回调不重放、换 buffer 续接、签名/重定向/跨站保护、渠道分派、凭据 provider 往返和定时器 unref。
+- 实测：新增及旧应用宝相关 45 项通过；干净检出的 core 全量回归 1031 项通过；真实扫码仍待阶段 6 在用户授权环境中人工验收。
+
 ### 阶段 4：拆分“只滚 token”与“换 loginBuffer”
 
 目标：为后台预检提供只滚令牌的路径，同时保留显式手动/需要 Code 时的完整刷新路径。
@@ -282,7 +292,7 @@ core/tests/appstore2-*.test.js                    # 新渠道策略与隔离测�
 | 0 分支与大纲 | 已完成 | 本文档 |
 | 1 纯策略模块与单测 | 已完成 | 4 个纯策略模块、5 个测试文件共 28 项；未接入生产 |
 | 2 新渠道专用原生取码 | 已完成 | `appstore2/native-protocol.ts` 与 27 项离线测试；无生产调用方 |
-| 3 应用宝2渠道与扫码会话 | 未开始 |  |
+| 3 应用宝2渠道与扫码会话 | 已完成 | 长连接注册、单次回调、任务释放与 provider 接入；渠道暂不可用 |
 | 4 只滚 token / 完整刷新拆分 | 未开始 |  |
 | 5 新预检、重连与调度接入 | 未开始 |  |
 | 6 验收、开放与回滚验证 | 未开始 | 真实环境验收前不开放渠道 |

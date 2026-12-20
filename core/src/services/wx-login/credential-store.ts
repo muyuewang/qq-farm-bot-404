@@ -8,7 +8,7 @@ const { getDataFile } = require('../../config/runtime-paths');
 const { storageError } = require('../json-db');
 
 const DEFAULT_EXPIRES_IN_SECONDS = 7200;
-const SUPPORTED_PROVIDERS = ['appstore', 'gameassist', 'qbbrowser', 'ldplayer', 'pcmgr'];
+const SUPPORTED_PROVIDERS = ['appstore', 'appstore2', 'gameassist', 'qbbrowser', 'ldplayer', 'pcmgr'];
 
 function normalizeProvider(value: unknown): any {
   const provider = String(value || '').trim().toLowerCase();

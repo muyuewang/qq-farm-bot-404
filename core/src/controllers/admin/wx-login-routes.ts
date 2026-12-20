@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 import type { Application, Request, Response } from 'express';
 import type { AdminContext } from './context';
-import { WxLoginService, getWxCredentialSnapshot } from '../../services/wx-login/service';
+import { getWxCredentialSnapshot, WxLoginService } from '../../services/wx-login/service';
 import type { ScanStatus, WxLoginSession } from '../../services/wx-login/service';
+import { scheduleUnrefTimer } from '../../services/wx-login/appstore2/task-expiry';
 
 export { };
 
@@ -27,6 +28,8 @@ interface Task {
     pollPending?: Promise<void>;
     confirmPending?: Promise<void>;
     codePending?: Promise<any>;
+    /** 应用宝2长连接注册会话的到期清理；任务完成/取消/淘汰时清除。 */
+    cleanupTimer?: ReturnType<typeof setTimeout>;
 }
 
 const tasks = new Map<string, Task>();
@@ -38,6 +41,10 @@ function clearSession(task: Task): void {
 }
 
 function destroy(task: Task): void {
+    if (task.cleanupTimer) {
+        clearTimeout(task.cleanupTimer);
+        task.cleanupTimer = undefined;
+    }
     clearSession(task);
     tasks.delete(task.id);
 }
@@ -57,18 +64,17 @@ function publicTask(task: Task) {
 
 function cleanupTasks(): void {
     const current = Date.now();
-    for (const [id, task] of tasks) {
+    for (const task of tasks.values()) {
         if (current - task.createdAt > TASK_TTL_MS) {
-            clearSession(task);
-            tasks.delete(id);
+            destroy(task);
         }
     }
     while (tasks.size > MAX_TASKS) {
         const oldest = tasks.keys().next().value;
         if (oldest === undefined) break;
         const task = tasks.get(oldest);
-        if (task) clearSession(task);
-        tasks.delete(oldest);
+        if (task) destroy(task);
+        else tasks.delete(oldest);
         console.warn(`[wx-login] 扫码任务数超过 ${MAX_TASKS}，已清理最旧任务`);
     }
 }
@@ -93,6 +99,11 @@ async function createTask(channelId?: unknown): Promise<Task> {
     const { session, qr } = await wxLogin.createQrSession(typeof channelId === 'string' ? channelId : undefined);
     const task: Task = { id: crypto.randomBytes(32).toString('hex'), createdAt: Date.now(), status: 'waiting', session, qr };
     tasks.set(task.id, task);
+    if (session.channel === 'appstore2') {
+        task.cleanupTimer = scheduleUnrefTimer(TASK_TTL_MS + 1_000, () => {
+            if (tasks.get(task.id) === task) destroy(task);
+        });
+    }
     return task;
 }
 

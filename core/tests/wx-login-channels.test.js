@@ -38,20 +38,25 @@ function jsonResponse(body) {
 
 test('渠道注册表按默认优先排序，应用宝恢复可用', () => {
     const ids = listChannels().map(item => item.id);
-    assert.deepEqual(ids, ['appstore', 'gameassist', 'ldplayer', 'qbbrowser', 'pcmgr']);
+    assert.deepEqual(ids, ['appstore', 'appstore2', 'gameassist', 'ldplayer', 'qbbrowser', 'pcmgr']);
     assert.equal(defaultChannel(), 'appstore');
     assert.equal(getChannel().id, 'appstore');
+    assert.equal(getChannel('appstore').label, '应用宝');
+    assert.equal(getChannel('appstore2').label, '应用宝2');
+    assert.equal(getChannel('appstore2').hostAppId, 'wxd44977328b36e647');
+    assert.equal(getChannel('appstore2').canRefresh, true);
     assert.equal(getChannel('ldplayer').canRefresh, false);
     assert.equal(getChannel('appstore').canRefresh, true);
     assert.deepEqual(
         Object.fromEntries(listChannels().map(item => [item.id, item.available])),
-        { gameassist: true, ldplayer: true, appstore: true, qbbrowser: false, pcmgr: false },
+        { appstore: true, appstore2: false, gameassist: true, ldplayer: true, qbbrowser: false, pcmgr: false },
     );
     assert.equal(isChannelAvailable('gameassist'), true);
     assert.equal(isChannelAvailable('ldplayer'), true);
     assert.equal(isChannelAvailable('qbbrowser'), false);
     assert.equal(isChannelAvailable('pcmgr'), false);
     assert.equal(isChannelAvailable('appstore'), true);
+    assert.equal(isChannelAvailable('appstore2'), false, '阶段 3～5 未完成前应用宝2保持不可用');
     assert.equal(isChannelAvailable('unknown'), false);
     assert.equal(getChannel('unknown').id, 'appstore');
     assert.equal(CHANNELS.pcmgr.hostAppId, 'wx5cd60c5d4817a188');
