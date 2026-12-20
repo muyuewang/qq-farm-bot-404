@@ -267,6 +267,9 @@ const CHANGED_PATHS = [
   'web/src/components/Sidebar.vue',
   'web/src/components/TopAccountMenu.vue',
   'web/src/style.css',
+  // 修改登录密码迁到系统配置
+  'web/src/components/settings/PasswordSettingsCard.vue',
+  'web/src/views/Login.vue',
 ];
 
 test('本次改动路径清单非空且无重复', () => {

@@ -33,14 +33,9 @@ const blockedText = computed(() => {
   return `${seconds} 秒`
 })
 const canSubmit = computed(() => !submitting.value && blockedRemaining.value <= 0 && !!password.value)
-
-const showPasswordForm = ref(false)
-const newPassword = ref('')
-const confirmPassword = ref('')
-const changingPassword = ref(false)
-const changeMessage = ref('')
-const passwordMismatch = computed(() => !!confirmPassword.value && newPassword.value !== confirmPassword.value)
-const canChangePassword = computed(() => !!newPassword.value && newPassword.value === confirmPassword.value && !changingPassword.value)
+const noticeMessage = computed(() => route.query.passwordChanged === '1'
+  ? '密码已修改，请使用新密码重新登录'
+  : '')
 
 function failureMessage(error: any) {
   const payload = error?.response?.data
@@ -62,9 +57,11 @@ async function submit() {
     if (!data?.ok || !data?.data?.token)
       throw Object.assign(new Error(String(data?.error || '登录失败')), { response: { data } })
     tokenRef.value = data.data.token
-    showPasswordForm.value = data.data.mustChangePassword === true
-    if (!showPasswordForm.value)
-      await goHome()
+    if (data.data.mustChangePassword === true) {
+      await router.replace({ path: '/settings', query: { tab: 'system' } })
+      return
+    }
+    await goHome()
   }
   catch (error: any) {
     const payload = error?.response?.data
@@ -75,31 +72,6 @@ async function submit() {
   }
   finally {
     submitting.value = false
-  }
-}
-
-async function changePassword() {
-  if (!canChangePassword.value)
-    return
-  changingPassword.value = true
-  changeMessage.value = ''
-  try {
-    const { data } = await api.post('/api/user/change-password', { oldPassword: password.value, newPassword: newPassword.value }, { skipErrorToast: true } as any)
-    if (!data?.ok)
-      throw new Error(String(data?.error || '密码修改失败'))
-    // 后端修改成功后会吊销全部 token，必须重新登录。
-    tokenRef.value = ''
-    password.value = ''
-    newPassword.value = ''
-    confirmPassword.value = ''
-    showPasswordForm.value = false
-    changeMessage.value = '密码已修改，请使用新密码重新登录'
-  }
-  catch (error: any) {
-    changeMessage.value = String(error?.response?.data?.error || error?.message || '密码修改失败')
-  }
-  finally {
-    changingPassword.value = false
   }
 }
 
@@ -151,53 +123,13 @@ onBeforeUnmount(() => clearInterval(countdown))
           <p v-if="errorMessage" role="alert" class="rounded-lg bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-3 py-2 text-[0.8125rem] text-[var(--danger)]">
             {{ errorMessage }}{{ blockedRemaining > 0 ? `（剩余 ${blockedText}）` : '' }}
           </p>
-          <p v-else-if="changeMessage" class="rounded-lg bg-[color-mix(in_srgb,var(--success)_10%,transparent)] px-3 py-2 text-[0.8125rem] text-[var(--success)]">
-            {{ changeMessage }}
+          <p v-else-if="noticeMessage" class="rounded-lg bg-[color-mix(in_srgb,var(--success)_10%,transparent)] px-3 py-2 text-[0.8125rem] text-[var(--success)]">
+            {{ noticeMessage }}
           </p>
 
           <BaseButton type="submit" size="lg" :loading="submitting" :disabled="!canSubmit" block>
             登录
           </BaseButton>
-          <button
-            v-if="!showPasswordForm"
-            type="button"
-            class="text-[0.8125rem] text-[var(--theme-primary)] hover:underline"
-            @click="showPasswordForm = true; changeMessage = ''"
-          >
-            修改密码
-          </button>
-        </form>
-
-        <form v-if="showPasswordForm" class="mt-5 flex flex-col gap-4 border-t border-[var(--surface-border)] pt-5" @submit.prevent="changePassword">
-          <p class="text-sm text-[var(--text-1)] font-medium">
-            修改登录密码
-          </p>
-          <p v-if="!changeMessage" class="text-xs text-[var(--text-3)] -mt-2">
-            首次登录默认仍是出厂密码，建议先修改；修改成功后需要用新密码重新登录。
-          </p>
-          <BaseInput
-            v-model="newPassword"
-            type="password"
-            label="新密码"
-            autocomplete="new-password"
-            :disabled="changingPassword"
-          />
-          <BaseInput
-            v-model="confirmPassword"
-            type="password"
-            label="确认新密码"
-            autocomplete="new-password"
-            :error="passwordMismatch ? '两次输入的密码不一致' : ''"
-            :disabled="changingPassword"
-          />
-          <div class="flex gap-3">
-            <BaseButton type="submit" variant="success" :loading="changingPassword" :disabled="!canChangePassword" class="flex-1">
-              保存新密码
-            </BaseButton>
-            <BaseButton variant="ghost" type="button" :disabled="changingPassword" @click="showPasswordForm = false">
-              收起
-            </BaseButton>
-          </div>
         </form>
       </section>
 

@@ -8,6 +8,7 @@ import GiftCodeRedeemPanel from '@/components/GiftCodeRedeemPanel.vue'
 import AccountFeatureSettings from '@/components/settings/AccountFeatureSettings.vue'
 import AccountSettingsTab from '@/components/settings/AccountSettingsTab.vue'
 import OfflineReminderCard from '@/components/settings/OfflineReminderCard.vue'
+import PasswordSettingsCard from '@/components/settings/PasswordSettingsCard.vue'
 import WxKickoutReloginCard from '@/components/settings/WxKickoutReloginCard.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
@@ -427,6 +428,8 @@ onMounted(async () => {
             :system-config-saving="systemConfigSaving"
             @reset-system="handleResetSystemConfig"
           />
+
+          <PasswordSettingsCard />
         </div>
       </div>
     </div>
