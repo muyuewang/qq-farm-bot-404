@@ -2,7 +2,7 @@
 import type { RanchFacility } from '@/utils/ranch'
 import type { RuntimeLogEntry } from '@/utils/runtime-log'
 import { storeToRefs } from 'pinia'
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import RanchCareerPanel from '@/components/ranch/RanchCareerPanel.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
@@ -153,8 +153,10 @@ const ranchLogs = computed(() => {
     .map(log => ({ log, badge: logBadge(log) }))
 })
 
+const logsLoading = ref(false)
+
 function refresh() {
-  if (!currentAccountId.value)
+  if (!currentAccountId.value || loading.value)
     return
   // overview 视图在基础快照之外多带一份牧场生涯统计；animals / facilities 两段本来就在
   // 基础快照里，所以总览要的字段一个不少，不必再多读一次设施分区。
@@ -162,14 +164,20 @@ function refresh() {
 }
 
 async function loadLogs() {
-  if (!currentAccountId.value)
+  if (!currentAccountId.value || logsLoading.value)
     return
-  await statusStore.fetchLogs(currentAccountId.value, { limit: 200 })
+  logsLoading.value = true
+  try {
+    await statusStore.fetchLogs(currentAccountId.value, { limit: 200 })
+  }
+  finally {
+    logsLoading.value = false
+  }
 }
 
 function refreshAll() {
   refresh()
-  loadLogs()
+  void loadLogs()
 }
 
 function onVisibilityChange() {
@@ -303,7 +311,7 @@ onBeforeUnmount(() => {
             读取中
           </span>
         </div>
-        <BaseButton variant="secondary" size="sm" :loading="loading" @click="refreshAll">
+        <BaseButton variant="secondary" size="sm" :loading="loading" :disabled="loading" @click="refreshAll">
           <div class="i-carbon-renew mr-1" />
           刷新
         </BaseButton>
@@ -460,7 +468,7 @@ onBeforeUnmount(() => {
                 <span>牧场日志</span>
                 <span class="text-xs text-gray-400 font-normal">{{ ranchLogs.length }} 条</span>
               </h3>
-              <BaseButton variant="secondary" size="sm" :loading="loading" @click="loadLogs">
+              <BaseButton variant="secondary" size="sm" :loading="logsLoading" :disabled="logsLoading" @click="loadLogs">
                 <div class="i-carbon-renew mr-1" />
                 刷新
               </BaseButton>

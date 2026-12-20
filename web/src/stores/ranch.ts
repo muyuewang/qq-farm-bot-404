@@ -58,12 +58,14 @@ export const useRanchStore = defineStore('ranch', () => {
   const viewParams = ref<Record<string, any>>({})
 
   let fetchRequestId = 0
+  let inflightFetch: { key: string, promise: Promise<RanchState | null> } | null = null
 
   const unlocked = computed(() => state.value?.unlocked === true)
   const facilities = computed(() => state.value?.facilities || [])
   const pendingCount = computed(() => state.value?.pending.length || 0)
 
   function clearRanchData() {
+    fetchRequestId += 1
     state.value = null
     loaded.value = false
     loading.value = false
@@ -74,6 +76,7 @@ export const useRanchStore = defineStore('ranch', () => {
     errorCode.value = ''
     refreshRequired.value = false
     viewParams.value = {}
+    inflightFetch = null
   }
 
   function readError(data: any, fallback: string) {
@@ -83,9 +86,7 @@ export const useRanchStore = defineStore('ranch', () => {
     }
   }
 
-  async function fetchView(accountId: string, view: RanchView = activeView.value, params: Record<string, any> = {}) {
-    if (!accountId)
-      return null
+  async function doFetchView(accountId: string, view: RanchView, params: Record<string, any>) {
     const requestId = ++fetchRequestId
     loading.value = true
     error.value = ''
@@ -94,7 +95,10 @@ export const useRanchStore = defineStore('ranch', () => {
       const { data } = await api.get(RANCH_ENDPOINT, {
         params: { view, ...params },
         headers: { 'x-account-id': accountId },
-      })
+        // 后端 getRanchState 超时给到 40s，前端留出余量，避免先于后端中断还要多弹一次超时提示。
+        timeout: 45000,
+        skipErrorToast: true,
+      } as any)
       // 慢响应回来时账号或视图已经切走，直接丢弃，避免把旧视图段落写进新视图。
       if (requestId !== fetchRequestId)
         return null
@@ -115,8 +119,9 @@ export const useRanchStore = defineStore('ranch', () => {
     catch (err: any) {
       if (requestId === fetchRequestId) {
         const failure = readError(err?.response?.data, '获取牧场数据失败')
-        error.value = err?.message === 'canceled' ? '' : failure.message
-        errorCode.value = failure.code
+        const timedOut = err?.code === 'ECONNABORTED' || /timeout/i.test(String(err?.message || ''))
+        error.value = err?.message === 'canceled' ? '' : (timedOut ? '请求超时，请稍后重试' : failure.message)
+        errorCode.value = timedOut ? 'TIMEOUT' : failure.code
       }
       return null
     }
@@ -124,6 +129,22 @@ export const useRanchStore = defineStore('ranch', () => {
       if (requestId === fetchRequestId)
         loading.value = false
     }
+  }
+
+  async function fetchView(accountId: string, view: RanchView = activeView.value, params: Record<string, any> = {}) {
+    if (!accountId)
+      return null
+    // 同一账号、同一视图的请求还在路上时复用它，避免用户连续点刷新或组件重复挂载把后端队列越堆越长。
+    const key = `${accountId}|${view}|${JSON.stringify(params)}`
+    if (inflightFetch?.key === key)
+      return inflightFetch.promise
+    const promise = doFetchView(accountId, view, params)
+    inflightFetch = { key, promise }
+    void promise.finally(() => {
+      if (inflightFetch?.promise === promise)
+        inflightFetch = null
+    })
+    return promise
   }
 
   async function switchView(accountId: string, view: RanchView, params: Record<string, any> = {}) {
