@@ -132,7 +132,14 @@ test('应用宝2注册：连接、关闭、错误或超时在 ready 前发生均
         const socket = new FakeSocket();
         const pending = startRegistration(socket, { timeoutMs: 20 });
         socket.open();
-        await assert.rejects(pending, /微信扫码会话注册失败/);
+        // 注册超时定时器被 unref 时依赖其他句柄保活，测试里用普通定时器撑住等待窗口。
+        const keepAlive = setTimeout(() => {}, 200);
+        try {
+            await assert.rejects(pending, /微信扫码会话注册失败/);
+        }
+        finally {
+            clearTimeout(keepAlive);
+        }
         assert.equal(socket.terminateCalls, 1);
         assert.doesNotThrow(() => socket.pong(), '超时后的迟到 PONG 不得造成异常');
     }

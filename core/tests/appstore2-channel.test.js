@@ -216,14 +216,21 @@ test('应用宝2凭据库：provider 独立持久化、不归一为旧应用宝�
 
 test('应用宝2任务到期定时器：可 unref 且能按时触发或显式取消', async () => {
     let fired = 0;
-    await new Promise(resolve => {
-        const timer = scheduleUnrefTimer(15, () => {
-            fired += 1;
-            resolve();
+    // 被 unref 的定时器不会单独保活事件循环；测试里用普通定时器撑住等待窗口。
+    const keepAlive = setTimeout(() => {}, 200);
+    try {
+        await new Promise(resolve => {
+            const timer = scheduleUnrefTimer(15, () => {
+                fired += 1;
+                resolve();
+            });
+            assert.equal(typeof timer.hasRef, 'function');
+            assert.equal(timer.hasRef(), false, '到期清理定时器不能独立拖住进程退出');
         });
-        assert.equal(typeof timer.hasRef, 'function');
-        assert.equal(timer.hasRef(), false, '到期清理定时器不能独立拖住进程退出');
-    });
+    }
+    finally {
+        clearTimeout(keepAlive);
+    }
     assert.equal(fired, 1);
 
     let canceled = 0;
