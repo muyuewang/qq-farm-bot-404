@@ -9,9 +9,10 @@ const captured = [];
 let forcedInfoReply = null;
 let infoReplyQueue = [];
 let adMock = null;
+let bagItems = [];
 const originalSend = network.sendMsgAsync;
-network.sendMsgAsync = async (service, method, body) => {
-    captured.push({ service, method, body: Buffer.from(body) });
+network.sendMsgAsync = async (service, method, body, options) => {
+    captured.push({ service, method, body: Buffer.from(body), options });
     if (method === 'RefreshShopInfo') {
         if (infoReplyQueue.length) return { body: Buffer.from(infoReplyQueue.shift(), 'hex') };
         if (forcedInfoReply) return { body: Buffer.from(forcedInfoReply, 'hex') };
@@ -32,6 +33,45 @@ network.sendMsgAsync = async (service, method, body) => {
     if (method === 'ReportAd') {
         const { types } = require('../dist/utils/proto');
         return { body: Buffer.from(types.ReportAdReply.encode(types.ReportAdReply.create({ success: true })).finish()) };
+    }
+    if (method === 'Bag') {
+        const { types } = require('../dist/utils/proto');
+        return {
+            body: Buffer.from(types.BagReply.encode(types.BagReply.create({
+                item_bag: { items: bagItems },
+            })).finish()),
+            meta: { error_code: 0 },
+        };
+    }
+    if (method === 'RefreshShopBuy') {
+        const { types } = require('../dist/utils/proto');
+        const req = types.RefreshShopBuyRequest.decode(body);
+        const index = Number(req.index);
+        const count = Number(req.count);
+        // 与 REFRESH_INFO_REPLY_HEX_2234 对应的四种货架商品。
+        const slots = {
+            1: { itemId: 21353, priceId: 1001, price: 40000, remaining: 3, limit: 3 },
+            2: { itemId: 20129, priceId: 1001, price: 20000, remaining: 7, limit: 7 },
+            3: { itemId: 20264, priceId: 1001, price: 20000, remaining: 7, limit: 7 },
+            4: { itemId: 20121, priceId: 1001, price: 12500, remaining: 7, limit: 7 },
+        };
+        const slot = slots[index] || slots[1];
+        return {
+            body: Buffer.from(types.RefreshShopBuyReply.encode(types.RefreshShopBuyReply.create({
+                goods: {
+                    index,
+                    item_id: slot.itemId,
+                    item_count: slot.remaining,
+                    bought_count: slot.limit,
+                    price_id: slot.priceId,
+                    price: slot.price,
+                },
+                get_item: { id: slot.itemId, count },
+                cost_item: { id: slot.priceId, count: slot.price * count },
+                rotation: { next_refresh_time: 1796572800 },
+            })).finish()),
+            meta: { error_code: 0 },
+        };
     }
     return { body: Buffer.alloc(0) };
 };
@@ -103,6 +143,38 @@ test('22:34 抓包：剩余颗数、单价与整格总价对齐游戏内显示',
     assert.deepEqual(shop.goods.map((item) => item.price * item.remaining), [120000, 140000, 140000, 87500]);
     // 购买请求 count 就是颗数：3 颗 → 3×40000=120000（与抓包 cost_item 一致）。
     assert.equal(shop.goods[0].price * 3, 120000);
+});
+
+test('稀有商店购买带显式流水归因：自动化前缀、商品名、数量总价与动作+商品分组', async () => {
+    await loadProto();
+    const { runWithLedgerSource } = require('../dist/utils/request-context');
+    const commerce = require('../dist/services/commerce');
+    captured.length = 0;
+    forcedInfoReply = REFRESH_INFO_REPLY_HEX_2234;
+    bagItems = [{ id: 1001, count: 9999999 }, { id: 1004, count: 1000 }];
+    try {
+        await runWithLedgerSource('稀有商店自动', () => commerce.purchaseRareShop(1, 3));
+        const autoBuy = captured.find(item => item.method === 'RefreshShopBuy');
+        assert.deepEqual(autoBuy.options.ledgerAttribution, {
+            key: 'rare_shop.auto.buy:21353',
+            label: '稀有商店自动 已购买「紫薇种子」×3（金币 120000）',
+            summary: '稀有商店自动 购买「紫薇种子」',
+            method: 'ShopService.RefreshShopBuy',
+        });
+
+        captured.length = 0;
+        await commerce.purchaseRareShop(2, 1);
+        const manualBuy = captured.find(item => item.method === 'RefreshShopBuy');
+        assert.deepEqual(manualBuy.options.ledgerAttribution, {
+            key: 'rare_shop.manual.buy:20129',
+            label: '稀有商店 已购买「勿忘我种子」×1（金币 20000）',
+            summary: '稀有商店 购买「勿忘我种子」',
+            method: 'ShopService.RefreshShopBuy',
+        });
+    } finally {
+        forcedInfoReply = null;
+        bagItems = [];
+    }
 });
 
 test('稀有购买数量不得超过剩余颗数', async () => {

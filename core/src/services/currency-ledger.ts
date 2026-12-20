@@ -19,6 +19,8 @@ export type LedgerCurrency = 'gold' | 'coupon' | 'diamond' | 'goldBean';
 export interface LedgerAttribution {
     key: string;
     label: string;
+    /** 汇总里按「动作 + 商品」分行时展示的组名；缺省回退到 label。 */
+    summary?: string;
     method?: string;
     candidates?: string[];
 }
@@ -32,6 +34,8 @@ export interface LedgerEntry {
     balanceAfter: number;
     reasonKey: string;
     reason: string;
+    /** 汇总行的原因文案（不带单笔数量/价格，避免整组显示成第一笔的明细）。 */
+    summaryLabel?: string;
     method?: string;
     candidates?: string[];
 }
@@ -40,6 +44,8 @@ export interface RequestTrace {
     serviceName: string;
     methodName: string;
     at: number;
+    /** 业务动作显式声明的归因，优先级高于按方法名推断。 */
+    ledgerAttribution?: LedgerAttribution;
 }
 
 const CURRENCIES: LedgerCurrency[] = ['gold', 'coupon', 'diamond', 'goldBean'];
@@ -49,22 +55,32 @@ const RECENT_WINDOW_MS = 2000;
 const MAX_QUERY_LIMIT = 500;
 /**
  * 不可能引起货币变化的方法：只读查询、心跳、上报、标记已读、设置与清除标记。
- * `AntiData` 是 ACE 心跳，`Mark*` / `Set*` / `Clear*` / `Report*` / `Refresh*` 都是纯状态写入，
+ * `AntiData` 是 ACE 心跳，`Mark*` / `Set*` / `Clear*` / `Report*` 都是纯状态写入，
  * 都不能拿来解释余额变化——把它们当变动原因只会让流水页出现与实际无关的条目。
+ *
+ * 不能再用 `Refresh*` 这种通配前缀：`ShopService.RefreshShopBuy` 是真的花钱购买，
+ * 被扫进只读名单后会从归因候选里消失，流水只能显示「服务端推送」或错记到别的请求。
+ * 真正只读的 `RefreshShopInfo` / `RefreshVipInfo` 逐个登记；新方法默认按写请求参与归因。
  */
-const READ_ONLY_METHOD = /^(Get|All|Query|List|Fetch|Load|Check|Heartbeat|Sync|Ping|Bag|ShopInfo|TaskInfo|CareerInfoGet|AntiData|Mark|Set|Clear|Report|Refresh|ClientReport|Request)/;
+const READ_ONLY_METHOD = /^(Get|All|Query|List|Fetch|Load|Check|Heartbeat|Sync|Ping|Bag|ShopInfo|TaskInfo|CareerInfoGet|AntiData|Mark|Set|Clear|Report|ClientReport|Request)/;
+const NON_MONETARY_REFRESH_METHODS = new Set(['RefreshShopInfo', 'RefreshVipInfo']);
 
 const ATTRIBUTION_LOGIN_SYNC: LedgerAttribution = { key: 'login_sync', label: '登录校准（离线期间的变化）' };
 const ATTRIBUTION_BALANCE_REFRESH: LedgerAttribution = { key: 'balance_refresh', label: '余额刷新（未收到推送的变化）' };
 const ATTRIBUTION_SERVER_PUSH: LedgerAttribution = { key: 'server_push', label: '服务端推送（无对应请求）' };
-/** 兜底：只读请求不可能解释余额变化，命中也只能说明「没找到写操作」。 */
+/** 只读方法的旧兜底文案；正常不会进入流水，保留用于读取历史条目与兼容旧测试。 */
 const ATTRIBUTION_READ_ONLY_FALLBACK: LedgerAttribution = { key: 'read_only_fallback', label: '其他变动（未匹配到对应请求）' };
+/** 兜底：连服务名都没有中文映射，只能说明这是一笔未登记的写操作。 */
+const ATTRIBUTION_UNKNOWN_METHOD: LedgerAttribution = { key: 'unknown_method', label: '其他变动（未登记的请求）' };
 
 /** 服务名到中文，用于未登记写方法的兜底文案，避免把 `XxxService.Method` 直接露给用户。 */
 const SERVICE_LABELS: Record<string, string> = {
     ItemService: '道具',
     PlantService: '种植',
     ShopService: '商店',
+    CardBookService: '明信片',
+    MysteryShopService: '神秘商人',
+    TravelService: '宠物旅行',
     MallService: '商城',
     TaskService: '任务',
     EmailService: '邮件',
@@ -150,6 +166,24 @@ const METHOD_LABELS: Record<string, string> = {
     'CollectionService.SwitchSceneDisplay': '更换展台藏品',
     // 商店
     'ShopService.RotationBuyGoods': '集市购买',
+    'ShopService.RefreshShopBuy': '稀有商店购买',
+    // 宠物旅行：静态文案作为未显式标注请求与历史条目的通用兜底
+    'TravelService.BuyGoods': '购买行囊食物',
+    'TravelService.ClaimLetter': '领取宠物来信',
+    'TravelService.ClaimSettle': '领取游历结算',
+    'TravelService.ClaimInitialItem': '领取出行初始道具',
+    'TravelService.PlaceItem': '宠物出发',
+    'TravelService.SendInvite': '邀请同游',
+    'CardBookService.UnlockCardByFragment': '碎片解锁明信片',
+    'CardBookService.ClaimCardGift': '收取好友赠卡',
+    'CardBookService.AgreeCardRequest': '同意好友求卡',
+    'CardBookService.RejectCardRequest': '谢绝好友求卡',
+    'CardBookService.ClearNewCards': '新明信片标为已读',
+    'CardBookService.ClaimBookProgressReward': '领取明信片图鉴奖励',
+    'CardBookService.GiftCard': '赠送明信片',
+    'CardBookService.RequestCard': '向好友索要明信片',
+    // 神秘商人：真实写请求走 sendMsgNoReply，同样需要显式归因
+    'MysteryShopService.Buy': '神秘商人购买',
     // 任务
     'TaskService.BatchClaimTaskReward': '批量任务奖励',
     // 道具与邮件
@@ -165,6 +199,8 @@ const METHOD_LABELS: Record<string, string> = {
     'CloseFriendService.RejectCloseFriend': '拒绝密友申请',
     'CloseFriendService.DissolveCloseFriend': '解除密友关系',
     'CloseFriendService.ClaimCloseFriendReward': '密友奖励',
+    'DogService.WithdrawDog': '收回看护犬',
+    'DogService.DeployDog': '派驻看护犬',
     // 其他
     'GiftCodeService.RedeemGiftCode': '兑换码',
 };
@@ -177,44 +213,98 @@ function isCurrency(value: unknown): value is LedgerCurrency {
     return CURRENCIES.includes(value as LedgerCurrency);
 }
 
+/** 服务全名取最后一段：`gamepb.shoppb.ShopService` → `ShopService`。 */
+function serviceShortName(serviceName: unknown): string {
+    return String(serviceName || '').split('.').pop() || '';
+}
+
 /** 是否为不可能引起货币变化的方法（只读查询、心跳、上报、标记已读等）。 */
-function isNonMonetaryMethod(methodName: string): boolean {
-    return READ_ONLY_METHOD.test(String(methodName || ''));
+function isNonMonetaryMethod(methodName: string, serviceName = ''): boolean {
+    const name = String(methodName || '');
+    if (!name) return false;
+    const svc = serviceShortName(serviceName);
+    // 已登记为写操作的方法永远不按前缀当只读（RefreshShopBuy 不能再看方法名被误杀）
+    if (svc && Object.hasOwn(METHOD_LABELS, `${svc}.${name}`)) return false;
+    return NON_MONETARY_REFRESH_METHODS.has(name) || READ_ONLY_METHOD.test(name);
 }
 
 /**
  * 方法名转中文归因。未登记的方法不再把 `XxxService.Method` 露给用户：
- * 只读与心跳归为「其他变动」，真写操作按服务名给「XX操作」兜底。
+ * 真写操作按服务名给「XX操作」兜底；连服务名都不认识的给「未登记的请求」。
  */
 function describeMethod(serviceName: string, methodName: string): LedgerAttribution {
-    const svc = String(serviceName || '').split('.').pop() || '';
+    const svc = serviceShortName(serviceName);
     const method = `${svc}.${methodName || ''}`;
     const known = METHOD_LABELS[method];
     if (known) return { key: method, label: known, method };
-    if (isNonMonetaryMethod(methodName)) return { ...ATTRIBUTION_READ_ONLY_FALLBACK, method };
+    if (isNonMonetaryMethod(methodName, serviceName)) return { ...ATTRIBUTION_READ_ONLY_FALLBACK, method };
     const service = SERVICE_LABELS[svc];
-    return { key: method, label: service ? `${service}操作` : ATTRIBUTION_READ_ONLY_FALLBACK.label, method };
+    return { key: method, label: service ? `${service}操作` : ATTRIBUTION_UNKNOWN_METHOD.label, method };
+}
+
+/** 请求显式归因规范化；缺方法名时用实际发送的请求补上，便于悬停排查。 */
+function explicitAttributionOf(trace: RequestTrace): LedgerAttribution | null {
+    const hint = trace?.ledgerAttribution;
+    if (!hint) return null;
+    const key = String(hint.key || '').trim();
+    const label = String(hint.label || '').trim();
+    if (!key || !label) return null;
+    const method = String(hint.method || '').trim()
+        || (trace.methodName ? `${serviceShortName(trace.serviceName)}.${trace.methodName}` : '');
+    const out: LedgerAttribution = { key, label };
+    if (hint.summary) out.summary = String(hint.summary);
+    if (method) out.method = method;
+    return out;
+}
+
+function newestFirst(a: RequestTrace, b: RequestTrace): number {
+    return (Number(b.at) || 0) - (Number(a.at) || 0);
+}
+
+function withCandidates(primary: LedgerAttribution, chosen: RequestTrace, all: RequestTrace[]): LedgerAttribution {
+    const candidates = all
+        .filter(item => item !== chosen)
+        .filter(item => explicitAttributionOf(item) || !isNonMonetaryMethod(item.methodName, item.serviceName || ''))
+        .map(item => explicitAttributionOf(item)?.method || describeMethod(item.serviceName, item.methodName).method)
+        .filter(Boolean)
+        .slice(0, 3);
+    return candidates.length > 0 ? { ...primary, candidates } : primary;
 }
 
 /**
  * 推送不带原因，只能看它到达时网关上在处理哪些请求：服务端通常先推送物品变化再回包，
  * 所以优先取仍在等待回包的请求，其次取 2 秒内刚完成的请求。
  *
- * 写操作优先于只读查询，且两个来源合并判断：后台巡检（AllLands / AllCells /
- * GetIllustratedListV2 / AntiData）常常一直在 pending 里，若只按「pending 非空就取 pending」，
- * 刚完成的收获、出售、领奖会被误记成「查询土地」。两者都没有写操作时才降级为服务端推送。
+ * 优先级：在途显式归因 > 最近显式归因 > 写请求（在途优先于刚完成）> 服务端推送。
+ * 显式归因是业务动作在发请求时直接声明的，不受方法名前缀判定影响。
+ * 后台巡检（AllLands / AllCells / GetIllustratedListV2 / AntiData）与心跳仍被排除，
+ * 避免刚完成的收获、出售、领奖被误记成「查询土地」。
  */
 function pickAttribution(pending: RequestTrace[], recent: RequestTrace[], now: number): LedgerAttribution {
+    const pendingTraces = (Array.isArray(pending) ? pending : []).filter(item => item && item.methodName);
+    const recentTraces = (Array.isArray(recent) ? recent : [])
+        .filter(item => item && item.methodName && now - (Number(item.at) || 0) <= RECENT_WINDOW_MS);
+
+    const pendingExplicit = pendingTraces.filter(item => explicitAttributionOf(item)).sort(newestFirst);
+    if (pendingExplicit.length > 0) {
+        return withCandidates(explicitAttributionOf(pendingExplicit[0])!, pendingExplicit[0], pendingTraces);
+    }
+    const recentExplicit = recentTraces.filter(item => explicitAttributionOf(item)).sort(newestFirst);
+    if (recentExplicit.length > 0) {
+        return withCandidates(explicitAttributionOf(recentExplicit[0])!, recentExplicit[0], recentTraces);
+    }
+
     const rank = (list: RequestTrace[]) => list
-        .filter(item => item && item.methodName)
+        .slice()
         .sort((a, b) => {
-            const readA = isNonMonetaryMethod(a.methodName) ? 1 : 0;
-            const readB = isNonMonetaryMethod(b.methodName) ? 1 : 0;
+            const readA = isNonMonetaryMethod(a.methodName, a.serviceName || '') ? 1 : 0;
+            const readB = isNonMonetaryMethod(b.methodName, b.serviceName || '') ? 1 : 0;
             return readA - readB || b.at - a.at;
         });
-    const writesOf = (list: RequestTrace[]) => rank(list).filter(item => !isNonMonetaryMethod(item.methodName));
-    const pendingWrites = writesOf(pending || []);
-    const recentWrites = writesOf((recent || []).filter(item => now - item.at <= RECENT_WINDOW_MS));
+    const writesOf = (list: RequestTrace[]) => rank(list)
+        .filter(item => !isNonMonetaryMethod(item.methodName, item.serviceName || ''));
+    const pendingWrites = writesOf(pendingTraces);
+    const recentWrites = writesOf(recentTraces);
     const chosen = pendingWrites.length > 0 ? pendingWrites : recentWrites;
     if (chosen.length === 0) return { ...ATTRIBUTION_SERVER_PUSH };
     const primary = describeMethod(chosen[0].serviceName, chosen[0].methodName);
@@ -286,6 +376,7 @@ function observeBalance(accountId: string, currency: LedgerCurrency, balance: nu
             reason: reason.label,
         };
         if (reason.method) entry.method = reason.method;
+        if (reason.summary) entry.summaryLabel = reason.summary;
         if (reason.candidates && reason.candidates.length > 0) entry.candidates = reason.candidates;
         ledgerStore.pruneBefore(NAMESPACE, accountId, now, RETENTION_DAYS);
         ledgerStore.appendEntry(NAMESPACE, accountId, now, entry);
@@ -347,7 +438,13 @@ function summarize(entries: LedgerEntry[]): Record<string, CurrencySummary> {
     for (const entry of entries) {
         const bucket = summary[entry.currency] || (summary[entry.currency] = { income: 0, expense: 0, net: 0, count: 0, reasons: [] });
         const reasons = reasonMaps[entry.currency] || (reasonMaps[entry.currency] = new Map());
-        const reason = reasons.get(entry.reasonKey) || { reasonKey: entry.reasonKey, reason: entry.reason, income: 0, expense: 0, count: 0 };
+        const reason = reasons.get(entry.reasonKey) || {
+            reasonKey: entry.reasonKey,
+            reason: entry.summaryLabel || entry.reason,
+            income: 0,
+            expense: 0,
+            count: 0,
+        };
         if (entry.delta > 0) {
             bucket.income += entry.delta;
             reason.income += entry.delta;
@@ -368,18 +465,32 @@ function summarize(entries: LedgerEntry[]): Record<string, CurrencySummary> {
 }
 
 /**
- * 历史流水里可能存了裸英文方法名（旧兜底逻辑直接写 label = method）。
- * 读取时按当前映射重新解析一次，避免修复后页面仍把 `XxxService.Yyy` 展示给用户；
- * 同时把 reasonKey 归并到兜底键，防止多个只读接口在汇总里各占一行同名条目。
+ * 历史流水兼容：
+ * - 旧兜底逻辑可能直接写裸英文方法名（label = method），读取时按当前映射重新解析；
+ * - 旧版本把 TravelService 写操作记成「其他变动（未匹配到对应请求）」，只对这类
+ *   带 `TravelService.*` 方法的条目按新映射重解析为通用中文文案；没有商品/价格信息，
+ *   不做更细的猜测，也不动其他服务的旧兜底条目。
  */
 function friendlyReason(entry: LedgerEntry): LedgerEntry {
     const label = String(entry.reason || '');
-    if (!label || /[\u4e00-\u9fa5]/.test(label)) return entry;
-    const match = /^([A-Za-z0-9]+Service)\.([A-Za-z0-9_]+)$/.exec(label);
-    if (!match) return entry;
-    const resolved = describeMethod(match[1], match[2]);
-    if (resolved.label === label) return entry;
-    return { ...entry, reasonKey: resolved.key, reason: resolved.label };
+    if (!label) return entry;
+    if (!/[\u4e00-\u9fa5]/.test(label)) {
+        const match = /^([A-Za-z0-9]+Service)\.([A-Za-z0-9_]+)$/.exec(label);
+        if (!match) return entry;
+        const resolved = describeMethod(match[1], match[2]);
+        if (resolved.label === label) return entry;
+        return { ...entry, reasonKey: resolved.key, reason: resolved.label };
+    }
+    if (label === ATTRIBUTION_READ_ONLY_FALLBACK.label) {
+        const method = /^TravelService\.([A-Za-z0-9_]+)$/.exec(String(entry.method || ''));
+        if (method) {
+            const resolved = describeMethod('TravelService', method[1]);
+            if (resolved.label !== label || resolved.key !== entry.reasonKey) {
+                return { ...entry, reasonKey: resolved.key, reason: resolved.label };
+            }
+        }
+    }
+    return entry;
 }
 
 function readLedger(accountId: string, query: LedgerQuery = {}) {
@@ -412,6 +523,7 @@ function readLedger(accountId: string, query: LedgerQuery = {}) {
 module.exports = {
     ATTRIBUTION_BALANCE_REFRESH,
     ATTRIBUTION_LOGIN_SYNC,
+    ATTRIBUTION_UNKNOWN_METHOD,
     CURRENCIES,
     RETENTION_DAYS,
     accountKey,

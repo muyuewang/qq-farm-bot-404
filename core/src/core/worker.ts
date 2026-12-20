@@ -42,7 +42,7 @@ const { checkAndClaimDogSkillGifts } = require('../services/dog-skill-gifts');
 const { isGatewayHealthyForBusiness, isGatewayIdleForLowPriority, nextBusinessBackoffMs } = require('../utils/low-priority-gate');
 const { connect, cleanup, getWs, getUserState, networkEvents, getGatewayLoad } = require('../utils/network');
 const { loadProto } = require('../utils/proto');
-const { runWithRequestClass } = require('../utils/request-context');
+const { runWithRequestClass, runWithLedgerSource } = require('../utils/request-context');
 const { setLogHook, log, logWarn, toNum, getSystemDateKey, formatSystemDateTime24 } = require('../utils/utils');
 
 // Extend CONFIG with the unified friend-task interval used by this worker.
@@ -556,7 +556,7 @@ function runMysteryShopTick(): Promise<void> {
         checkMysteryShopTick,
     } = require('../services/mystery-shop-auto');
     if (!isMysteryShopWatchEnabled(getAutomation())) return Promise.resolve();
-    return checkMysteryShopTick().then((result: any) => {
+    return runWithLedgerSource('神秘商人自动', () => checkMysteryShopTick()).then((result: any) => {
         if (result?.push?.title && result?.push?.content) {
             sendToMaster({ type: 'push_notify', title: result.push.title, content: result.push.content });
         }
@@ -588,7 +588,7 @@ function runRareShopTick(): Promise<void> {
     if (!session.loginReady) return Promise.resolve();
     const { checkRareShopTick } = require('../services/rare-shop-auto');
     if (!isRareShopAutomationEnabled(getAutomation())) return Promise.resolve();
-    return checkRareShopTick().then((result: any) => {
+    return runWithLedgerSource('稀有商店自动', () => checkRareShopTick()).then((result: any) => {
         if (result?.push?.title && result?.push?.content) {
             sendToMaster({ type: 'push_notify', title: result.push.title, content: result.push.content });
         }
@@ -727,12 +727,12 @@ async function runQingMeiTick(): Promise<void> {
         });
     }
     try {
-        await qingMeiAutomation.runQingMeiAutomation({
+        await runWithLedgerSource('琼酿换万金自动', () => qingMeiAutomation.runQingMeiAutomation({
             claimSeed: automation.qingmei_auto_claim_seed === true,
             brewSell: automation.qingmei_auto_brew_sell === true,
             buyCoupon: automation.qingmei_auto_buy_coupon === true,
             buyDiamond: automation.qingmei_auto_buy_diamond === true,
-        });
+        }));
     } catch (e: any) {
         log('活动', `琼酿换万金自动任务失败: ${e.message}`, {
             module: 'activity',

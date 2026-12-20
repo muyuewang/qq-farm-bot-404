@@ -8,6 +8,7 @@ const { getItemById, getItemImageById } = require('../config/gameConfig');
 const { sendMsgAsync, getUserState, networkEvents, GatewayError } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { getServerTimeSec, toNum, sleep } = require('../utils/utils');
+const { buildLedgerAttribution } = require('../utils/ledger-attribution');
 const { enterFriendFarm, leaveFriendFarm } = require('./friend/api');
 const { getFriendsList, getFriendsListCacheOnly, isFriendCheckRunning } = require('./friend');
 const { buildLandMap, getCurrentPhase, getDisplayLandContext } = require('./farm/land-analysis');
@@ -693,7 +694,18 @@ async function exchangeWeatherCollectorBottle(): Promise<any> {
                 count: 1,
             },
         })).finish());
-        const { body: replyBody } = await sendMsgAsync('gamepb.activitypb.ActivityService', 'Operate', body);
+        const bottleName = shop.item?.name || '天气采集瓶';
+        const costName = shop.cost?.name || '金豆豆';
+        const { body: replyBody } = await sendMsgAsync('gamepb.activitypb.ActivityService', 'Operate', body, {
+            ledgerAttribution: buildLedgerAttribution({
+                domain: 'weather',
+                defaultSource: '雨落成诗',
+                action: 'exchange_collector_bottle',
+                detail: `已兑换「${bottleName}」×1（${costName}×${shop.cost?.count || 0}）`,
+                summaryAction: `兑换「${bottleName}」`,
+                goodsId: shop.goodsId,
+            }),
+        });
         const reply = types.ActivityOperateReply.decode(replyBody);
         return {
             outcome: 'exchanged',
@@ -739,7 +751,16 @@ async function useWeatherCollectorBottle(friendGidInput: unknown): Promise<any> 
                     'gamepb.activitypb.ActivityService',
                     'Operate',
                     body,
-                    { expectedErrorCodes: [1034040] },
+                    {
+                        expectedErrorCodes: [1034040],
+                        ledgerAttribution: buildLedgerAttribution({
+                            domain: 'weather',
+                            defaultSource: '雨落成诗',
+                            action: 'collect_weather',
+                            detail: '已使用天气采集瓶采集好友雷雨',
+                            summaryAction: '采集好友雷雨',
+                        }),
+                    },
                 );
                 reply = types.ActivityOperateReply.decode(replyBody);
             } catch (error: any) {
@@ -902,7 +923,17 @@ async function advanceWeatherResearch(nodeIdInput: unknown): Promise<any> {
             operate_type: ADVANCE_RESEARCH_OPERATE_TYPE,
             weather_research_operate: { node_id: nodeId },
         })).finish());
-        const { body: replyBody } = await sendMsgAsync('gamepb.activitypb.ActivityService', 'Operate', body);
+        const costText = node.cost ? `（消耗「${node.cost.name}」×${node.cost.count}，获得「${node.reward?.name || '奖励'}」×${node.reward?.count || 0}）` : '';
+        const { body: replyBody } = await sendMsgAsync('gamepb.activitypb.ActivityService', 'Operate', body, {
+            ledgerAttribution: buildLedgerAttribution({
+                domain: 'weather',
+                defaultSource: '雨落成诗',
+                action: 'advance_research',
+                detail: `已推进气象研究节点 #${nodeId}${costText}`,
+                summaryAction: '推进气象研究节点',
+                goodsId: nodeId,
+            }),
+        });
         const reply = types.ActivityOperateReply.decode(replyBody);
         pendingSnapshot = null;
         return {

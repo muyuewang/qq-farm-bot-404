@@ -1,4 +1,5 @@
 export {};
+const { buildLedgerAttribution } = require('../../utils/ledger-attribution');
 
 /**
  * 以薯换福（2026-11-25 ~ 2026-12-09）。
@@ -292,12 +293,13 @@ function createYishuHuanfuActivityService(deps: any) {
         return ownEntry ? [ownEntry, ...window] : window;
     }
 
-    async function operateYshf(requestType: any, payload: any): Promise<any> {
+    async function operateYshf(requestType: any, payload: any, ledgerAttribution?: any): Promise<any> {
         const body = Buffer.from(requestType.encode(requestType.create(payload)).finish());
         const { body: replyBody } = await sendMsgAsync(
             'gamepb.activitypb.ActivityService',
             'Operate',
             body,
+            ledgerAttribution ? { ledgerAttribution } : undefined,
         );
         const reply = types.ActivityOperateReply.decode(replyBody);
         if (int64String(reply.activity_id) !== YSHF_ACTIVITY_ID) {
@@ -615,7 +617,13 @@ function createYishuHuanfuActivityService(deps: any) {
                         activity_id: YSHF_ACTIVITY_ID,
                         cmd: YSHF_CMD_CLAIM_SEED,
                         params: {},
-                    });
+                    }, buildLedgerAttribution({
+                        domain: 'yishuhuanfu',
+                        defaultSource: '以薯换福',
+                        action: 'claim_seed',
+                        detail: '已领取红薯种子',
+                        summaryAction: '领取红薯种子',
+                    }));
                 } catch (error: any) {
                     const message = String(error?.message || '');
                     // 服务端用 1034177 表示今天已经领过。以前这个码没有映射，前端只能看到
@@ -1003,7 +1011,13 @@ function createYishuHuanfuActivityService(deps: any) {
                     activity_id: YSHF_ACTIVITY_ID,
                     cmd: YSHF_CMD_SELL,
                     params: sellParams,
-                });
+                }, buildLedgerAttribution({
+                    domain: 'yishuhuanfu',
+                    defaultSource: '以薯换福',
+                    action: 'sell',
+                    detail: `已出售蜜薯×${count}（获得福气币）`,
+                    summaryAction: '出售蜜薯',
+                }));
             } catch (error: any) {
                 // 上面那次 cmd 92 用同一条标识能查到价，接着卖却回 1034184：
                 // 说明对方在这两步之间重新分享了（或者两个请求被差别对待）。
@@ -1112,7 +1126,13 @@ function createYishuHuanfuActivityService(deps: any) {
                 activity_id: YSHF_ACTIVITY_ID,
                 cmd: YSHF_CMD_CLAIM_COMMISSION,
                 params: {},
-            });
+            }, buildLedgerAttribution({
+                domain: 'yishuhuanfu',
+                defaultSource: '以薯换福',
+                action: 'claim_commission',
+                detail: '已领取收购提成（福气币）',
+                summaryAction: '领取收购提成',
+            }));
             const result = reply?.yshf_commission;
             const amount = result ? int64String(result.amount) : '0';
             return {
@@ -1172,11 +1192,19 @@ function createYishuHuanfuActivityService(deps: any) {
                 throw businessError('INSUFFICIENT_YSHF_LUCK_COIN', `福气币不足，需要 ${cost}，当前 ${balance}`);
             }
 
+            const goodsName = goods.name || `物品 #${goods.itemId || index}`;
             const reply = await operateYshf(types.YshfExchangeRequest, {
                 activity_id: YSHF_ACTIVITY_ID,
                 cmd: YSHF_CMD_EXCHANGE,
                 params: { index, count },
-            });
+            }, buildLedgerAttribution({
+                domain: 'yishuhuanfu',
+                defaultSource: '以薯换福',
+                action: 'exchange',
+                detail: `已兑换「${goodsName}」×${count}`,
+                summaryAction: `兑换「${goodsName}」`,
+                goodsId: goods.itemId || index,
+            }));
             const result = reply?.yshf_exchange;
             const grant = result?.grant;
             const itemId = grant ? int64String(grant.item_id) : (goods.itemId || '');
@@ -1231,7 +1259,13 @@ function createYishuHuanfuActivityService(deps: any) {
                 activity_id: YSHF_ACTIVITY_ID,
                 cmd: YSHF_CMD_SHARE,
                 params: {},
-            });
+            }, buildLedgerAttribution({
+                domain: 'yishuhuanfu',
+                defaultSource: '以薯换福',
+                action: 'share',
+                detail: '已分享店铺',
+                summaryAction: '分享店铺',
+            }));
             sharedDateKey = getSystemDateKey();
             // 分享暴击会抬高本人铺子收购价，比价里的自己那行要跟着变。
             friendScanCache = null;

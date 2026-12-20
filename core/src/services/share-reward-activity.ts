@@ -6,6 +6,7 @@ const { sendMsgAsync } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { getServerTimeSec, toNum } = require('../utils/utils');
 const { getItemById, getItemImageById } = require('../config/gameConfig');
+const { buildLedgerAttribution } = require('../utils/ledger-attribution');
 
 // Operation numbers belong to the client protocol, not to an activity instance.
 // Verified against the 1.15.0.1_20261001 official encoder.
@@ -82,7 +83,22 @@ async function performOperation(activityId: unknown, action: string, input: any)
     if (action === 'milestones' && !state.canClaimMilestones) fail('HAPPY_MILESTONE_UNAVAILABLE', '当前没有可领取的档位奖励');
     const params = action === 'logs' ? { page: -1, page_size: 100, tab: input?.tab === 0 ? 0 : 1 } : {};
     const body = types.AutumnOperateRequest.encode({ activity_id: instance.activityId, operate_type: operation.cmd, [operation.field]: params }).finish();
-    const response = await sendMsgAsync('gamepb.activitypb.ActivityService', 'Operate', body);
+    // logs 是 Operate 里的只读查询，不挂归因；其余三个是真实写操作。
+    const actionMeta: Record<string, { action: string; detail: string; summaryAction: string }> = {
+        share: { action: 'share', detail: `已分享活动（快乐值 +${state.firstShareReward}）`, summaryAction: '分享活动' },
+        milestones: { action: 'claim_milestones', detail: '已领取快乐值档位奖励', summaryAction: '领取档位奖励' },
+        daily: { action: 'claim_daily', detail: `已领取今日快乐值（+${state.dailyReward}）`, summaryAction: '领取今日快乐值' },
+    };
+    const ledgerAttribution = actionMeta[action]
+        ? buildLedgerAttribution({
+            domain: 'share_reward',
+            defaultSource: instance.title || '快乐不独享',
+            goodsId: instance.activityId,
+            ...actionMeta[action],
+        })
+        : undefined;
+    const response = await sendMsgAsync('gamepb.activitypb.ActivityService', 'Operate', body,
+        ledgerAttribution ? { ledgerAttribution } : undefined);
     const reply = types.ActivityOperateReply.decode(response.body);
     if (String(reply.activity_id) !== instance.activityId || toNum(reply.operate_type) !== operation.cmd || !reply[operation.field]) {
         fail('SHARE_REWARD_RESPONSE_INVALID', '操作回包不完整，请刷新确认结果，勿重复提交');

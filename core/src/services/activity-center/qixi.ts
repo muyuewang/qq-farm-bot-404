@@ -1,4 +1,5 @@
 export {};
+const { buildLedgerAttribution } = require('../../utils/ledger-attribution');
 
 function createQixiActivityService(deps: any) {
     const {
@@ -215,6 +216,15 @@ function createQixiActivityService(deps: any) {
                 'gamepb.activitypb.ActivityService',
                 'Operate',
                 body,
+                {
+                    ledgerAttribution: buildLedgerAttribution({
+                        domain: 'qixi',
+                        defaultSource: '鹊桥寄情',
+                        action: 'bridge_claim',
+                        detail: '已领取鹊桥阶段奖励',
+                        summaryAction: '领取鹊桥阶段奖励',
+                    }),
+                },
             );
             const reply = types.ActivityOperateReply.decode(replyBody);
             if (int64String(reply.activity_id) !== activity.bridgeActivityId) {
@@ -269,6 +279,16 @@ function createQixiActivityService(deps: any) {
                 'gamepb.activitypb.ActivityService',
                 'Operate',
                 body,
+                {
+                    ledgerAttribution: buildLedgerAttribution({
+                        domain: 'qixi',
+                        defaultSource: '鹊桥寄情',
+                        action: 'gift_sachet',
+                        detail: '已赠送鹊羽香囊',
+                        summaryAction: '赠送鹊羽香囊',
+                        goodsId: 1025,
+                    }),
+                },
             );
             const reply = types.ActivityOperateReply.decode(replyBody);
             if (int64String(reply.activity_id) !== activity.giftActivityId) {
@@ -296,4 +316,3 @@ function createQixiActivityService(deps: any) {
 }
 
 module.exports = { createQixiActivityService };
-

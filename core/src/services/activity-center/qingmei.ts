@@ -1,4 +1,5 @@
 export {};
+const { buildLedgerAttribution } = require('../../utils/ledger-attribution');
 
 function createQingMeiActivityService(deps: any) {
     const {
@@ -91,13 +92,13 @@ function createQingMeiActivityService(deps: any) {
         };
     }
 
-    async function operateQingMei(requestType: any, payload: any, expectedErrorCodes: number[] = []): Promise<any> {
+    async function operateQingMei(requestType: any, payload: any, expectedErrorCodes: number[] = [], ledgerAttribution?: any): Promise<any> {
         const body = Buffer.from(requestType.encode(requestType.create(payload)).finish());
         const { body: replyBody } = await sendMsgAsync(
             'gamepb.activitypb.ActivityService',
             'Operate',
             body,
-            { expectedErrorCodes },
+            { expectedErrorCodes, ...(ledgerAttribution ? { ledgerAttribution } : {}) },
         );
         return types.ActivityOperateReply.decode(replyBody);
     }
@@ -422,7 +423,13 @@ function createQingMeiActivityService(deps: any) {
                     activity_id: QINGMEI_DAILY_ACTIVITY_ID,
                     operate_type: CLAIM_QINGMEI_SEED_OPERATE_TYPE,
                     params: { grant_id: QINGMEI_DAILY_GRANT_ID },
-                }, [QINGMEI_DAILY_ALREADY_CLAIMED_CODE]);
+                }, [QINGMEI_DAILY_ALREADY_CLAIMED_CODE], buildLedgerAttribution({
+                    domain: 'qingmei',
+                    defaultSource: '琼酿换万金',
+                    action: 'claim_seed',
+                    detail: '已领取黑布林种子',
+                    summaryAction: '领取黑布林种子',
+                }));
             } catch (error: any) {
                 if (!(error instanceof GatewayError) || error.code !== QINGMEI_DAILY_ALREADY_CLAIMED_CODE) {
                     throw error;
@@ -470,7 +477,13 @@ function createQingMeiActivityService(deps: any) {
                 activity_id: QINGMEI_BREW_ACTIVITY_ID,
                 operate_type: START_QINGMEI_BREW_OPERATE_TYPE,
                 params: { ingredients },
-            });
+            }, [], buildLedgerAttribution({
+                domain: 'qingmei',
+                defaultSource: '琼酿换万金',
+                action: 'start_brew',
+                detail: `已投入黑布林×${totalCount}开始酿造紫琼酿`,
+                summaryAction: '开始酿造紫琼酿',
+            }));
             return {
                 activity: qingMeiDto(reply),
                 message: `已投入 ${totalCount} 个黑布林开始酿造紫琼酿`,
@@ -509,7 +522,13 @@ function createQingMeiActivityService(deps: any) {
                 activity_id: QINGMEI_BREW_ACTIVITY_ID,
                 operate_type: SELL_QINGMEI_BREW_OPERATE_TYPE,
                 params: { settlement_mode: QINGMEI_SHARED_SETTLEMENT_MODE },
-            });
+            }, [], buildLedgerAttribution({
+                domain: 'qingmei',
+                defaultSource: '琼酿换万金',
+                action: 'settle_brew',
+                detail: '已出售紫琼酿（金豆豆）',
+                summaryAction: '出售紫琼酿',
+            }));
             const settlement = reply?.qingmei_settlement || null;
             const settlementReward = settlement?.reward ? [itemDto(settlement.reward)] : [];
             return {

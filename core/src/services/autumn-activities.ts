@@ -6,6 +6,7 @@ const { sendMsgAsync } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { getServerTimeSec, toNum } = require('../utils/utils');
 const { getItemById, getItemImageById } = require('../config/gameConfig');
+const { buildLedgerAttribution } = require('../utils/ledger-attribution');
 const config = autumnConfig;
 const shareReward = require('./share-reward-activity');
 
@@ -113,7 +114,24 @@ async function performOperation(key: string, action: string, input: any): Promis
     const state = await getAutumnActivity(key);
     const params = parameters(action, state, input);
     const body = types.AutumnOperateRequest.encode({ activity_id: event.id, operate_type: operation.cmd, [operation.field]: params }).finish();
-    const response = await sendMsgAsync('gamepb.activitypb.ActivityService', 'Operate', body);
+    const isClaim = action === 'claim';
+    const choice = action === 'draw'
+        ? state.choices.find((item: any) => item.id === Number(input?.chooseId))
+        : null;
+    const rewardPreview = isClaim
+        ? (state.pending?.rewards || []).map((item: any) => `${item.name || `物品 #${item.id}`}×${item.count}`).join('、')
+        : '';
+    const response = await sendMsgAsync('gamepb.activitypb.ActivityService', 'Operate', body, {
+        ledgerAttribution: buildLedgerAttribution({
+            domain: 'autumn',
+            defaultSource: event.title,
+            action: isClaim ? 'wish_claim' : 'wish_draw',
+            detail: isClaim
+                ? (rewardPreview ? `已领取${rewardPreview}` : '已领取祈愿奖励')
+                : `已祈愿「${choice?.name || input?.chooseId || '今日方向'}」`,
+            summaryAction: isClaim ? '领取祈愿奖励' : '祈愿',
+        }),
+    });
     const reply = types.ActivityOperateReply.decode(response.body);
     if (toNum(reply.activity_id) !== event.id || toNum(reply.operate_type) !== operation.cmd || !reply[operation.field]) {
         fail('AUTUMN_RESPONSE_INVALID', '操作回包不完整，请刷新确认结果，勿重复提交');

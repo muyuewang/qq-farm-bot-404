@@ -20,6 +20,8 @@ interface RequestContextStore {
 }
 
 const storage: any = new AsyncLocalStorage();
+/** 货币流水的来源前缀（例如「宠物旅行自动」），只由后台自动化入口设置。 */
+const ledgerSourceStorage: any = new AsyncLocalStorage();
 
 /** 把 fn 跑在指定班次里；班次非法时原样执行，不额外包一层。 */
 function runWithRequestClass<T>(requestClass: any, fn: () => T): T {
@@ -31,6 +33,22 @@ function runWithRequestClass<T>(requestClass: any, fn: () => T): T {
 function getAmbientRequestClass(): string | null {
     const store: RequestContextStore | undefined = storage.getStore();
     return store && store.requestClass ? store.requestClass : null;
+}
+
+/**
+ * 把 fn 跑在指定流水来源里：自动化动作拼归因文案时读它加上「自动」前缀，
+ * 手工入口没有这层上下文，走服务默认前缀（如「宠物旅行」「稀有商店」）。
+ * 请求发出时会把最终 label 快照进请求，不依赖推送到达时上下文还在不在。
+ */
+function runWithLedgerSource<T>(source: string, fn: () => T): T {
+    const normalized = String(source || '').trim();
+    if (!normalized) return fn();
+    return ledgerSourceStorage.run({ source: normalized }, fn);
+}
+
+function getLedgerSource(): string {
+    const store: { source?: string } | undefined = ledgerSourceStorage.getStore();
+    return store && store.source ? String(store.source) : '';
 }
 
 /**
@@ -54,5 +72,7 @@ function classForSchedulerNamespace(namespace: any): string | null {
 module.exports = {
     runWithRequestClass,
     getAmbientRequestClass,
+    runWithLedgerSource,
+    getLedgerSource,
     classForSchedulerNamespace,
 };
