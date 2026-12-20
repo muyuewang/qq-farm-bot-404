@@ -1,6 +1,6 @@
 # 应用宝2扫码与自动续期：分支改动大纲
 
-> 状态：仅保存方案大纲，尚未实施业务代码。  
+> 状态：阶段 1 已完成（仅新增 `appstore2` 纯策略模块与单测），尚未接入运行链路。
 > 分支：`feat/appstore2-login`  
 > 分支基线：`e1faea42`（2026-12-20）  
 > 参考实现：`602832789/qq-farm-bot@3a25a4b2eb3aebeda093de13c44b9f352c92c39c`  
@@ -131,6 +131,13 @@ core/tests/appstore2-*.test.js                    # 新渠道策略与隔离测�
 - 新模块只被新增单测引用，不进入生产调用链。
 - 现有 `native-protocol.ts`、旧渠道、旧保活和旧测试行为未变。
 - core 类型检查、构建与新增单测通过。
+
+落地记录（2026-12-20）：
+
+- 新增 `core/src/services/wx-login/appstore2/` 下的 `recovery-policy.ts`、`login-budget.ts`、`session-cache.ts`、`httpdns.ts`。
+- 新增 `appstore2-recovery-policy`、`appstore2-login-budget`、`appstore2-session-cache`、`appstore2-httpdns` 四组单测，以及 `appstore2-policy-contracts.test.js` 静态隔离契约。
+- 上述模块只依赖 Node 内置模块和全局 `fetch`/`AbortController`；没有修改旧应用宝、原生取码、凭证库、运行调度或前端代码，没有新增生产调用方。
+- 实测：core 类型检查、构建、改动文件 ESLint 通过；新增 5 个测试文件共 28 项通过；旧全量回归在干净检出中复核。
 
 ### 阶段 2：新渠道专用原生取码
 
@@ -265,7 +272,7 @@ core/tests/appstore2-*.test.js                    # 新渠道策略与隔离测�
 | 阶段 | 状态 | 说明 |
 | --- | --- | --- |
 | 0 分支与大纲 | 已完成 | 本文档 |
-| 1 纯策略模块与单测 | 未开始 |  |
+| 1 纯策略模块与单测 | 已完成 | 4 个纯策略模块、5 个测试文件共 28 项；未接入生产 |
 | 2 新渠道专用原生取码 | 未开始 |  |
 | 3 应用宝2渠道与扫码会话 | 未开始 |  |
 | 4 只滚 token / 完整刷新拆分 | 未开始 |  |
