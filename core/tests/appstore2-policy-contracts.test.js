@@ -113,7 +113,7 @@ test('应用宝2阶段 3并存契约：渠道/服务/路由只做显式分派，
     const registry = read('core/src/services/wx-login/channels/registry.ts');
     assert.match(registry, /const DEFAULT_CHANNEL: ChannelId = 'appstore';/);
     assert.match(registry, /'appstore', 'appstore2', 'gameassist', 'ldplayer', 'qbbrowser', 'pcmgr'/);
-    assert.match(registry, /UNAVAILABLE: ChannelId\[\] = \['appstore2', 'qbbrowser', 'pcmgr'\]/);
+    assert.match(registry, /UNAVAILABLE: ChannelId\[\] = \['qbbrowser', 'pcmgr'\]/);
 
     const store = read('core/src/services/wx-login/credential-store.ts');
     assert.match(store, /SUPPORTED_PROVIDERS = \['appstore', 'appstore2', 'gameassist', 'qbbrowser', 'ldplayer', 'pcmgr'\]/);

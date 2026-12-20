@@ -21,7 +21,7 @@ const NOW = 1_800_000_000_000;
 const GUID = 'fedcba9876543210fedcba9876543210';
 const HOST = 'wxd44977328b36e647';
 
-test('应用宝2渠道注册：旧应用宝仍是应用宝与默认，应用宝2占第二项但不可用', () => {
+test('应用宝2渠道注册：旧应用宝仍是应用宝与默认，应用宝2占第二项并在开放后可选', () => {
     const channels = listChannels();
     assert.deepEqual(channels.map(item => item.id), [
         'appstore',
@@ -36,13 +36,13 @@ test('应用宝2渠道注册：旧应用宝仍是应用宝与默认，应用宝2
     assert.equal(legacy.label, '应用宝');
     assert.equal(legacy.available, true);
     assert.equal(appstore2.label, '应用宝2');
-    assert.equal(appstore2.available, false);
+    assert.equal(appstore2.available, true);
     assert.equal(appstore2.host_app_id, HOST);
     assert.equal(appstore2.can_refresh, true);
     assert.equal(defaultChannel(), 'appstore');
     assert.equal(getChannel().id, 'appstore');
     assert.equal(getChannel('appstore2'), CHANNELS.appstore2);
-    assert.equal(isChannelAvailable('appstore2'), false);
+    assert.equal(isChannelAvailable('appstore2'), true);
     assert.equal(isChannelAvailable('appstore'), true);
 
     assert.throws(

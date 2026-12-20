@@ -19,7 +19,7 @@
 ### 账号与登录
 
 - 游戏账号可无限添加并独立运行，每个账号可单独配置种植、好友、自动化和执行间隔策略
-- 支持抓包 Code 登录、微信扫码登录和 QQ扫码登录
+- 支持抓包 Code 登录、微信扫码登录（应用宝 / 应用宝2）和 QQ扫码登录
 - 支持账号启停、状态监控、实时日志和离线提醒
 - Web 面板只保留一个超级管理员，不提供注册、普通用户和租户隔离
 
@@ -384,6 +384,7 @@ pnpm -C core exec tsx ../tools/audit-capture-compatibility.js <capture-dir>
 - [好友宠物缓存与每日同步](docs/friend-pet-cache.md)
 - [个人页宠物协议](docs/pet-protocols.md)
 - [口令码兑换协议与实现](docs/giftcode-20261201.md)
+- [应用宝2扫码与自动续期](docs/appstore2-implementation-outline.md)（[验收与回滚手册](docs/appstore2-acceptance.md)）
 
 ## 免责声明
 
