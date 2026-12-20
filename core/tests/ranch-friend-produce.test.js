@@ -160,10 +160,11 @@ test('帮忙生产：好友没有就绪动物时跳过并给出可理解的提�
     assert.equal(sent.filter(row => row.route === 'produce').length, 0, '没有可帮的动物时不能发写请求');
 });
 
-test('离场失败统一走瞬时网关错误分流，只有明确错误才失效会话', () => {
+test('好友牧场离场失败统一标记未确认，不再强制失效会话', () => {
     const source = fs.readFileSync(path.join(ROOT, 'core/src/services/ranch/friends.ts'), 'utf8');
-    assert.match(source, /isTransientGatewayError\(error, network\.getGatewayLoad\?\.\(\)\)/);
-    assert.match(source, /if \(!transient\) network\.invalidateGameScene\(/);
+    assert.doesNotMatch(source, /invalidateGameScene/);
+    assert.match(source, /sceneRestored: false/);
+    assert.match(source, /refreshRequired: true/);
 });
 
 test('离开好友牧场超时不得销毁会话，判死交给心跳策略', async () => {
@@ -178,11 +179,13 @@ test('离开好友牧场超时不得销毁会话，判死交给心跳策略', as
     assert.deepEqual(invalidations, [], '网关静默导致的离场超时不能提前 invalidateGameScene');
 });
 
-test('离开好友牧场遇到明确的服务端错误仍需失效会话', async () => {
+test('离开好友牧场遇到明确的服务端错误也不销毁会话', async () => {
     const { friends, invalidations } = loadFriends({
         leaveError: Object.assign(new Error('gamepb.visitpb.VisitService.LeaveHomestead 错误: code=1'), { name: 'GatewayError' }),
     });
     const result = await friends.withFriendVisit(HOST_GID, async () => ({ ok: true }));
     assert.equal(result.refreshRequired, true);
-    assert.equal(invalidations.length, 1);
+    assert.equal(result.sceneRestored, false);
+    assert.doesNotMatch(result.notice, /重新登录/);
+    assert.deepEqual(invalidations, [], '离场失败不能强制断线重登');
 });

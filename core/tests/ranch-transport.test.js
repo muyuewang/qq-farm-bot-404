@@ -88,14 +88,17 @@ test('已经位于牧场场景时不重复登录，也不做恢复', async () =>
     assert.deepEqual(h.events, []);
 });
 
-test('场景恢复失败要标记重新登录，并把结果标成未确认', async () => {
+test('场景恢复失败重试两次仍失败时只标记未确认，不再销毁会话', async () => {
     const h = loadTransport({ globalSceneId: 1, restoreFails: true });
     const { result } = await h.enterScene();
     assert.equal(result.sceneRestored, false);
     assert.equal(result.refreshRequired, true);
-    assert.match(result.notice, /重新登录/);
-    assert.ok(h.events.some(e => e.kind === 'invalidate'), '未确认的场景必须失效，避免后续操作沿用错误状态');
-    assert.ok(h.events.some(e => e.kind === 'warn'));
+    assert.doesNotMatch(result.notice, /重新登录/);
+    assert.match(result.notice, /刷新页面核对/);
+    assert.ok(!h.events.some(e => e.kind === 'invalidate'), '场景恢复失败不能强制断线重登');
+    const restores = h.events.filter(e => e.kind === 'login' && e.id === 1);
+    assert.equal(restores.length, 3, '首次恢复失败后应再重试两次');
+    assert.ok(h.events.some(e => e.kind === 'warn' && /重试仍失败/.test(e.message)));
 });
 
 test('场景恢复只是请求超时时不得销毁会话，把判死交给心跳策略', async () => {
