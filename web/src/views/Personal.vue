@@ -3,7 +3,6 @@ import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 import BagPanel from '@/components/BagPanel.vue'
 import FarmPanel from '@/components/FarmPanel.vue'
-import PetTravelPanel from '@/components/pet/PetTravelPanel.vue'
 import RanchAnimalsPanel from '@/components/ranch/RanchAnimalsPanel.vue'
 import RanchBagPanel from '@/components/ranch/RanchBagPanel.vue'
 import RanchDecorPanel from '@/components/ranch/RanchDecorPanel.vue'
@@ -18,14 +17,13 @@ import { useSceneStore } from '@/stores/scene'
 const sceneStore = useSceneStore()
 const { scene } = storeToRefs(sceneStore)
 
-type FarmTab = 'farm' | 'bag' | 'task' | 'travel'
+type FarmTab = 'farm' | 'bag' | 'task'
 type RanchTab = 'animals' | 'facilities' | 'lab' | 'decor' | 'bag' | 'tasks'
 
 const FARM_TABS: Array<{ value: FarmTab, label: string, icon: string }> = [
   { value: 'farm', label: '我的农场', icon: 'i-carbon-sprout' },
   { value: 'bag', label: '我的背包', icon: 'i-carbon-box' },
   { value: 'task', label: '我的任务', icon: 'i-carbon-task' },
-  { value: 'travel', label: '宠物旅行', icon: 'i-carbon-palm-tree' },
 ]
 
 /**
@@ -107,7 +105,7 @@ function selectTab(value: string) {
           </template>
         </RanchSceneHost>
         <component
-          :is="farmTab === 'farm' ? FarmPanel : (farmTab === 'bag' ? BagPanel : (farmTab === 'task' ? TaskPanel : PetTravelPanel))"
+          :is="farmTab === 'farm' ? FarmPanel : (farmTab === 'bag' ? BagPanel : TaskPanel)"
           v-else
           key="farm"
         />

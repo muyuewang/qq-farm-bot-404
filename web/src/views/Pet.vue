@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import PetTravelPanel from '@/components/pet/PetTravelPanel.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
 import { useAccountStore } from '@/stores/account'
 import { usePetStore } from '@/stores/pet'
 import { useToastStore } from '@/stores/toast'
 
-type PetTab = 'pets' | 'logs'
+type PetTab = 'pets' | 'logs' | 'travel'
 
 const accountStore = useAccountStore()
 const petStore = usePetStore()
@@ -20,6 +21,7 @@ const feedCounts = reactive<Record<number, number>>({})
 const tabs: { key: PetTab, label: string, icon: string }[] = [
   { key: 'pets', label: '宠物管理', icon: 'i-carbon-dog-walker' },
   { key: 'logs', label: '守护记录', icon: 'i-carbon-security' },
+  { key: 'travel', label: '宠物旅行', icon: 'i-carbon-palm-tree' },
 ]
 const tabOptions = tabs.map(item => ({ value: item.key, label: item.label, icon: item.icon }))
 const sortedDogs = computed(() => [...overview.value.dogs].sort((a, b) => Number(b.deployed) - Number(a.deployed) || Number(b.owned) - Number(a.owned) || Number(b.activatable) - Number(a.activatable) || b.rarity - a.rarity))
@@ -59,7 +61,7 @@ function duration(seconds: number) {
 
 async function load() {
   const id = String(currentAccountId.value || '')
-  if (!id)
+  if (!id || tab.value === 'travel')
     return
   try {
     await Promise.all([
@@ -90,7 +92,7 @@ onMounted(load)
   <section class="pet-page flex flex-col gap-3">
     <div class="flex shrink-0 flex-wrap items-center justify-between gap-3">
       <SegmentedTabs v-model="tab" :options="tabOptions" aria-label="宠物功能" />
-      <BaseButton variant="secondary" size="sm" :loading="loading" :disabled="mutating || !currentAccountId" aria-label="刷新宠物数据" @click="load">
+      <BaseButton v-if="tab !== 'travel'" variant="secondary" size="sm" :loading="loading" :disabled="mutating || !currentAccountId" aria-label="刷新宠物数据" @click="load">
         <span v-if="!loading" class="i-carbon-renew mr-1" />刷新
       </BaseButton>
     </div>
@@ -104,6 +106,10 @@ onMounted(load)
         选择账号后即可管理宠物与守护状态
       </p>
     </div>
+
+    <section v-else-if="tab === 'travel'" class="min-w-0">
+      <PetTravelPanel />
+    </section>
 
     <div v-else-if="loading && !overview.dogs.length" class="ui-card min-h-72 flex flex-1 flex-col items-center justify-center p-8 text-center" role="status">
       <span class="i-svg-spinners-ring-resize mb-3 text-3xl text-[var(--theme-primary)]" />

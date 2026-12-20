@@ -9,7 +9,7 @@ import { useToastStore } from '@/stores/toast'
 import { useTravelStore } from '@/stores/travel'
 
 /**
- * 「个人 → 宠物旅行」面板：宠物旅行是长期玩法，故从活动页独立出来常驻。
+ * 「宠物 → 宠物旅行」面板：宠物旅行是长期玩法，故从活动页独立出来常驻。
  * 只保留 trip / map / memory 三个 tab，川蜀纪行(pass) 仍留在活动中心。
  */
 

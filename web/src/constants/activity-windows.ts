@@ -48,7 +48,7 @@ export const MILK_TEA_ACTIVITY_WINDOW = { startMs: 1792029600000, endMs: 1794844
 export const MILK_TEA_BUSINESS_WINDOW = { ...MILK_TEA_ACTIVITY_WINDOW, endMs: 1794671998000 }
 
 // 川蜀纪行（活动组 2026122500 / 2026122501）：服务端时间与界面文案一致，UTC+8 秒级时间戳。
-// 宠物旅行是长期玩法，入口常驻个人页；此处窗口只管活动卡片与自动化开关的时效。
+// 宠物旅行是长期玩法，入口常驻宠物页；此处窗口只管活动卡片与自动化开关的时效。
 export const CHUANSHU_ACTIVITY_WINDOW = { startMs: 1796954400000, endMs: 1799510399000, updatedMs: 1796954400000 }
 
 // 琼酿换万金（活动组 2026121700）：2026-12-18 14:00 ~ 2026-12-25 24:00（UTC+8）。

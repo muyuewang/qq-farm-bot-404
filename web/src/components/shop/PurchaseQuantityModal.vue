@@ -19,7 +19,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   title: '\u786E\u8BA4\u8D2D\u4E70',
   loading: false,
-  maxQuantity: 99,
+  maxQuantity: 9999,
   isFree: false,
   confirmLabel: '\u786E\u5B9A\u8D2D\u4E70',
 })
@@ -47,7 +47,7 @@ const L = {
 const normalizedUnitPrice = computed(() => Math.max(0, Number(props.unitPrice) || 0))
 const balanceKnown = computed(() => props.balance !== null && props.balance !== undefined)
 const normalizedBalance = computed(() => Math.max(0, Number(props.balance) || 0))
-const configuredMax = computed(() => Math.max(1, Math.min(99, Math.floor(Number(props.maxQuantity) || 99))))
+const configuredMax = computed(() => Math.max(1, Math.min(9999, Math.floor(Number(props.maxQuantity) || 9999))))
 const affordableMax = computed(() => {
   if (props.isFree)
     return configuredMax.value
@@ -57,7 +57,7 @@ const affordableMax = computed(() => {
     return 1
   return Math.floor(normalizedBalance.value / normalizedUnitPrice.value)
 })
-const maxBuyCount = computed(() => Math.max(1, Math.min(99, configuredMax.value, affordableMax.value)))
+const maxBuyCount = computed(() => Math.max(1, Math.min(9999, configuredMax.value, affordableMax.value)))
 // 付费且余额未知时不允许下单：余额未确认不等于可支付。
 const balanceUnconfirmed = computed(() => !props.isFree && !balanceKnown.value)
 const normalizedQuantity = computed(() => {

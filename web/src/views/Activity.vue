@@ -279,7 +279,7 @@ const activityCards = computed(() => {
       adaptedKey: adapted,
       title: adapted === 'pet-diary' ? '萌宠日记' : adapted === 'chuanshu' ? '川蜀纪行' : group.title || `活动 ${group.id}`,
       description: adapted
-        ? adapted === 'chuanshu' ? '查看川蜀纪行战令与旅程奖励；宠物旅行、游历地图与纪念册在「个人 → 宠物旅行」' : adapted === 'qingmei' ? '领黑布林种子、投入酿造紫琼酿并分享出售换取金豆豆' : adapted === 'yishuhuanfu' ? '领红薯种子、分享暴击、按好友收购价卖蜜薯与福气兑换' : adapted === 'milk-tea' ? '经营奶茶小店、兑换商店与兼职工作' : adapted === 'pet-diary' ? '查看比熊成长、爪印手记、拾物小铺与比熊赠礼' : adapted === 'charity-flower' ? '查看爱心、公益进度与奖励状态' : adapted === 'wish-sign' ? '查看祈愿状态、祈愿池和每日奖励' : adapted === 'share-reward' ? '查看每日快乐值与档位进度' : adapted === 'muge' ? '全服庆贺、好友同游、成长手册与牧歌人格' : '查看天气、每日进度与气象研究'
+        ? adapted === 'chuanshu' ? '查看川蜀纪行战令与旅程奖励；宠物旅行、游历地图与纪念册在「宠物 → 宠物旅行」' : adapted === 'qingmei' ? '领黑布林种子、投入酿造紫琼酿并分享出售换取金豆豆' : adapted === 'yishuhuanfu' ? '领红薯种子、分享暴击、按好友收购价卖蜜薯与福气兑换' : adapted === 'milk-tea' ? '经营奶茶小店、兑换商店与兼职工作' : adapted === 'pet-diary' ? '查看比熊成长、爪印手记、拾物小铺与比熊赠礼' : adapted === 'charity-flower' ? '查看爱心、公益进度与奖励状态' : adapted === 'wish-sign' ? '查看祈愿状态、祈愿池和每日奖励' : adapted === 'share-reward' ? '查看每日快乐值与档位进度' : adapted === 'muge' ? '全服庆贺、好友同游、成长手册与牧歌人格' : '查看天气、每日进度与气象研究'
         : ACTIVITY_CLIENT_PREVIEWS.some(item => item.title === group.title || item.ids.some(id => group.activityIds.includes(id)))
           ? '已读取客户端静态预览，动态规则待服务端开放'
           : '暂未适配详情',

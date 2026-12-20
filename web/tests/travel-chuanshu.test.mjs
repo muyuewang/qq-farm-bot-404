@@ -158,10 +158,13 @@ test('活动窗口常量与后端协议抓包时间一致，活动卡片按时�
   assert.match(source('core/src/services/activity-gameplay-registry.ts'), /detailTarget: 'chuanshu'/)
 })
 
-test('个人页常驻宠物旅行入口，活动页只放战令', () => {
+test('宠物页常驻宠物旅行入口，个人页不再重复放置，活动页只放战令', () => {
+  const pet = source('web/src/views/Pet.vue')
+  assert.match(pet, /key: 'travel', label: '宠物旅行'/)
+  assert.match(pet, /PetTravelPanel/)
   const personal = source('web/src/views/Personal.vue')
-  assert.match(personal, /value: 'travel', label: '宠物旅行'/)
-  assert.match(personal, /PetTravelPanel/)
+  assert.doesNotMatch(personal, /PetTravelPanel/)
+  assert.doesNotMatch(personal, /value: 'travel'/)
   const panel = source('web/src/components/activity/ChuanShuActivityPanel.vue')
   assert.match(panel, /ChuanshuPassTab/)
   assert.doesNotMatch(panel, /ActivityShell/)
