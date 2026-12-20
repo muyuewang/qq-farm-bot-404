@@ -10,6 +10,7 @@ interface AutomationLockStore {
 const storage: any = new AsyncLocalStorage();
 let tail: Promise<void> = Promise.resolve();
 let running = false;
+let pendingCount = 0;
 let lastTaskEndedAt = 0;
 
 /**
@@ -26,22 +27,29 @@ function sleep(ms: number): Promise<void> {
 function runExclusiveAutomationTask<T>(
     taskName: string,
     taskFn: () => T | PromiseLike<T>,
-    options: { detached?: boolean } = {},
+    options: { detached?: boolean; skipGap?: boolean } = {},
 ): Promise<T> {
     const store: AutomationLockStore | undefined = storage.getStore();
     if (!options.detached && store && store.exclusive && store.active) return Promise.resolve(taskFn());
 
+    pendingCount += 1;
     const run = tail.then(async () => {
-        const gapMs = lastTaskEndedAt + MIN_TASK_GAP_MS - Date.now();
-        if (gapMs > 0) await sleep(gapMs);
-        running = true;
-        const taskStore: AutomationLockStore = { exclusive: true, active: true };
         try {
-            return await storage.run(taskStore, taskFn);
+            if (!options.skipGap) {
+                const gapMs = lastTaskEndedAt + MIN_TASK_GAP_MS - Date.now();
+                if (gapMs > 0) await sleep(gapMs);
+            }
+            running = true;
+            const taskStore: AutomationLockStore = { exclusive: true, active: true };
+            try {
+                return await storage.run(taskStore, taskFn);
+            } finally {
+                taskStore.active = false;
+                running = false;
+                lastTaskEndedAt = Date.now();
+            }
         } finally {
-            taskStore.active = false;
-            running = false;
-            lastTaskEndedAt = Date.now();
+            pendingCount = Math.max(0, pendingCount - 1);
         }
     });
     tail = run.then(() => undefined, () => undefined);
@@ -52,8 +60,13 @@ function isAutomationTaskRunning(): boolean {
     return running;
 }
 
+function isAutomationTaskBusy(): boolean {
+    return running || pendingCount > 0;
+}
+
 module.exports = {
     MIN_TASK_GAP_MS,
     runExclusiveAutomationTask,
     isAutomationTaskRunning,
+    isAutomationTaskBusy,
 };

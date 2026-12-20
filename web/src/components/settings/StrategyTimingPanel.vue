@@ -86,14 +86,16 @@ const friendMax = intervalModel('friendMax')
         <input
           v-model="settings.friendQuietHours.start"
           type="time"
-          class="w-20 border border-gray-200 rounded bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+          aria-label="静默时段开始时间"
+          class="w-[7.5rem] min-w-[7.5rem] shrink-0 border border-gray-200 rounded bg-white px-2.5 py-1.5 text-sm tabular-nums dark:border-gray-600 dark:bg-gray-800 dark:text-white"
           :disabled="!settings.friendQuietHours.enabled"
         >
         <span class="text-xs text-gray-500">-</span>
         <input
           v-model="settings.friendQuietHours.end"
           type="time"
-          class="w-20 border border-gray-200 rounded bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+          aria-label="静默时段结束时间"
+          class="w-[7.5rem] min-w-[7.5rem] shrink-0 border border-gray-200 rounded bg-white px-2.5 py-1.5 text-sm tabular-nums dark:border-gray-600 dark:bg-gray-800 dark:text-white"
           :disabled="!settings.friendQuietHours.enabled"
         >
       </div>

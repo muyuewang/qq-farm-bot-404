@@ -33,6 +33,7 @@ function loadState() {
         '../../utils/proto': { types: {} },
         '../../utils/network': { getUserState: () => ({ gid: 1 }) },
         '../career': { getCareerInfoOrNull: async () => null },
+        '../automation-lock': { isAutomationTaskBusy: () => false },
     };
     vm.runInNewContext(fs.readFileSync(STATE_PATH, 'utf8'), {
         exports: module.exports,

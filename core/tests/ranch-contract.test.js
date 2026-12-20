@@ -32,6 +32,16 @@ test('沙漏加速、礼包商城、道具锁定在动作白名单与路由表�
     }
 });
 
+test('牧场只读视图在自动化锁繁忙时复用最近快照，避免面板读取超时', () => {
+    assert.match(state, /let latestRawSnapshot/);
+    assert.match(state, /latestRawSnapshot = \{ raw, at: Date\.now\(\) \}/);
+    assert.match(state, /isAutomationTaskBusy\(\)/);
+    assert.match(state, /fromCache: true/);
+    assert.match(transport, /runExclusiveAutomationTask\('ranch\.scene'[\s\S]{0,2500}\{ skipGap: true \}/);
+    const workerManager = read('runtime/worker-manager.ts');
+    assert.match(workerManager, /getRanchState: 40000/);
+});
+
 test('牧场视图白名单包含概览与礼包商城，且两者各有独立段落', () => {
     const line = state.split('\n').find(row => row.includes("'INVALID_ARGUMENT', '未知牧场页面'"));
     assert.ok(line, '找不到牧场视图白名单');

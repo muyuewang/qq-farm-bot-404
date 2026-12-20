@@ -157,6 +157,15 @@ test('写入请求在发送前复核开关，关闭后不得发包', async () =>
     assert.deepEqual(allowed.events.map(e => e.kind), ['attempt', 'onSent']);
 });
 
+test('面板进入牧场场景不等待自动化任务最小间隔', async () => {
+    const { runExclusiveAutomationTask } = require('../dist/services/automation-lock');
+    const h = loadTransport({ globalSceneId: 1 });
+    await runExclusiveAutomationTask('prior-automation', () => {});
+    const startedAt = Date.now();
+    await h.enterScene();
+    assert.ok(Date.now() - startedAt < 800, 'inScene 应传 skipGap，避免面板读被 1.5s 间隔拖慢');
+});
+
 test('并发巡查串行执行，第二个任务等第一个恢复场景后才进入牧场', async () => {
     const h = loadTransport({ globalSceneId: 1 });
     let inside = 0;

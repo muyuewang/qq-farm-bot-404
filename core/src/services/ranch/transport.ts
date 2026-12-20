@@ -118,7 +118,7 @@ function inScene(run: (cells: any) => Promise<any>): Promise<any> {
                 }
             }
         }
-    });
+    }, { skipGap: true });
 }
 
 module.exports = { rpc, inScene, isUnlocked };

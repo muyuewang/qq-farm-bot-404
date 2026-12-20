@@ -18,6 +18,10 @@ const API_CALL_TIMEOUTS_MS: Record<string, number> = {
     getTravelActivity: 60000,
     getTravelTrip: 45000,
     getTravelMemory: 60000,
+    // 牧场只读状态可能等待当前自动化任务结束并恢复场景，默认 10s 容易在后台巡查期间误报超时。
+    getRanchState: 40000,
+    useItem: 40000,
+    purchaseMallProduct: 40000,
 };
 
 interface WorkerManagerOptions {

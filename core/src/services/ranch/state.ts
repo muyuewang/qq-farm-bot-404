@@ -3,6 +3,7 @@ import { getRanchFriendList } from './friend-roster';
 export {};
 
 const { rpc, inScene, isUnlocked } = require('./transport');
+const { isAutomationTaskBusy } = require('../automation-lock');
 const { animalMap, mutationMap, cubMap, canMap, facilityMap, itemMap, taskMap, itemDto, pendingOperationView, quantity, levelInfo, error } = require('./model');
 const { getServerTimeSec } = require('../../utils/utils');
 const { types } = require('../../utils/proto');
@@ -129,8 +130,14 @@ async function loadBag(): Promise<any> {
     return bag;
 }
 
+// 最近一次进入牧场场景读到的原始快照。自动化例程与面板读取都会刷新它；
+// 后台任务占用自动化锁时，只读面板直接复用这份快照，避免排队等待导致接口超时。
+let latestRawSnapshot: { raw: any; at: number } | null = null;
+
 async function loadRaw(cells?: any): Promise<any> {
-    return { cells: cells || await rpc('cells'), bag: await loadBag() };
+    const raw = { cells: cells || await rpc('cells'), bag: await loadBag() };
+    latestRawSnapshot = { raw, at: Date.now() };
+    return raw;
 }
 
 function shedAwaitingActivation(raw: any): any {
@@ -307,13 +314,23 @@ async function ranchCareer(gid: number): Promise<any> {
     };
 }
 
+function baseState(raw: any): any {
+    const state = snapshot(raw);
+    state.pendingOperations = require('./operation-state').forCurrentAccount().pending().map(pendingOperationView);
+    return state;
+}
+
 async function getState(view = 'animals', shopId?: number, hostGid?: string): Promise<any> {
     if (!['animals', 'facilities', 'bag', 'shop', 'market', 'tasks', 'friends', 'illustrated', 'activities', 'cans', 'overview', 'mall', 'lab', 'decor'].includes(view)) throw error('INVALID_ARGUMENT', '未知牧场页面');
     if (!isUnlocked()) return { unlocked: false, sceneId: 2, reason: '牧场尚未解锁，请先在游戏中完成开启条件' };
+    if (['animals', 'facilities', 'bag'].includes(view) && latestRawSnapshot && isAutomationTaskBusy()) {
+        const state = baseState(latestRawSnapshot.raw);
+        if (view === 'bag') state.bag = inventory(latestRawSnapshot.raw);
+        return { ...state, fromCache: true, cachedAt: latestRawSnapshot.at };
+    }
     return inScene(async (cells: any) => {
         const raw = await loadRaw(cells);
-        const state = snapshot(raw);
-        state.pendingOperations = require('./operation-state').forCurrentAccount().pending().map(pendingOperationView);
+        const state = baseState(raw);
         if (view === 'bag') state.bag = inventory(raw);
         // 生涯统计只随概览返回：它在协议上是独立的路由，其它视图不需要多打一次。
         if (view === 'overview') state.career = await ranchCareer(getUserState().gid);
