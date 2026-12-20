@@ -4,10 +4,10 @@
 
 ## 版本与来源
 
-项目当前使用 `core/src/utils/tsdk.wasm`，来源为 2026-12-18 15:25 QQ 端农场小程序运行时解包目录 `%APPDATA%\QQEX\miniapp\temps\miniapp_src\1112386029_3_0241b435aa7926da11e29b9a0838b7b0\tsdk\tsdk.wasm`（同目录 `game.js` 内的版本串即 `v3.9.0.1797539261`）中的 TSDK `v3.9.0.1797539261`。文件大小为 160,821 bytes，对应客户端 `1.18.2.24_20261218`。
+项目当前使用 `core/src/utils/tsdk.wasm`，来源为 2026-12-18 22:06 QQ 端农场小程序运行时解包目录 `%APPDATA%\QQEX\miniapp\temps\miniapp_src\1112386029_3_9905aed7852e943510d7f121ec9ae3ec\tsdk\tsdk.wasm`（同目录 `game.js` 内的版本串即 `v3.9.0.1797585980`）中的 TSDK `v3.9.0.1797585980`。文件大小为 161,134 bytes，对应客户端 `1.18.2.25_20261218`。旧版 `v3.9.0.1797539261` 的版本化副本仍保留用于回退。
 
 ```text
-788149d355a1e16252cc38e6f1cbad2af1a8b2ea56aa43288348d2138e66a60a
+f8c532f8a58ef6bd4db16de31d1713a5bdbc1df77bfe8f74465b392e6a61e0b3
 ```
 
 该构建为客户端实际加载的 QQ 侧包，本轮只做了离线验证：Node 初始化成功、`tsdk-transform-regression` 加解密往返一致、合成账号初始化凭据可稳定复现（连续两次一致，136 bytes，见下方回归向量），**尚未用新抓包做在线握手比对**。QQ 宿主特征布局（`currentPtr 17288` / `referencePtr 17352`）在这一版仍然成立，未出现「布局与已验证版本不一致」。

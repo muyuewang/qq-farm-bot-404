@@ -152,9 +152,16 @@ function setSystemConfig(config: Partial<SystemConfig> | undefined): SystemConfi
     };
     const topVersion = String(config.clientVersion || '').trim();
     const deviceVersion = String(config.deviceInfo?.clientVersion || '').trim();
-    const requestedVersion = deviceVersion || topVersion || current?.clientVersion;
+    const currentVersion = String(current?.clientVersion || DEFAULT_DEVICE_INFO.clientVersion).trim();
+    // 旧版前端会同时提交顶层 clientVersion 和整份 deviceInfo（其中带的
+    // clientVersion 是加载时的旧值）。优先采用相对当前值发生变化的那个，
+    // 编辑客户端版本时才能落盘，而不是被旧设备快照覆盖回旧版本。
+    const requestedVersion = topVersion && topVersion !== currentVersion
+        ? topVersion
+        : deviceVersion && deviceVersion !== currentVersion
+            ? deviceVersion
+            : topVersion || deviceVersion || current?.clientVersion;
     const clientVersion = requestedVersion || DEFAULT_DEVICE_INFO.clientVersion;
-    const currentVersion = String(globalConfig.systemConfig?.clientVersion || DEFAULT_DEVICE_INFO.clientVersion).trim();
     const currentUpdatedAt = Number(globalConfig.systemConfig?.clientVersionUpdatedAt);
     const clientVersionUpdatedAt = resolveClientVersionUpdatedAt(
         clientVersion,

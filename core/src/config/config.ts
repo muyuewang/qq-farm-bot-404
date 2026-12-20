@@ -47,22 +47,40 @@ interface RuntimeConfig extends SystemConfig {
 // 2026-12-05: client updated to 1.18.0.6_20261201 (wss://gate-obt.nqf.qq.com/prod/ws?ver=1.18.0.6_20261201).
 // 2026-12-13: client updated to 1.18.1.19_20261210 — read from the official miniapp config asset
 // (assets/resources/import/27/270bcfa0…json): { "version": "1.18.1.19", "proto": "20261210" }.
-// 2026-12-13 晚: 微信包 95 的 config.version 已到 1.18.1.20，QQ 与微信同版，升到 1.18.1.20_20261210。
+// 2026-12-18 晚: QQ 包更新到 1.18.2.25（config.version=1.18.2.25, proto=20261218），
+// 与微信 97 包同为 1.18.2.25_20261218；QQ TSDK 同时换到 v3.9.0.1797585980。
 // 仓库沿用“版本_协议日期”拼法；12-11 构建的 1.18.1.14 + 20261210 已验证与线上一致。
-const DEFAULT_CLIENT_VERSION = '1.18.2.24_20261218';
-const DEFAULT_CLIENT_VERSION_UPDATED_AT = 1797577200000;
+const DEFAULT_CLIENT_VERSION = '1.18.2.25_20261218';
+const DEFAULT_CLIENT_VERSION_UPDATED_AT = 1797602764387;
 // 微信端 97 包更新到 1.18.2.25_20261218，与 QQ 端保持同批协议日期。
 const DEFAULT_WX_CLIENT_VERSION = '1.18.2.25_20261218';
 const DEFAULT_WX_CLIENT_VERSION_UPDATED_AT = 1797604560000;
 const DEFAULT_TIME_ZONE = 'Asia/Shanghai';
 
+// 曾经作为内置默认版本发布过的版本号。升级内置默认值时，旧配置里残留的这些
+// “上一版默认值”即使保存时间较新（例如用户手动同步过官方版本，或旧版本
+// 保存配置时写入了当前时间），也不能把它当成自定义覆盖而挡住新默认值。
+// 只列出历史默认值，用户主动填写的其它版本仍按时间戳规则保留。
+const LEGACY_DEFAULT_CLIENT_VERSIONS: Record<'qq' | 'wx', readonly string[]> = {
+    qq: [
+        '1.18.2.24_20261218',
+        '1.18.1.20_20261210',
+        '1.18.1.19_20261210',
+    ],
+    wx: [
+        '1.18.1.20_20261210',
+        '1.18.1.19_20261210',
+    ],
+};
+
 function resolveClientVersion(savedVersion: unknown, savedUpdatedAt: unknown, platform = 'qq'): { clientVersion: string; clientVersionUpdatedAt: number } {
-    const isWechat = ['wx', 'wechat'].includes(platform);
+    const isWechat = ['wx', 'wechat'].includes(String(platform || '').trim().toLowerCase());
     const defaultVersion = isWechat ? DEFAULT_WX_CLIENT_VERSION : DEFAULT_CLIENT_VERSION;
     const defaultUpdatedAt = isWechat ? DEFAULT_WX_CLIENT_VERSION_UPDATED_AT : DEFAULT_CLIENT_VERSION_UPDATED_AT;
     const version = String(savedVersion || '').trim();
     const updatedAt = Number(savedUpdatedAt);
-    if (version && Number.isFinite(updatedAt) && updatedAt > defaultUpdatedAt) {
+    const legacyDefaults = LEGACY_DEFAULT_CLIENT_VERSIONS[isWechat ? 'wx' : 'qq'];
+    if (version && Number.isFinite(updatedAt) && updatedAt > defaultUpdatedAt && !legacyDefaults.includes(version)) {
         return { clientVersion: version, clientVersionUpdatedAt: updatedAt };
     }
     return {
@@ -80,9 +98,14 @@ function resolveClientVersionUpdatedAt(
     platform = 'qq',
 ): number {
     const requested = Number(requestedUpdatedAt);
-    if (Number.isFinite(requested) && requested > 0) return requested;
-    if (String(clientVersion || '').trim() !== String(currentVersion || '').trim()) return now;
     const current = Number(currentUpdatedAt);
+    const versionChanged = String(clientVersion || '').trim() !== String(currentVersion || '').trim();
+    // 调用方把当前配置整份回传时，clientVersionUpdatedAt 可能还是旧值；
+    // 版本已经变了就不能沿用这个旧时间戳，否则新版本会被当成旧默认值丢弃。
+    if (Number.isFinite(requested) && requested > 0 && (!versionChanged || requested !== current)) {
+        return requested;
+    }
+    if (versionChanged) return now;
     return Number.isFinite(current) && current > 0 ? current
         : (['wx', 'wechat'].includes(platform) ? DEFAULT_WX_CLIENT_VERSION_UPDATED_AT : DEFAULT_CLIENT_VERSION_UPDATED_AT);
 }
@@ -273,7 +296,13 @@ function updateRuntimeConfig(newConfig: Partial<SystemConfig>): void {
         CONFIG.timeZone = normalizeTimeZone(newConfig.timeZone);
     }
     if (newConfig.deviceInfo) {
-        CONFIG.deviceInfo = normalizeDeviceInfo(newConfig.deviceInfo);
+        // 顶层 clientVersion 是显式编辑的版本；旧设备快照里的 clientVersion
+        // 可能还是上一版默认值，不能反过来覆盖顶层的新版本。
+        const deviceInfo = { ...newConfig.deviceInfo };
+        if (newConfig.clientVersion && typeof newConfig.clientVersion === 'string' && newConfig.clientVersion.trim()) {
+            deviceInfo.clientVersion = newConfig.clientVersion.trim();
+        }
+        CONFIG.deviceInfo = normalizeDeviceInfo(deviceInfo);
         // 同步 os 与 clientVersion 到顶层
         CONFIG.os = CONFIG.deviceInfo.os;
         CONFIG.clientVersion = CONFIG.deviceInfo.clientVersion;
