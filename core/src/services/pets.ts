@@ -15,6 +15,8 @@ const { toNum, log, logWarn } = require('../utils/utils');
 
 const MAX_PROTECT_DURATION_SECONDS: number = 30 * 24 * 60 * 60;
 const PET_IDS: number[] = [90001, 90002, 90003, 90011, 90021, 90031];
+const PET_SHOP_ID = 3;
+const PET_PURCHASE_CURRENCIES: number[] = [1001, 1005];
 const DOG_FOOD_DURATIONS: Map<number, number> = new Map([
     [90004, 24 * 60 * 60],
     [90005, 3 * 24 * 60 * 60],
@@ -28,9 +30,9 @@ const RARITY_LABELS: Record<number, string> = {
 };
 const PET_OBTAIN_CONDITIONS: Record<number, string> = {
     90001: '参与分享任务可获得',
-    90002: '商店购买：100 点券',
-    90003: '商店购买：200 点券',
-    90011: '商店购买：200 点券',
+    90002: '宠物商店购买：500000 金币',
+    90003: '宠物商店购买：1000000 金币',
+    90011: '宠物商店购买：4800 金豆豆',
     90021: '限时活动获得',
     90031: '萌宠成长日记：将比熊幼崽培育至成年后永久获得',
 };
@@ -148,6 +150,12 @@ function getBagFoodCounts(bagReply: any): Map<number, number> {
         counts.set(id, (counts.get(id) || 0) + count);
     }
     return counts;
+}
+
+function getBagItemCount(bagReply: any, itemId: number): number {
+    return getBagItems(bagReply)
+        .filter((item: any) => normalizeId(item?.id) === itemId)
+        .reduce((total: number, item: any) => total + Math.max(0, normalizeId(item?.count)), 0);
 }
 
 function getAvailableItemCount(bagReply: any, itemId: number, uid: number): number {
@@ -272,6 +280,100 @@ async function getPetInfo(): Promise<any> {
     // 不是数量，因此必须读取背包才能展示与校验真实库存。
     const bagReply = await getBag();
     return buildPetSnapshot(reply, bagReply);
+}
+
+/**
+ * 宠物商店里可用金币 / 金豆豆购买的犬只商品与当前余额。
+ * 仅作为宠物页购买按钮的数据来源，不参与自动购买。
+ */
+async function getPetPurchaseOffers(): Promise<any> {
+    const shop = await require('./skin-shop').getPetShop();
+    const offers = (Array.isArray(shop?.dogs) ? shop.dogs : [])
+        .filter((goods: any) => PET_PURCHASE_CURRENCIES.includes(normalizeId(goods?.priceId)))
+        .map((goods: any) => ({
+            goodsId: normalizeId(goods?.id),
+            dogId: normalizeId(goods?.itemId),
+            name: String(goods?.name || ''),
+            image: String(goods?.image || ''),
+            priceId: normalizeId(goods?.priceId),
+            price: normalizeId(goods?.price),
+            originalPrice: normalizeId(goods?.originalPrice),
+            currency: goods?.currency || null,
+            unlocked: goods?.unlocked === true,
+            limitCount: normalizeId(goods?.limitCount),
+            bought: normalizeId(goods?.bought),
+            itemCount: Math.max(1, normalizeId(goods?.itemCount)),
+        }));
+
+    let bagReply: any = null;
+    let balanceKnown = true;
+    try {
+        bagReply = await getBag();
+    } catch {
+        balanceKnown = false;
+    }
+    const currencies = PET_PURCHASE_CURRENCIES.map((id: number) => ({
+        id,
+        name: String(getItemById(id)?.name || (id === 1001 ? '金币' : '金豆豆')),
+        image: getItemImageById(id),
+        balance: balanceKnown ? getBagItemCount(bagReply, id) : null,
+        balanceKnown,
+    }));
+    return { shopId: PET_SHOP_ID, offers, currencies };
+}
+
+/**
+ * 用金币 / 金豆豆购买宠物卡。只购买卡，不自动激活；
+ * 写前重新读取图鉴、背包和宠物商店，避免重复购买或价格 / 限购漂移。
+ */
+async function purchasePet(dogIdInput: any, goodsIdInput: any, expectedPriceInput: any): Promise<any> {
+    const dogId = normalizeId(dogIdInput);
+    const goodsId = normalizeId(goodsIdInput);
+    if (!dogId || !goodsId) throw new Error('缺少 dogId 或 goodsId');
+    if (expectedPriceInput === undefined || expectedPriceInput === null || expectedPriceInput === ''
+        || !Number.isFinite(Number(expectedPriceInput))) {
+        throw new Error('缺少 expectedPrice');
+    }
+    const expectedPrice = normalizeId(expectedPriceInput);
+
+    const before = await getPetInfo();
+    const pet = before.dogs.find((entry: any) => entry.id === dogId);
+    if (!pet) throw new Error('该宠物不在图鉴中');
+    if (pet.owned) throw new Error('已拥有该宠物，无需重复购买');
+    if (pet.activatable) throw new Error('背包中已有该宠物的卡片，请先激活');
+
+    const shop = await require('./skin-shop').getPetShop();
+    const goods = (Array.isArray(shop?.dogs) ? shop.dogs : [])
+        .find((entry: any) => normalizeId(entry?.id) === goodsId);
+    if (!goods) throw new Error('该宠物商品已不在商店中，请刷新');
+    if (normalizeId(goods.itemId) !== dogId) throw new Error('商品与宠物不匹配');
+    if (!PET_PURCHASE_CURRENCIES.includes(normalizeId(goods.priceId))) {
+        throw new Error('该宠物不是金币或金豆豆商品');
+    }
+    if (goods.unlocked !== true) throw new Error('该宠物商品尚未解锁');
+    const limit = normalizeId(goods.limitCount);
+    const bought = normalizeId(goods.bought);
+    if (limit > 0 && bought >= limit) throw new Error('该宠物已达到限购数量');
+    if (normalizeId(goods.price) !== expectedPrice) throw new Error('商品价格已变化，请刷新后重试');
+
+    const purchase = await require('./skin-shop').buyShopGoods(PET_SHOP_ID, goodsId, expectedPrice, 1);
+    // 购买已经成功，购买后的图鉴刷新失败不能反过来把结果报成失败。
+    let petAfter: any = null;
+    try {
+        const after = await getPetInfo();
+        petAfter = after.dogs.find((entry: any) => entry.id === dogId) || null;
+    } catch {
+        // 前端会再拉一次 /api/pets，刷新失败时用户仍可手动刷新。
+    }
+    log('宠物', `购买${pet.name}宠物卡`, {
+        module: 'dog',
+        event: '购买宠物卡',
+        result: 'ok',
+        dogId,
+        goodsId,
+        price: expectedPrice,
+    });
+    return { ...purchase, dogId, pet: petAfter };
 }
 
 async function activateDog(dogIdInput: any): Promise<any> {
@@ -406,6 +508,8 @@ module.exports = {
     PET_IDS,
     DOG_FOOD_DURATIONS,
     getPetInfo,
+    getPetPurchaseOffers,
+    purchasePet,
     activateDog,
     deployDog,
     withdrawDog,

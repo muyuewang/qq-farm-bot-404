@@ -473,6 +473,31 @@ function mountFarmRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
+    // API: 宠物商店里可用金币 / 金豆豆购买的宠物卡报价与余额。
+    app.get('/api/pets/shop', async (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+        try {
+            res.json({ ok: true, data: await ctx.provider.getPetPurchaseOffers(id) });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
+    // API: 购买宠物卡（只买卡，不自动激活）。写前由 worker 复核拥有状态、币种、价格与限购。
+    app.post('/api/pets/purchase', async (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+        try {
+            const dogId = Math.max(0, Number(req.body?.dogId) || 0);
+            const goodsId = Math.max(0, Number(req.body?.goodsId) || 0);
+            if (!dogId || !goodsId) return res.status(400).json({ ok: false, error: '缺少 dogId 或 goodsId' });
+            res.json({ ok: true, data: await ctx.provider.purchasePet(id, dogId, goodsId, req.body?.expectedPrice) });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
     // API: 使用狗粮。worker 调用经真实抓包确认的 DogService.AddFood（游戏内狗盆确认行为）。
     app.post('/api/pets/food/use', async (req: Request, res: Response) => {
         const id = getAccId(ctx, req);

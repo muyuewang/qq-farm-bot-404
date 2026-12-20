@@ -26,6 +26,7 @@ const READ_ONLY_PANEL_METHODS: ReadonlySet<string> = new Set([
     'getDiamondBalance',
     'getDogSkillGiftStatus',
     'getPetInfo',
+    'getPetPurchaseOffers',
     'getPetProtectLogs',
     'getDailyGiftOverview',
     'getRanchState',
@@ -268,6 +269,12 @@ export class WorkerApiDispatcher {
                     break;
                 case 'getPetInfo':
                     result = await require('../services/pets').getPetInfo();
+                    break;
+                case 'getPetPurchaseOffers':
+                    result = await require('../services/pets').getPetPurchaseOffers();
+                    break;
+                case 'purchasePet':
+                    result = await require('../services/pets').purchasePet(args[0], args[1], args[2]);
                     break;
                 case 'activateDog':
                     result = await require('../services/pets').activateDog(args[0]);
