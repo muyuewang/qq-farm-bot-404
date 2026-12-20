@@ -10,6 +10,7 @@ const PURE_SOURCES = [
     'core/src/services/wx-login/appstore2/login-budget.ts',
     'core/src/services/wx-login/appstore2/session-cache.ts',
     'core/src/services/wx-login/appstore2/httpdns.ts',
+    'core/src/services/wx-login/appstore2/keepalive-policy.ts',
 ];
 
 function read(relativePath) {
@@ -53,13 +54,11 @@ test('应用宝2策略静态契约：第 1 步模块独立存在，关键保护�
     assert.doesNotMatch(dns, /120\.241\.131\.173/, '已下线旧短链兜底 IP 不应回归');
 });
 
-test('应用宝2阶段 1 边界：旧原生协议、旧应用宝文件和后台运行链不引用 appstore2', () => {
+test('应用宝2旧协议与旧应用宝隔离：旧原生、旧服务分支和旧渠道实现不引用 appstore2', () => {
     const legacyFiles = [
         'core/src/services/wx-login/native-protocol.ts',
         'core/src/services/wx-login/service.ts',
         'core/src/services/wx-login/channels/appstore.ts',
-        'core/src/runtime/runtime-engine.ts',
-        'core/src/runtime/wx-kickout-recovery.ts',
     ];
     for (const file of legacyFiles) {
         assert.doesNotMatch(read(file), /appstore2/, `${file} 不应点名渠道分支或引用新实现`);
@@ -169,4 +168,49 @@ test('应用宝2阶段 4刷新契约：只滚 token 与完整刷新独立，旧�
     const legacy = read('core/src/services/wx-login/channels/appstore.ts');
     assert.match(legacy, /requestTokenRefresh/);
     assert.doesNotMatch(legacy, /refreshTokensOnly|refreshAppstore2|refreshOAuthToken/);
+});
+
+test('应用宝2阶段 5预检/重连契约：只按 provider 分派，旧应用宝仍走旧保活和旧刷新', () => {
+    const policy = read('core/src/services/wx-login/appstore2/keepalive-policy.ts');
+    assert.match(policy, /const PREFLIGHT_TICK_MS = MINUTE_MS;/);
+    assert.match(policy, /const PREFLIGHT_AHEAD_MS = 5 \* MINUTE_MS;/);
+    assert.match(policy, /const MAX_DAILY_PREFLIGHT_FAILURES = 8;/);
+    assert.match(policy, /const MAX_CONSECUTIVE_PREFLIGHT_FAILURES = 3;/);
+    assert.match(policy, /computeRefreshBackoff\(remainingMs, info\)/);
+    assert.match(policy, /EXPIRED_RETRY_BACKOFF_MS/);
+    assert.match(policy, /function shouldRefreshAfterCodeFailure/);
+    assert.match(policy, /function msUntilNextPreflightDay/);
+    assert.match(policy, /manualauth rejected/i);
+    assert.match(policy, /function nextPreflightDelayMs/);
+
+    const recovery = read('core/src/runtime/wx-kickout-recovery.ts');
+    assert.match(recovery, /require\('\.\.\/services\/wx-login\/appstore2\/keepalive-policy'\)/);
+    assert.match(recovery, /require\('\.\.\/services\/wx-login\/appstore2\/recovery-policy'\)/);
+    assert.match(recovery, /refreshOAuthToken\?:/);
+    assert.match(recovery, /const preflightGovernor = createPreflightGovernor\(now\);/);
+    assert.match(recovery, /function isAppstore2Record\(record: any\)/);
+    assert.match(recovery, /function armAppstore2Preflight\(/);
+    assert.match(recovery, /function runAppstore2Preflight\(/);
+    assert.match(recovery, /if \(handle && typeof handle\.unref === 'function'\) handle\.unref\(\);/);
+    assert.match(recovery, /preflightGovernor\.recordFailure\(key, error, now\(\), credentialRemainingMs\(latest, now\(\)\)\);/);
+    assert.match(recovery, /preflightGovernor\.recordSuccess\(key, now\(\)\);/);
+    assert.match(recovery, /if \(isAppstore2Record\(record\)\) return armAppstore2Preflight\(key, force\);/);
+    assert.match(recovery, /async function runAppstore2CodeRefresh\(/);
+    assert.match(recovery, /\{ provider: 'appstore2', accountId: key \}/);
+    assert.match(recovery, /if \(!shouldRefreshAfterCodeFailure\(bufferError, !!String\(record\.refreshToken \|\| ''\)\.trim\(\)\)\)/);
+    assert.match(recovery, /const latest = await refreshCredentialRecord\(key, expectedGeneration, stillCurrent\);/);
+    assert.match(recovery, /if \(isAppstore2Record\(record\)\) \{[\s\S]{0,300}runAppstore2CodeRefresh\(/);
+    assert.match(recovery, /if \(isAppstore2Record\(record\)\) \{[\s\S]{0,260}scheduler\.clear\(keepaliveTaskName\(key\)\);/);
+    assert.match(recovery, /if \(!reloginEnabled && !isAppstore2Record\(record\)\) continue;/);
+    assert.match(recovery, /shutdownRequested = true;[\s\S]{0,220}keepaliveTaskName\(id\)/);
+    assert.match(recovery, /const delayMs = keepaliveDelayMs\(\{ \.\.\.record, accountId: key \}, mode\);/);
+    assert.match(recovery, /const updated = await refreshForCode\(key, expectedGeneration, stillCurrent\);/);
+    assert.match(recovery, /const nearExpiry = !record\.expiresAt/);
+
+    const engine = read('core/src/runtime/runtime-engine.ts');
+    assert.match(engine, /getNativeWxLoginCode: getAppstore2NativeWxLoginCode/);
+    assert.match(engine, /issueOptions\.provider === 'appstore2'/);
+    assert.match(engine, /\{ accountId: issueOptions\.accountId \}/);
+    assert.match(engine, /refreshOAuthToken: \(credential: any, refreshOptions\?: any\) => wxLogin\.refreshOAuthToken/);
+    assert.match(engine, /function shutdown\(\): void \{[\s\S]{0,120}wxRecovery\.shutdown\(\);/);
 });
