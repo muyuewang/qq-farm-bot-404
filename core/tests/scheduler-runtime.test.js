@@ -1,3 +1,4 @@
+// 对应源码：core/src/services/scheduler.ts
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
@@ -103,4 +104,41 @@ test('自定义时钟决定 createdAt 与快照 generatedAt', () => {
     assert.equal(snapshot.tasks[0].createdAt, 1500);
     assert.equal(snapshot.tasks[0].nextRunAt, 2500);
     scheduler.clearAll();
+});
+
+test('phaseMs 先等相位偏移再启动 interval，周期不变', async () => {
+    const clock = createFakeRuntime();
+    const scheduler = createScheduler('__scheduler_runtime_phase__', clock.runtime);
+    let hits = 0;
+    scheduler.setIntervalTask('phased', 1000, () => { hits += 1; }, { phaseMs: 300 });
+    assert.equal(scheduler.getSnapshot().tasks[0].nextRunAt, 1000 + 300 + 1000);
+
+    clock.advance(200);
+    clock.fireDue();
+    await flush();
+    assert.equal(hits, 0, '相位等待期间不应触发');
+
+    clock.advance(100);
+    clock.fireDue();
+    await flush();
+    assert.equal(hits, 0, '相位偏移只建立定时器，不立即执行任务');
+    assert.equal(scheduler.getSnapshot().tasks[0].nextRunAt, 2300);
+
+    clock.advance(1000);
+    clock.fireDue();
+    await flush();
+    assert.equal(hits, 1);
+    scheduler.clearAll();
+});
+
+test('phaseMs 等待期间 clear 能取消尚未建立的 interval', async () => {
+    const clock = createFakeRuntime();
+    const scheduler = createScheduler('__scheduler_runtime_phase_clear__', clock.runtime);
+    let hits = 0;
+    scheduler.setIntervalTask('phased-clear', 1000, () => { hits += 1; }, { phaseMs: 300 });
+    assert.equal(scheduler.clear('phased-clear'), true);
+    clock.advance(5000);
+    clock.fireDue();
+    await flush();
+    assert.equal(hits, 0);
 });

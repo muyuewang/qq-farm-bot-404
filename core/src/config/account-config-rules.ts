@@ -1,6 +1,6 @@
 import type { AccountConfig, AutomationConfig, BagSeedFallbackStrategy, FertilizerLandType, FertilizerMode, IntervalConfig, PlantingStrategy, QuietHoursConfig } from '../types/config';
 const { parseHourOfDay } = require('../utils/hour-of-day');
-const { RANCH_AUTOMATION_DEFAULTS, normalizeRanchSetting, migrateRanchMarketAutomation, migrateRanchFriendMasterAutomation } = require('./ranch-automation');
+const { RANCH_AUTOMATION_DEFAULTS, normalizeRanchSetting, migrateRanchMarketAutomation, migrateRanchMasterAutomation } = require('./ranch-automation');
 const { normalizeTravelSwitches } = require('./travel-activity-window');
 const { normalizeQingMeiSwitches } = require('./qingmei-activity-window');
 
@@ -330,7 +330,7 @@ function normalizeIntervals(intervals: Partial<IntervalConfig> | undefined): Int
 
 function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFIG): AccountConfig {
     const srcAutomation = (base && base.automation && typeof base.automation === 'object')
-        ? migrateRanchFriendMasterAutomation(migrateRanchMarketAutomation(base.automation))
+        ? migrateRanchMasterAutomation(migrateRanchMarketAutomation(base.automation))
         : {} as Partial<AutomationConfig>;
     const automation: AutomationConfig = { ...DEFAULT_ACCOUNT_CONFIG.automation };
     for (const key of Object.keys(automation) as Array<keyof AutomationConfig>) {
@@ -429,11 +429,11 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
             cfg.automation.ranch_activate_shed = false;
         }
         // 旧配置只有 ranch_market_organic，先迁移成便便/松果两个独立开关再逐项归一化。
-        // 好友牧场总开关只在读取旧配置时由已有好友动作推导；patch 缺省字段表示保持当前值，
+        // 三组总开关只在读取旧配置时由组内已有动作推导；patch 缺省字段表示保持当前值，
         // 不能被单键补丁（/api/automation 会逐键提交）覆盖。
         const srcAutomation = migrateRanchMarketAutomation(src.automation);
         const automationPatch = source === 'stored'
-            ? migrateRanchFriendMasterAutomation(srcAutomation)
+            ? migrateRanchMasterAutomation(srcAutomation)
             : srcAutomation;
         for (const [k, v] of Object.entries(automationPatch)) {
             if (!ALLOWED_AUTOMATION_KEYS.has(k)) continue;

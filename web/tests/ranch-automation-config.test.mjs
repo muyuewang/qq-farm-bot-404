@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import {
   isRanchActionActive,
   isRanchGroupOn,
-  isRanchSwitchDefaultOn,
+  migrateRanchMasterFields,
   ranchUsesPreferredAnimal,
   setRanchGroupEnabled,
   RANCH_AUTOMATION_DEFAULTS,
@@ -15,6 +15,8 @@ import {
   RANCH_BAG_FALLBACK_OPTIONS,
   RANCH_FRIEND_ACTION_KEYS,
   RANCH_GIANT_BOOK_FALLBACK_OPTIONS,
+  RANCH_OWN_ACTION_KEYS,
+  RANCH_REWARD_ACTION_KEYS,
   RANCH_STRATEGY_OPTIONS,
 } from '../src/utils/ranch.ts'
 
@@ -67,8 +69,8 @@ const backendSwitchKeys = Object.keys(backendDefaults).filter(key => typeof back
  * 保留在默认值里是为了让老账号的配置能继续被读到，前端不应再给它一张开关卡片。
  */
 const LEGACY_KEYS = ['ranch_market_organic']
-// 好友牧场总开关是门控字段，不是可单独执行的自动动作；它有独立的总开关卡片，不进入动作清单。
-const MASTER_KEYS = ['ranch_friend_enabled']
+// 牧场模块与三组分组总开关都是门控字段，不是可单独执行的自动动作；各自有独立总开关卡片，不进入动作清单。
+const MASTER_KEYS = ['ranch_enabled', 'ranch_own_enabled', 'ranch_friend_enabled', 'ranch_reward_enabled']
 const actionSwitchKeys = backendSwitchKeys.filter(key => ![...LEGACY_KEYS, ...MASTER_KEYS].includes(key))
 
 test('牧场设置卡使用存在的本地牧场图标资源', () => {
@@ -93,21 +95,7 @@ test('牧场开关清单与后端默认值逐 key、逐值一致', () => {
   }
 })
 
-test('卡片总开关只恢复后端默认里本就为 true 的动作', () => {
-  // 兼容键不参与卡片总开关：它没有卡片，被算进 defaultOn 会让断言恒不等。
-  const defaultOn = actionSwitchKeys.filter(key => backendDefaults[key] === true)
-  assert.deepEqual(RANCH_AUTOMATION_SWITCHES.filter(item => isRanchSwitchDefaultOn(item.key)).map(item => item.key).sort(), [...defaultOn].sort())
-  for (const key of backendSwitchKeys) {
-    if (defaultOn.includes(key))
-      continue
-    assert.equal(isRanchSwitchDefaultOn(key), false, `${key} 不应被卡片总开关默认打开`)
-  }
-  // 非开关参数不属于动作，不能误判成默认开启。
-  assert.equal(isRanchSwitchDefaultOn('ranch_check_minutes'), false)
-  assert.equal(isRanchSwitchDefaultOn('not_a_ranch_key'), false)
-})
-
-test('分组覆盖全部开关且不重复，好友组与后端 FRIEND_CONTROLS 同一批开关', () => {
+test('分组覆盖全部开关且不重复，三组总开关与后端动作清单一致', () => {
   const grouped = RANCH_AUTOMATION_GROUPS.flatMap(group => RANCH_AUTOMATION_SWITCHES.filter(item => item.group === group.key).map(item => item.key))
   assert.deepEqual(grouped.slice().sort(), RANCH_AUTOMATION_SWITCHES.map(item => item.key).sort())
   assert.equal(new Set(grouped).size, grouped.length)
@@ -115,8 +103,12 @@ test('分组覆盖全部开关且不重复，好友组与后端 FRIEND_CONTROLS 
     assert.ok(RANCH_AUTOMATION_SWITCHES.some(item => item.group === group.key), `${group.key} 分组下没有任何开关`)
     assert.ok(group.title && group.detail, `${group.key} 分组缺少标题或说明`)
   }
+  assert.equal(RANCH_AUTOMATION_GROUPS.find(group => group.key === 'own')?.masterKey, 'ranch_own_enabled')
   assert.equal(RANCH_AUTOMATION_GROUPS.find(group => group.key === 'friend')?.masterKey, 'ranch_friend_enabled')
+  assert.equal(RANCH_AUTOMATION_GROUPS.find(group => group.key === 'reward')?.masterKey, 'ranch_reward_enabled')
+  assert.deepEqual([...RANCH_OWN_ACTION_KEYS].sort(), RANCH_AUTOMATION_SWITCHES.filter(item => item.group === 'own').map(item => item.key).sort())
   assert.deepEqual([...RANCH_FRIEND_ACTION_KEYS].sort(), RANCH_AUTOMATION_SWITCHES.filter(item => item.group === 'friend').map(item => item.key).sort())
+  assert.deepEqual([...RANCH_REWARD_ACTION_KEYS].sort(), RANCH_AUTOMATION_SWITCHES.filter(item => item.group === 'reward').map(item => item.key).sort())
 
   const controls = serviceSource.match(/const FRIEND_CONTROLS[^=]*=\s*\{([^}]*)\}/)?.[1]
   assert.ok(controls, '后端好友互动开关表结构变化，请同步设置页分组')
@@ -171,32 +163,40 @@ test('设置页与默认值来自同一份清单，避免新增开关漏挂卡�
   assert.match(automationComposable, /\.\.\.RANCH_AUTOMATION_DEFAULTS/)
   assert.match(settingsSource, /RANCH_AUTOMATION_SWITCHES/)
   assert.match(settingsSource, /RANCH_AUTOMATION_GROUPS/)
-  // 卡片关闭时必须清掉全部牧场动作，否则后端巡查仍会继续跑旧开关。
-  assert.match(settingsSource, /ranchKeys\.forEach/)
-  assert.match(settingsSource, /isRanchSwitchDefaultOn/)
-  // 旧配置缺少好友牧场总开关时，前端同样按已有好友动作推导，不能合并默认值后误关。
-  assert.match(automationComposable, /RANCH_FRIEND_ACTION_KEYS\.some\(key => savedAutomation\[key\] === true\)/)
+  // 卡片总开关只切换牧场总开关，不再清空子项或恢复默认动作。
+  assert.match(settingsSource, /automation\.value\.automation\.ranch_enabled = enabled/)
+  assert.doesNotMatch(settingsSource, /ranchKeys\.forEach|isRanchSwitchDefaultOn/)
+  // 旧配置缺少牧场总开关/分组总开关时，前端同样按已有动作推导，不能合并默认值后误关。
+  assert.match(automationComposable, /migrateRanchMasterFields\(merged\)/)
 })
 
-test('好友牧场总开关独立于子动作：关闭偷取不影响总开关，关闭总开关保留子动作勾选', () => {
+test('牧场模块与三组分组总开关独立于子动作：关闭保留配置，子动作不影响总开关', () => {
   const state = {
+    ranch_enabled: true,
+    ranch_own_enabled: true,
     ranch_friend_enabled: true,
+    ranch_reward_enabled: true,
     ranch_stroke: true,
     ranch_friend_steal: true,
     ranch_friend_produce: true,
     ranch_friend_clean: true,
     ranch_friend_mosquito: true,
+    ranch_harvest: true,
+    ranch_task: true,
   }
   assert.equal(isRanchGroupOn('friend', state), true)
 
-  // 复现用户反馈：只关闭「自动偷取好友产物」，其他动作仍在，好友牧场总开关必须保持开启。
+  // 复现用户反馈：只关闭「自动偷取好友产物」，其他动作仍在，总开关必须保持开启。
   state.ranch_friend_steal = false
+  state.ranch_harvest = false
+  state.ranch_task = false
   assert.equal(isRanchGroupOn('friend', state), true, '总开关不能被单个子动作的 every 结果推导为关闭')
+  assert.equal(isRanchGroupOn('own', state), true, '关闭自家子项不得关闭自家总开关')
+  assert.equal(isRanchGroupOn('reward', state), true, '关闭奖励子项不得关闭奖励总开关')
   assert.equal(isRanchActionActive('ranch_friend_steal', state), false)
-  assert.equal(isRanchActionActive('ranch_stroke', state), true)
   assert.equal(isRanchActionActive('ranch_friend_produce', state), true)
-  assert.equal(isRanchActionActive('ranch_friend_clean', state), true)
-  assert.equal(isRanchActionActive('ranch_friend_mosquito', state), true)
+  assert.equal(isRanchActionActive('ranch_harvest', state), false)
+  assert.equal(isRanchActionActive('ranch_task', state), false)
 
   // 关闭总开关只门控动作，不清空子动作；重新打开后原有勾选直接恢复。
   setRanchGroupEnabled('friend', state, false)
@@ -210,26 +210,49 @@ test('好友牧场总开关独立于子动作：关闭偷取不影响总开关�
 
   setRanchGroupEnabled('friend', state, true)
   assert.equal(state.ranch_friend_enabled, true)
-  assert.equal(state.ranch_friend_produce, true)
   assert.equal(isRanchGroupOn('friend', state), true)
   assert.equal(isRanchActionActive('ranch_friend_produce', state), true)
   assert.equal(isRanchActionActive('ranch_friend_steal', state), false, '重新打开总开关不会恢复已关闭的偷取动作')
 
-  // 其他分组仍保持原有的一键全选/全不选行为。
-  const own = { ranch_harvest: true, ranch_produce: false }
-  const ownKeys = RANCH_AUTOMATION_SWITCHES.filter(item => item.group === 'own').map(item => item.key)
-  assert.equal(isRanchGroupOn('own', own), false)
+  // 自家牧场与每日奖励：切换总开关不批量改写任何子项，其他分组互不影响。
+  const own = { ranch_enabled: true, ranch_own_enabled: false, ranch_reward_enabled: true, ranch_harvest: true, ranch_produce: false, ranch_task: true }
   setRanchGroupEnabled('own', own, true)
-  assert.deepEqual(ownKeys.filter(key => own[key] === true), ownKeys)
+  assert.equal(own.ranch_own_enabled, true)
+  assert.equal(own.ranch_harvest, true)
+  assert.equal(own.ranch_produce, false, '打开总开关不能把关闭的子项也打开')
+  assert.equal(isRanchActionActive('ranch_harvest', own), true)
   setRanchGroupEnabled('own', own, false)
-  assert.deepEqual(ownKeys.filter(key => own[key] === true), [])
-  assert.equal(own.ranch_friend_enabled, undefined, '自家牧场批量开关不得改写好友牧场总开关')
+  assert.equal(own.ranch_own_enabled, false)
+  assert.equal(own.ranch_harvest, true, '关闭总开关保留子项勾选')
+  assert.equal(own.ranch_reward_enabled, true, '自家总开关不得改写奖励组')
+  assert.equal(isRanchActionActive('ranch_harvest', own), false)
+
+  setRanchGroupEnabled('reward', own, false)
+  assert.equal(own.ranch_reward_enabled, false)
+  assert.equal(own.ranch_task, true, '关闭奖励总开关保留子项勾选')
+  assert.equal(isRanchActionActive('ranch_task', own), false)
+  own.ranch_enabled = false
+  own.ranch_own_enabled = true
+  assert.equal(isRanchActionActive('ranch_harvest', own), false, '牧场模块总开关关闭时各组动作都不生效')
+
+  // 旧配置缺少新总开关时按同组子动作推导，明确关闭值不被覆盖。
+  const legacy = { ranch_harvest: true, ranch_task: true }
+  migrateRanchMasterFields(legacy)
+  assert.equal(legacy.ranch_enabled, true)
+  assert.equal(legacy.ranch_own_enabled, true)
+  assert.equal(legacy.ranch_friend_enabled, false)
+  assert.equal(legacy.ranch_reward_enabled, true)
+  const explicit = { ranch_enabled: false, ranch_own_enabled: false, ranch_reward_enabled: false, ranch_harvest: true, ranch_task: true }
+  migrateRanchMasterFields(explicit)
+  assert.deepEqual([explicit.ranch_enabled, explicit.ranch_own_enabled, explicit.ranch_reward_enabled], [false, false, false])
 })
 
-test('好友牧场总开关接入设置页：分组开关读独立字段，子动作受总开关禁用', () => {
+test('牧场设置页总开关接入：三组统一读独立字段，暂停时禁用子项但保留显示', () => {
   assert.match(settingsSource, /isRanchGroupOn\(group\.key, automation\.value\.automation\)/)
   assert.match(settingsSource, /setRanchGroupEnabled\(group\.key, automation\.value\.automation, enabled\)/)
-  assert.match(settingsSource, /group\.masterKey \? `\$\{group\.title\}总开关`/)
-  assert.match(settingsSource, /group\.masterKey && group\.allOn !== true/)
-  assert.match(settingsSource, /automation\.value\.automation\.ranch_friend_enabled = false/)
+  assert.match(settingsSource, /:aria-label="`\$\{group\.title\}总开关`"/)
+  assert.match(settingsSource, /group\.allOn !== true \|\| automation\.automation\.ranch_enabled !== true/)
+  assert.match(settingsSource, /已暂停 · 保留 \{\{ group\.savedCount \}\} 项配置/)
+  assert.match(settingsSource, /牧场总开关已暂停/)
+  assert.doesNotMatch(settingsSource, /automation\.value\.automation\.ranch_friend_enabled = false/)
 })

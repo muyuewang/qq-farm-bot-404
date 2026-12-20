@@ -26,6 +26,7 @@ const automationKeys = [
   'land_upgrade', 'fertilizer_gift', 'fertilizer_buy_organic', 'fertilizer_buy_normal',
   'fertilizer', 'fertilizer_multi_season', 'fertilizer_land_types', 'fertilizer_smart_seconds',
   'friend_steal',
+  'ranch_enabled', 'ranch_own_enabled', 'ranch_friend_enabled', 'ranch_reward_enabled',
   'ranch_harvest', 'ranch_produce', 'ranch_buy', 'ranch_activate_shed', 'ranch_upgrade',
   'ranch_sell', 'ranch_market_organic', 'ranch_market_organic_poop', 'ranch_market_organic_pinecone',
   'ranch_grass', 'ranch_grass_buy', 'ranch_grass_threshold_percent', 'ranch_fill_cans',

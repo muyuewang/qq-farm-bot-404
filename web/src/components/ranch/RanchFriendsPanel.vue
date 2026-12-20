@@ -181,7 +181,7 @@ function requestClean(gid: string, name: string) {
     action: 'cleanFriend',
     input: { hostGid: gid },
     title: `清理${name}的栏舍`,
-    note: '只清理他人投放且允许清理的危险物，自己放的蚊子不会被清除。',
+    note: '只清理他人投放且允许清理的蚊子或便便，自己放的蚊子不会被清除。',
   })
 }
 

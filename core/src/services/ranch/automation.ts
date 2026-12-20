@@ -5,7 +5,7 @@ import { getRanchFriendList, refreshRanchFriendStatus } from './friend-roster';
 import { postToMaster } from '../friend/gid-manager';
 export {};
 
-const { RANCH_SWITCH_KEYS, RANCH_MARKET_SWITCH_KEYS, RANCH_MARKET_SWITCH_BY_CURRENCY, RANCH_NEAR_HARVEST_MS, isRanchMarketEnabled } = require('../../config/ranch-automation');
+const { RANCH_SWITCH_KEYS, RANCH_OWN_ACTION_KEYS, RANCH_MARKET_SWITCH_KEYS, RANCH_MARKET_SWITCH_BY_CURRENCY, RANCH_NEAR_HARVEST_MS, isRanchMarketEnabled, isRanchActionActive } = require('../../config/ranch-automation');
 // 牧场黑名单的落盘改由主进程负责（子进程通过 postToMaster 请求），这里不再直接写库。
 const { getAutomation, getRanchFriendBlacklist } = require('../../models/store');
 const { inScene, isUnlocked } = require('./transport');
@@ -89,9 +89,11 @@ const FRIEND_CONTROLS: Record<string, string> = {
     cleanFriend: 'ranch_friend_clean', putMosquito: 'ranch_friend_mosquito',
 };
 const FRIEND_ACTION_KEYS = Object.values(FRIEND_CONTROLS);
-/** 好友牧场总开关只门控好友动作；关闭后保留子动作配置，重新打开即可恢复。 */
-const friendMasterOn = (auto = getAutomation()) => auto.ranch_friend_enabled === true;
-const enabled = (key: string) => getAutomation()[key] === true;
+/** 牧场总开关与三组分组总开关都只门控动作；关闭后保留子动作配置，重新打开即可恢复。 */
+const friendMasterOn = (auto = getAutomation()) => auto.ranch_enabled === true && auto.ranch_friend_enabled === true;
+const ownMasterOn = (auto = getAutomation()) => auto.ranch_enabled === true && auto.ranch_own_enabled === true;
+const rewardMasterOn = (auto = getAutomation()) => auto.ranch_enabled === true && auto.ranch_reward_enabled === true;
+const enabled = (key: string, auto = getAutomation()) => isRanchActionActive(auto, key);
 /** 罐头相关日志统一带事件名，方便在运行日志里区分普通罐头与有机罐头。 */
 function logCanFeed(canLabel: string, message: string, result: 'skipped' | 'ok'): void {
     log('牧场', `${canLabel}：${message}`, {
@@ -177,20 +179,25 @@ function getRoutineState(): any {
         || auto.ranch_friend_mosquito && !mosquitoReset
         || auto.ranch_friend_steal || auto.ranch_friend_produce || auto.ranch_friend_clean
     );
+    const ownOn = ownMasterOn(auto);
+    const rewardOn = rewardMasterOn(auto);
     // 互动次数用完后仍要保留一个未来的唤醒时间（次日重置），否则当天再也不巡查。
-    const work = friendWork
-        || RANCH_SWITCH_KEYS.some((key: string) => ![
-            'ranch_task', 'ranch_illustrated', 'ranch_share', 'ranch_daily_benefit', 'ranch_activate_shed', 'ranch_grass_buy',
-            'ranch_market_organic', ...RANCH_MARKET_SWITCH_KEYS, 'ranch_friend_enabled', ...FRIEND_ACTION_KEYS,
-        ].includes(key) && auto[key]);
+    const ownWork = ownOn && RANCH_OWN_ACTION_KEYS.some((key: string) => ![
+        'ranch_grass_buy', 'ranch_activate_shed', ...RANCH_MARKET_SWITCH_KEYS,
+    ].includes(key) && auto[key]);
+    const work = friendWork || ownWork;
     // 图鉴待补领与一级棚待激活都是「有事要办」的信号，不能因为其余开关都关着就判定无事可做。
-    const routineDue = work || auto.ranch_activate_shed && shedCheckPending || auto.ranch_illustrated && (pendingBookKinds.size > 0 || Date.now() >= nextBookCheckAt)
-        || auto.ranch_task && due(daily.getTaskRoutineState()) || auto.ranch_share && due(daily.getShareRoutineState())
-        || auto.ranch_daily_benefit && due(daily.getBenefitRoutineState());
+    const routineDue = work || ownOn && auto.ranch_activate_shed && shedCheckPending
+        || rewardOn && (
+            auto.ranch_illustrated && (pendingBookKinds.size > 0 || Date.now() >= nextBookCheckAt)
+            || auto.ranch_task && due(daily.getTaskRoutineState())
+            || auto.ranch_share && due(daily.getShareRoutineState())
+            || auto.ranch_daily_benefit && due(daily.getBenefitRoutineState())
+        );
     const pending = routineDue || isRanchMarketEnabled(auto) && marketCheckPending;
     return {
         doneToday: !pending,
-        nextCheckAt: pending ? nextCheckAt : Math.min(strokeReset || Infinity, mosquitoReset || Infinity, auto.ranch_illustrated ? nextBookCheckAt : Infinity),
+        nextCheckAt: pending ? nextCheckAt : Math.min(strokeReset || Infinity, mosquitoReset || Infinity, rewardOn && auto.ranch_illustrated ? nextBookCheckAt : Infinity),
     };
 }
 
@@ -248,15 +255,19 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
             };
             const updateDeadline = (reopenOwn = false) => {
                 const state = snapshot(raw);
+                const ownOn = auto.ranch_enabled === true && auto.ranch_own_enabled === true;
+                const harvestOn = ownOn && auto.ranch_harvest;
+                const produceOn = ownOn && auto.ranch_produce;
+                const upgradeOn = ownOn && auto.ranch_upgrade;
                 // 罐头有量、开关开着、时机不是「随时」，就说明喂养本身需要等到点，要参与唤醒计算。
-                const normalStage = auto.ranch_feed_normal && available(7003) > 0n && auto.ranch_feed_normal_stage;
-                const organicStage = auto.ranch_feed_organic && available(7004) > 0n && auto.ranch_feed_organic_stage;
+                const normalStage = ownOn && auto.ranch_feed_normal && available(7003) > 0n && auto.ranch_feed_normal_stage;
+                const organicStage = ownOn && auto.ranch_feed_organic && available(7004) > 0n && auto.ranch_feed_organic_stage;
                 const timedFeed = normalStage && normalStage !== 'any' || organicStage && organicStage !== 'any';
                 const upcoming = state.facilities.flatMap((f: any) => [
                     // 收获还要盯产物真正上架的时点：deliveringUntilMs 晚于 nextAtMs。
-                    ...(auto.ranch_harvest || auto.ranch_produce || timedFeed ? (f.ranch?.animals || []).flatMap((a: any) =>
-                        [a.nextAtMs, auto.ranch_harvest ? a.deliveringUntilMs : 0]) : []),
-                    auto.ranch_upgrade && f.upgradeState ? (f.upgradeEndTime < 100_000_000_000 ? f.upgradeEndTime * 1000 : f.upgradeEndTime) : 0,
+                    ...(harvestOn || produceOn || timedFeed ? (f.ranch?.animals || []).flatMap((a: any) =>
+                        [a.nextAtMs, harvestOn ? a.deliveringUntilMs : 0]) : []),
+                    upgradeOn && f.upgradeState ? (f.upgradeEndTime < 100_000_000_000 ? f.upgradeEndTime * 1000 : f.upgradeEndTime) : 0,
                 ]);
                 // 「快收获时再喂」只在收获窗口内才有意义，所以单独把窗口起点排进唤醒时间，
                 // 否则巡查会按动物原定收获时间跑，等到点已经来不及喂了。
@@ -478,7 +489,7 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                 const giantBookFallback = auto.ranch_giant_book_fallback;
                 const stillGiantBookBuy = () => {
                     const current = getAutomation();
-                    return current.ranch_buy === true && current.ranch_strategy === 'giant_book'
+                    return current.ranch_enabled === true && current.ranch_own_enabled === true && current.ranch_buy === true && current.ranch_strategy === 'giant_book'
                         && current.ranch_giant_book_fallback === giantBookFallback;
                 };
                 const pens: any[] = raw.cells.facilities.filter((f: any) => f.state === 1 && f.ranch?.animal_count < f.ranch?.capacity);

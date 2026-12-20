@@ -1,7 +1,9 @@
+// 对应源码：core/src/services/automation-lock.ts
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const {
+    MIN_TASK_GAP_MS,
     runExclusiveAutomationTask,
 } = require('../dist/services/automation-lock');
 
@@ -42,4 +44,12 @@ test('automation lock allows nested calls in the same task', async () => {
     });
 
     assert.equal(maxActive, 2);
+});
+
+test('automation lock 在两个任务之间保留最小间隔', async () => {
+    assert.equal(MIN_TASK_GAP_MS, 1500);
+    const started = [];
+    await runExclusiveAutomationTask('gap-a', () => { started.push(Date.now()); });
+    await runExclusiveAutomationTask('gap-b', () => { started.push(Date.now()); });
+    assert.ok(started[1] - started[0] >= MIN_TASK_GAP_MS - 5, `gap too short: ${started[1] - started[0]}ms`);
 });

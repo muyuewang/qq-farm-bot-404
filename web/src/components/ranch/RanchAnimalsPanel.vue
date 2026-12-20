@@ -3,7 +3,7 @@ import type { RanchAnimal, RanchDirectRequest, RanchFacility, RanchFeedStage, Ra
 import { computed, onBeforeUnmount, watch } from 'vue'
 import RanchFeedMenu from '@/components/ranch/RanchFeedMenu.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { batchTargets, formatSeconds, isRanchDirectAction, RANCH_AUTOMATION_DEFAULTS, sortFacilities } from '@/utils/ranch'
+import { batchTargets, formatSeconds, hazardSummaryText, isRanchDirectAction, RANCH_AUTOMATION_DEFAULTS, sortFacilities } from '@/utils/ranch'
 
 const props = defineProps<{ state: RanchState | null }>()
 
@@ -26,6 +26,7 @@ const organicStageDefault = computed<RanchFeedStage>(() => RANCH_AUTOMATION_DEFA
 /** 窝固定排在棚前面：服务器返回顺序不固定，直接渲染会让同一账号每次刷新位置都在变。 */
 const ranches = computed(() => sortFacilities((props.state?.facilities || []).filter((facility: RanchFacility) => facility.isRanch)))
 const cleanable = computed(() => batchTargets(props.state, 'clean'))
+const cleanBreakdown = computed(() => hazardSummaryText(ranches.value.flatMap(facility => facility.ranch?.hazards || [])))
 const harvestAll = computed(() => batchTargets(props.state, 'harvest'))
 const produceAll = computed(() => batchTargets(props.state, 'produce'))
 
@@ -112,7 +113,7 @@ function stageText(animal: RanchAnimal) {
  */
 const harvestHint = computed(() => harvestAll.value.total ? '' : '当前没有可收获的产物或货架')
 const produceHint = computed(() => produceAll.value.animals ? '' : '当前没有可催产的动物')
-const cleanHint = computed(() => cleanable.value.hazards ? '' : '当前栏舍没有危险物')
+const cleanHint = computed(() => cleanable.value.hazards ? '' : '当前栏舍没有蚊子或便便')
 const grassBlockedCount = computed(() => ranches.value
   .flatMap(facility => facility.ranch?.animals || [])
   .filter(animal => animal.grassBlocked)
@@ -168,7 +169,7 @@ const grassBlockedCount = computed(() => ranches.value
         :title="cleanHint || '一键清理全部栏舍'"
         @click="batchDirect('clean', cleanable.hazards)"
       >
-        一键清理 {{ cleanable.hazards }} 处危险物
+        一键清理 {{ cleanable.hazards }} 处{{ cleanBreakdown ? `（${cleanBreakdown}）` : '' }}
       </BaseButton>
     </div>
 
@@ -197,7 +198,7 @@ const grassBlockedCount = computed(() => ranches.value
         </div>
         <div class="flex flex-wrap items-center gap-2 text-xs">
           <span v-if="facility.summary.hazardCount" class="rounded bg-amber-50 px-2 py-1 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-            危险物 {{ facility.summary.hazardCount }}
+            {{ facility.summary.hazardText }}
           </span>
           <span class="rounded bg-gray-50 px-2 py-1 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">{{ facility.summary.shelfText }}</span>
         </div>

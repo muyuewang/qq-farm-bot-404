@@ -270,6 +270,17 @@ const CHANGED_PATHS = [
   // 修改登录密码迁到系统配置
   'web/src/components/settings/PasswordSettingsCard.vue',
   'web/src/views/Login.vue',
+  // 牧场总开关语义调整与栏舍异常物具体化
+  'core/src/config/ranch-automation.ts',
+  'core/src/services/ranch/automation.ts',
+  'core/src/services/task.ts',
+  'web/src/components/ranch/RanchAnimalsPanel.vue',
+  'web/src/components/ranch/RanchFriendsPanel.vue',
+  'web/src/composables/settings/useAutomationSettings.ts',
+  // 网关发送节流、自动化任务最小间隔与低频任务相位错峰
+  'core/src/services/automation-lock.ts',
+  'core/src/services/scheduler.ts',
+  'core/src/utils/gateway-pacing.ts',
 ];
 
 test('本次改动路径清单非空且无重复', () => {

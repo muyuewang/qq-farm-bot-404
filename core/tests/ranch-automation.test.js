@@ -9,6 +9,12 @@ function loadAutomation({ automation = {}, unlocked = true, taskState = { doneTo
         const id = require.resolve(`../dist/${name}`);
         require.cache[id] = { id, filename: id, loaded: true, exports };
     };
+    // 测试夹具只声明关心的字段；补齐总开关默认值（原地写入，保证用例后续修改同一对象能生效），
+    // 真正的门控用例再显式传 false。
+    if (typeof automation.ranch_enabled !== 'boolean') automation.ranch_enabled = true;
+    if (typeof automation.ranch_own_enabled !== 'boolean') automation.ranch_own_enabled = true;
+    if (typeof automation.ranch_friend_enabled !== 'boolean') automation.ranch_friend_enabled = false;
+    if (typeof automation.ranch_reward_enabled !== 'boolean') automation.ranch_reward_enabled = true;
     mock('config/gameConfig', { getShopGoodsById: id => goods[id] });
     // automation 在 require 期就解构了这两个函数，所以这里必须让它按需读取，测试才能注入名单。
     // 牧场黑名单已与农场好友黑名单拆分（上游 PR#163），桩件必须用 getRanchFriendBlacklist，
@@ -418,6 +424,40 @@ test('好友牧场是独立总开关，五个好友动作各自保留开关', ()
     for (const key of RANCH_FRIEND_ACTION_KEYS) assert.notEqual(key, 'ranch_friend_enabled');
 });
 
+test('牧场模块、自家牧场与每日奖励都是独立总开关，迁移时由已有子动作推导', () => {
+    const { RANCH_OWN_ACTION_KEYS, RANCH_REWARD_ACTION_KEYS, migrateRanchMasterAutomation, isRanchActionActive } = require('../dist/config/ranch-automation');
+    assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_enabled, true);
+    assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_own_enabled, false);
+    assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_reward_enabled, true);
+    for (const key of ['ranch_enabled', 'ranch_own_enabled', 'ranch_friend_enabled', 'ranch_reward_enabled'])
+        assert.ok(RANCH_SWITCH_KEYS.includes(key), `${key} 必须可持久化`);
+
+    const legacyOwn = migrateRanchMasterAutomation({ ranch_harvest: true });
+    assert.equal(legacyOwn.ranch_own_enabled, true, '旧配置已有自家动作时迁移为开启');
+    assert.equal(legacyOwn.ranch_enabled, true, '旧配置有生效动作时牧场总开关迁移为开启');
+    assert.equal(legacyOwn.ranch_reward_enabled, false, '旧配置没有每日奖励动作时不得凭空开启');
+
+    const legacyReward = migrateRanchMasterAutomation({ ranch_task: true });
+    assert.equal(legacyReward.ranch_reward_enabled, true);
+    assert.equal(legacyReward.ranch_own_enabled, false, '缺省分组不得被默认值覆盖成开启');
+    assert.equal(legacyReward.ranch_enabled, true);
+
+    const explicitOff = migrateRanchMasterAutomation({ ranch_enabled: false, ranch_own_enabled: false, ranch_reward_enabled: false, ranch_harvest: true, ranch_task: true });
+    assert.equal(explicitOff.ranch_enabled, false, '明确关闭的牧场总开关保持关闭');
+    assert.equal(explicitOff.ranch_own_enabled, false, '明确关闭的自家总开关保持关闭');
+    assert.equal(explicitOff.ranch_reward_enabled, false, '明确关闭的奖励总开关保持关闭');
+    assert.equal(explicitOff.ranch_harvest, true, '关闭总开关不得清空子动作');
+    assert.equal(explicitOff.ranch_task, true, '关闭总开关不得清空子动作');
+
+    const state = { ranch_enabled: true, ranch_own_enabled: false, ranch_harvest: true, ranch_task: true, ranch_reward_enabled: true };
+    assert.equal(isRanchActionActive(state, 'ranch_harvest'), false, '分组总开关关闭时自家动作不生效');
+    assert.equal(isRanchActionActive(state, 'ranch_task'), true, '每日奖励总开关开启时奖励动作生效');
+    state.ranch_enabled = false;
+    assert.equal(isRanchActionActive(state, 'ranch_task'), false, '牧场模块总开关关闭时全部动作不生效');
+    assert.ok(RANCH_OWN_ACTION_KEYS.includes('ranch_harvest'));
+    assert.ok(RANCH_REWARD_ACTION_KEYS.includes('ranch_task'));
+});
+
 test('好友牧场总开关迁移与保存：旧配置有子动作则开启，明确关闭后子动作原样保留', () => {
     const { DEFAULT_ACCOUNT_CONFIG, normalizeAccountConfig } = require('../dist/config/account-config-rules');
 
@@ -467,6 +507,49 @@ test('好友牧场总开关在逐键补丁保存时不会被其它动作覆盖',
     persisted = normalizeAccountConfig({ automation: { ranch_friend_steal: true } }, persisted, 'patch');
     assert.equal(persisted.automation.ranch_friend_enabled, false, '单键更新子动作不得把明确关闭的总开关重新打开');
     assert.equal(persisted.automation.ranch_friend_steal, true, '关闭总开关时仍应保留子动作配置');
+
+    // 自家牧场与每日奖励同样按逐键补丁保存：总开关不能被后续子键覆盖，也不能被子键自动改写。
+    persisted = normalizeAccountConfig({ automation: { ranch_own_enabled: false, ranch_harvest: true, ranch_reward_enabled: false, ranch_task: true } }, persisted, 'patch');
+    persisted = normalizeAccountConfig({ automation: { ranch_harvest: false } }, persisted, 'patch');
+    persisted = normalizeAccountConfig({ automation: { ranch_task: false } }, persisted, 'patch');
+    assert.equal(persisted.automation.ranch_own_enabled, false, '关闭任一自家子项不得自动关闭总开关');
+    assert.equal(persisted.automation.ranch_reward_enabled, false, '关闭任一奖励子项不得自动关闭总开关');
+    persisted = normalizeAccountConfig({ automation: { ranch_own_enabled: true, ranch_reward_enabled: true } }, persisted, 'patch');
+    assert.equal(persisted.automation.ranch_harvest, false, '重新打开自家总开关保留子项状态');
+    assert.equal(persisted.automation.ranch_task, false, '重新打开奖励总开关保留子项状态');
+});
+
+test('牧场任务通知同时检查牧场总开关与每日奖励总开关', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const source = fs.readFileSync(path.resolve(__dirname, '../src/services/task.ts'), 'utf8');
+    assert.match(source, /isRanchActionActive\(getAutomation\(\), 'ranch_task'\)/, 'core/src/services/task.ts 的牧场任务通知必须走统一门控');
+});
+
+test('自家牧场与每日奖励总开关关闭时不排巡查，重新开启保留配置', async () => {
+    const calls = [];
+    const automate = {
+        ranch_enabled: true,
+        ranch_own_enabled: false,
+        ranch_harvest: true,
+        ranch_reward_enabled: false,
+        ranch_task: true,
+    };
+    const level = loadAutomation({
+        automation: automate,
+        taskState: { doneToday: false, nextCheckAt: 0 },
+        operate: async (action) => { calls.push(action); return { status: 'ok' }; },
+    });
+    assert.equal(level.getRoutineState().doneToday, true, '分组总开关关闭时子动作仍为 true 也不能排入巡查');
+    await level.run({ farmDeadline: () => Infinity, canContinue: () => true });
+    assert.deepEqual(calls, [], '分组总开关关闭时不执行任何牧场动作');
+
+    automate.ranch_own_enabled = true;
+    automate.ranch_reward_enabled = true;
+    assert.equal(level.getRoutineState().doneToday, false, '重新打开分组总开关后保留的子动作恢复排程');
+
+    automate.ranch_enabled = false;
+    assert.equal(level.getRoutineState().doneToday, true, '牧场总开关关闭时全部分组暂停');
 });
 
 test('好友牧场总开关关闭时不排巡查、不拜访，重新开启后保留的子动作恢复', async () => {

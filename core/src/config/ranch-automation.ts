@@ -23,6 +23,12 @@ export type RanchFallbackStrategy = typeof RANCH_FALLBACK_STRATEGIES[number];
  * core/tests/ranch-automation.test.js 的「默认只开任务与分享」用例。
  */
 export const RANCH_AUTOMATION_DEFAULTS = {
+    // 牧场模块总开关只负责暂停/恢复全部牧场自动动作，不修改任何分组或子项开关。
+    ranch_enabled: true,
+    // 自家牧场 / 每日奖励 / 好友牧场都是独立总开关：只负责门控组内动作，
+    // 不随单个子动作的开关变化，也不会在关闭时清空子动作配置。
+    // 自家牧场默认关闭；旧配置里已有自家动作开启时由迁移函数补齐为开启。
+    ranch_own_enabled: false,
     ranch_harvest: false,
     ranch_produce: false,
     ranch_buy: false,
@@ -48,7 +54,7 @@ export const RANCH_AUTOMATION_DEFAULTS = {
     ranch_feed_organic_stage: 'near_harvest' as RanchFeedStage,
     ranch_clean: false,
     // 好友牧场是独立总开关：只负责门控下面五个好友动作，不随单个动作的开关变化。
-    // 默认关闭；旧配置里已有好友动作开启时由 migrateRanchFriendMasterAutomation 迁移为开启。
+    // 默认关闭；旧配置里已有好友动作开启时由迁移函数补齐为开启。
     ranch_friend_enabled: false,
     ranch_stroke: false,
     ranch_friend_steal: false,
@@ -56,6 +62,8 @@ export const RANCH_AUTOMATION_DEFAULTS = {
     ranch_friend_produce: false,
     ranch_friend_clean: false,
     ranch_friend_mosquito: false,
+    // 每日奖励默认开启领取类动作，总开关同步默认开启，保持升级前后行为一致。
+    ranch_reward_enabled: true,
     ranch_task: true,
     // 成熟动物腾栏后顺带核对图鉴奖励；只领已达标奖励，不改账号其他状态，默认开启。
     ranch_illustrated: true,
@@ -77,6 +85,32 @@ export type RanchAutomationConfig = typeof RANCH_AUTOMATION_DEFAULTS;
 export const RANCH_SWITCH_KEYS = Object.keys(RANCH_AUTOMATION_DEFAULTS).filter(key => typeof RANCH_AUTOMATION_DEFAULTS[key as keyof RanchAutomationConfig] === 'boolean');
 export const RANCH_ANIMAL_OPTIONS = [...animalMap.values()].filter(animal => animal.enable_flag).map(animal => ({ value: animal.id, label: animal.name, kind: animal.husbandry_type }));
 
+/** 受「自家牧场」总开关门控的动作。 */
+export const RANCH_OWN_ACTION_KEYS = [
+    'ranch_harvest',
+    'ranch_produce',
+    'ranch_buy',
+    'ranch_activate_shed',
+    'ranch_upgrade',
+    'ranch_sell',
+    'ranch_market_organic_poop',
+    'ranch_market_organic_pinecone',
+    'ranch_grass',
+    'ranch_grass_buy',
+    'ranch_fill_cans',
+    'ranch_feed_normal',
+    'ranch_feed_organic',
+    'ranch_clean',
+] as const;
+
+/** 受「每日奖励」总开关门控的动作。 */
+export const RANCH_REWARD_ACTION_KEYS = [
+    'ranch_task',
+    'ranch_illustrated',
+    'ranch_share',
+    'ranch_daily_benefit',
+] as const;
+
 /** 受「好友牧场」总开关门控的五个动作，顺序与后端 FRIEND_CONTROLS 一致。 */
 export const RANCH_FRIEND_ACTION_KEYS = [
     'ranch_stroke',
@@ -86,16 +120,47 @@ export const RANCH_FRIEND_ACTION_KEYS = [
     'ranch_friend_mosquito',
 ] as const;
 
+export const RANCH_GROUP_MASTER_KEYS = {
+    own: 'ranch_own_enabled',
+    friend: 'ranch_friend_enabled',
+    reward: 'ranch_reward_enabled',
+} as const;
+
+/** 子动作实际生效要求模块总开关、所属分组总开关和自身开关同时打开。 */
+export function isRanchActionActive(input: Record<string, any>, key: string): boolean {
+    if (input.ranch_enabled !== true || input[key] !== true) return false;
+    if ((RANCH_OWN_ACTION_KEYS as readonly string[]).includes(key)) return input.ranch_own_enabled === true;
+    if ((RANCH_REWARD_ACTION_KEYS as readonly string[]).includes(key)) return input.ranch_reward_enabled === true;
+    if ((RANCH_FRIEND_ACTION_KEYS as readonly string[]).includes(key)) return input.ranch_friend_enabled === true;
+    return true;
+}
+
 /**
- * 好友牧场总开关是后加的字段。旧配置没有它时，只要已有好友动作开启就迁移为开启，
- * 保证升级前的自动拜访不中断；配置里已明确写入 false 时保持 false，子动作选择原样保留。
+ * 牧场总开关和各分组总开关都是后加的字段。旧配置缺少时按已有子动作/分组状态迁移为开启，
+ * 保证升级前的自动化不中断；配置里已明确写入 false 时保持 false，子动作选择原样保留。
  */
-export function migrateRanchFriendMasterAutomation(input: Record<string, any>): Record<string, any> {
+export function migrateRanchMasterAutomation(input: Record<string, any>): Record<string, any> {
     const result = { ...input };
-    if (typeof result.ranch_friend_enabled !== 'boolean') {
-        result.ranch_friend_enabled = RANCH_FRIEND_ACTION_KEYS.some(key => result[key] === true);
+    const groups: Array<[string, readonly string[]]> = [
+        ['ranch_own_enabled', RANCH_OWN_ACTION_KEYS],
+        ['ranch_friend_enabled', RANCH_FRIEND_ACTION_KEYS],
+        ['ranch_reward_enabled', RANCH_REWARD_ACTION_KEYS],
+    ];
+    for (const [masterKey, actionKeys] of groups) {
+        if (typeof result[masterKey] !== 'boolean') {
+            result[masterKey] = actionKeys.some(key => result[key] === true);
+        }
+    }
+    if (typeof result.ranch_enabled !== 'boolean') {
+        result.ranch_enabled = groups.some(([masterKey, actionKeys]) =>
+            result[masterKey] === true || actionKeys.some(key => result[key] === true));
     }
     return result;
+}
+
+/** 兼容旧调用名，内部按三组总开关一起迁移。 */
+export function migrateRanchFriendMasterAutomation(input: Record<string, any>): Record<string, any> {
+    return migrateRanchMasterAutomation(input);
 }
 
 export function normalizeRanchSetting(key: string, value: unknown): boolean | number | string | number[] {
@@ -165,7 +230,8 @@ export function migrateRanchMarketAutomation(input: Record<string, any>): Record
     return result;
 }
 
-/** 任一货币兑换开关开启即视为集市兑换启用；两项都关时不触发到访排队与货币到账唤醒。 */
+/** 任一货币兑换开关与自家牧场/牧场总开关同时开启才视为集市兑换启用。 */
 export function isRanchMarketEnabled(input: Partial<RanchAutomationConfig>): boolean {
-    return RANCH_MARKET_SWITCH_KEYS.some(key => (input[key] ?? input.ranch_market_organic) === true);
+    return input.ranch_enabled === true && input.ranch_own_enabled === true
+        && RANCH_MARKET_SWITCH_KEYS.some(key => (input[key] ?? input.ranch_market_organic) === true);
 }

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 // eslint-disable-next-line test/no-import-node-test -- This project uses the Node.js test runner.
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
 import {
   activityStatus,
   affordability,
@@ -13,6 +16,7 @@ import {
   friendGrassLimit,
   friendGrassRoom,
   grassRoom,
+  hazardSummaryText,
   isRanchDirectAction,
   isRanchFeedStage,
   isRanchUnlocked,
@@ -27,8 +31,11 @@ import {
   RANCH_FEED_STAGES,
   RANCH_FIELD_LABELS,
   RANCH_VIEWS,
+  ranchHazardLabel,
   taskRatio,
 } from '../src/utils/ranch.ts'
+
+const here = dirname(fileURLToPath(import.meta.url))
 
 // 固定夹具：仿 core/src/services/ranch/state.ts 的 DTO 结构。
 // int64（ranch_inst_id、instance_id、数量、桶秒数）是十进制字符串，
@@ -145,6 +152,32 @@ function baseState(overrides = {}) {
     ...overrides,
   }
 }
+
+/** 栏舍异常物用具体名称展示，不再笼统叫“危险物”。 */
+test('栏舍异常物按蚊子/便便汇总，未知类型有明确兜底文案且页面不出现“危险物”', () => {
+  assert.equal(ranchHazardLabel(1), '蚊子')
+  assert.equal(ranchHazardLabel(2), '便便')
+  assert.equal(ranchHazardLabel(99), '待清理物')
+  assert.equal(hazardSummaryText([{ type: 1 }, { type: 1 }, { type: 2 }]), '蚊子 2 · 便便 1')
+  assert.equal(hazardSummaryText([{ type: 2 }]), '便便 1')
+  assert.equal(hazardSummaryText([]), '')
+
+  const state = mapRanchState(baseState())
+  const coop = state.facilities.find(facility => facility.id === '1:101')
+  assert.equal(coop.summary.hazardText, '蚊子 1')
+  assert.equal(coop.ranch.hazards[0].label, '蚊子')
+
+  const files = [
+    'web/src/components/ranch/RanchAnimalsPanel.vue',
+    'web/src/components/ranch/RanchFriendsPanel.vue',
+    'web/src/utils/ranch.ts',
+  ]
+  for (const file of files) {
+    const source = readFileSync(resolve(here, `../../${file}`), 'utf8')
+    assert.doesNotMatch(source, /危险物/, `${file} 仍出现“危险物”笼统文案`)
+  }
+  assert.match(readFileSync(resolve(here, '../../web/src/components/ranch/RanchAnimalsPanel.vue'), 'utf8'), /cleanBreakdown/)
+})
 
 test('RANCH_VIEWS、动作表与必填分支表一一对应，页面无法拼出后端不认识的动作', () => {
   assert.equal(RANCH_VIEWS.length, 14)

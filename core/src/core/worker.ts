@@ -18,7 +18,7 @@ const { performDailyVipGift, getVipDailyState } = require('../services/qqvip');
 const { runExclusiveAutomationTask } = require('../services/automation-lock');
 const ranchAutomation = require('../services/ranch/automation');
 const illustratedAutomation = require('../services/illustrated-automation');
-const { isRanchMarketEnabled, RANCH_MARKET_SWITCH_BY_CURRENCY } = require('../config/ranch-automation');
+const { isRanchMarketEnabled, isRanchActionActive, RANCH_MARKET_SWITCH_BY_CURRENCY } = require('../config/ranch-automation');
 const { createScheduler, getSchedulerRegistrySnapshot } = require('../services/scheduler');
 const { checkDailyShareStatus, getShareDailyState } = require('../services/share');
 const { refreshActivityWindows } = require('../services/activity-windows');
@@ -55,6 +55,13 @@ interface WorkerRuntimeConfig {
 const workerConfig = CONFIG as WorkerRuntimeConfig;
 const { WorkerSession } = require('./worker-session');
 const session = new WorkerSession();
+
+// 节令(30min)、神秘商人(2h) 都在登录就绪那一刻注册，周期互为整数倍，
+// 所以每隔 2 小时必然在同一秒一起到期；相位错开后续任何一秒都只有一个低频任务到期。
+const SOLAR_TERM_CLAIM_PHASE_MS = 19 * 60 * 1000;
+const MYSTERY_SHOP_CHECK_PHASE_MS = 37 * 60 * 1000;
+// 稀有商店 30 分钟一轮，相位取 7 分钟，避开节令(19)/神秘商人(37)。
+const RARE_SHOP_CHECK_PHASE_MS = 7 * 60 * 1000;
 
 if (parentPort && workerData && workerData.accountId && !process.env.FARM_ACCOUNT_ID) {
     process.env.FARM_ACCOUNT_ID = String(workerData.accountId);
@@ -147,10 +154,10 @@ function ranchNextRunAt(): number {
 }
 
 function wakeRanchMarketExchange({ id }: { id: 7002 | 1008 }): void {
-    // 便便与松果拆成独立开关后按到账币种分别判断；旧总开关只作为兜底。
+    // 便便与松果拆成独立开关后按到账币种分别判断；同时受自家牧场总开关门控。
     if (!session.loginReady) return;
     const auto = getAutomation();
-    if ((auto[RANCH_MARKET_SWITCH_BY_CURRENCY[id]] ?? auto.ranch_market_organic) !== true) return;
+    if (!isRanchMarketEnabled(auto) || (auto[RANCH_MARKET_SWITCH_BY_CURRENCY[id]] ?? auto.ranch_market_organic) !== true) return;
     ranchAutomation.requestMarketCheck();
     scheduleUnifiedNextTick();
 }
@@ -162,12 +169,13 @@ function onRanchMarketVisitChanged(rotation: any): void {
 
 // 图鉴奖励红点：普通图鉴的可领状态变化时补排一次巡检。
 function onRanchBookReward(kind: 'normal' | 'giant', available: boolean): void {
-    if (ranchAutomation.noteBookReward(kind, available) && session.loginReady && getAutomation().ranch_illustrated) scheduleUnifiedNextTick();
+    if (ranchAutomation.noteBookReward(kind, available) && session.loginReady
+        && isRanchActionActive(getAutomation(), 'ranch_illustrated')) scheduleUnifiedNextTick();
 }
 
 // 设施变更通知：只有开启一级棚激活时才关心，未开启直接丢弃避免无谓唤醒。
 function onRanchFacilitiesChanged(facilities: any[]): void {
-    if (!session.loginReady || !getAutomation().ranch_activate_shed) return;
+    if (!session.loginReady || !isRanchActionActive(getAutomation(), 'ranch_activate_shed')) return;
     if (ranchAutomation.noteRanchFacilities(facilities)) scheduleUnifiedNextTick();
 }
 
@@ -568,7 +576,7 @@ function startMysteryShopTimer(): void {
     // 检查走 runExclusiveAutomationTask 串行队列，不会与农场/好友任务并发。
     workerScheduler.setIntervalTask('mystery_shop_interval', AUTO_BUY_CHECK_INTERVAL_MS, () => {
         runExclusiveAutomationTask('mystery_shop', runMysteryShopTick).catch(() => null);
-    }, { runImmediately: true });
+    }, { runImmediately: true, phaseMs: MYSTERY_SHOP_CHECK_PHASE_MS });
 }
 
 function stopRareShopTimer(): void {
@@ -595,7 +603,7 @@ function startRareShopTimer(): void {
     // 每日是否已刷新由 rare-shop-auto 的日期状态控制，不会重复看广告。
     workerScheduler.setIntervalTask('rare_shop_interval', RARE_SHOP_CHECK_INTERVAL_MS, () => {
         runExclusiveAutomationTask('rare_shop', runRareShopTick).catch(() => null);
-    }, { runImmediately: true });
+    }, { runImmediately: true, phaseMs: RARE_SHOP_CHECK_PHASE_MS });
 }
 
 // 节令窗口通常 6~7 天，半小时查一次足够；开启后先等 20 秒，让登录序列把场景稳定下来。
@@ -686,7 +694,7 @@ function startSolarTermClaimTimer(): void {
     });
     workerScheduler.setIntervalTask('solar_term_claim_interval', SOLAR_TERM_CLAIM_INTERVAL_MS, () => {
         runExclusiveAutomationTask('solar_term_claim', runSolarTermClaimTick).catch(() => null);
-    });
+    }, { phaseMs: SOLAR_TERM_CLAIM_PHASE_MS });
 }
 
 // 琼酿换万金 10 分钟一轮，相位取 46 分钟，避开节令/神秘商人/稀有商店/旅行的到期时刻。
@@ -1221,7 +1229,11 @@ async function getDailyGiftOverview(propagateErrors: boolean = false): Promise<a
             currentTask: growthTask.currentTask || null,
             tasks: Array.isArray(growthTask.tasks) ? growthTask.tasks : [],
         },
-        ranch: require('../services/ranch/daily').getOverview(!!auto.ranch_task, !!auto.ranch_share, !!auto.ranch_daily_benefit),
+        ranch: (() => {
+            const rewardOn = auto.ranch_enabled === true && auto.ranch_reward_enabled === true;
+            return require('../services/ranch/daily').getOverview(
+                rewardOn && !!auto.ranch_task, rewardOn && !!auto.ranch_share, rewardOn && !!auto.ranch_daily_benefit);
+        })(),
         gifts: [
             {
                 key: 'task_claim',

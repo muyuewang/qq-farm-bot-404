@@ -3,7 +3,7 @@ import { storeToRefs } from 'pinia'
 import { ref } from 'vue'
 import api from '@/api'
 import { useSettingStore } from '@/stores/setting'
-import { RANCH_AUTOMATION_DEFAULTS, RANCH_FRIEND_ACTION_KEYS } from '@/utils/ranch'
+import { migrateRanchMasterFields, RANCH_AUTOMATION_DEFAULTS } from '@/utils/ranch'
 
 type AlertType = 'primary' | 'danger'
 
@@ -194,10 +194,15 @@ export function useAutomationSettings({
             ...savedAutomation,
           }
         : { ...defaultAutomation }
-      // 旧服务端配置没有好友牧场总开关时，与后端迁移规则一致：已有任一好友动作开启就视为开启，
-      // 避免合并默认值后把仍保存着 true 的子动作误门控掉。
-      if (savedAutomation && typeof savedAutomation.ranch_friend_enabled !== 'boolean') {
-        localAutomationSettings.value.automation.ranch_friend_enabled = RANCH_FRIEND_ACTION_KEYS.some(key => savedAutomation[key] === true)
+      // 旧服务端配置没有牧场总开关/分组总开关时，与后端迁移规则一致：
+      // 已有对应动作开启就视为开启，避免合并默认值后把仍保存着 true 的子动作误门控掉。
+      if (savedAutomation) {
+        const merged = localAutomationSettings.value.automation as Record<string, any>
+        for (const key of ['ranch_enabled', 'ranch_own_enabled', 'ranch_friend_enabled', 'ranch_reward_enabled'] as const) {
+          if (typeof savedAutomation[key] !== 'boolean')
+            merged[key] = undefined
+        }
+        migrateRanchMasterFields(merged)
       }
 
       localAutomationSettings.value.automation.fertilizer_land_types = normalizeFertilizerLandTypes(localAutomationSettings.value.automation.fertilizer_land_types)
