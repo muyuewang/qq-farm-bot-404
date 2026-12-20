@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 
 import { CookieJar, numericCode } from '../channels/http';
 import { loginBufferHostAppId } from '../channels/types';
-import type { ChannelCredential, ChannelLoginStrategy } from '../channels/types';
+import type { ChannelCredential, ChannelLoginStrategy, RefreshContext } from '../channels/types';
 import type { ScanStatus, WxLoginSession } from '../service';
 import { getNativeWxLoginCode } from './native-protocol';
 import { assertRegistration, registerQrSession } from './qr-registration';
@@ -25,6 +25,8 @@ export const APPSTORE2_QR_POLL_URL = 'https://long.open.weixin.qq.com/connect/l/
 export const APPSTORE2_CALLBACK_URL = 'https://yybadaccess.3g.qq.com/pc_yyb/pcyyb_oauth';
 export const APPSTORE2_LOGIN_BUFFER_URL = 'https://yybadaccess.3g.qq.com/pc_yyb_auth/pcyyb_get_wx_login_buffer_auth';
 export const APPSTORE2_USER_INFO_URL = 'https://yybadaccess.3g.qq.com/pc_yyb/pcyyb_get_user_info';
+export const APPSTORE2_REFRESH_TOKEN_URL = 'https://yybadaccess.3g.qq.com/pc_yyb_auth/pcyyb_refresh_token_auth';
+export const APPSTORE2_CHECK_LOGIN_URL = 'https://yybadaccess.3g.qq.com/pc_yyb/pcyyb_check_login';
 export const APPSTORE2_CLIENT_UA = 'YYBAppClient/5.10.8200.6949';
 
 const YYB_CLIENT_UA = APPSTORE2_CLIENT_UA;
@@ -145,15 +147,17 @@ function pickLoginBuffer(data: any): string {
 function ualSignedHeaders(
   payload: string,
   now: () => number,
+  business = 'pc_yyb_auth',
+  accessKey = LOGIN_BUFFER_ACCESS_KEY,
 ): Record<string, string> {
   const timestamp = String(now());
   const nonce = String(crypto.randomInt(1000, 10_000));
   const signature = crypto.createHash('md5')
-    .update(`${payload}${timestamp}${LOGIN_BUFFER_ACCESS_KEY}${nonce}`)
+    .update(`${payload}${timestamp}${accessKey}${nonce}`)
     .digest('hex');
   return {
     'Content-Type': 'application/json',
-    'Ual-Access-Businessid': 'pc_yyb_auth',
+    'Ual-Access-Businessid': business,
     'Ual-Access-Timestamp': timestamp,
     'Ual-Access-Nonce': nonce,
     'Ual-Access-Signature': signature,
@@ -467,5 +471,268 @@ export function createAppstore2LoginStrategy(
       const accountId = String(options.accountId || '');
       return getNativeWxLoginCode(loginBuffer, appId, accountId ? { accountId } : {});
     },
+  };
+}
+
+export interface Appstore2TokenRefreshInput {
+  openid?: string;
+  refreshToken?: string;
+  accessToken?: string;
+}
+
+export interface Appstore2OAuthToken {
+  openid: string;
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  expiresAt: number;
+  refreshedAt: number;
+  refreshTokenRotated: boolean;
+}
+
+export interface Appstore2RefreshOptions {
+  now?: () => number;
+  timeoutMs?: number;
+}
+
+const TOKEN_REFRESH_ENDPOINTS: ReadonlyArray<{
+  url: string;
+  business: string;
+  accessKey: string;
+}> = [
+  {
+    url: APPSTORE2_REFRESH_TOKEN_URL,
+    business: 'pc_yyb_auth',
+    accessKey: LOGIN_BUFFER_ACCESS_KEY,
+  },
+  {
+    url: APPSTORE2_CHECK_LOGIN_URL,
+    business: 'pc_yyb',
+    accessKey: '',
+  },
+];
+
+function asRecord(value: unknown): Record<string, any> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, any>
+    : {};
+}
+
+function parseTokenInfo(data: Record<string, any>): Record<string, any> {
+  const nested = asRecord(data?.data);
+  return asRecord(data?.user_info || data?.userInfo || nested.user_info || nested.userInfo);
+}
+
+async function requestAppstore2TokenRefresh(
+  input: { openid: string; refreshToken: string; accessToken: string },
+  options: { now: () => number; timeoutMs: number },
+): Promise<{ status: number; data: Record<string, any> }> {
+  const payload = JSON.stringify({
+    userInfo: {
+      openId: input.openid,
+      refreshToken: input.refreshToken,
+      accessToken: input.accessToken || '',
+      loginType: 'WX',
+    },
+  });
+  let last: { status: number; data: Record<string, any> } = { status: 0, data: {} };
+  for (const endpoint of TOKEN_REFRESH_ENDPOINTS) {
+    const response = await appstore2Request(
+      endpoint.url,
+      new Map(),
+      {
+        method: 'POST',
+        body: payload,
+        headers: {
+          ...ualSignedHeaders(payload, options.now, endpoint.business, endpoint.accessKey),
+          // 显式带当前凭据，不依赖之前扫码进程内存里的 Cookie。
+          'Cookie': `openid=${input.openid}; accesstoken=${input.accessToken || ''}; refreshtoken=${input.refreshToken}`,
+        },
+      },
+      options.timeoutMs,
+    );
+    if (response.status < 200 || response.status >= 300) {
+      throw Object.assign(
+        new Error(`Unable to refresh WeChat token (HTTP ${response.status})`),
+        { wxStage: 'refresh_token', wxCode: response.status },
+      );
+    }
+    let data: Record<string, any>;
+    try {
+      data = asRecord(JSON.parse(response.body.toString('utf8')));
+    } catch {
+      throw Object.assign(new Error('Unable to parse WeChat token refresh response'), {
+        wxStage: 'refresh_token',
+      });
+    }
+    last = { status: response.status, data };
+    if (numericCode(data.code) !== -109) return last;
+  }
+  return last;
+}
+
+/**
+ * 只滚动 OAuth token：绝不请求 loginBuffer 或游戏 Code。
+ * 返回的 refreshToken / accessToken 一旦成功即代表旧值轮换，调用方必须先落盘。
+ */
+export async function refreshAppstore2OAuthToken(
+  input: Appstore2TokenRefreshInput,
+  options: Appstore2RefreshOptions = {},
+): Promise<Appstore2OAuthToken> {
+  const now = options.now || Date.now;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  const openid = String(input?.openid || '').trim();
+  const refreshtoken = String(input?.refreshToken || '').trim();
+  const accesstoken = String(input?.accessToken || '').trim();
+  if (!openid || !refreshtoken) {
+    throw Object.assign(new Error('缺少刷新凭证（refresh token），请重新扫码登录'), {
+      wxStage: 'refresh_token',
+    });
+  }
+  const { data } = await requestAppstore2TokenRefresh(
+    { openid, refreshToken: refreshtoken, accessToken: accesstoken },
+    { now, timeoutMs },
+  );
+  if (numericCode(data.code) !== 0) throw credentialResponseError('refresh_token', data);
+  const info = parseTokenInfo(data);
+  const nextAccessToken = String(
+    info.access_token || info.accessToken || info.accesstoken || '',
+  );
+  if (!nextAccessToken) {
+    throw Object.assign(new Error('微信授权续期响应缺少 access_token'), {
+      wxStage: 'refresh_token',
+    });
+  }
+  const nextRefreshToken = String(
+    info.refresh_token || info.refreshToken || info.refreshtoken || refreshtoken,
+  );
+  const expiresIn = positiveSeconds(
+    info.expires_in ?? info.expiresIn ?? data.expires_in ?? data.expiresIn,
+  );
+  const refreshedAt = now();
+  return {
+    openid,
+    accessToken: nextAccessToken,
+    refreshToken: nextRefreshToken,
+    expiresIn,
+    expiresAt: refreshedAt + expiresIn * 1000,
+    refreshedAt,
+    refreshTokenRotated: nextRefreshToken !== refreshtoken,
+  };
+}
+
+async function requestAppstore2LoginBufferForRefresh(
+  input: { openid: string; accessToken: string; refreshToken: string },
+  options: { now: () => number; timeoutMs: number },
+): Promise<string> {
+  const payload = JSON.stringify({
+    extInfo: {
+      listS: {
+        unionid: { value: [input.openid] },
+        user_id: { value: [input.openid] },
+        access_token: { value: [input.accessToken] },
+      },
+      listI: { user_type: { value: [0] } },
+    },
+  });
+  const response = await appstore2Request(
+    APPSTORE2_LOGIN_BUFFER_URL,
+    new Map(),
+    {
+      method: 'POST',
+      body: payload,
+      headers: {
+        ...ualSignedHeaders(payload, options.now),
+        'Cookie': `openid=${input.openid}; accesstoken=${input.accessToken}; refreshtoken=${input.refreshToken}`,
+      },
+    },
+    options.timeoutMs,
+  );
+  if (response.status < 200 || response.status >= 300) {
+    throw Object.assign(
+      new Error(`Unable to obtain WeChat login buffer (HTTP ${response.status})`),
+      { wxStage: 'login_buffer', wxCode: response.status },
+    );
+  }
+  let data: any;
+  try {
+    data = JSON.parse(response.body.toString('utf8'));
+  } catch {
+    throw Object.assign(new Error('Unable to parse WeChat login buffer response'), {
+      wxStage: 'login_buffer',
+    });
+  }
+  const loginBuffer = numericCode(data?.code) === 0 ? pickLoginBuffer(data) : '';
+  if (!loginBuffer) throw credentialResponseError('login_buffer', data);
+  return loginBuffer;
+}
+
+/**
+ * 渠道级只滚 token 能力：返回保留旧 loginBuffer 的新凭据，不取新 buffer / Code。
+ */
+export async function refreshAppstore2TokensOnly(
+  credential: ChannelCredential,
+  options: Appstore2RefreshOptions = {},
+): Promise<ChannelCredential> {
+  const tokens = await refreshAppstore2OAuthToken(
+    {
+      openid: credential.openid,
+      refreshToken: credential.refreshToken,
+      accessToken: credential.accessToken,
+    },
+    options,
+  );
+  return {
+    ...credential,
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+    expiresIn: tokens.expiresIn,
+    expiresAt: tokens.expiresAt,
+    observedAt: tokens.refreshedAt,
+  };
+}
+
+/**
+ * 应用宝2完整刷新：先滚 token 并等待 onRotated 落盘，再换新 loginBuffer。
+ * 换 buffer 失败不会丢掉已轮换的 token：错误对象附 `rotated` 供直接调用方恢复。
+ */
+export async function refreshAppstore2Credential(
+  credential: ChannelCredential,
+  ctx: RefreshContext,
+): Promise<ChannelCredential> {
+  const now = ctx.now || Date.now;
+  const timeoutMs = ctx.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  const rotated = await refreshAppstore2TokensOnly(credential, { now, timeoutMs });
+  if (typeof ctx.onRotated === 'function') await ctx.onRotated(rotated);
+  if (typeof ctx.shouldContinue === 'function' && !ctx.shouldContinue()) {
+    throw Object.assign(new Error('微信凭证刷新已取消'), { wxStage: 'refresh_token' });
+  }
+  let loginBuffer: string;
+  try {
+    loginBuffer = await requestAppstore2LoginBufferForRefresh(
+      {
+        openid: rotated.openid,
+        accessToken: rotated.accessToken,
+        refreshToken: rotated.refreshToken,
+      },
+      { now, timeoutMs },
+    );
+  } catch (error: any) {
+    const wrapped = error instanceof Error ? error : new Error(String(error));
+    if ((wrapped as any).wxStage === undefined) (wrapped as any).wxStage = 'login_buffer';
+    (wrapped as any).rotated = {
+      openid: rotated.openid,
+      accessToken: rotated.accessToken,
+      refreshToken: rotated.refreshToken,
+      expiresIn: rotated.expiresIn,
+      expiresAt: rotated.expiresAt,
+      refreshedAt: rotated.observedAt,
+    };
+    throw wrapped;
+  }
+  return {
+    ...rotated,
+    loginBuffer,
+    hostAppId: loginBufferHostAppId(loginBuffer) || credential.hostAppId || '',
   };
 }

@@ -33,6 +33,9 @@ export interface WxCredentialRefreshResult extends WxCredentialSnapshot {
 export interface WxCredentialRefreshOptions {
   shouldContinue?: () => boolean;
   onCredentialsRefreshed?: (checkpoint: WxCredentialCheckpoint) => Promise<void> | void;
+  /** 可选刷新时钟与单次请求超时；默认使用系统时间与渠道默认值。 */
+  now?: () => number;
+  timeoutMs?: number;
 }
 
 export interface WxCredentialRecord extends WxCredentialSnapshot {

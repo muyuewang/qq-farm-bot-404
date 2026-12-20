@@ -130,3 +130,43 @@ test('应用宝2阶段 3并存契约：渠道/服务/路由只做显式分派，
     assert.match(routes, /task\.cleanupTimer = scheduleUnrefTimer\(TASK_TTL_MS \+ 1_000/);
     assert.match(routes, /clearTimeout\(task\.cleanupTimer\)/);
 });
+
+test('应用宝2阶段 4刷新契约：只滚 token 与完整刷新独立，旧应用宝不进入新路径', () => {
+    const flow = read('core/src/services/wx-login/appstore2/qr-flow.ts');
+    assert.match(flow, /export async function refreshAppstore2OAuthToken/);
+    assert.match(flow, /export async function refreshAppstore2TokensOnly/);
+    assert.match(flow, /export async function refreshAppstore2Credential/);
+    assert.match(flow, /APPSTORE2_REFRESH_TOKEN_URL/);
+    assert.match(flow, /APPSTORE2_CHECK_LOGIN_URL/);
+    assert.match(flow, /business: 'pc_yyb_auth'/);
+    assert.match(flow, /business: 'pc_yyb'/);
+    assert.match(flow, /accessKey: ''/);
+    assert.match(flow, /numericCode\(data\.code\) !== -109/);
+    assert.match(flow, /if \(typeof ctx\.onRotated === 'function'\) await ctx\.onRotated\(rotated\);/);
+    assert.match(flow, /requestAppstore2LoginBufferForRefresh/);
+    assert.match(flow, /\(wrapped as any\)\.rotated = \{/);
+    assert.match(flow, /refreshTokenRotated/);
+
+    const channel = read('core/src/services/wx-login/channels/appstore2.ts');
+    assert.match(channel, /refresh\(credential: ChannelCredential, ctx: RefreshContext\)/);
+    assert.match(channel, /refreshAppstore2Credential\(credential, ctx\)/);
+    assert.match(channel, /refreshTokensOnly\(credential: ChannelCredential, ctx\?: TokenRefreshContext\)/);
+    assert.match(channel, /refreshAppstore2TokensOnly\(credential, ctx\)/);
+
+    const types = read('core/src/services/wx-login/channels/types.ts');
+    assert.match(types, /shouldContinue\?: \(\) => boolean/);
+    assert.match(types, /refreshTokensOnly\?: \(credential: ChannelCredential, ctx\?: TokenRefreshContext\)/);
+
+    const service = read('core/src/services/wx-login/service.ts');
+    assert.match(service, /async refreshOAuthToken\(/);
+    assert.match(service, /const runner = channel\.refreshTokensOnly;/);
+    assert.match(service, /if \(!runner\) \{/);
+    assert.match(service, /await options\.onCredentialsRefreshed\(checkpoint\);/);
+    assert.match(service, /new WxCredentialRefreshError\('微信凭证刷新已取消', checkpoint\)/);
+    assert.match(service, /refreshed = await runner\.call\(channel, base, \{[\s\S]*?jar: new CookieJar\(\),[\s\S]*?onRotated,[\s\S]*?shouldContinue: options\.shouldContinue,/);
+    assert.match(service, /refreshed = await runner\.call\(channel, base, \{[\s\S]*?now: options\.now,[\s\S]*?timeoutMs: options\.timeoutMs,/);
+
+    const legacy = read('core/src/services/wx-login/channels/appstore.ts');
+    assert.match(legacy, /requestTokenRefresh/);
+    assert.doesNotMatch(legacy, /refreshTokensOnly|refreshAppstore2|refreshOAuthToken/);
+});

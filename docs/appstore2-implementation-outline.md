@@ -1,6 +1,6 @@
 # 应用宝2扫码与自动续期：分支改动大纲
 
-> 状态：阶段 1～3 已完成（纯策略模块、独立原生取码、应用宝2渠道与长连接扫码会话已接入）；渠道保持不可用，尚未接入续期与保活。
+> 状态：阶段 1～4 已完成（纯策略、原生取码、扫码会话、独立 token 刷新与完整刷新已接入）；渠道保持不可用，尚未接入后台保活与重连调度。
 > 分支：`feat/appstore2-login`  
 > 分支基线：`e1faea42`（2026-12-20）  
 > 参考实现：`602832789/qq-farm-bot@3a25a4b2eb3aebeda093de13c44b9f352c92c39c`  
@@ -215,6 +215,15 @@ core/tests/appstore2-*.test.js                    # 新渠道策略与隔离测�
 - 旧 `appstore` 仍调用原 `refresh` 链，结果语义不变。
 - 新 provider 存读、阻断指纹和重新绑定行为符合现有凭证库约定。
 
+落地记录（2026-12-20）：
+
+- `appstore2/qr-flow.ts` 新增独立 token 刷新：`refreshAppstore2OAuthToken` 使用 `refresh_token_auth`（`pc_yyb_auth` + 登录缓冲签名 key），仅当业务码为 `-109` 时回退 `check_login`（`pc_yyb` + 空签名 key）；非 2xx、非 `-109` 与解析失败不误换端点。请求体用 camelCase `userInfo/openId/refreshToken/accessToken/loginType` 并显式携带当前账号 Cookie，避免依赖扫码进程内存。
+- 新增 `refreshAppstore2TokensOnly` / `refreshAppstore2Credential`：前者只替换 access/refresh token、有效期与观测时间，保留旧 `loginBuffer`，不发换 buffer 或游戏取码请求；完整刷新先换 token，等待 `onRotated` 落盘检查点后再取新 `loginBuffer`，失败时恢复/错误对象附已轮换 token。
+- `ScanChannel` 增加可选 `refreshTokensOnly`，`appstore2` 渠道同时挂载新 `refresh` 与 `refreshTokensOnly`；旧 `appstore` 无 `refreshTokensOnly`，仍走原 `requestTokenRefresh` → `ctx.onRotated` 链。`WxLoginService` 新增 `refreshOAuthToken`，复用按 provider 分派、账号锁由上层串行调用、返回前等待 `onCredentialsRefreshed`，并保留取消检查；旧 `refreshLoginBuffer` 仍调用 `channel.refresh`，只向新渠道追加 `shouldContinue/now/timeoutMs` 上下文，旧渠道忽略。
+- 新渠道刷新结果仍使用现有 `WxCredentialSnapshot` / `WxCredentialRecord` 字段，不引入参考仓库账号字段；凭据 provider `appstore2` 存读、阻止后轮换解除、重新扫码绑定和交接均沿用现有存储与指纹约定。
+- 新增 `appstore2-refresh.test.js` 9 项测试：覆盖 -109 回退、camel/嵌套响应、非 -109/HTTP/JSON/缺失凭据错误、只滚 token 不回换 buffer、检查点先于 buffer 请求、buffer 失败保留已轮换 token、取消后不发 buffer 请求、直接渠道错误附 `rotated`、旧应用宝不暴露新能力与新 provider 指纹/重绑。
+- 新增 1 项阶段 4 静态隔离契约，本阶段共 10 项新测试。阶段相关及旧凭据回归 34 项通过；干净检出全量回归 1041 项通过。后台预检/重连调度仍在阶段 5 接入。
+
 ### 阶段 5：应用宝2的预检、重连与调度接入
 
 目标：让新渠道账号真正使用新保活策略，同时不改变旧账号的调度。
@@ -293,7 +302,7 @@ core/tests/appstore2-*.test.js                    # 新渠道策略与隔离测�
 | 1 纯策略模块与单测 | 已完成 | 4 个纯策略模块、5 个测试文件共 28 项；未接入生产 |
 | 2 新渠道专用原生取码 | 已完成 | `appstore2/native-protocol.ts` 与 27 项离线测试；无生产调用方 |
 | 3 应用宝2渠道与扫码会话 | 已完成 | 长连接注册、单次回调、任务释放与 provider 接入；渠道暂不可用 |
-| 4 只滚 token / 完整刷新拆分 | 未开始 |  |
+| 4 只滚 token / 完整刷新拆分 | 已完成 | 两套刷新能力与检查点落盘；预检/重连调度待阶段 5 |
 | 5 新预检、重连与调度接入 | 未开始 |  |
 | 6 验收、开放与回滚验证 | 未开始 | 真实环境验收前不开放渠道 |
 

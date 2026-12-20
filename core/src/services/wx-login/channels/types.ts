@@ -36,6 +36,16 @@ export interface ExchangeContext {
 export interface RefreshContext extends ExchangeContext {
     /** 凭据轮换后、换 buffer 前必须先落库，避免并发覆盖新 token。 */
     onRotated?: (credential: ChannelCredential) => Promise<void> | void;
+    /** 应用宝2在令牌已轮换、换 buffer 前检查任务是否已取消；旧渠道忽略。 */
+    shouldContinue?: () => boolean;
+    /** 可选时钟与请求超时，供新渠道刷新策略注入测试。 */
+    now?: () => number;
+    timeoutMs?: number;
+}
+
+export interface TokenRefreshContext {
+    now?: () => number;
+    timeoutMs?: number;
 }
 
 export interface OAuthSpec {
@@ -93,6 +103,8 @@ export interface ScanChannel {
     buildOAuth: () => OAuthSpec | Promise<OAuthSpec>;
     exchange: (code: string, ctx: ExchangeContext) => Promise<ChannelCredential>;
     refresh?: (credential: ChannelCredential, ctx: RefreshContext) => Promise<ChannelCredential>;
+    /** 只滚动 OAuth token 的能力；旧应用宝与不支持的后台续期渠道不提供。 */
+    refreshTokensOnly?: (credential: ChannelCredential, ctx?: TokenRefreshContext) => Promise<ChannelCredential>;
     /** 新渠道可选的独立扫码生命周期；存在时由服务层显式分派。 */
     login?: ChannelLoginStrategy;
 }

@@ -347,6 +347,9 @@ export class WxLoginService {
                 jar: new CookieJar(),
                 state: '',
                 onRotated,
+                shouldContinue: options.shouldContinue,
+                now: options.now,
+                timeoutMs: options.timeoutMs,
             });
         } catch (error: any) {
             if (error instanceof ChannelExchangeError && error.code === 40030) {
@@ -359,6 +362,43 @@ export class WxLoginService {
         }
         if (!refreshed) throw new WxCredentialRefreshError('微信凭证刷新未返回结果', checkpoint || undefined);
         return { ...toSnapshot(refreshed), rotated: rotatedTokens };
+    }
+
+    /**
+     * 应用宝2后台静默续期：只滚动 OAuth token，不取 loginBuffer、不申请游戏 Code。
+     * 成功轮换的 token 通过 onCredentialsRefreshed 在方法返回前交给调用方落盘。
+     */
+    async refreshOAuthToken(
+        credential: WxCredentialSnapshot,
+        options: WxCredentialRefreshOptions = {},
+    ): Promise<WxCredentialRefreshResult> {
+        const provider = (credential?.provider || 'appstore') as ChannelId;
+        const channel = this.resolveChannel(provider);
+        const runner = channel.refreshTokensOnly;
+        if (!runner) {
+            throw new Error(`${channel.label}渠道不支持只滚动 token，掉线后需要重新扫码`);
+        }
+        const base = fromSnapshot(credential, channel);
+        let refreshed: ChannelCredential;
+        try {
+            refreshed = await runner.call(channel, base, {
+                now: options.now,
+                timeoutMs: options.timeoutMs,
+            });
+        } catch (error: any) {
+            throw new WxCredentialRefreshError(describeChannelError(channel, error));
+        }
+        if (!refreshed) throw new WxCredentialRefreshError('微信凭证刷新未返回结果');
+        const snapshot = toSnapshot({ ...refreshed, loginBuffer: refreshed.loginBuffer || base.loginBuffer });
+        const rotated = snapshot.refreshToken !== base.refreshToken || snapshot.accessToken !== base.accessToken;
+        const checkpoint: WxCredentialCheckpoint = { ...snapshot, rotated };
+        if (typeof options.onCredentialsRefreshed === 'function') {
+            await options.onCredentialsRefreshed(checkpoint);
+        }
+        if (typeof options.shouldContinue === 'function' && !options.shouldContinue()) {
+            throw new WxCredentialRefreshError('微信凭证刷新已取消', checkpoint);
+        }
+        return { ...snapshot, rotated };
     }
 
     destroy(session: WxLoginSession): void {
