@@ -67,3 +67,22 @@ test('应用宝2第 1 步隔离：旧应用宝与共享运行链路尚未引用 
         assert.doesNotMatch(read(file), /appstore2/, `${file} 在第 1 步不应接入新渠道`);
     }
 });
+
+test('应用宝2原生取码静态契约：独立新模块存在，旧原生协议保持原实现', () => {
+    const appstore2Native = read('core/src/services/wx-login/appstore2/native-protocol.ts');
+    assert.match(appstore2Native, /export function createNativeWxLoginGetter/);
+    assert.match(appstore2Native, /export const getNativeWxLoginCode/);
+    assert.match(appstore2Native, /getCachedSession/);
+    assert.match(appstore2Native, /invalidateCachedSession/);
+    assert.match(appstore2Native, /require\('\.\/login-budget'\)/);
+    assert.match(appstore2Native, /budget\.take\(accountId/);
+    assert.match(appstore2Native, /isBusinessRejection/);
+    assert.match(appstore2Native, /parseLoginCodeResponse/);
+    assert.doesNotMatch(appstore2Native, /from ['"]\.\.\/native-protocol['"]/);
+    assert.doesNotMatch(appstore2Native, /(?:require\(|from\s+)['"][^'"]*wx-login\/native-protocol/);
+    assert.doesNotMatch(appstore2Native, /from ['"](?:\.\.\/)*(?:models|runtime|controllers)\//);
+
+    const legacyNative = read('core/src/services/wx-login/native-protocol.ts');
+    assert.match(legacyNative, /export async function getNativeWxLoginCode\(loginBuffer: string, appId: string\)/);
+    assert.doesNotMatch(legacyNative, /appstore2|createNativeWxLoginGetter|sessionCacheKey/);
+});

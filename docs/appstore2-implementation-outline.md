@@ -1,6 +1,6 @@
 # 应用宝2扫码与自动续期：分支改动大纲
 
-> 状态：阶段 1 已完成（仅新增 `appstore2` 纯策略模块与单测），尚未接入运行链路。
+> 状态：阶段 1～2 已完成（新增 `appstore2` 纯策略模块与独立原生取码实现），尚未接入扫码与运行链路。
 > 分支：`feat/appstore2-login`  
 > 分支基线：`e1faea42`（2026-12-20）  
 > 参考实现：`602832789/qq-farm-bot@3a25a4b2eb3aebeda093de13c44b9f352c92c39c`  
@@ -157,6 +157,14 @@ core/tests/appstore2-*.test.js                    # 新渠道策略与隔离测�
 - 无真实账号依赖的测试全部通过；类型检查、构建通过。
 - 尚未通过真实扫描验证前，不在界面开放渠道。
 
+落地记录（2026-12-20）：
+
+- 新增 `core/src/services/wx-login/appstore2/native-protocol.ts`：独立实现 ManualAuth、`js-login` 短链取码、会话缓存与登录预算编排；导出 `getNativeWxLoginCode` 与可注入依赖的 `createNativeWxLoginGetter`，均只属于 `appstore2` 命名空间。
+- 缓存命中时直接尝试短链，不扣预算、不建新会话；普通失败才失效缓存并进入预算与完整握手；`wx.login` / ManualAuth 业务拒绝不被当作会话损坏，也不被短链接入点重试吞掉。
+- 保留旧 `core/src/services/wx-login/native-protocol.ts` 和旧渠道调用；未修改任何运行引擎、控制器、凭证库或前端文件，新入口没有生产调用方。
+- 新增 `appstore2-native-protocol.test.js` 与 `appstore2-native-orchestration.test.js`，共 27 项离线测试；覆盖响应解析、业务拒绝优先、编码/GCM/LZ4/握手封装、ManualAuth 成功与拒绝、缓存命中/失效、预算耗尽、短链目标选择与错误传播。
+- 实测新增及静态契约共 30 项通过；core 类型检查、构建和改动文件 ESLint 通过；旧全量回归在干净检出中复核。
+
 ### 阶段 3：注册“应用宝2”与新的扫码会话
 
 目标：让用户可以选择“应用宝2”完成扫码并绑定独立的 `appstore2` 凭据。
@@ -273,7 +281,7 @@ core/tests/appstore2-*.test.js                    # 新渠道策略与隔离测�
 | --- | --- | --- |
 | 0 分支与大纲 | 已完成 | 本文档 |
 | 1 纯策略模块与单测 | 已完成 | 4 个纯策略模块、5 个测试文件共 28 项；未接入生产 |
-| 2 新渠道专用原生取码 | 未开始 |  |
+| 2 新渠道专用原生取码 | 已完成 | `appstore2/native-protocol.ts` 与 27 项离线测试；无生产调用方 |
 | 3 应用宝2渠道与扫码会话 | 未开始 |  |
 | 4 只滚 token / 完整刷新拆分 | 未开始 |  |
 | 5 新预检、重连与调度接入 | 未开始 |  |
