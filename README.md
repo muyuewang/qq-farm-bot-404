@@ -376,6 +376,7 @@ pnpm -C core exec tsx ../tools/audit-capture-compatibility.js <capture-dir>
 - [工具脚本](docs/tools.md)
 - [网络并发模型](docs/network-concurrency.md)
 - [TSDK Node.js 运行约定](docs/tsdk-runtime.md)
+- [货币流水请求级显式归因与活动文案修复](docs/currency-ledger-attribution-fix.md)
 - [配置存储、迁移与缓存](docs/config-storage.md)
 - [好友牧场总开关持久化修复](docs/ranch-friend-master-persist-fix.md)
 - [2026-10-22 游戏版本与资源对齐](docs/game-update-20261022.md)
