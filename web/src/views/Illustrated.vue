@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { IllustratedGroupMode } from '@/utils/illustrated'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import CollectionsPanel from '@/components/illustrated/CollectionsPanel.vue'
@@ -6,6 +7,7 @@ import IllustratedItemCard from '@/components/illustrated/IllustratedItemCard.vu
 import RanchIllustratedPanel from '@/components/ranch/RanchIllustratedPanel.vue'
 import RanchSceneHost from '@/components/ranch/RanchSceneHost.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseInput from '@/components/ui/BaseInput.vue'
 import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
 import { useAccountStore } from '@/stores/account'
 import { useCollectionsStore } from '@/stores/collections'
@@ -13,6 +15,11 @@ import { CROP_ILLUSTRATED_TYPE, MUTANT_ILLUSTRATED_TYPE, useIllustratedStore } f
 import { useSceneStore } from '@/stores/scene'
 import { useToastStore } from '@/stores/toast'
 import { collectionsProgress } from '@/utils/collections'
+import {
+  groupIllustrated,
+  illustratedCompletion,
+  searchIllustrated,
+} from '@/utils/illustrated'
 
 const accountStore = useAccountStore()
 const illustratedStore = useIllustratedStore()
@@ -37,6 +44,8 @@ const COLLECTIONS_TAB = 'collections'
 const activeFilter = ref<string>('all')
 /** 后端一次请求同时返回两本图鉴，这里的切换只是本地展示维度 */
 const illustratedType = ref<number | typeof COLLECTIONS_TAB>(CROP_ILLUSTRATED_TYPE)
+/** 搜索框在两本书之间共用，切页签时清空，避免带着上一本的关键词进来。 */
+const searchKeyword = ref('')
 
 const isCollections = computed(() => illustratedType.value === COLLECTIONS_TAB)
 const activeBook = computed(() => (typeof illustratedType.value === 'number' ? illustratedStore.bookByType[illustratedType.value] : null))
@@ -44,12 +53,25 @@ const items = computed(() => activeBook.value?.items || [])
 const claimableLevels = computed(() => (activeBook.value?.levels || []).filter(level => level.canClaim))
 
 const filteredItems = computed(() => {
-  if (activeFilter.value === 'unlocked')
-    return items.value.filter(item => item.unlocked)
-  if (activeFilter.value === 'locked')
-    return items.value.filter(item => !item.unlocked)
-  return items.value
+  const byStatus = activeFilter.value === 'unlocked'
+    ? items.value.filter(item => item.unlocked)
+    : activeFilter.value === 'locked'
+      ? items.value.filter(item => !item.unlocked)
+      : items.value
+  return searchIllustrated(byStatus, searchKeyword.value)
 })
+
+/**
+ * 分组维度。品质档来自官方 sort 高位（已与 ItemInfo.rarity 交叉校验），
+ * 种植层级来自 sort 百位段，状态分组就是已收录 / 未收录两档。
+ */
+const groupMode = ref<IllustratedGroupMode>('rarity')
+const groupModeOptions: Array<{ value: IllustratedGroupMode, label: string }> = [
+  { value: 'rarity', label: '按品质' },
+  { value: 'layer', label: '按层级' },
+  { value: 'status', label: '按状态' },
+]
+const groupedItems = computed(() => groupIllustrated(filteredItems.value, groupMode.value))
 
 /**
  * 两本书共用同一套头部骨架：4 个统计胶囊 + 一行筛选 + 固定顺序的操作按钮。
@@ -88,9 +110,9 @@ const statPills = computed<Array<{ text: string, tone: 'blue' | 'emerald' | 'amb
       { text: `展台：${displayedCollectionName.value || '未设置'}`, tone: 'gray' },
     ]
   }
+  const completion = illustratedCompletion(items.value)
   return [
-    { text: `${unlockedCount.value}/${items.value.length} 已解锁`, tone: 'emerald' as const },
-    { text: `${lockedCount.value}/${items.value.length} 未解锁`, tone: 'gray' as const },
+    { text: `${completion.percent}% 已收录`, tone: 'emerald' as const },
     { text: `Lv.${activeBook.value?.level ?? 0}`, tone: 'amber' as const },
     { text: `可领取 ${claimableLevels.value.length} 个等级`, tone: 'blue' as const },
   ]
@@ -106,14 +128,12 @@ const PILL_TONE_CLASS: Record<string, string> = {
 /** 页签切换后筛选档位含义不同，统一回到「全部」。 */
 watch(illustratedType, () => {
   activeFilter.value = 'all'
+  searchKeyword.value = ''
 })
 
 /** 未读标记来自服务端下发，只有 marked 才上报，避免把已读项重复提交。 */
 const freshItems = computed(() => items.value.filter(item => item.isNew && item.fruitId > 0))
 const clearing = ref(false)
-
-const unlockedCount = computed(() => items.value.filter(item => item.unlocked).length)
-const lockedCount = computed(() => Math.max(0, items.value.length - unlockedCount.value))
 
 const typeTabs: Array<{ value: number | typeof COLLECTIONS_TAB, label: string }> = [
   { value: CROP_ILLUSTRATED_TYPE, label: '作物图鉴' },
@@ -123,7 +143,7 @@ const typeTabs: Array<{ value: number | typeof COLLECTIONS_TAB, label: string }>
 
 function getUnlockHint(item: any) {
   if (item.unlocked)
-    return item.reward ? `收录奖励 ${item.reward.name} x${item.reward.count}` : '已获得收录奖励'
+    return item.reward ? '已获得收录奖励' : '已收录'
   if (illustratedType.value === CROP_ILLUSTRATED_TYPE && item.shopSeed && !item.shopSeed.locked && !item.shopSeed.soldOut)
     return '可在商城种子商店购买该种子'
   return '未达到收录条件'
@@ -250,6 +270,16 @@ onMounted(() => {
         </div>
 
         <div class="flex shrink-0 flex-wrap items-center gap-2">
+          <!-- 搜索与分组只对图鉴两本有效，蓝晶藏品册按系列分组，不需要这两个控件 -->
+          <BaseInput
+            v-if="!isCollections"
+            v-model="searchKeyword"
+            type="search"
+            class="w-44"
+            placeholder="搜索名称 / 编号"
+            aria-label="搜索图鉴条目"
+          />
+          <SegmentedTabs v-if="!isCollections" v-model="groupMode" :options="groupModeOptions" aria-label="分组方式" />
           <SegmentedTabs v-model="activeFilter" :options="filterTabs" aria-label="筛选" />
           <BaseButton
             v-if="!isCollections"
@@ -322,20 +352,34 @@ onMounted(() => {
           奖励已领取，但后端未能返回最新图鉴快照，请点击刷新确认进度。
         </div>
         <div v-if="filteredItems.length === 0" class="border border-gray-200 rounded-lg border-dashed bg-white px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-900/30 dark:text-gray-400">
-          暂无图鉴项目
+          {{ searchKeyword ? `没有匹配「${searchKeyword}」的图鉴条目` : '暂无图鉴项目' }}
         </div>
 
-        <!-- 与藏品册同一套列宽，切换页签时卡片不会整体重排 -->
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-          <IllustratedItemCard
-            v-for="item in filteredItems"
-            :key="item.seedId"
-            :item="item"
-            :status-label="getItemStatusLabel(item)"
-            :progress-hint="getProgressHint(item)"
-            :unlock-hint="getUnlockHint(item)"
-          />
-        </div>
+        <!--
+          按品质 / 层级 / 状态分组渲染，组头带计数。
+          组内沿用与藏品册一致的列宽，切换页签或分组时卡片不会整体重排。
+        -->
+        <section v-for="group in groupedItems" :key="group.key" class="space-y-2">
+          <header class="flex items-center gap-2">
+            <span v-if="group.color" class="h-2 w-2 shrink-0 rounded-full" :style="{ background: group.color }" />
+            <h3 class="text-sm text-[var(--text-1)] font-semibold">
+              {{ group.title }}
+            </h3>
+            <span class="tabular text-xs text-[var(--text-3)]">
+              {{ group.unlocked }}/{{ group.total }} 已收录
+            </span>
+          </header>
+          <div class="grid grid-cols-2 gap-3 2xl:grid-cols-6 lg:grid-cols-4 sm:grid-cols-3 xl:grid-cols-5">
+            <IllustratedItemCard
+              v-for="item in group.items"
+              :key="item.seedId"
+              :item="item"
+              :status-label="getItemStatusLabel(item)"
+              :progress-hint="getProgressHint(item)"
+              :unlock-hint="getUnlockHint(item)"
+            />
+          </div>
+        </section>
       </div>
     </div>
 
