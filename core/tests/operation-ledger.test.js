@@ -236,3 +236,46 @@ test('施肥一次调用合并成一条，次数与去重地块数分开记录',
     assert.deepEqual(actionOf(result.summary, 'fertilize'), { key: 'fertilize', label: '施肥', times: 2, exp: 0, income: 0, expense: 0 });
     assert.deepEqual(readFarmLedger(ACCOUNT, { op: 'fertilize' }).entries.map((e) => e.op), ['fertilize', 'fertilize']);
 });
+
+test('未登记短名的牧场动作不再露出英文键名：闪耀礼包 / 培育 / 装扮 等都有中文短名', () => {
+    reset();
+    recordRanchOperation({ action: 'claimDecorReward', label: '领取火鸡的闪耀礼包', completed: 1, costs: [], rewards: [{ id: 300001, name: '闪耀礼包', count: 1 }] });
+    recordRanchOperation({ action: 'claimIllustrated', label: '领取牧场巨大图鉴奖励', completed: 1, costs: [], rewards: [{ id: 1102, name: '牧场经验', count: 260 }] });
+    recordRanchOperation({ action: 'placeDecor', label: '放置火鸡（黄金·微光 120）', completed: 1, costs: [], rewards: [] });
+    recordRanchOperation({ action: 'recallDecor', label: '收回火鸡（黄金·微光 120）', completed: 1, costs: [], rewards: [] });
+    recordRanchOperation({ action: 'research', label: '培育闪耀火鸡幼崽（获得闪耀火鸡 ×1）', completed: 1, costs: [], rewards: [] });
+    recordRanchOperation({ action: 'useItem', label: '使用闪耀礼包 ×1', completed: 1, costs: [], rewards: [] });
+    recordRanchOperation({ action: 'activateFacility', label: '解锁动物培育所', completed: 1, costs: [], rewards: [] });
+    recordRanchOperation({ action: 'cleanFriend', label: '清理好友牧场', completed: 1, costs: [], rewards: [] });
+
+    const result = readRanchLedger(ACCOUNT, { days: 1 });
+    const labels = Object.fromEntries(result.summary.actions.map(a => [a.key, a.label]));
+    assert.equal(labels.claimDecorReward, '闪耀礼包');
+    assert.equal(labels.claimIllustrated, '图鉴');
+    assert.equal(labels.placeDecor, '放置装扮');
+    assert.equal(labels.recallDecor, '收回装扮');
+    assert.equal(labels.research, '培育');
+    assert.equal(labels.useItem, '使用道具');
+    assert.equal(labels.activateFacility, '解锁培育所');
+    assert.equal(labels.cleanFriend, '帮清理');
+    // 每一条明细的 actionLabel 都不能是英文动作键本身
+    for (const entry of result.entries) {
+        assert.notEqual(entry.actionLabel, entry.action, `${entry.action} 的短名漏了中文`);
+        assert.match(entry.actionLabel, /[\u4e00-\u9fa5]/, `${entry.action} 的短名应为中文`);
+    }
+    // 具体内容仍保留在 label 里，不被短名覆盖
+    assert.ok(result.entries.some(e => e.label === '领取火鸡的闪耀礼包'));
+});
+
+test('牧场每个动作在流水里都有中文短名（与 contract 的动作白名单对齐）', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../src/services/ranch/contract.ts'), 'utf8');
+    const actions = [...source.match(/const ACTIONS = \[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
+    // 逐个写入并查 actionLabel：只要漏了一个，该动作就会露出英文键
+    for (const action of actions) {
+        reset();
+        recordRanchOperation({ action, label: `测试 ${action}`, completed: 1, costs: [], rewards: [] });
+        const entry = readRanchLedger(ACCOUNT, { days: 1 }).entries[0];
+        assert.notEqual(entry.actionLabel, action, `动作 ${action} 缺少中文短名`);
+        assert.match(entry.actionLabel, /[\u4e00-\u9fa5]/, `动作 ${action} 的短名应为中文`);
+    }
+});

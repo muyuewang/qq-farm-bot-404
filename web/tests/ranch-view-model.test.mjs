@@ -13,6 +13,7 @@ import {
   buildRanchExecuteBody,
   describeOperateResult,
   describeQuote,
+  discountLabel,
   friendGrassLimit,
   friendGrassRoom,
   grassRoom,
@@ -719,4 +720,69 @@ test('牧场装扮面板提供闪耀礼包领取与收回入口，报价弹窗�
   assert.match(decor, /收回/)
   const dialog = readFileSync(resolve(here, '../../web/src/components/ranch/RanchQuoteDialog.vue'), 'utf8')
   assert.match(dialog, /handle\?\.quote\?\.message/)
+})
+
+test('仓鼠集市折扣：松果换化肥按原价与折后价算几折，未打折的商品不标折扣', () => {
+  // 截图实测的原价：松果 750 / 2850 / 5400 换 1/4/8 小时有机化肥；便便 3 / 12、金券 750 / 40000 都不打折。
+  // mapMarketState 读 state.market.goods（后端 market() DTO）。
+  const state = mapRanchState(baseState({
+    market: {
+      opened: true,
+      present: true,
+      periodDay: '1',
+      roundIndex: '1',
+      shelves: [
+        { id: 1, name: '便便特惠', sort: 1 },
+        { id: 3, name: '农场精选', sort: 3 },
+        { id: 4, name: '农场好物', sort: 4 },
+      ],
+      goods: [
+        // 农场精选 · 松果换 4 小时：原价 2850，折后 750（服务端下发了更低的 discount_price）
+        { id: '9003', shelfId: 3, slot: 0, reward: { id: 80012, name: '有机化肥(4小时)', count: '1' }, price: { id: 1008, count: '750', name: '松果' }, balance: '100000', remaining: 2, requiredLevel: 5, available: true, discounted: true, originalPrice: { id: 1008, count: '2850', name: '松果' }, discountEndTime: 0 },
+        // 便便特惠 · 4 小时：服务端没打折，不打折标记也不应出现
+        { id: '9001', shelfId: 1, slot: 0, reward: { id: 80012, name: '有机化肥(4小时)', count: '1' }, price: { id: 7002, count: '12', name: '便便' }, balance: '100', remaining: 1, requiredLevel: 5, available: true, discounted: false, originalPrice: { id: 7002, count: '12', name: '便便' }, discountEndTime: 0 },
+        // 旧后端：完全没有折扣字段
+        { id: '9002', shelfId: 1, slot: 1, reward: { id: 80011, name: '有机化肥(1小时)', count: '1' }, price: { id: 7002, count: '3', name: '便便' }, balance: '100', remaining: 1, requiredLevel: 5, available: true },
+        // 农场好物 · 金券：不打折
+        { id: '9004', shelfId: 4, slot: 0, reward: { id: 1007, count: '40000', name: '金券' }, price: { id: 1008, count: '80', name: '松果' }, balance: '100000', remaining: 0, requiredLevel: 5, available: false, discounted: false, originalPrice: { id: 1008, count: '80', name: '松果' }, discountEndTime: 0 },
+      ],
+    },
+  }))
+  const [p1, p2, p3, p4] = state.market.goods
+  // 4 小时：2850 → 750 是 2.6 折（750/2850×10=2.63）
+  assert.equal(p1.discounted, true)
+  assert.equal(p1.price.count, '750')
+  assert.equal(p1.originalPrice.count, '2850')
+  assert.equal(p1.discountText, '2.6折')
+  // 不打折的：价格就是原价，没有折扣文案、不划原价
+  assert.equal(p2.discounted, false)
+  assert.equal(p2.price.count, '12')
+  assert.equal(p2.originalPrice, null)
+  assert.equal(p2.discountText, '')
+  assert.equal(p3.discounted, false)
+  assert.equal(p3.price.count, '3')
+  assert.equal(p3.originalPrice, null)
+  assert.equal(p3.discounted, false, '金券商品不打折')
+  assert.equal(p4.originalPrice, null)
+})
+
+test('discountLabel：几折只由原价与折后价算出，边界不伪造折扣', () => {
+  // 实测三档：2850→750 等
+  assert.equal(discountLabel('2850', '750'), '2.6折')
+  assert.equal(discountLabel('5400', '2700'), '5折')
+  assert.equal(discountLabel('750', '600'), '8折')
+  assert.equal(discountLabel('5400', '3900'), '7.2折')
+  // 便宜到四舍五入后不足 0.1 折的极端值：不硬凑成「0.1折」，返回空串（界面不标折扣徽标，但价格仍按折后价）
+  assert.equal(discountLabel('10000', '1'), '')
+  // 相等 / 折后更贵 / 非法值：返回空串，不标折扣
+  assert.equal(discountLabel('750', '750'), '')
+  assert.equal(discountLabel('750', '800'), '')
+  assert.equal(discountLabel('0', '1'), '')
+  assert.equal(discountLabel('abc', '1'), '')
+  assert.equal(discountLabel('750', '0'), '')
+  // 前端只在 discounted 为真且算得出折扣文案时才显示划线价与折扣徽标
+  const market = readFileSync(resolve(here, '../../web/src/components/ranch/RanchMarketPanel.vue'), 'utf8')
+  assert.match(market, /good\.discounted && good\.originalPrice/)
+  assert.match(market, /good\.discountText/)
+  assert.match(market, /line-through/)
 })
