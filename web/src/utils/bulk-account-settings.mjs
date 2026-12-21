@@ -28,7 +28,7 @@ const automationKeys = [
   'friend_steal',
   'ranch_enabled', 'ranch_own_enabled', 'ranch_friend_enabled', 'ranch_reward_enabled',
   'ranch_harvest', 'ranch_produce', 'ranch_buy', 'ranch_activate_shed', 'ranch_upgrade',
-  'ranch_sell', 'ranch_market_organic', 'ranch_market_organic_poop', 'ranch_market_organic_pinecone',
+  'ranch_sell', 'ranch_market_organic', 'ranch_market_organic_poop', 'ranch_market_organic_pinecone', 'ranch_market_discount_pinecone',
   'ranch_grass', 'ranch_grass_buy', 'ranch_grass_threshold_percent', 'ranch_fill_cans',
   'ranch_feed_normal', 'ranch_feed_normal_stage', 'ranch_feed_organic', 'ranch_feed_organic_stage',
   'ranch_clean', 'ranch_stroke', 'ranch_lab_auto', 'ranch_decor_place', 'ranch_decor_gift', 'ranch_friend_steal', 'ranch_friend_produce',

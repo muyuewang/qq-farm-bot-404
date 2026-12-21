@@ -1486,6 +1486,7 @@ export const RANCH_AUTOMATION_SWITCHES: ReadonlyArray<{ key: string, label: stri
   // 两种货币拆成独立开关：便便与松果的库存往往一多一少，合在一个开关里容易误兑掉稀缺的那种。
   { key: 'ranch_market_organic_poop', label: '集市便便兑换化肥', desc: '用便便在仓鼠集市兑换有机化肥，优先换 4 小时档，其次 1 小时档；便便到账也会唤醒检查', group: 'own' },
   { key: 'ranch_market_organic_pinecone', label: '集市松果兑换化肥', desc: '用松果在仓鼠集市兑换有机化肥，优先换 8 小时档，其次 4 小时、1 小时档；松果到账也会唤醒检查', group: 'own' },
+  { key: 'ranch_market_discount_pinecone', label: '集市只买折扣松果化肥', desc: '只在仓鼠集市松果换化肥打折时买（折后价低于原价且在折扣期内），优先 8 小时档，其次 4 小时、1 小时档；原价、便便、金券一律不买。与「集市松果兑换化肥」互不替代，想只买折扣就只开这一项', group: 'own' },
   { key: 'ranch_grass', label: '自动补充牧草', desc: '牧草机容量不满时用背包牧草补满', group: 'own' },
   { key: 'ranch_grass_buy', label: '自动购买牧草', desc: '背包牧草不足时先在商店购买，需同时开启补充牧草', group: 'own' },
   { key: 'ranch_fill_cans', label: '自动补充罐头桶', desc: '使用背包罐头为罐头桶增加时长', group: 'own' },
@@ -1530,6 +1531,7 @@ export const RANCH_AUTOMATION_DEFAULTS = {
   ranch_market_organic: false,
   ranch_market_organic_poop: false,
   ranch_market_organic_pinecone: false,
+  ranch_market_discount_pinecone: false,
   ranch_grass: false,
   ranch_grass_buy: false,
   // 与后端 ranch_grass_threshold_percent 默认值一致；牧草机余量不超过该百分比就自动补满。
