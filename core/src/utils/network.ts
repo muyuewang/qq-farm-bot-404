@@ -61,6 +61,14 @@ interface ConnectionContext {
     heartbeat?: { attempts: number; replies: number; failures: number };
 }
 
+/** 业务动作在发请求时声明的流水归因，见 currency-ledger.ts。 */
+interface LedgerAttributionHint {
+    key: string;
+    label: string;
+    summary?: string;
+    method?: string;
+}
+
 interface SendMsgOptions {
     beforeSend?: () => Error | null;
     onSent?: () => void;
@@ -72,6 +80,8 @@ interface SendMsgOptions {
     requestClass?: RequestClass;
     criticalLane?: CriticalLane;
     expectReply?: boolean;
+    /** 显式归因：货币流水优先使用它，不再只靠方法名前缀猜测。 */
+    ledgerAttribution?: LedgerAttributionHint;
 }
 
 interface PendingRequest {
@@ -82,6 +92,7 @@ interface PendingRequest {
     startedMono?: number;
     requestClass: RequestClass;
     criticalLane?: CriticalLane;
+    ledgerAttribution?: LedgerAttributionHint;
 }
 
 interface QueuedRequest {
@@ -102,6 +113,7 @@ interface QueuedRequest {
     criticalLane?: CriticalLane;
     enqueuedAt: number;
     expectReply: boolean;
+    ledgerAttribution?: LedgerAttributionHint;
 }
 
 class GatewayError extends Error {
@@ -280,11 +292,13 @@ function drainRequestQueue(): void {
                 else settleQueuedRequest(request, undefined, { body: body!, meta });
                 drainRequestQueue();
             },
+            ledgerAttribution: request.ledgerAttribution,
         } : undefined;
         sendMsg(request.context, request.serviceName, request.methodName, request.bodyBytes, pending, request).then((sent) => {
             if (sent) {
                 trafficMeter.recordOutbound(request.requestClass, request.methodName);
                 if (!request.expectReply) {
+                    rememberNoReplyRequest(request);
                     settleQueuedRequest(request, undefined, { body: Buffer.alloc(0), meta: {} });
                     drainRequestQueue();
                 }
@@ -557,6 +571,7 @@ function sendMsgAsync(serviceName: string, methodName: string, bodyBytes: Buffer
             expectReply,
             beforeSend: options.beforeSend,
             onSent: options.onSent,
+            ledgerAttribution: options.ledgerAttribution,
         };
         requestQueue.push(request);
         networkScheduler.setTimeoutTask(request.timeoutKey, timeoutMs, () => {
@@ -586,21 +601,56 @@ function sendMsgAsync(serviceName: string, methodName: string, bodyBytes: Buffer
     });
 }
 
-async function sendMsgNoReply(serviceName: string, methodName: string, bodyBytes: Buffer): Promise<void> {
+async function sendMsgNoReply(
+    serviceName: string,
+    methodName: string,
+    bodyBytes: Buffer,
+    options: { ledgerAttribution?: LedgerAttributionHint } = {},
+): Promise<void> {
     // 即使调用方不需要回包，也必须经过同一调度器，不能绕过心跳/ACE保护和并发上限。
     // 不写死班次，交给环境班次判定：后台任务发的通知不该被当成前台流量。
-    await sendMsgAsync(serviceName, methodName, bodyBytes, { expectReply: false });
+    await sendMsgAsync(serviceName, methodName, bodyBytes, {
+        expectReply: false,
+        ledgerAttribution: options.ledgerAttribution,
+    });
 }
 
 // ============ 货币流水 ============
 // 推送不带变动原因，按推送到达时网关上的请求推断：仍在等回包的请求优先，其次是刚完成的请求。
-const recentCompletedRequests: Array<{ serviceName: string; methodName: string; at: number }> = [];
+// 显式归因跟着请求走；无回包请求（expectReply=false）没有 PendingRequest，发送成功时也要留下时间戳。
+interface RecentRequestTrace {
+    serviceName: string;
+    methodName: string;
+    at: number;
+    ledgerAttribution?: LedgerAttributionHint;
+}
+const recentCompletedRequests: RecentRequestTrace[] = [];
 const MAX_RECENT_COMPLETED_REQUESTS = 16;
+
+function rememberRecentRequest(trace: RecentRequestTrace): void {
+    if (!trace.methodName) return;
+    recentCompletedRequests.push(trace);
+    if (recentCompletedRequests.length > MAX_RECENT_COMPLETED_REQUESTS) recentCompletedRequests.shift();
+}
 
 function rememberCompletedRequest(pending: PendingRequest): void {
     if (!pending.methodName) return;
-    recentCompletedRequests.push({ serviceName: pending.serviceName || '', methodName: pending.methodName, at: performance.now() });
-    if (recentCompletedRequests.length > MAX_RECENT_COMPLETED_REQUESTS) recentCompletedRequests.shift();
+    rememberRecentRequest({
+        serviceName: pending.serviceName || '',
+        methodName: pending.methodName,
+        at: performance.now(),
+        ledgerAttribution: pending.ledgerAttribution,
+    });
+}
+
+function rememberNoReplyRequest(request: QueuedRequest): void {
+    if (!request.methodName) return;
+    rememberRecentRequest({
+        serviceName: request.serviceName || '',
+        methodName: request.methodName,
+        at: performance.now(),
+        ledgerAttribution: request.ledgerAttribution,
+    });
 }
 
 function currentLedgerAttribution(): any {
@@ -608,6 +658,7 @@ function currentLedgerAttribution(): any {
         serviceName: item.serviceName || '',
         methodName: item.methodName || '',
         at: item.startedMono ?? 0,
+        ledgerAttribution: item.ledgerAttribution,
     }));
     return currencyLedger.pickAttribution(pending, recentCompletedRequests, performance.now());
 }

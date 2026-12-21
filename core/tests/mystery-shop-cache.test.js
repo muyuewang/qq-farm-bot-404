@@ -95,3 +95,82 @@ test('并发读取只发一次协议请求', async () => {
         restore();
     }
 });
+
+function loadCommerceWithActiveMysteryOffer() {
+    const servicePath = require.resolve('../dist/services/mystery-shop');
+    const cached = require.cache[servicePath];
+    const calls = { active: 0, buys: [] };
+    const npc = {
+        npc_id: 7001,
+        reward_item_id: 21353,
+        reward_count: 2,
+        currency_item_id: 1001,
+        price: 5000,
+        original_price: 6000,
+        discount_percent: 83,
+    };
+    require.cache[servicePath] = {
+        id: servicePath,
+        filename: servicePath,
+        loaded: true,
+        exports: {
+            getActiveNPC: async () => {
+                calls.active += 1;
+                if (calls.active === 1) {
+                    return { is_active: true, active_time: 1, expire_time: 2, npc };
+                }
+                return { is_active: false };
+            },
+            buy: async (...args) => {
+                calls.buys.push(args);
+            },
+        },
+    };
+    delete require.cache[require.resolve('../dist/services/commerce')];
+    const commerce = require('../dist/services/commerce');
+    commerce.resetMysteryShopCacheForTest();
+    return {
+        commerce,
+        calls,
+        restore() {
+            if (cached) require.cache[servicePath] = cached;
+            else delete require.cache[servicePath];
+            delete require.cache[require.resolve('../dist/services/commerce')];
+        },
+    };
+}
+
+test('神秘商人购买带显式流水归因：自动与手工来源前缀区分', async () => {
+    const { runWithLedgerSource } = require('../dist/utils/request-context');
+    for (const scenario of [
+        {
+            source: '神秘商人自动',
+            expected: {
+                key: 'mystery_shop.auto.buy:21353',
+                label: '神秘商人自动 已购买「紫薇种子」×2（金币 10000）',
+                summary: '神秘商人自动 购买「紫薇种子」',
+                method: 'MysteryShopService.Buy',
+            },
+        },
+        {
+            source: '',
+            expected: {
+                key: 'mystery_shop.manual.buy:21353',
+                label: '神秘商人 已购买「紫薇种子」×2（金币 10000）',
+                summary: '神秘商人 购买「紫薇种子」',
+                method: 'MysteryShopService.Buy',
+            },
+        },
+    ]) {
+        const h = loadCommerceWithActiveMysteryOffer();
+        try {
+            const run = () => h.commerce.purchaseMysteryOffer(7001);
+            await (scenario.source ? runWithLedgerSource(scenario.source, run) : run());
+            assert.equal(h.calls.buys.length, 1);
+            assert.equal(h.calls.buys[0][0], 7001);
+            assert.deepEqual(h.calls.buys[0][1], scenario.expected);
+        } finally {
+            h.restore();
+        }
+    }
+});

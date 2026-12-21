@@ -3,21 +3,7 @@ import { computed, ref } from 'vue'
 import api from '@/api'
 
 /** 场景装扮槽位名：后端只给 slot_type 数字，中文名在客户端映射，避免每次请求都带文案。 */
-export const SKIN_SLOT_LABELS: Record<number, string> = {
-  1: '小屋外观',
-  2: '田地',
-  3: '木牌',
-  4: '仓库',
-  5: '街道',
-  6: '栅栏',
-  7: '背景',
-  8: '宠物窝',
-  9: '农场车',
-}
-
-export function skinSlotLabel(slotType: number) {
-  return SKIN_SLOT_LABELS[slotType] || `槽位 ${slotType}`
-}
+export { SKIN_SLOT_LABELS, skinSlotLabel } from '@/utils/skin-slot'
 
 export interface SkinOwnedDto {
   skinId: number

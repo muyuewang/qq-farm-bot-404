@@ -19,6 +19,7 @@
 export {};
 
 const { TRAVEL_ACTIVITY_BEGIN_SEC, TRAVEL_ACTIVITY_END_SEC, isTravelActivityActive } = require('../config/travel-activity-window');
+const { runWithLedgerSource } = require('../utils/request-context');
 
 const TRAVEL_CHECK_INTERVAL_MS = 10 * 60 * 1000;
 /** 与节令 19 / 神秘商人 37 / 稀有商店 7 分钟的相位错开。 */
@@ -852,7 +853,8 @@ async function runTravelTick(scheduler: any, isReady: () => boolean): Promise<vo
     await runExclusiveAutomationTask('travel', async () => {
         if (!isReady()) return;
         try {
-            await travelAutomation(getAutomation() || {});
+            // 本次自动化发出的购买/领奖请求带上来源前缀，货币流水归因显示「宠物旅行自动」。
+            await runWithLedgerSource('宠物旅行自动', () => travelAutomation(getAutomation() || {}));
         } catch (error: any) {
             log('活动', `宠物旅行自动化本轮异常: ${error?.message || error}`, {
                 module: 'activity', event: '宠物旅行自动', result: 'error',

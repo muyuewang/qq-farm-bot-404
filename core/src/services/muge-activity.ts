@@ -7,6 +7,7 @@ const { types } = require('../utils/proto');
 const { getServerTimeSec, toNum } = require('../utils/utils');
 const { getItemById, getItemImageById } = require('../config/gameConfig');
 const { util } = require('protobufjs');
+const { buildLedgerAttribution } = require('../utils/ledger-attribution');
 
 const GROUP_ID = '2026111700';
 const IDS = { celebration: '2026111702', friends: '2026111703', handbook: '2026111704', personality: '2026111705' };
@@ -105,7 +106,27 @@ async function perform(action: string, input: any) {
         }
     }
     const body = types.MugeOperateRequest.encode({ id: operation.id, cmd: operation.cmd, [operation.field]: params }).finish();
-    const response = await sendMsgAsync('gamepb.activitypb.ActivityService', 'Operate', body);
+    const actionMeta: Record<string, { detail: string; summaryAction: string }> = {
+        claimCelebration: { detail: '已领取全服进度奖励', summaryAction: '领取全服进度奖励' },
+        claimFriends: { detail: '已领取好友邀请奖励', summaryAction: '领取好友邀请奖励' },
+        claimTask: { detail: '已领取手册任务奖励', summaryAction: '领取手册任务奖励' },
+        claimHandbook: { detail: '已领取手册档位奖励', summaryAction: '领取手册档位奖励' },
+        saveAnswers: { detail: '已保存人格测试答案', summaryAction: '保存人格测试答案' },
+        settle: { detail: '已完成人格测试', summaryAction: '完成人格测试' },
+        claimShare: { detail: '已领取人格测试分享奖励', summaryAction: '领取人格测试分享奖励' },
+    };
+    const meta = actionMeta[action];
+    const response = await sendMsgAsync('gamepb.activitypb.ActivityService', 'Operate', body, meta
+        ? {
+            ledgerAttribution: buildLedgerAttribution({
+                domain: 'muge',
+                defaultSource: '牧歌初启',
+                action: action.replace(/[A-Z]/g, ch => `_${ch.toLowerCase()}`),
+                detail: meta.detail,
+                summaryAction: meta.summaryAction,
+            }),
+        }
+        : undefined);
     const reply = types.MugeOperateReply.decode(response.body);
     if (String(reply.id) !== operation.id || toNum(reply.cmd) !== operation.cmd || !reply[operation.field] || String(reply.activity?.head?.id) !== operation.id) {
         fail('MUGE_RESULT_UNKNOWN', '操作回包未能确认，请刷新核对，勿重复提交');

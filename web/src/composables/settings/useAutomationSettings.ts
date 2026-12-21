@@ -85,7 +85,7 @@ const defaultAutomation = {
   mystery_shop_allow_gold_bean: false,
   rare_shop_auto_refresh: false,
   rare_shop_allow_gold: true,
-  rare_shop_allow_diamond: false,
+  rare_shop_only_locked_mutant_illustrated: false,
   rare_shop_purchase_notify: false,
   // 好友互动自动化默认关闭；开启后也只对勾选的好友放道具。
   close_friend_auto_enabled: false,

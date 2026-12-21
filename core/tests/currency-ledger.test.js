@@ -12,6 +12,7 @@ process.env.FARM_DATA_DIR = tmpDir;
 
 const {
     ATTRIBUTION_LOGIN_SYNC,
+    ATTRIBUTION_UNKNOWN_METHOD,
     accountKey,
     dateKeyOf,
     describeMethod,
@@ -233,8 +234,17 @@ test('未登记的写方法给中文兜底，不再显示英文接口名', () =>
     // 已登记的方法仍然使用精确名称
     assert.equal(describeMethod('gamepb.illustratedpb.IllustratedService', 'ClaimAllRewardsV2').label, '图鉴奖励');
     assert.equal(describeMethod('gamepb.collectionpb.CollectionService', 'UpgradeCollection').label, '藏品升星');
-    // 连服务名都没映射的未知服务退回统一兜底
-    assert.equal(describeMethod('gamepb.unknownpb.UnknownService', 'DoSomething').label, '其他变动（未匹配到对应请求）');
+    // 连服务名都没映射的未知服务退回统一的「未登记」兜底，不再声称没匹配到请求
+    assert.equal(describeMethod('gamepb.unknownpb.UnknownService', 'DoSomething').label, ATTRIBUTION_UNKNOWN_METHOD.label);
+    assert.equal(ATTRIBUTION_UNKNOWN_METHOD.label, '其他变动（未登记的请求）');
+    // 稀有商店购买是明确的写方法，不能被只读兜底吞掉
+    assert.deepEqual(describeMethod('gamepb.shoppb.ShopService', 'RefreshShopBuy'), {
+        key: 'ShopService.RefreshShopBuy', label: '稀有商店购买', method: 'ShopService.RefreshShopBuy',
+    });
+    // TravelService 已登记服务名：已知写方法给精确文案，未知方法给「宠物旅行操作」而不是英文
+    assert.equal(describeMethod('gamepb.travelpb.TravelService', 'BuyGoods').label, '购买行囊食物');
+    assert.equal(describeMethod('gamepb.travelpb.TravelService', 'ClaimLetter').label, '领取宠物来信');
+    assert.equal(describeMethod('gamepb.travelpb.TravelService', 'UnknownWrite').label, '宠物旅行操作');
 });
 
 test('只读与心跳判定覆盖 Issue 列出的接口', () => {
@@ -245,6 +255,150 @@ test('只读与心跳判定覆盖 Issue 列出的接口', () => {
     for (const method of ['Harvest', 'BuyGoods', 'Purchase', 'ClaimCollectionReward', 'RedeemGiftCode']) {
         assert.equal(isNonMonetaryMethod(method), false, `${method} 是写操作，应参与归因`);
     }
+    // Refresh* 不能再按前缀一刀切：花钱购买是写操作，真正的只读刷新逐个登记
+    assert.equal(isNonMonetaryMethod('RefreshShopBuy', 'gamepb.shoppb.ShopService'), false);
+    assert.equal(isNonMonetaryMethod('RefreshShopInfo', 'gamepb.shoppb.ShopService'), true);
+    assert.equal(isNonMonetaryMethod('RefreshVipInfo', 'gamepb.qqvippb.QQVipService'), true);
+});
+
+test('推断原因：RefreshShopBuy 在途或刚完成时应归到稀有商店购买', () => {
+    const pending = [{ serviceName: 'gamepb.shoppb.ShopService', methodName: 'RefreshShopBuy', at: 1000 }];
+    const fromPending = pickAttribution(pending, [], 1100);
+    assert.equal(fromPending.key, 'ShopService.RefreshShopBuy');
+    assert.equal(fromPending.label, '稀有商店购买');
+    assert.equal(fromPending.method, 'ShopService.RefreshShopBuy');
+
+    const recent = [{ serviceName: 'gamepb.shoppb.ShopService', methodName: 'RefreshShopBuy', at: 1000 }];
+    assert.equal(pickAttribution([], recent, 2500).key, 'ShopService.RefreshShopBuy');
+    assert.equal(pickAttribution([], recent, 3100).key, 'server_push');
+});
+
+test('显式归因：在途优先于最近完成，且压过其他写请求的启发式推断', () => {
+    const hint = {
+        key: 'travel.auto.buy_food:8010011',
+        label: '宠物旅行自动 已购买「宠物香肠」×1（金币 10000）',
+        summary: '宠物旅行自动 购买「宠物香肠」',
+    };
+    const pending = [
+        { serviceName: 'gamepb.plantpb.PlantService', methodName: 'Harvest', at: 1500 },
+        { serviceName: 'gamepb.travelpb.TravelService', methodName: 'BuyGoods', at: 1000, ledgerAttribution: hint },
+    ];
+    const chosen = pickAttribution(pending, [], 1600);
+    assert.equal(chosen.key, hint.key);
+    assert.equal(chosen.label, hint.label);
+    assert.equal(chosen.summary, hint.summary);
+    assert.equal(chosen.method, 'TravelService.BuyGoods', '显式归因缺 method 时用实际请求补齐');
+    assert.deepEqual(chosen.candidates, ['PlantService.Harvest']);
+
+    // 2 秒内刚完成的显式归因，也优先于在途的普通写请求
+    const recent = [
+        { serviceName: 'gamepb.travelpb.TravelService', methodName: 'BuyGoods', at: 1000, ledgerAttribution: hint },
+    ];
+    const fromRecent = pickAttribution(
+        [{ serviceName: 'gamepb.plantpb.PlantService', methodName: 'Harvest', at: 1800 }],
+        recent,
+        2600,
+    );
+    assert.equal(fromRecent.key, hint.key);
+    assert.equal(fromRecent.label, hint.label);
+    // 超过 2 秒的最近显式归因失效，回退到在途写请求
+    assert.equal(pickAttribution(
+        [{ serviceName: 'gamepb.plantpb.PlantService', methodName: 'Harvest', at: 1800 }],
+        recent,
+        3600,
+    ).key, 'PlantService.Harvest');
+});
+
+test('无回包请求的显式归因：最近记录里仍能被选中', () => {
+    const hint = {
+        key: 'mystery_shop.auto.buy:2001',
+        label: '神秘商人自动 已购买「测试道具」×1（金币 5000）',
+        summary: '神秘商人自动 购买「测试道具」',
+        method: 'MysteryShopService.Buy',
+    };
+    const recent = [
+        { serviceName: 'gamepb.mysteryshoppb.MysteryShopService', methodName: 'Buy', at: 1000, ledgerAttribution: hint },
+    ];
+    const chosen = pickAttribution([], recent, 1200);
+    assert.equal(chosen.key, hint.key);
+    assert.equal(chosen.label, hint.label);
+    assert.equal(chosen.summary, hint.summary);
+    assert.equal(chosen.method, 'MysteryShopService.Buy');
+});
+
+test('显式归因写账：明细保留完整文案，汇总按动作+商品分行且用汇总组名', () => {
+    reset();
+    const now = Date.now();
+    observeBalance(ACCOUNT, 'gold', 500000, null, now);
+    const sausage1 = {
+        key: 'travel.auto.buy_food:8010011',
+        label: '宠物旅行自动 已购买「宠物香肠」×1（金币 10000）',
+        summary: '宠物旅行自动 购买「宠物香肠」',
+        method: 'TravelService.BuyGoods',
+    };
+    const sausage2 = { ...sausage1, label: '宠物旅行自动 已购买「宠物香肠」×2（金币 20000）' };
+    const tofu = {
+        key: 'travel.auto.buy_food:8010014',
+        label: '宠物旅行自动 已购买「麻婆豆腐」×1（钻石 20）',
+        summary: '宠物旅行自动 购买「麻婆豆腐」',
+        method: 'TravelService.BuyGoods',
+    };
+    observeBalance(ACCOUNT, 'gold', 490000, sausage1, now);
+    observeBalance(ACCOUNT, 'gold', 470000, sausage2, now);
+    observeBalance(ACCOUNT, 'gold', 469000, {
+        key: 'travel.auto.claim_letter',
+        label: '宠物旅行自动 已领取宠物来信奖励',
+        summary: '宠物旅行自动 领取宠物来信奖励',
+        method: 'TravelService.ClaimLetter',
+    }, now);
+
+    const { entries, summary } = readLedger(ACCOUNT, { now });
+    assert.equal(entries[0].reason, '宠物旅行自动 已领取宠物来信奖励');
+    assert.equal(entries[1].reason, '宠物旅行自动 已购买「宠物香肠」×2（金币 20000）');
+    assert.equal(entries[1].summaryLabel, '宠物旅行自动 购买「宠物香肠」');
+    assert.equal(entries[2].reason, '宠物旅行自动 已购买「宠物香肠」×1（金币 10000）');
+    assert.equal(entries[2].method, 'TravelService.BuyGoods');
+
+    const reasons = summary.gold.reasons;
+    const sausageRow = reasons.find(row => row.reasonKey === 'travel.auto.buy_food:8010011');
+    assert.ok(sausageRow);
+    assert.equal(sausageRow.reason, '宠物旅行自动 购买「宠物香肠」');
+    assert.equal(sausageRow.count, 2);
+    assert.equal(sausageRow.expense, 30000);
+    assert.ok(reasons.some(row => row.reasonKey === 'travel.auto.claim_letter'));
+
+    // 同方法的另一种食物必须单独成行，而不是合并进「宠物香肠」
+    observeBalance(ACCOUNT, 'diamond', 100, null, now);
+    observeBalance(ACCOUNT, 'diamond', 80, tofu, now);
+    const diamondRow = readLedger(ACCOUNT, { now, currency: 'diamond' }).summary.diamond.reasons[0];
+    assert.equal(diamondRow.reasonKey, 'travel.auto.buy_food:8010014');
+    assert.equal(diamondRow.reason, '宠物旅行自动 购买「麻婆豆腐」');
+});
+
+test('历史 TravelService 兜底条目重解析为通用文案，其他服务旧兜底不动', () => {
+    reset();
+    const now = Date.now();
+    const legacyFallback = method => ({
+        key: method,
+        label: '其他变动（未匹配到对应请求）',
+        method,
+    });
+    observeBalance(ACCOUNT, 'gold', 1000, null, now);
+    observeBalance(ACCOUNT, 'gold', 900, legacyFallback('TravelService.BuyGoods'), now + 1);
+    observeBalance(ACCOUNT, 'gold', 800, legacyFallback('TravelService.ClaimLetter'), now + 2);
+    const other = {
+        key: 'OtherService.Unknown',
+        label: '其他变动（未匹配到对应请求）',
+        method: 'OtherService.Unknown',
+    };
+    observeBalance(ACCOUNT, 'gold', 700, other, now + 3);
+
+    const { entries } = readLedger(ACCOUNT, { now: now + 10 });
+    assert.equal(entries[0].reason, '其他变动（未匹配到对应请求）', '其他服务的旧兜底不猜文案');
+    assert.equal(entries[1].reason, '领取宠物来信');
+    assert.equal(entries[1].reasonKey, 'TravelService.ClaimLetter');
+    assert.equal(entries[2].reason, '购买行囊食物');
+    assert.equal(entries[2].reasonKey, 'TravelService.BuyGoods');
 });
 
 test('历史流水里的裸英文方法名读取时换成中文', () => {

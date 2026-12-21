@@ -235,6 +235,12 @@ function createDataProvider(options: DataProviderOptions) {
         getPetInfo: (accountRef: string) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'getPetInfo')
         ),
+        getPetPurchaseOffers: (accountRef: string) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'getPetPurchaseOffers')
+        ),
+        purchasePet: (accountRef: string, dogId: unknown, goodsId: unknown, expectedPrice: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'purchasePet', dogId, goodsId, expectedPrice)
+        ),
         activateDog: (accountRef: string, dogId: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'activateDog', dogId)
         ),

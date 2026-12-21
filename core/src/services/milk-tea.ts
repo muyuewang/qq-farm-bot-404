@@ -7,6 +7,7 @@ const { types } = require('../utils/proto');
 const { sendMsgAsync } = require('../utils/network');
 const { getServerTimeSec, toNum } = require('../utils/utils');
 const { getItemById, getItemImageById } = require('../config/gameConfig');
+const { buildLedgerAttribution } = require('../utils/ledger-attribution');
 const warehouse = require('./warehouse');
 const { getDiamondBalance } = require('./pay');
 const { util } = require('protobufjs');
@@ -58,10 +59,11 @@ async function group() {
     if (String(result?.head?.activity_id) !== GROUP) fail('活动目录回包不匹配');
     return result.children || [];
 }
-async function rpc(action: string, params: any = {}) {
+async function rpc(action: string, params: any = {}, ledgerAttribution?: any) {
     const [cmd, field, id] = operations[action];
     const request = { activity_id: id, operate_type: cmd, [field]: params };
-    const reply = await sendMsgAsync(SERVICE, 'Operate', types.MilkTeaOperateRequest.encode(request).finish());
+    const reply = await sendMsgAsync(SERVICE, 'Operate', types.MilkTeaOperateRequest.encode(request).finish(),
+        ledgerAttribution ? { ledgerAttribution } : undefined);
     const decoded = types.MilkTeaOperateReply.decode(reply.body);
     if (String(decoded.activity_id) !== id || toNum(decoded.operate_type) !== cmd || !decoded[field]) {
         fail('操作回包不完整，请刷新确认结果，勿重复提交');
@@ -218,6 +220,10 @@ async function perform(action: string, input: any) {
     const phaseError = actionPhaseError(action, state);
     if (phaseError) fail(phaseError);
     let params: any = {};
+    let ledgerAction = action;
+    let ledgerDetail = '已执行奶茶活动操作';
+    let ledgerSummary = '奶茶活动操作';
+    let ledgerGoods: unknown;
     if (action === 'create' || action === 'rename') {
         const name = String(input.name || '').trim();
         const rule = config.MilkTeaActivityConfig[0];
@@ -225,16 +231,26 @@ async function perform(action: string, input: any) {
         if (action === 'create' && toNum(state.summary.shop_open_at) > 0) fail('店铺已经开业');
         if (action === 'rename' && toNum(state.summary.rename_cd_until_at) > getServerTimeSec()) fail('尚未到修改店名时间');
         params = { shop_name: name };
+        ledgerDetail = action === 'create' ? `已创建奶茶店铺「${name}」` : `已将奶茶店铺改名为「${name}」`;
+        ledgerSummary = action === 'create' ? '创建奶茶店铺' : '修改奶茶店铺名称';
     } else if (action === 'boost') {
         const count = integer(input.count, 1, 9999);
         if (state.shop.is_settling) fail('结算期不可加速');
         checkCost([{ id: toNum(state.shop.sales_item_id), count: 1 }], input.expectedCosts, state.balances, count);
         params = { count };
+        ledgerAction = 'boost';
+        ledgerDetail = '已加速奶茶店铺营业';
+        ledgerSummary = '加速营业';
     } else if (action === 'claim') {
         if (!state.shop.pending_rewards.some((v: any) => v.count > 0)) fail('暂无可领取收益');
+        ledgerAction = 'claim_income';
+        ledgerDetail = '已领取奶茶店铺收益';
+        ledgerSummary = '领取奶茶店铺收益';
     } else if (action === 'upgrade') {
         if (toNum(state.summary.level) !== integer(input.expectedLevel)) fail('店铺等级已变化，请刷新后重新确认');
         if (!state.summary.can_upgrade) fail('尚未达到店铺升级条件');
+        ledgerDetail = '已升级奶茶店铺';
+        ledgerSummary = '升级奶茶店铺';
     } else if (action === 'craft') {
         if (!Array.isArray(input.fruits) || !input.fruits.length || input.fruits.length > 200) fail('请选择制作材料');
         const ids = new Set<string>();
@@ -246,6 +262,8 @@ async function perform(action: string, input: any) {
             if (!fruit || fruit.locked || fruit.count !== integer(selected.count)) fail('果实数量或锁定状态已变化，请重新选择');
         }
         params = { fruit_uids: [...ids] };
+        ledgerDetail = '已制作奶茶';
+        ledgerSummary = '制作奶茶';
     } else if (action === 'hire') {
         const level = config.MilkTeaStoreLevelConfig.find(v => v.level === toNum(state.shop.level));
         const index = Array.from({ length: level?.employee_slot_count || 0 }, (_, slot) => slot)
@@ -257,19 +275,35 @@ async function perform(action: string, input: any) {
         if (state.settleStartTime - getServerTimeSec() < toNum(state.hire.min_remain_biz_sec)) fail('剩余营业时间不足');
         checkCost([{ id: 1041, count: toNum(state.hire.wage_total) }], input.expectedCosts, state.balances);
         params = { hires: [{ slot_index: index, duration_id: toNum(state.hire.duration_id), target_gid: target }] };
+        ledgerDetail = '已雇佣奶茶店铺员工';
+        ledgerSummary = '雇佣员工';
     } else if (action === 'exchange') {
         const goods = state.goods.find((v: any) => v.id === String(input.goodsId));
         const count = integer(input.count, 1, 9999);
         if (!goods?.available || (goods.remaining !== null && count > goods.remaining)) fail('商品条件或限购数量不满足');
         checkCost(goods.costs, input.expectedCosts, state.balances, count);
         params = { goods_id: goods.id, count };
+        const goodsName = String(goods.name || `商品 ${goods.id}`);
+        ledgerAction = 'exchange';
+        ledgerDetail = `已兑换「${goodsName}」×${count}`;
+        ledgerSummary = `兑换「${goodsName}」`;
+        ledgerGoods = goods.id;
     } else if (action === 'unlock') {
         if (state.fund.unlocked) fail('成长基金已解锁');
         checkCost(state.fund.costs, input.expectedCosts, state.balances);
+        ledgerAction = 'unlock_fund';
+        ledgerDetail = '已解锁成长基金';
+        ledgerSummary = '解锁成长基金';
     } else if (action === 'fundClaim') {
         if (!state.fund.unlocked || !state.fund.tiers.some((v: any) => v.state === 2)) fail('暂无可领取的成长基金奖励');
+        ledgerAction = 'claim_fund';
+        ledgerDetail = '已领取成长基金奖励';
+        ledgerSummary = '领取成长基金奖励';
     } else if (action === 'wages') {
         if (!(state.work.slips || []).some((v: any) => toNum(v.wage_status) === 1)) fail('暂无可领取工资');
+        ledgerAction = 'claim_wages';
+        ledgerDetail = '已领取兼职工资';
+        ledgerSummary = '领取兼职工资';
     } else if (action === 'interact') {
         const shift = state.work.my_shift;
         const kind = integer(input.interactionType, 1, 5);
@@ -277,13 +311,26 @@ async function perform(action: string, input: any) {
         if (String(input.expectedShiftId || '') !== String(shift.shift_id)) fail('班次已变化，请刷新后重新选择');
         if (!state.interactions.find((value: any) => value.interaction_id === kind)?.ready) fail('工作事项数据不完整，请刷新后重试');
         params = { target_gid: String(shift.employer.gid), interaction_type: kind };
+        ledgerDetail = '已与奶茶店雇主互动';
+        ledgerSummary = '与雇主互动';
     } else if (action === 'hireSetting') {
         if (typeof input.disabled !== 'boolean') fail('雇佣设置无效');
         params = { hire_disabled: input.disabled };
+        ledgerAction = 'hire_setting';
+        ledgerDetail = '已更新雇佣设置';
+        ledgerSummary = '更新雇佣设置';
     }
     const currentPhaseError = actionPhaseError(action, state);
     if (currentPhaseError) fail(currentPhaseError);
-    const reply = await rpc(action, params);
+    const ledgerAttribution = buildLedgerAttribution({
+        domain: 'milk_tea',
+        defaultSource: state.title || '奶茶热销中',
+        action: ledgerAction,
+        detail: ledgerDetail,
+        summaryAction: ledgerSummary,
+        goodsId: ledgerGoods,
+    });
+    const reply = await rpc(action, params, ledgerAttribution);
     const field = operations[action][1];
     const result = plain(types.MilkTeaOperateReply, { [field]: reply })[field];
     if (action === 'craft') {

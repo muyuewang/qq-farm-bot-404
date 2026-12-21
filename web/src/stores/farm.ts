@@ -76,31 +76,43 @@ export const useFarmStore = defineStore('farm', () => {
   }
 
   async function fetchLandsOnce(requestedId: string) {
-    const { data } = await api.get('/api/lands', {
-      headers: { 'x-account-id': requestedId },
-    })
-    if (!isCurrentAccount(requestedId))
-      return
-    if (data && data.ok) {
-      lands.value = data.data.lands || []
-      summary.value = data.data.summary || {}
-      weather.value = data.data.weather || null
-      // 已放置的互动道具数量有服务端上限（同种同时在场上限 1），页面要据此提示先清理。
-      socialEvents.value = Array.isArray(data.data.socialEvents) ? data.data.socialEvents : []
+    try {
+      const { data } = await api.get('/api/lands', {
+        headers: { 'x-account-id': requestedId },
+      })
+      if (!isCurrentAccount(requestedId))
+        return
+      if (data && data.ok) {
+        lands.value = data.data.lands || []
+        summary.value = data.data.summary || {}
+        weather.value = data.data.weather || null
+        // 已放置的互动道具数量有服务端上限（同种同时在场上限 1），页面要据此提示先清理。
+        socialEvents.value = Array.isArray(data.data.socialEvents) ? data.data.socialEvents : []
+      }
+    }
+    catch (error) {
+      // 账号刚启动时 Worker 可能尚未登录；保留现状，等待下一次连接就绪后的刷新。
+      console.error('获取农田详情失败', error)
     }
   }
 
   async function fetchSeeds(accountId: string) {
     if (!accountId)
       return
-    const requestedId = String(accountId)
-    const { data } = await api.get('/api/seeds', {
-      headers: { 'x-account-id': accountId },
-    })
-    if (!isCurrentAccount(requestedId))
-      return
-    if (data && data.ok)
-      seeds.value = data.data || []
+    try {
+      const requestedId = String(accountId)
+      const { data } = await api.get('/api/seeds', {
+        headers: { 'x-account-id': accountId },
+      })
+      if (!isCurrentAccount(requestedId))
+        return
+      if (data && data.ok)
+        seeds.value = data.data || []
+    }
+    catch (error) {
+      // 启动阶段读取种子失败不应冒泡成全局未处理异常；保留已有列表，稍后刷新即可恢复。
+      console.error('获取种子列表失败', error)
+    }
   }
 
   async function fetchDogSkillGiftStatus(accountId: string) {

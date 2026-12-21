@@ -5,6 +5,7 @@ const test = require('node:test');
 const protobuf = require('protobufjs');
 
 const { createTravelService } = require('../dist/services/activity-center/travel');
+const { runWithLedgerSource } = require('../dist/utils/request-context');
 
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/travel-capture.json'), 'utf8'));
 const hex = (value) => Buffer.from(String(value || ''), 'hex');
@@ -860,6 +861,45 @@ test('行囊购买：回包正常时仍解析获得的食物与消耗货币', as
     assert.equal(result.decodeFailed, false);
     assert.equal(result.gained[0].id, '8010011');
     assert.equal(result.cost[0].id, '1001');
+});
+
+test('行囊购买带显式流水归因：手工与自动化前缀、数量总价正确', async () => {
+    const types = await loadTypes();
+    const replyBytes = types.BuyGoodsReply.encode(types.BuyGoodsReply.fromObject({
+        get_items: [{ id: 8010011, count: 1 }],
+        cost_items: [{ id: 1001, count: 10000 }],
+    })).finish();
+
+    const manual = buildHarness(types, { BuyGoods: Buffer.from(replyBytes).toString('hex') });
+    await manual.service.buyTravelFood('acc', '30001', 1);
+    const manualAttr = manual.sent.find(row => row.method === 'BuyGoods').options.ledgerAttribution;
+    assert.deepEqual(manualAttr, {
+        key: 'travel.manual.buy_food:8010011',
+        label: '宠物旅行 已购买「宠物香肠」×1（金币 10000）',
+        summary: '宠物旅行 购买「宠物香肠」',
+        method: 'TravelService.BuyGoods',
+    });
+
+    const auto = buildHarness(types, { BuyGoods: Buffer.from(replyBytes).toString('hex') });
+    await runWithLedgerSource('宠物旅行自动', () => auto.service.buyTravelFood(undefined, '30001', 2));
+    const autoAttr = auto.sent.find(row => row.method === 'BuyGoods').options.ledgerAttribution;
+    assert.deepEqual(autoAttr, {
+        key: 'travel.auto.buy_food:8010011',
+        label: '宠物旅行自动 已购买「宠物香肠」×2（金币 20000）',
+        summary: '宠物旅行自动 购买「宠物香肠」',
+        method: 'TravelService.BuyGoods',
+    });
+});
+
+test('金豆来源的宠物来信领取也带显式归因，不再显示其他变动', async () => {
+    const types = await loadTypes();
+    const harness = buildHarness(types, { ...replies, ClaimLetter: '' });
+    await runWithLedgerSource('宠物旅行自动', () => harness.service.claimTravelLetter());
+    const attr = harness.sent.find(row => row.method === 'ClaimLetter').options.ledgerAttribution;
+    assert.equal(attr.key, 'travel.auto.claim_letter');
+    assert.equal(attr.label, '宠物旅行自动 已领取宠物来信奖励');
+    assert.equal(attr.summary, '宠物旅行自动 领取宠物来信奖励');
+    assert.equal(attr.method, 'TravelService.ClaimLetter');
 });
 
 test('玩具没库存时出发请求省略 toy 子消息', async () => {

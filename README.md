@@ -373,12 +373,16 @@ pnpm -C core exec tsx ../tools/audit-capture-compatibility.js <capture-dir>
 
 专题说明统一收录在 [`docs/`](docs/README.md)：
 
+- [稀有商店自动购买：设置入口与执行流程](docs/rare-shop-auto-purchase.md)
 - [工具脚本](docs/tools.md)
 - [网络并发模型](docs/network-concurrency.md)
 - [TSDK Node.js 运行约定](docs/tsdk-runtime.md)
+- [系统配置客户端版本显示不一致与默认版本升级修复](docs/system-config-client-version-fix.md)
+- [货币流水请求级显式归因与活动文案修复](docs/currency-ledger-attribution-fix.md)
 - [配置存储、迁移与缓存](docs/config-storage.md)
 - [好友牧场总开关持久化修复](docs/ranch-friend-master-persist-fix.md)
 - [2026-10-22 游戏版本与资源对齐](docs/game-update-20261022.md)
+- [扫码登录后启动窗口误报 500 修复](docs/login-startup-500-fix.md)
 - [雨落成诗活动协议与实现](docs/weather-activity.md)
 - [神秘商人、游戏商城与购买协议](docs/shop-protocols.md)
 - [好友宠物缓存与每日同步](docs/friend-pet-cache.md)

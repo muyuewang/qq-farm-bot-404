@@ -14,7 +14,7 @@ import { useRanchStore } from '@/stores/ranch'
 import { useFriendStore } from '@/stores/friend'
 import { isRanchActionActive, isRanchFeedStage, isRanchGroupOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_GIANT_BOOK_FALLBACK_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal, setRanchGroupEnabled } from '@/utils/ranch'
 
-type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'activity' | 'ranch'
+type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'rare_shop' | 'activity' | 'ranch'
 
 const props = defineProps<{
   currentAccountName: string | null
@@ -121,6 +121,7 @@ const moduleInfo: Record<ModuleKey, { title: string, description: string, icon: 
   friends: { title: '好友', description: '帮助、捣乱和好友申请', icon: 'i-carbon-user-multiple', image: '/game-config/module_icons/friends-friendship.png', tone: 'sky' },
   steal: { title: '偷菜', description: '偷菜对象、成熟后延迟与好友间隔', icon: 'i-carbon-crop-health', image: '/game-config/module_icons/steal.png', tone: 'lime' },
   merchant: { title: '神秘商人', description: '商品购买和货币范围', icon: 'i-carbon-store', image: '/game-config/module_icons/merchant.png', tone: 'orange' },
+  rare_shop: { title: '稀有商店', description: '自动购买稀有种子并看广告换架', icon: 'i-carbon-flash', image: '', tone: 'amber' },
   activity: { title: '日常与活动', description: '日常任务、活动奖励和活动道具', icon: 'i-carbon-events', image: '/game-config/module_icons/activity-task.png', tone: 'violet' },
   ranch: { title: '牧场', description: '栏舍养殖、牧草罐头、好友牧场与每日奖励', icon: 'i-carbon-wheat', image: '/game-config/module_icons/ranch.png', tone: 'lime' },
 }
@@ -228,6 +229,17 @@ function summaryTags(key: ModuleKey) {
       currencies.join('、') || '未选货币',
     ]
   }
+  if (key === 'rare_shop') {
+    const currencies = [
+      automation.value.automation.rare_shop_allow_gold !== false && '金币',
+    ].filter(Boolean)
+    return [
+      automation.value.automation.rare_shop_auto_refresh === true ? '自动刷新并购买' : '未开启自动购买',
+      automation.value.automation.rare_shop_only_locked_mutant_illustrated === true && '仅未解锁超变图鉴',
+      currencies.join('、') || '未选货币',
+      automation.value.automation.rare_shop_auto_refresh === true && automation.value.automation.rare_shop_purchase_notify === true && '消息推送',
+    ].filter(Boolean)
+  }
   if (key === 'ranch') {
     const paused = automation.value.automation.ranch_enabled !== true
     return [
@@ -267,6 +279,8 @@ function moduleEnabled(key: ModuleKey) {
     return automation.value.automation.friend && automation.value.automation.friend_steal
   if (key === 'merchant')
     return automation.value.automation.mystery_shop_auto_buy
+  if (key === 'rare_shop')
+    return automation.value.automation.rare_shop_auto_refresh === true
   if (key === 'ranch')
     return automation.value.automation.ranch_enabled === true
   return activityEnabledCount.value > 0 || automation.value.automation.pet_auto_feed || automation.value.automation.task
@@ -289,6 +303,9 @@ function setModuleEnabled(key: ModuleKey, enabled: boolean) {
   }
   else if (key === 'merchant') {
     automation.value.automation.mystery_shop_auto_buy = enabled
+  }
+  else if (key === 'rare_shop') {
+    automation.value.automation.rare_shop_auto_refresh = enabled
   }
   else if (key === 'ranch') {
     // 牧场总开关只负责暂停/恢复：不修改任何分组或子项开关，关闭后配置原样保留。
@@ -862,6 +879,51 @@ watch(() => props.currentAccountId, loadQixiFriends)
                     <BaseSwitch v-model="automation.automation.mystery_shop_allow_gold_bean" label="金豆豆" />
                   </div>
                 </div>
+              </section>
+            </div>
+
+            <div v-else-if="activeModule === 'rare_shop'" class="space-y-4">
+              <section class="border border-gray-100 rounded-lg bg-gray-50/70 p-4 space-y-3 dark:border-gray-700 dark:bg-gray-900/25">
+                <div>
+                  <div class="mb-2 text-sm text-gray-700 font-medium dark:text-gray-300">
+                    自动流程
+                  </div>
+                  <p class="mb-3 text-xs text-gray-500 leading-5 dark:text-gray-400">
+                    到点后会先购买当前货架的可用稀有种子，再看广告刷新，并购买新货架；每个货架轮次只刷新一次，广告次数用完或不可用后本轮次不再重试。
+                  </p>
+                  <BaseSwitch v-model="automation.automation.rare_shop_auto_refresh" label="自动刷新稀有商店并购买" />
+                </div>
+              </section>
+
+              <section class="border border-gray-100 rounded-lg p-4 space-y-3 dark:border-gray-700">
+                <BaseSwitch
+                  v-model="automation.automation.rare_shop_only_locked_mutant_illustrated"
+                  label="只购买未解锁超变图鉴的作物"
+                />
+                <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                  开启后只购买至少还有一项超变图鉴未解锁的作物；全部解锁或无法确认时不买。读取图鉴状态失败时本轮跳过，不购买也不刷新。
+                </p>
+              </section>
+
+              <section class="border border-gray-100 rounded-lg p-4 space-y-3 dark:border-gray-700">
+                <div>
+                  <div class="mb-2 text-sm text-gray-700 font-medium dark:text-gray-300">
+                    允许使用的货币
+                  </div>
+                  <div class="grid gap-3 sm:grid-cols-2">
+                    <BaseSwitch v-model="automation.automation.rare_shop_allow_gold" label="金币" />
+                  </div>
+                  <p class="mt-3 text-xs text-gray-500 leading-5 dark:text-gray-400">
+                    自动购买只使用金币，且只买余额足够的货架；关闭总开关后不会自动购买或刷新。
+                  </p>
+                </div>
+              </section>
+
+              <section class="border border-gray-100 rounded-lg p-4 dark:border-gray-700">
+                <BaseSwitch v-model="automation.automation.rare_shop_purchase_notify" label="消息推送" />
+                <p class="mt-2 text-xs text-gray-500 leading-5 dark:text-gray-400">
+                  购买完成后是否推送通知。
+                </p>
               </section>
             </div>
 

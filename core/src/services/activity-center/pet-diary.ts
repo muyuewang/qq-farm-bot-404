@@ -1,5 +1,6 @@
 import catalog from '../../activity-data/pet-diary-2026090101.json';
 import assets from '../../activity-data/pet-diary-assets.json';
+const { buildLedgerAttribution } = require('../../utils/ledger-attribution');
 
 const GROUP_ID = '2026090100';
 const PET_ID = '2026090101';
@@ -42,15 +43,15 @@ function createPetDiaryService(deps: any) {
     const json = (value: unknown): any => { try { return JSON.parse(String(value || '{}')); } catch { return {}; } };
     const plain = (type: string, value: any) => types.PetDiaryOperateReply.root.lookupType(`gamepb.activitypb.${type}`).toObject(value, { longs: String, defaults: true });
 
-    async function rpc(method: string, type: string, replyType: string, input: any) {
+    async function rpc(method: string, type: string, replyType: string, input: any, options?: any) {
         const request = types[type].fromObject(input);
-        const { body } = await sendMsgAsync('gamepb.activitypb.ActivityService', method, Buffer.from(types[type].encode(request).finish()));
+        const { body } = await sendMsgAsync('gamepb.activitypb.ActivityService', method, Buffer.from(types[type].encode(request).finish()), options);
         return types[replyType].decode(body);
     }
-    async function operate(activityId: string, command: number, selector?: string, params: any = {}) {
+    async function operate(activityId: string, command: number, selector?: string, params: any = {}, ledgerAttribution?: any) {
         const reply = await rpc('Operate', 'PetDiaryOperateRequest', 'PetDiaryOperateReply', {
             activity_id: activityId, operate_type: command, ...(selector ? { [selector]: params } : {}),
-        });
+        }, ledgerAttribution ? { ledgerAttribution } : undefined);
         if (str(reply.activity_id) !== activityId || num(reply.operate_type) !== command) fail('活动响应不匹配，请刷新后查看结果');
         if (selector && !Object.hasOwn(reply, selector)) fail('活动响应缺少操作结果，请刷新后查看结果');
         return reply;
@@ -199,20 +200,34 @@ function createPetDiaryService(deps: any) {
             if (!isActive(group.pet.head)) fail('萌宠成长日记当前不在活动时间内');
             const state = group.pet.pet_treasure_hunt; const nurture = state.nurture || {}; const battle = state.battle || {};
             let params: any = {}; let id = PET_ID;
+            let ledgerDetail = '已执行萌宠成长日记操作';
+            let ledgerSummary = '萌宠成长日记操作';
+            let ledgerGoods: unknown;
             if (action === 'feed' || action === 'draw') {
                 if (action === 'feed' && (num(nurture.stage) !== 1 || num(state.feed?.feed_count) >= base.daily_feed_limit)) fail('当前不可投喂');
                 if (action === 'draw' && (num(nurture.stage) !== 2 || num(state.hunt?.treasure_count) >= base.daily_treasure_limit)) fail('当前不可寻宝');
                 const costs = action === 'feed' ? feedCosts() : list(state.hunt?.treasure_cost);
                 if (!costsAvailable(costs, await balances())) fail('萌宠元气糕不足，请先种植活动作物');
+                ledgerDetail = action === 'feed' ? '已投喂萌宠' : '已进行萌宠寻宝';
+                ledgerSummary = action === 'feed' ? '投喂萌宠' : '萌宠寻宝';
             } else if (action === 'initialize' && nurture.cg_played) fail('已领养比熊，请刷新状态');
-            else if (action === 'claimDog' && (num(nurture.stage) !== 2 || nurture.dog_granted)) fail('比熊尚未成年或已经领取');
+            else if (action === 'claimDog') {
+                if (num(nurture.stage) !== 2 || nurture.dog_granted) fail('比熊尚未成年或已经领取');
+                ledgerDetail = '已领取比熊';
+                ledgerSummary = '领取比熊';
+            }
             else if (action === 'story') {
                 const order = positiveDecimal(input?.order, 'INVALID_STORY', '手记编号');
                 if (!list(state.story?.stories).some(s => str(s.order) === order && s.unlocked && !s.claimed)) fail('手记尚未解锁或已领取');
                 params = { order: Number(order) };
+                ledgerDetail = `已领取手记奖励（第 ${order} 篇）`;
+                ledgerSummary = '领取手记奖励';
+                ledgerGoods = order;
             } else if (action === 'seeds') {
                 if (!isActive(group.seeds?.head) || !list(group.seeds?.mega_event?.rewards).some(r => r.claimable && !r.claimed)) fail('当前没有可领取的种子礼包');
                 id = SEEDS_ID;
+                ledgerDetail = '已领取萌宠种子礼包';
+                ledgerSummary = '领取萌宠种子礼包';
             } else if (action === 'refreshCharm') {
                 if (num(nurture.stage) !== 2) fail('比熊成年后才可刷新锦囊');
                 if (charmNeedsChoice(battle)) fail('请先替换或保留当前锦囊，再刷新');
@@ -222,6 +237,7 @@ function createPetDiaryService(deps: any) {
                 if (input?.allowDiamonds || (input?.payment && !['free', 'tickets'].includes(input.payment))) fail('锦囊刷新不支持使用钻石');
                 if (free) {
                     if (input?.payment && input.payment !== 'free') fail('刷新次数已变化，请刷新状态后重试');
+                    ledgerDetail = '已免费刷新锦囊';
                 } else {
                     if (input?.payment !== 'tickets') fail('免费刷新已用完，请确认点券费用后再操作');
                     const paidCount = num(battle.charm_paid_refresh_count);
@@ -230,15 +246,26 @@ function createPetDiaryService(deps: any) {
                     // Live command 41 deducts 1002 x30. Re-read tickets immediately before sending;
                     // the official client falls back to diamonds when tickets are insufficient.
                     if (!costsAvailable([charmRefreshCost()], await balances())) fail('点券不足，已停止刷新，不使用钻石');
+                    ledgerDetail = `已花费 ${refresh.manual_refresh_cost_count} 点券刷新锦囊`;
                 }
+                ledgerSummary = '刷新锦囊';
             } else if (action === 'equipCharm') {
                 const charmId = Number(positiveDecimal(input?.charmId, 'INVALID_CHARM', '锦囊编号'));
                 const choices = [...list(battle.charm_daily_pool), ...list(battle.charm_equipped)].map(Number);
                 if (num(nurture.stage) !== 2 || battle.charm_pick_used || !choices.includes(charmId)) fail('该锦囊不可选择或本轮已经选择');
                 params = { charm_ids: [charmId] };
+                ledgerDetail = `已更换锦囊（${charmId}）`;
+                ledgerSummary = '更换锦囊';
+                ledgerGoods = charmId;
             } else if (action === 'openTreasure') {
                 if (!list(state.pool?.treasures).some(t => num(t.status) === 3 || (num(t.status) === 2 && num(t.end_at) > 0 && num(t.end_at) <= getServerTimeSec()))) fail('还没有完成护送的宝藏');
+                ledgerDetail = '已开启宝藏';
+                ledgerSummary = '开启宝藏';
             } else if (action === 'compensation' && num(state.plunder?.plunder_compensation_count) <= 0) fail('当前没有可领取的夺宝补偿');
+            else if (action === 'compensation') {
+                ledgerDetail = '已领取夺宝补偿';
+                ledgerSummary = '领取夺宝补偿';
+            }
             else if (action === 'exchange') {
                 id = SHOP_ID;
                 const goodsId = positiveDecimal(input?.goodsId, 'INVALID_GOODS', '商品编号');
@@ -251,6 +278,10 @@ function createPetDiaryService(deps: any) {
                 if (BigInt(str(goods.purchase_limit)) > 0n && BigInt(str(goods.purchased_count)) + BigInt(count) > BigInt(str(goods.purchase_limit))) fail('兑换数量超过剩余限购次数');
                 if (!costsAvailable(list(goods.cost), await balances(), count)) fail('兑换余额不足');
                 params = { goods_id: goodsId, count };
+                const goodsName = String(goods.name || `物品 #${goodsId}`);
+                ledgerDetail = `已兑换「${goodsName}」×${count}`;
+                ledgerSummary = `兑换「${goodsName}」`;
+                ledgerGoods = goodsId;
             } else if (action === 'battle') {
                 if (!state.hunt?.can_play_plunder || num(battle.battle_count) >= fight.daily_battle_limit) fail('当前不可夺宝');
                 const gid = positiveDecimal(input?.gid, 'INVALID_FRIEND_GID', '好友 GID');
@@ -261,16 +292,34 @@ function createPetDiaryService(deps: any) {
                 if (!treasure || treasure.status !== 2 || !treasure.previews.some(p => p.challengeId === challengeId && p.canStart)) fail('好友宝藏状态已变化，请重新查看');
                 if (!costsAvailable([{ id: challengeId, count: '1' }], await balances())) fail('对应挑战书不足');
                 params = { defender_gid: gid, treasure_id: treasure.id, challenge_item_id: challengeId };
+                ledgerDetail = `已发起夺宝（挑战书 ${challengeId}）`;
+                ledgerSummary = '发起夺宝';
+                ledgerGoods = challengeId;
             } else if (action === 'skipBattle') {
                 if (typeof input?.skip !== 'boolean') fail('跳过动画设置无效');
                 params = { skip: input.skip };
+                ledgerDetail = '已更新跳过战斗动画设置';
+                ledgerSummary = '更新跳过战斗动画设置';
             } else if (action === 'markStories') {
                 const orders = list(input?.orders).map(Number);
                 if (!orders.length || orders.some(order => !list(state.story?.stories).some(s => num(s.order) === order && s.unlocked))) fail('手记编号无效');
                 params = { orders };
+                ledgerDetail = '已标记手记为已读';
+                ledgerSummary = '标记手记已读';
+            } else if (action === 'initialize') {
+                ledgerDetail = '已完成萌宠初始化';
+                ledgerSummary = '初始化萌宠';
             }
             const [command, selector] = OPERATIONS[action];
-            const reply = await operate(id, command, selector, params);
+            const ledgerAttribution = buildLedgerAttribution({
+                domain: 'petdiary',
+                defaultSource: '萌宠成长日记',
+                action,
+                detail: ledgerDetail,
+                summaryAction: ledgerSummary,
+                goodsId: ledgerGoods,
+            });
+            const reply = await operate(id, command, selector, params, ledgerAttribution);
             const result = reply[selector];
             const rewards = items(result?.rewards || result?.awards);
             let snapshot = null; let refreshError = '';

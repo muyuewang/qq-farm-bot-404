@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import ConfirmModal from '@/components/ConfirmModal.vue'
 import PetTravelPanel from '@/components/pet/PetTravelPanel.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
 import { useAccountStore } from '@/stores/account'
+import type { PetDog } from '@/stores/pet'
 import { usePetStore } from '@/stores/pet'
 import { useToastStore } from '@/stores/toast'
+import { formatCurrencyAmountByLabel } from '@/utils/number-format'
+import type { PetShopOffer } from '@/utils/pet-shop'
+import { getPetPurchaseInfo } from '@/utils/pet-shop'
 
 type PetTab = 'pets' | 'logs' | 'travel'
 
@@ -14,9 +19,10 @@ const accountStore = useAccountStore()
 const petStore = usePetStore()
 const toast = useToastStore()
 const { currentAccountId } = storeToRefs(accountStore)
-const { overview, logs, loading, mutating } = storeToRefs(petStore)
+const { overview, logs, loading, mutating, petShop, petShopLoading, petShopError, buyingDogId } = storeToRefs(petStore)
 const tab = ref<PetTab>('pets')
 const feedCounts = reactive<Record<number, number>>({})
+const purchaseTarget = ref<PetShopOffer | null>(null)
 
 const tabs: { key: PetTab, label: string, icon: string }[] = [
   { key: 'pets', label: '宠物管理', icon: 'i-carbon-dog-walker' },
@@ -67,6 +73,7 @@ async function load() {
     await Promise.all([
       petStore.fetchOverview(id),
       tab.value === 'logs' ? petStore.fetchLogs(id) : Promise.resolve(),
+      tab.value === 'pets' ? petStore.fetchPetShop(id) : Promise.resolve(),
     ])
   }
   catch (e: any) {
@@ -84,7 +91,70 @@ async function action(run: () => Promise<any>, message: string) {
   }
 }
 
+const purchaseLoading = computed(() => !!purchaseTarget.value && buyingDogId.value === purchaseTarget.value.dogId)
+
+const purchaseMessage = computed(() => {
+  const offer = purchaseTarget.value
+  if (!offer)
+    return ''
+  const currencyName = offer.currency?.name || '货币'
+  const priceText = `${formatCurrencyAmountByLabel(offer.price, currencyName)} ${currencyName}`
+  const currency = petShop.value.currencies.find(row => row.id === offer.priceId)
+  const balanceText = currency?.balanceKnown && typeof currency.balance === 'number'
+    ? `${formatCurrencyAmountByLabel(currency.balance, currencyName)} ${currencyName}`
+    : '未确认'
+  return `确定购买「${offer.name}」宠物卡吗？\n价格：${priceText}\n当前余额：${balanceText}\n购买后宠物卡会放入背包，需要再点击「激活宠物」才会获得该宠物。`
+})
+
+function purchaseInfo(dog: PetDog) {
+  return getPetPurchaseInfo(dog, petShop.value.offers, petShop.value.currencies)
+}
+
+function openPurchase(offer: PetShopOffer) {
+  if (!mutating.value && !buyingDogId.value)
+    purchaseTarget.value = offer
+}
+
+function closePurchase() {
+  if (!purchaseLoading.value)
+    purchaseTarget.value = null
+}
+
+async function confirmPurchase() {
+  const offer = purchaseTarget.value
+  const accountId = String(currentAccountId.value || '')
+  if (!offer || !accountId || purchaseLoading.value)
+    return
+  try {
+    await petStore.purchasePet(accountId, offer)
+    toast.success(`已购买「${offer.name}」宠物卡，请点击「激活宠物」`)
+    purchaseTarget.value = null
+  }
+  catch (e: any) {
+    toast.error(e?.response?.data?.error || e?.message || '购买失败')
+  }
+}
+
+function onDogAction(dog: PetDog) {
+  if (dog.deployed || mutating.value || buyingDogId.value)
+    return
+  if (dog.activatable) {
+    void action(() => petStore.activate(String(currentAccountId.value), dog.id), `${dog.name}已激活`)
+    return
+  }
+  if (dog.owned) {
+    void action(() => petStore.deploy(String(currentAccountId.value), dog.id), `${dog.name}已派出`)
+    return
+  }
+  const info = purchaseInfo(dog)
+  if (info.visible && info.canPurchase && info.offer)
+    openPurchase(info.offer)
+}
+
 watch([currentAccountId, tab], load)
+watch(currentAccountId, () => {
+  purchaseTarget.value = null
+})
 onMounted(load)
 </script>
 
@@ -92,8 +162,8 @@ onMounted(load)
   <section class="pet-page flex flex-col gap-3">
     <div class="flex shrink-0 flex-wrap items-center justify-between gap-3">
       <SegmentedTabs v-model="tab" :options="tabOptions" aria-label="宠物功能" />
-      <BaseButton v-if="tab !== 'travel'" variant="secondary" size="sm" :loading="loading" :disabled="mutating || !currentAccountId" aria-label="刷新宠物数据" @click="load">
-        <span v-if="!loading" class="i-carbon-renew mr-1" />刷新
+      <BaseButton v-if="tab !== 'travel'" variant="secondary" size="sm" :loading="loading || petShopLoading" :disabled="mutating || buyingDogId !== 0 || !currentAccountId" aria-label="刷新宠物数据" @click="load">
+        <span v-if="!loading && !petShopLoading" class="i-carbon-renew mr-1" />刷新
       </BaseButton>
     </div>
 
@@ -157,6 +227,9 @@ onMounted(load)
             <span class="hidden text-xs text-gray-400 sm:block">选择伙伴切换守护</span>
           </div>
 
+          <p v-if="petShopError" class="mx-3 mb-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-900/20 dark:text-amber-300 sm:mx-4">
+            宠物商店读取失败：{{ petShopError }}，暂无法显示购买按钮。
+          </p>
           <div v-if="!overview.dogs.length" class="flex flex-1 items-center justify-center p-8 text-sm text-gray-500 dark:text-gray-400">
             暂无宠物数据，请刷新重试
           </div>
@@ -167,7 +240,7 @@ onMounted(load)
               class="dog-card min-w-0 flex flex-col border rounded-lg p-2.5 transition sm:p-3"
               :class="dog.deployed
                 ? 'border-[var(--theme-primary)] bg-[color-mix(in_srgb,var(--theme-primary)_7%,transparent)] shadow-sm'
-                : dog.owned || dog.activatable
+                : dog.owned || dog.activatable || purchaseInfo(dog).visible
                   ? 'border-gray-200 bg-white hover:border-[var(--theme-primary)] dark:border-gray-700 dark:bg-gray-800'
                   : 'border-gray-200 bg-gray-50 opacity-65 dark:border-gray-700 dark:bg-gray-900/30'"
             >
@@ -188,21 +261,22 @@ onMounted(load)
                   </p>
                 </div>
               </div>
+              <p v-if="purchaseInfo(dog).visible" class="dog-price mt-1 text-center text-[11px] leading-4 text-amber-600 dark:text-amber-400">
+                {{ purchaseInfo(dog).priceText }}
+              </p>
               <button
                 type="button"
                 class="mt-auto h-8 w-full flex items-center justify-center gap-1 rounded-md pt-2 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-55"
                 :class="dog.deployed
                   ? 'bg-[color-mix(in_srgb,var(--theme-primary)_14%,transparent)] text-[var(--theme-primary)]'
-                  : dog.owned || dog.activatable
+                  : dog.owned || dog.activatable || (purchaseInfo(dog).visible && purchaseInfo(dog).canPurchase)
                     ? 'bg-gray-100 text-gray-700 hover:bg-[var(--theme-primary)] hover:text-white dark:bg-gray-700 dark:text-gray-200'
                     : 'bg-gray-100 text-gray-400 dark:bg-gray-800'"
-                :disabled="(!dog.owned && !dog.activatable) || dog.deployed || mutating"
-                @click="dog.activatable
-                  ? action(() => petStore.activate(String(currentAccountId), dog.id), `${dog.name}已激活`)
-                  : action(() => petStore.deploy(String(currentAccountId), dog.id), `${dog.name}已派出`)"
+                :disabled="dog.deployed || mutating || buyingDogId !== 0 || (!dog.owned && !dog.activatable && !purchaseInfo(dog).canPurchase)"
+                @click="onDogAction(dog)"
               >
-                <span :class="dog.deployed ? 'i-carbon-checkmark-filled' : dog.owned ? 'i-carbon-play-filled' : dog.activatable ? 'i-carbon-unlocked' : 'i-carbon-locked'" />
-                {{ dog.deployed ? '正在守护' : dog.owned ? '派出守护' : dog.activatable ? '激活宠物' : '尚未获得' }}
+                <span :class="dog.deployed ? 'i-carbon-checkmark-filled' : dog.owned ? 'i-carbon-play-filled' : dog.activatable ? 'i-carbon-unlocked' : purchaseInfo(dog).visible && purchaseInfo(dog).canPurchase ? 'i-carbon-shopping-cart' : 'i-carbon-locked'" />
+                {{ dog.deployed ? '正在守护' : dog.owned ? '派出守护' : dog.activatable ? '激活宠物' : purchaseInfo(dog).visible ? (buyingDogId === dog.id ? '购买中' : purchaseInfo(dog).canPurchase ? '购买' : purchaseInfo(dog).reason) : '尚未获得' }}
               </button>
             </article>
           </div>
@@ -328,6 +402,17 @@ onMounted(load)
         </article>
       </div>
     </section>
+
+    <ConfirmModal
+      :show="!!purchaseTarget"
+      title="确认购买宠物卡"
+      :message="purchaseMessage"
+      confirm-text="确认购买"
+      :loading="purchaseLoading"
+      @confirm="confirmPurchase"
+      @cancel="closePurchase"
+      @close="closePurchase"
+    />
   </section>
 </template>
 
@@ -420,6 +505,12 @@ select:focus-visible {
 
   .dog-card .dog-description {
     display: none;
+  }
+
+  .dog-card .dog-price {
+    margin-top: 0.125rem;
+    font-size: 0.625rem;
+    line-height: 0.875rem;
   }
 
   .dog-card > button {

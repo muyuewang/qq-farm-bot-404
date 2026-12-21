@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { SystemConfig } from '@/composables/useAdminSystemConfig'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -8,7 +9,7 @@ interface OptionItem {
   value: string
 }
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   defaultSystemConfig: SystemConfig
   platformOptions: OptionItem[]
   osOptions: OptionItem[]
@@ -26,6 +27,31 @@ defineEmits<{
 }>()
 
 const localSystemConfig = defineModel<SystemConfig>('localSystemConfig', { required: true })
+
+type VersionField = 'clientVersion' | 'wxClientVersion'
+
+function isWechatPlatform(platform: unknown): boolean {
+  return ['wx', 'wechat'].includes(String(platform || '').trim().toLowerCase())
+}
+
+const activeVersionField = computed<VersionField>(() =>
+  isWechatPlatform(localSystemConfig.value.platform) ? 'wxClientVersion' : 'clientVersion')
+
+// 平台切换时，“默认版本”和“客户端版本”必须同时切到该平台自己的字段，
+// 不能把 QQ 的 clientVersion 当成微信版本显示或提交。
+const activeClientVersion = computed({
+  get: () => localSystemConfig.value[activeVersionField.value] || '',
+  set: (value: string) => {
+    localSystemConfig.value[activeVersionField.value] = value
+    if (activeVersionField.value === 'clientVersion' && localSystemConfig.value.deviceInfo)
+      localSystemConfig.value.deviceInfo.clientVersion = value
+  },
+})
+
+const defaultClientVersion = computed(() => {
+  const key = activeVersionField.value
+  return props.defaultSystemConfig[key] || props.defaultSystemConfig.clientVersion || ''
+})
 </script>
 
 <template>
@@ -67,7 +93,7 @@ const localSystemConfig = defineModel<SystemConfig>('localSystemConfig', { requi
               默认版本
             </div>
             <div class="mt-1 font-semibold">
-              {{ defaultSystemConfig.clientVersion }}
+              {{ defaultClientVersion || '—' }}
             </div>
           </div>
         </div>
@@ -89,10 +115,10 @@ const localSystemConfig = defineModel<SystemConfig>('localSystemConfig', { requi
             class="col-span-2"
           />
           <BaseInput
-            v-model="localSystemConfig.clientVersion"
+            v-model="activeClientVersion"
             label="客户端版本"
             type="text"
-            placeholder="1.13.0.5_20260723"
+            :placeholder="defaultClientVersion || '版本号，如 1.18.2.25_20261218'"
             class="col-span-2"
           />
           <div class="flex flex-col gap-1.5">

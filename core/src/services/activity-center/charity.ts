@@ -1,4 +1,5 @@
 export {};
+const { buildLedgerAttribution } = require('../../utils/ledger-attribution');
 
 function createCharityActivityService(deps: any) {
     const {
@@ -275,7 +276,7 @@ function createCharityActivityService(deps: any) {
             : null;
     }
 
-    async function operateCharityRedFlower(operateType: number, selector: Record<string, unknown>) {
+    async function operateCharityRedFlower(operateType: number, selector: Record<string, unknown>, ledgerAttribution?: any) {
         const request = types.CharityRedFlowerOperateRequest.create({
             activity_id: CHARITY_RED_FLOWER_ACTIVITY_ID,
             operate_type: operateType,
@@ -286,6 +287,7 @@ function createCharityActivityService(deps: any) {
             'gamepb.activitypb.ActivityService',
             'Operate',
             body,
+            ledgerAttribution ? { ledgerAttribution } : undefined,
         );
         const reply = types.ActivityOperateReply.decode(replyBody);
         if (int64String(reply?.activity_id) !== CHARITY_RED_FLOWER_ACTIVITY_ID) {
@@ -304,7 +306,13 @@ function createCharityActivityService(deps: any) {
     }
     async function claimCharityRedFlowerSeeds() {
         return serializeMutation(async () => {
-            const reply = await operateCharityRedFlower(CLAIM_CHARITY_SEED_OPERATE_TYPE, { claim_seed: {} });
+            const reply = await operateCharityRedFlower(CLAIM_CHARITY_SEED_OPERATE_TYPE, { claim_seed: {} }, buildLedgerAttribution({
+                domain: 'charity',
+                defaultSource: '公益小红花',
+                action: 'claim_seed',
+                detail: '已领取小红花种子',
+                summaryAction: '领取小红花种子',
+            }));
             const reward = reply?.charity_seed_result?.reward;
             const rewards = reward ? [itemDto(reward)] : (Array.isArray(reply?.rewards) ? reply.rewards : []).map(itemDto);
             return {
@@ -317,7 +325,13 @@ function createCharityActivityService(deps: any) {
 
     async function donateCharityRedFlowerLove() {
         return serializeMutation(async () => {
-            const reply = await operateCharityRedFlower(DONATE_CHARITY_LOVE_OPERATE_TYPE, { donate_love: {} });
+            const reply = await operateCharityRedFlower(DONATE_CHARITY_LOVE_OPERATE_TYPE, { donate_love: {} }, buildLedgerAttribution({
+                domain: 'charity',
+                defaultSource: '公益小红花',
+                action: 'donate_love',
+                detail: '已捐赠爱心',
+                summaryAction: '捐赠爱心',
+            }));
             const donated = int64String(reply?.charity_donate_result?.donated);
             const donatedCount = donated !== '0'
                 ? donated
@@ -333,7 +347,13 @@ function createCharityActivityService(deps: any) {
 
     async function claimCharityRedFlowerDailyGift() {
         return serializeMutation(async () => {
-            const reply = await operateCharityRedFlower(CLAIM_CHARITY_DAILY_GIFT_OPERATE_TYPE, { send_public_fund: {} });
+            const reply = await operateCharityRedFlower(CLAIM_CHARITY_DAILY_GIFT_OPERATE_TYPE, { send_public_fund: {} }, buildLedgerAttribution({
+                domain: 'charity',
+                defaultSource: '公益小红花',
+                action: 'daily_gift',
+                detail: '已领取每日公益礼包',
+                summaryAction: '领取每日公益礼包',
+            }));
             const reward = reply?.charity_public_fund_result?.reward;
             const rewards = reward ? [itemDto(reward)] : (Array.isArray(reply?.rewards) ? reply.rewards : []).map(itemDto);
             return {
@@ -356,6 +376,14 @@ function createCharityActivityService(deps: any) {
                 reply = await operateCharityRedFlower(
                     CLAIM_CHARITY_PROGRESS_REWARD_OPERATE_TYPE,
                     { claim_progress_reward: { target } },
+                    buildLedgerAttribution({
+                        domain: 'charity',
+                        defaultSource: '公益小红花',
+                        action: 'progress_reward',
+                        detail: `已领取进度奖励（目标 ${target}）`,
+                        summaryAction: `领取进度奖励（目标 ${target}）`,
+                        goodsId: target,
+                    }),
                 );
             } catch (error: any) {
                 if (!(error instanceof GatewayError) || error.code !== CHARITY_PROGRESS_ALREADY_CLAIMED_CODE) {

@@ -56,8 +56,8 @@ function createHarness(overrides = {}) {
     const shareCalls = [];
     const deps = {
         types,
-        sendMsgAsync: async (service, method, body) => {
-            calls.push({ service, method, body: JSON.parse(body.toString('utf8')) });
+        sendMsgAsync: async (service, method, body, options) => {
+            calls.push({ service, method, body: JSON.parse(body.toString('utf8')), options });
             return { body: Buffer.from('{}') };
         },
         GatewayError: class GatewayError extends Error {
@@ -182,6 +182,44 @@ test('琼酿换万金领种子使用 2026121701 / grant_id=5，出售使用分�
     assert.equal(h.calls[1].body.params.settlement_mode, 2);
     assert.equal(settled.settlement.totalGold, '85');
     assert.equal(settled.rewards[0].itemId, '1005');
+});
+
+test('琼酿换万金 Operate 带显式归因：自动出售金豆豆与手工领种子来源前缀区分', async () => {
+    const { runWithLedgerSource } = require('../dist/utils/request-context');
+    const auto = createHarness();
+    auto.pushReply({
+        qingmei_settlement: {
+            settlement_mode: 2,
+            total_gold: '85',
+            reward: { item_id: '1005', count: '85' },
+        },
+        rewards: [],
+    });
+    await runWithLedgerSource('琼酿换万金自动', () => auto.service.settleQingMeiBrew());
+    assert.deepEqual(auto.calls[0].options.ledgerAttribution, {
+        key: 'qingmei.auto.settle_brew',
+        label: '琼酿换万金自动 已出售紫琼酿（金豆豆）',
+        summary: '琼酿换万金自动 出售紫琼酿',
+        method: 'ActivityService.Operate',
+    });
+
+    const manual = createHarness();
+    manual.pushReply({
+        data: {
+            qingmei_daily_seed: {
+                claimed: true,
+                grant: { grant_id: '5', item: { item_id: '20017', count: '24' } },
+            },
+        },
+        rewards: [{ item_id: '20017', count: '24' }],
+    });
+    await manual.service.claimQingMeiDailySeed();
+    assert.deepEqual(manual.calls[0].options.ledgerAttribution, {
+        key: 'qingmei.manual.claim_seed',
+        label: '琼酿换万金 已领取黑布林种子',
+        summary: '琼酿换万金 领取黑布林种子',
+        method: 'ActivityService.Operate',
+    });
 });
 
 test('未领取账号读取日种子活动回包，不被主活动 field_22 误导', async () => {

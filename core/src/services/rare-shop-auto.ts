@@ -9,18 +9,18 @@ export {};
  */
 
 const { getDataFile } = require('../config/runtime-paths');
+const { getMutantIllustratedFruitIdsBySeedId } = require('../config/gameConfig');
 const { readJsonFileStrict, writeJsonFileAtomic } = require('./json-db');
 const { getSystemDateKey, getServerTimeSec, log, logWarn } = require('../utils/utils');
 
 const RARE_SHOP_STATE_FILE = getDataFile('rare-shop-state.json');
 const GOLD_ITEM_ID = 1001;
-const DIAMOND_ITEM_ID = 1004;
 const RARE_SHOP_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 
 const RARE_SHOP_AUTOMATION_KEYS = [
     'rare_shop_auto_refresh',
     'rare_shop_allow_gold',
-    'rare_shop_allow_diamond',
+    'rare_shop_only_locked_mutant_illustrated',
     'rare_shop_purchase_notify',
 ] as const;
 
@@ -42,6 +42,7 @@ interface RareShopDecision {
 
 interface TickOptions {
     cycleKey?: string;
+    mutantIllustratedStatuses?: ReadonlyMap<number, boolean>;
 }
 
 interface StateOptions {
@@ -78,9 +79,13 @@ function rareShopConfigChanged(prevAuto: any = {}, nextAuto: any = {}): boolean 
 }
 
 function isCurrencyAllowed(currencyId: number, automation: any = {}): boolean {
-    if (currencyId === GOLD_ITEM_ID) return automation.rare_shop_allow_gold !== false;
-    if (currencyId === DIAMOND_ITEM_ID) return automation.rare_shop_allow_diamond === true;
-    return false;
+    // 自动购买只允许金币；钻石不提供自动购买开关，旧配置残留字段也不再生效。
+    return currencyId === GOLD_ITEM_ID && automation.rare_shop_allow_gold !== false;
+}
+
+function hasLockedMutantIllustrated(seedId: number, statuses: ReadonlyMap<number, boolean>): boolean {
+    const fruitIds = getMutantIllustratedFruitIdsBySeedId(seedId);
+    return fruitIds.some((fruitId: number) => statuses.get(fruitId) === false);
 }
 
 function normalizeState(raw: any, dateKey: string, cycleKey?: string): RareShopState {
@@ -112,6 +117,10 @@ function decideRareShopTick(shop: any, automation: any = {}, state: RareShopStat
     const buyCandidates = (Array.isArray(shop?.goods) ? shop.goods : []).filter((slot: any) => {
         if (!slot?.available || slot.affordable !== true) return false;
         if (!isCurrencyAllowed(Number(slot?.price?.id) || 0, automation)) return false;
+        if (automation.rare_shop_only_locked_mutant_illustrated === true) {
+            const statuses = options.mutantIllustratedStatuses;
+            if (!statuses || !hasLockedMutantIllustrated(Number(slot?.reward?.id) || 0, statuses)) return false;
+        }
         return !bought.has(slotKey(slot));
     });
     return { shouldRefresh: !normalized.refreshed, buyCandidates, dateKey, cycleKey };
@@ -183,6 +192,7 @@ async function checkRareShopTick(options: StateOptions & {
     getShop?: () => Promise<any>;
     refresh?: () => Promise<any>;
     buy?: (index: number, count: number, expected: any) => Promise<any>;
+    getMutantIllustratedStatuses?: () => Promise<ReadonlyMap<number, boolean>>;
 } = {}): Promise<{ skipped?: string; refreshed?: boolean; bought: any[]; push: RareShopPush | null }> {
     const automation = options.automation || require('../models/store').getAutomation() || {};
     if (!isRareShopAutomationEnabled(automation)) return { skipped: 'disabled', bought: [], push: null };
@@ -206,7 +216,22 @@ async function checkRareShopTick(options: StateOptions & {
 
     const cycleKey = resolveCycleKey(shop, dateKey);
     const state = loadAccountState(accountId, dateKey, options, cycleKey);
-    const tickOptions: TickOptions = { cycleKey };
+    let mutantIllustratedStatuses: ReadonlyMap<number, boolean> | undefined;
+    if (automation.rare_shop_only_locked_mutant_illustrated === true) {
+        const getStatuses = options.getMutantIllustratedStatuses
+            || require('./illustrated').getMutantIllustratedStatuses;
+        try {
+            mutantIllustratedStatuses = await getStatuses();
+            if (!mutantIllustratedStatuses || mutantIllustratedStatuses.size === 0)
+                throw new Error('超变图鉴列表为空');
+        } catch (error: any) {
+            logWarn('商城', `稀有商店超变图鉴状态读取失败: ${error.message}`, {
+                module: 'shop', event: '稀有商店超变图鉴筛选', result: 'error',
+            });
+            return { skipped: 'error', bought: [], push: null };
+        }
+    }
+    const tickOptions: TickOptions = { cycleKey, mutantIllustratedStatuses };
 
     let decision = decideRareShopTick(shop, automation, state, dateKey, tickOptions);
     const bought = await buySlots(decision.buyCandidates, buy, state);
@@ -266,7 +291,6 @@ module.exports = {
     RARE_SHOP_CHECK_INTERVAL_MS,
     RARE_SHOP_AUTOMATION_KEYS,
     GOLD_ITEM_ID,
-    DIAMOND_ITEM_ID,
     emptyState,
     resolveCycleKey,
     slotKey,
@@ -274,6 +298,7 @@ module.exports = {
     isRareShopAutomationEnabled,
     rareShopConfigChanged,
     isCurrencyAllowed,
+    hasLockedMutantIllustrated,
     decideRareShopTick,
     checkRareShopTick,
 };

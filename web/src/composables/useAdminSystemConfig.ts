@@ -4,8 +4,21 @@ import api from '@/api'
 export interface SystemConfig {
   serverUrl: string
   clientVersion: string
+  clientVersionUpdatedAt?: number
+  wxClientVersion: string
+  wxClientVersionUpdatedAt?: number
   platform: string
   os: string
+  timeZone?: string
+  deviceInfo?: {
+    os: string
+    clientVersion: string
+    sysSoftware: string
+    network: string
+    memory: string
+    deviceId: string
+    userAgent: string
+  }
 }
 
 interface UseAdminSystemConfigOptions {
@@ -14,7 +27,8 @@ interface UseAdminSystemConfigOptions {
 
 const defaultSystemConfigValues: SystemConfig = {
   serverUrl: 'wss://gate-obt.nqf.qq.com/prod/ws',
-  clientVersion: '1.13.0.5_20260723',
+  clientVersion: '1.18.2.25_20261218',
+  wxClientVersion: '1.18.2.25_20261218',
   platform: 'qq',
   os: 'iOS',
 }
@@ -41,10 +55,14 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
     try {
       const { data } = await api.get('/api/settings/system-config')
       if (data?.ok) {
-        if (data.data.saved)
-          localSystemConfig.value = { ...data.data.saved }
         if (data.data.default)
-          defaultSystemConfig.value = { ...data.data.default }
+          defaultSystemConfig.value = { ...defaultSystemConfig.value, ...data.data.default }
+        if (data.data.saved)
+          localSystemConfig.value = { ...localSystemConfig.value, ...data.data.saved }
+        else if (data.data.current)
+          localSystemConfig.value = { ...localSystemConfig.value, ...data.data.current }
+        else if (data.data.default)
+          localSystemConfig.value = { ...defaultSystemConfig.value }
       }
     }
     catch (e: any) {
@@ -62,7 +80,7 @@ export function useAdminSystemConfig(options: UseAdminSystemConfigOptions) {
         confirmed: true,
       })
       if (data?.ok) {
-        localSystemConfig.value = { ...data.data.saved }
+        localSystemConfig.value = { ...localSystemConfig.value, ...data.data.saved }
         options.showAlert('系统配置已重置为默认值', 'primary')
       }
       else {

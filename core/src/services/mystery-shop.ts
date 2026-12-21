@@ -13,11 +13,12 @@ async function getActiveNPC(): Promise<any> {
     return types.GetActiveNPCReply.decode(replyBody);
 }
 
-async function buy(npcId: number): Promise<void> {
+async function buy(npcId: number, ledgerAttribution?: any): Promise<void> {
     const body: Uint8Array = types.MysteryShopBuyRequest
         .encode(types.MysteryShopBuyRequest.create({ npc_id: npcId }))
         .finish();
-    await sendMsgNoReply(MYSTERY_SHOP_SERVICE, 'Buy', body);
+    await sendMsgNoReply(MYSTERY_SHOP_SERVICE, 'Buy', body,
+        ledgerAttribution ? { ledgerAttribution } : undefined);
 }
 
 module.exports = {

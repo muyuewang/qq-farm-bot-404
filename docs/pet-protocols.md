@@ -52,3 +52,7 @@
 
 `GetProtectLogsRequest { field_1 = 1, count = 2, field_3 = 3 }`，真实点击固定发送
 `{ 0, 100, 0 }`；字段 1/3 的语义尚未证明，当前不解释成分页或筛选。
+
+## 宠物商店购买宠物卡
+
+宠物页的购买按钮读取 `ShopInfo(3)`，只展示 `Goods.price_id` 为金币（1001）或金豆豆（1005）的犬只商品；购买走 `ShopService.BuyGoods(auto_add=true)`，只获得宠物卡，之后仍需用户点击「激活宠物」调用 `DogService.ActivateDog`。接口、校验顺序、前端状态与验证记录见 [宠物页购买宠物卡：金币 / 金豆豆](pet-shop-purchase.md)。
