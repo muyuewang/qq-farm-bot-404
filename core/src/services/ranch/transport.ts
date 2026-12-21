@@ -19,7 +19,9 @@ const ROUTES: Record<string, [string, string, string, string?]> = {
     decor: ['ranchdecorpb.RanchDecorService', 'GetRanchDecorPanel', 'RanchGetRanchDecorPanel'],
     placeDecor: ['ranchdecorpb.RanchDecorService', 'PlaceDecor', 'RanchPlaceDecor'],
     recallDecor: ['ranchdecorpb.RanchDecorService', 'RecallDecor', 'RanchRecallDecor'],
-    claimDecorReward: ['ranchdecorpb.RanchDecorService', 'ClaimDropReward', 'RanchClaimDecorReward'],
+    // 方法名与消息名以 2026-12-20 抓包为准：ClaimDecorRewards（复数），
+    // proto 消息 ClaimDecorRewardsRequest/Reply 自动注册为 RanchClaimDecorRewards*。
+    claimDecorReward: ['ranchdecorpb.RanchDecorService', 'ClaimDecorRewards', 'RanchClaimDecorRewards'],
     upgrade: ['homesteadpb.HomesteadService', 'UpgradeBuilding', 'RanchUpgradeBuilding'],
     // 沙漏（1006）加速：扣的是沙漏秒数，减的是建筑升级剩余时间。
     speedUpUpgrade: ['homesteadpb.HomesteadService', 'SpeedUpBuildingUpgrade', 'RanchSpeedUpBuildingUpgrade'],

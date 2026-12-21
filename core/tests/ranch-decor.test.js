@@ -99,3 +99,23 @@ test('收回确认文案按同色动物数量生成，与游戏内提示一致',
     assert.equal(decor.recallDecorMessage(placed[1], placed), '收回后，黄金光环将从 2 只档降至 1 只档，此后新入栏动物按新档位结算，是否继续？');
     assert.equal(decor.recallDecorMessage(placed[2], placed), '收回后，紫晶光环将从 1 只档降至 0 只档（光环失效），此后新入栏动物按新档位结算，是否继续？');
 });
+test('牧场 transport 路由表引用的 proto 类型全部已注册（ClaimDecorRewards 复数名回归）', async () => {
+    const fs = require('node:fs');
+    const src = fs.readFileSync(path.join(__dirname, '../src/services/ranch/transport.ts'), 'utf8');
+    const re = /^\s*(\w+): \['([^']+)', '([^']+)', '([^']+)'(?:, '([^']+)')?\],/gm;
+    const routes = [];
+    let m;
+    while ((m = re.exec(src))) routes.push({ route: m[1], type: m[4], reply: m[5] });
+    assert.ok(routes.length > 30, '路由表解析失败');
+    const proto = require('../dist/utils/proto');
+    await proto.loadProto();
+    const missing = [];
+    for (const r of routes) {
+        if (!proto.types[`${r.type}Request`]) missing.push(`${r.route} → ${r.type}Request`);
+        if (!proto.types[r.reply || `${r.type}Reply`]) missing.push(`${r.route} → ${r.reply || `${r.type}Reply`}`);
+    }
+    assert.deepEqual(missing, []);
+    // 2026-12-20 抓包确认的方法名与消息名：ClaimDecorRewards（复数），旧代码写成单数导致 encode 抛错。
+    assert.equal(routes.find(r => r.route === 'claimDecorReward').type, 'RanchClaimDecorRewards');
+    assert.equal(routes.find(r => r.route === 'recallDecor').type, 'RanchRecallDecor');
+});
