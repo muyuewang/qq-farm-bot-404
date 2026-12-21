@@ -195,3 +195,6 @@ test('限时活动下线后不再排程对应的写动作', () => {
 // web/src/components/ranch/RanchCareerPanel.vue
 // web/src/components/ranch/RanchFeedMenu.vue
 // web/src/components/ranch/RanchBagPanel.vue
+// web/src/utils/illustrated.ts
+// web/src/components/illustrated/IllustratedItemCard.vue
+// web/tests/illustrated-groups.test.mjs

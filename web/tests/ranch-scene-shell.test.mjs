@@ -191,7 +191,13 @@ test('藏品栅格与宠物页不再钉死视口高度', () => {
   // 筛选工具栏随统一头部移到图鉴页，两本书共用同一个分段控件组件
   assert.match(illustratedPage, /<SegmentedTabs/, '藏品筛选页签未复用统一分段控件')
   assert.match(collectionsPanel, /grid mt-3 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6/, '藏品栅格必须与图鉴页列数一致')
-  assert.match(illustratedPage, /grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6/, '图鉴页栅格必须与藏品册列数一致')
+  // 图鉴页栅格与藏品册一致：比断点集合而不是书写顺序
+  // （UnoCSS 按断点升序排列工具类，两个文件的书写顺序不一定相同）
+  const illustratedGrid = illustratedPage.match(/<div class="grid grid-cols-2 gap-3[^"]*"/)
+  assert.ok(illustratedGrid, '图鉴页卡片栅格缺失')
+  const illustratedColumns = [...illustratedGrid[0].matchAll(/grid-cols-(\d)/g)].map(match => match[1]).sort()
+  const collectionColumns = [...collectionsPanel.match(/grid mt-3 grid-cols-2 gap-3[^"]*"/)[0].matchAll(/grid-cols-(\d)/g)].map(match => match[1]).sort()
+  assert.deepEqual(illustratedColumns, collectionColumns, '图鉴页栅格必须与藏品册列数一致')
   assert.match(collectionItemCard, /h-full min-h-\[228px\]/, '藏品卡片未撑满栅格')
   assert.doesNotMatch(petPage, /lg:h-full|lg:flex-1|lg:overflow-hidden/, '宠物页仍把自己钉死在视口高度')
   assert.match(petPage, /max-h-\[420px\]/, '宠物与狗粮列表应有固定可视高度')
