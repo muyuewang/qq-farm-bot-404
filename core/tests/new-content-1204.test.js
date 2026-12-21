@@ -112,5 +112,6 @@ test('稀有商店自动化默认保守：默认关闭，仅允许金币', () =>
     assert.equal(automation.rare_shop_auto_refresh, false);
     assert.equal(automation.rare_shop_allow_gold, true);
     assert.equal(Object.hasOwn(automation, 'rare_shop_allow_diamond'), false);
+    assert.equal(automation.rare_shop_only_locked_mutant_illustrated, false);
     assert.equal(automation.rare_shop_purchase_notify, false);
 });

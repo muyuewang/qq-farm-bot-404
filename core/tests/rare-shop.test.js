@@ -79,6 +79,7 @@ network.sendMsgAsync = async (service, method, body, options) => {
 const { loadProto, types } = require('../dist/utils/proto');
 const rareShop = require('../dist/services/rare-shop');
 const rareAuto = require('../dist/services/rare-shop-auto');
+const gameConfig = require('../dist/config/gameConfig');
 
 // 2026-12-04 抓包的 RefreshShopInfoReply 请求体（解密后），用于验证协议字段编号。
 const REFRESH_INFO_REPLY_HEX = '08011211080110d09e01180420e90728c0b8023804'
@@ -363,6 +364,138 @@ test('自动购买只允许金币，旧配置残留的钻石开关不再生效',
     assert.deepEqual(decision.buyCandidates, []);
 });
 
+test('超变图鉴种子映射覆盖单变异与组合变异', () => {
+    assert.deepEqual(gameConfig.getMutantIllustratedFruitIdsBySeedId(21353), [1041353]);
+    assert.deepEqual(gameConfig.getMutantIllustratedFruitIdsBySeedId(20304), [49001, 1040304, 1049001]);
+    assert.deepEqual(gameConfig.getMutantIllustratedFruitIdsBySeedId(29003), [204006, 204007, 1049003]);
+    assert.deepEqual(gameConfig.getMutantIllustratedFruitIdsBySeedId(999999), []);
+});
+
+test('只购买未解锁超变图鉴的作物：单变异、多条目与未知映射', () => {
+    const shop = {
+        goods: [
+            { index: 1, reward: { id: 21353, name: '紫薇种子' }, price: { id: 1001, count: 40000, balance: 100000 }, remaining: 1, available: true, affordable: true },
+            { index: 2, reward: { id: 20129, name: '勿忘我种子' }, price: { id: 1001, count: 20000, balance: 100000 }, remaining: 1, available: true, affordable: true },
+            { index: 3, reward: { id: 20304, name: '黄金果种子' }, price: { id: 1001, count: 40000, balance: 100000 }, remaining: 1, available: true, affordable: true },
+            { index: 4, reward: { id: 999999, name: '未知种子' }, price: { id: 1001, count: 1, balance: 100000 }, remaining: 1, available: true, affordable: true },
+        ],
+    };
+    const auto = { rare_shop_auto_refresh: true, rare_shop_allow_gold: true, rare_shop_only_locked_mutant_illustrated: true };
+    const statuses = new Map([
+        [1041353, false],
+        [1040129, true],
+        [1040304, true],
+        [49001, true],
+        [1049001, false],
+    ]);
+    const decision = rareAuto.decideRareShopTick(shop, auto, rareAuto.emptyState(), '2026-12-21', { mutantIllustratedStatuses: statuses });
+    assert.deepEqual(decision.buyCandidates.map((slot) => slot.index), [1, 3], '紫薇未解锁可买；黄金果还有组合条目未解锁可买；已全解锁或无法映射的跳过');
+
+    const allUnlocked = new Map([...statuses.keys()].map((fruitId) => [fruitId, true]));
+    const none = rareAuto.decideRareShopTick(shop, auto, rareAuto.emptyState(), '2026-12-21', { mutantIllustratedStatuses: allUnlocked });
+    assert.deepEqual(none.buyCandidates, [], '全部超变图鉴已解锁时不买');
+    assert.equal(rareAuto.hasLockedMutantIllustrated(21353, new Map()), false, '图鉴条目缺失时不能当作未解锁');
+    assert.equal(rareAuto.hasLockedMutantIllustrated(999999, new Map([[1041353, false]])), false, '无映射种子不参与购买');
+});
+
+test('只购买未解锁超变图鉴：先筛当前货架，刷新后复用同次状态筛新货架', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const filePath = path.join(os.tmpdir(), `rare-shop-mutant-filter-${process.pid}-${Date.now()}.json`);
+    const nextRefreshTime = 1797604800;
+    const currentShop = {
+        nextRefreshTime,
+        goods: [
+            { index: 1, remaining: 1, totalLimit: 1, reward: { id: 21353, name: '紫薇种子', count: 1 }, price: { id: 1001, name: '金币', count: 40000, balance: 100000 }, available: true, affordable: true },
+            { index: 2, remaining: 1, totalLimit: 1, reward: { id: 20129, name: '勿忘我种子', count: 1 }, price: { id: 1001, name: '金币', count: 20000, balance: 100000 }, available: true, affordable: true },
+        ],
+    };
+    const newShop = {
+        nextRefreshTime: nextRefreshTime + 3600,
+        goods: [
+            { index: 1, remaining: 1, totalLimit: 1, reward: { id: 20129, name: '勿忘我种子', count: 1 }, price: { id: 1001, name: '金币', count: 20000, balance: 100000 }, available: true, affordable: true },
+            { index: 2, remaining: 1, totalLimit: 1, reward: { id: 20304, name: '黄金果种子', count: 1 }, price: { id: 1001, name: '金币', count: 40000, balance: 100000 }, available: true, affordable: true },
+        ],
+    };
+    const statuses = new Map([[1041353, false], [1040129, true], [1040304, true], [49001, true], [1049001, false]]);
+    let statusCalls = 0;
+    let refreshCalls = 0;
+    const buyCalls = [];
+    const result = await rareAuto.checkRareShopTick({
+        automation: { rare_shop_auto_refresh: true, rare_shop_allow_gold: true, rare_shop_only_locked_mutant_illustrated: true },
+        accountId: 'test',
+        filePath,
+        getShop: async () => currentShop,
+        getMutantIllustratedStatuses: async () => { statusCalls++; return statuses; },
+        refresh: async () => { refreshCalls++; return newShop; },
+        buy: async (index, count) => {
+            buyCalls.push([index, count]);
+            return { purchase: { reward: { name: '种子', count } } };
+        },
+    });
+    fs.rmSync(filePath, { force: true });
+    assert.equal(statusCalls, 1, '同一轮刷新前后复用一次图鉴状态读取');
+    assert.equal(refreshCalls, 1);
+    assert.deepEqual(buyCalls, [[1, 1], [2, 1]], '当前货架只买未解锁的紫薇，新货架只买仍有未解锁条目的黄金果');
+    assert.equal(result.refreshed, true);
+    assert.equal(result.bought.length, 2);
+});
+
+test('只购买未解锁超变图鉴：状态读取失败或为空时本轮不买也不刷新', async () => {
+    const os = require('node:os');
+    const filePath = path.join(os.tmpdir(), `rare-shop-mutant-filter-error-${process.pid}-${Date.now()}.json`);
+    const shop = {
+        nextRefreshTime: 1797604800,
+        goods: [
+            { index: 1, remaining: 1, totalLimit: 1, reward: { id: 21353, name: '紫薇种子', count: 1 }, price: { id: 1001, name: '金币', count: 40000, balance: 100000 }, available: true, affordable: true },
+        ],
+    };
+    let buys = 0;
+    let refreshes = 0;
+    const common = {
+        automation: { rare_shop_auto_refresh: true, rare_shop_allow_gold: true, rare_shop_only_locked_mutant_illustrated: true },
+        accountId: 'test',
+        filePath,
+        getShop: async () => shop,
+        refresh: async () => { refreshes++; return shop; },
+        buy: async () => { buys++; return { purchase: { reward: { name: '种子', count: 1 } } }; },
+    };
+    const failed = await rareAuto.checkRareShopTick({
+        ...common,
+        getMutantIllustratedStatuses: async () => { throw new Error('offline'); },
+    });
+    assert.equal(failed.skipped, 'error');
+    assert.equal(buys, 0);
+    assert.equal(refreshes, 0);
+
+    const empty = await rareAuto.checkRareShopTick({
+        ...common,
+        getMutantIllustratedStatuses: async () => new Map(),
+    });
+    assert.equal(empty.skipped, 'error');
+    assert.equal(buys, 0);
+    assert.equal(refreshes, 0);
+});
+
+test('关闭超变图鉴筛选时不读取图鉴状态', async () => {
+    const os = require('node:os');
+    const filePath = path.join(os.tmpdir(), `rare-shop-mutant-filter-off-${process.pid}-${Date.now()}.json`);
+    let statusCalls = 0;
+    const shop = { goods: [{ index: 1, remaining: 1, reward: { id: 20129, name: '勿忘我种子' }, price: { id: 1001, count: 20000, balance: 100000 }, available: true, affordable: true }] };
+    const result = await rareAuto.checkRareShopTick({
+        automation: { rare_shop_auto_refresh: true, rare_shop_allow_gold: true },
+        accountId: 'test',
+        filePath,
+        getShop: async () => shop,
+        getMutantIllustratedStatuses: async () => { statusCalls++; return new Map([[1040129, true]]); },
+        refresh: async () => shop,
+        buy: async (index, count) => ({ purchase: { reward: { name: '种子', count } } }),
+    });
+    require('node:fs').rmSync(filePath, { force: true });
+    assert.equal(statusCalls, 0);
+    assert.equal(result.bought.length, 2, '关闭筛选时保持原有先买、刷新后再买的流程');
+});
+
 test('每日自动化：按剩余颗数买整格，余额不足时按余额压数量', async () => {
     const fs = require('node:fs');
     const os = require('node:os');
@@ -406,6 +539,7 @@ test('稀有商店从协议到路由、worker 与前端设置完整接线', () =
         'core/src/utils/proto.ts',
         'core/src/services/rare-shop.ts',
         'core/src/services/rare-shop-auto.ts',
+        'core/src/services/illustrated.ts',
         'core/src/services/commerce.ts',
         'core/src/controllers/admin/commerce-routes.ts',
         'core/src/runtime/data-provider.ts',
@@ -413,6 +547,7 @@ test('稀有商店从协议到路由、worker 与前端设置完整接线', () =
         'core/src/core/worker.ts',
         'core/src/config/account-config-rules.ts',
         'core/src/types/config.ts',
+        'docs/rare-shop-auto-purchase.md',
     ];
     for (const relative of sources)
         assert.ok(fs.existsSync(path.join(ROOT, relative)), `缺少 ${relative}`);
@@ -423,7 +558,11 @@ test('稀有商店从协议到路由、worker 与前端设置完整接线', () =
     assert.match(read('core/src/core/worker-api.ts'), /case 'refreshRareShop'[\s\S]*?commerce'\)\.refreshRareShop\(\)/);
     assert.match(read('core/src/core/worker.ts'), /startRareShopTimer\(\)/);
     assert.match(read('core/src/core/worker.ts'), /rareShopConfigChanged\(prevAuto, nextAuto\)/);
+    assert.match(read('core/src/services/illustrated.ts'), /getMutantIllustratedStatuses/);
+    assert.match(read('docs/rare-shop-auto-purchase.md'), /rare_shop_only_locked_mutant_illustrated/);
     assert.match(read('core/src/config/account-config-rules.ts'), /rare_shop_auto_refresh: false/);
+    assert.match(read('core/src/config/account-config-rules.ts'), /rare_shop_only_locked_mutant_illustrated: false/);
     assert.match(read('core/src/types/config.ts'), /rare_shop_allow_gold: boolean/);
+    assert.match(read('core/src/types/config.ts'), /rare_shop_only_locked_mutant_illustrated: boolean/);
     assert.doesNotMatch(read('core/src/types/config.ts'), /rare_shop_allow_diamond/);
 });

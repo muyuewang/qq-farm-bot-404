@@ -235,8 +235,9 @@ function summaryTags(key: ModuleKey) {
     ].filter(Boolean)
     return [
       automation.value.automation.rare_shop_auto_refresh === true ? '自动刷新并购买' : '未开启自动购买',
+      automation.value.automation.rare_shop_only_locked_mutant_illustrated === true && '仅未解锁超变图鉴',
       currencies.join('、') || '未选货币',
-      automation.value.automation.rare_shop_auto_refresh === true && automation.value.automation.rare_shop_purchase_notify === true && '购买提醒',
+      automation.value.automation.rare_shop_auto_refresh === true && automation.value.automation.rare_shop_purchase_notify === true && '消息推送',
     ].filter(Boolean)
   }
   if (key === 'ranch') {
@@ -895,6 +896,16 @@ watch(() => props.currentAccountId, loadQixiFriends)
               </section>
 
               <section class="border border-gray-100 rounded-lg p-4 space-y-3 dark:border-gray-700">
+                <BaseSwitch
+                  v-model="automation.automation.rare_shop_only_locked_mutant_illustrated"
+                  label="只购买未解锁超变图鉴的作物"
+                />
+                <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                  开启后只购买至少还有一项超变图鉴未解锁的作物；全部解锁或无法确认时不买。读取图鉴状态失败时本轮跳过，不购买也不刷新。
+                </p>
+              </section>
+
+              <section class="border border-gray-100 rounded-lg p-4 space-y-3 dark:border-gray-700">
                 <div>
                   <div class="mb-2 text-sm text-gray-700 font-medium dark:text-gray-300">
                     允许使用的货币
@@ -909,9 +920,9 @@ watch(() => props.currentAccountId, loadQixiFriends)
               </section>
 
               <section class="border border-gray-100 rounded-lg p-4 dark:border-gray-700">
-                <BaseSwitch v-model="automation.automation.rare_shop_purchase_notify" label="购买提醒" />
+                <BaseSwitch v-model="automation.automation.rare_shop_purchase_notify" label="消息推送" />
                 <p class="mt-2 text-xs text-gray-500 leading-5 dark:text-gray-400">
-                  自动购买后推送本次买到的稀有种子。
+                  购买完成后是否推送通知。
                 </p>
               </section>
             </div>

@@ -89,6 +89,17 @@ async function getIllustratedLevels(type: number): Promise<any> {
     return types.GetIllustratedLevelListV2Reply.decode(replyBody);
 }
 
+/** 只读超变图鉴列表：fruitId → 是否已解锁，供稀有商店自动购买筛选使用。 */
+async function getMutantIllustratedStatuses(): Promise<Map<number, boolean>> {
+    const reply = await getIllustratedList(2);
+    const statuses = new Map<number, boolean>();
+    for (const entry of Array.isArray(reply && reply.list) ? reply.list : []) {
+        const fruitId = toNum(entry && entry.fruit_id);
+        if (fruitId > 0) statuses.set(fruitId, entry.unlocked === true);
+    }
+    return statuses;
+}
+
 function normalizeBook(type: number, listReply: any, levelReply: any): any {
     const levels = (Array.isArray(levelReply && levelReply.level_list) ? levelReply.level_list : []).map((entry: any) => ({
         level: toNum(entry && entry.level),
@@ -207,6 +218,7 @@ async function clearIllustratedNew(fruitIds: number[]): Promise<{ cleared: numbe
 module.exports = {
     getIllustratedSnapshot,
     getIllustratedLevels,
+    getMutantIllustratedStatuses,
     claimIllustratedRewards,
     clearIllustratedNew,
 };

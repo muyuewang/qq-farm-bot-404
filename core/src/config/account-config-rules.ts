@@ -45,6 +45,7 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         // 稀有商店：每天自动看一次广告换架，只花金币。
         rare_shop_auto_refresh: false,
         rare_shop_allow_gold: true,
+        rare_shop_only_locked_mutant_illustrated: false,
         rare_shop_purchase_notify: false,
         // 好友互动自动化：主开关默认关；开开关也只对用户勾选的好友放道具，不遍历全部好友。
         close_friend_auto_enabled: false,
