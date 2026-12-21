@@ -16,7 +16,7 @@ const { ACTIONS } = require('./contract');
 const DIRECT_ACTIONS = new Set(['feed', 'produce', 'harvest', 'clean']);
 const FRIEND_INTERACTIONS = new Set(['stroke', 'putMosquito', 'cleanFriend', 'produceFriend']);
 const LABELS: Record<string, string> = {
-    buy: '购买牧场商品', place: '放养幼崽', addGrass: '补充牧草', useCan: '添加罐头', feed: '喂养动物',
+    buy: '购买牧场商品', place: '放养幼崽', addGrass: '补充牧草', useCan: '添加罐头', useItem: '使用道具', feed: '喂养动物',
     produce: '牧场生产', harvest: '牧场收获', sell: '出售牧场产物', clean: '清理牧场', activateShed: '解锁牧场棚', activateFacility: '解锁动物培育所',
     upgrade: '升级牧场设施',
     speedUpUpgrade: '沙漏加速升级',
@@ -188,6 +188,19 @@ async function planAction(action: string, input: any, raw: any, produceTargets?:
         plan.bucketId = config.feed_type === '有机罐头' ? 7004 : 7003;
         plan.marker = { uid, bucketId: plan.bucketId, seconds: config.speed_up_secs };
         plan.expectedSeconds = BigInt(config.speed_up_secs) * BigInt(count);
+    } else if (action === 'useItem') {
+        const uid = positiveId(input.uid, '道具批次');
+        const count = positiveCount(input.count);
+        const item = raw.bag.physical_items.find((entry: any) => quantity(entry.uid) === uid);
+        const metadata = item && itemMap.get(Number(item.id));
+        if (!item || item.is_locked || metadata?.can_use !== 1 || Number(metadata?.type) !== 11 || BigInt(quantity(item.count)) < BigInt(count)) {
+            throw error('RANCH_ITEM_UNAVAILABLE', '道具库存、锁定状态或使用条件已变化');
+        }
+        plan.route = 'useItem';
+        plan.payload = { item: { id: quantity(item.id), uid, count } };
+        plan.costItems = [itemDto({ id: item.id, count })];
+        plan.label = `使用${itemDto(item).name} ×${count}`;
+        plan.marker = { uid, itemId: Number(item.id), count };
     } else if (action === 'feed') {
         const bucketType = Number(input.bucketType);
         if (![1, 2].includes(bucketType)) throw error('INVALID_ARGUMENT', '请选择有机或普通罐头');
@@ -580,6 +593,16 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
                 } else if (action === 'exchange') {
                     if (quantity(reply.card?.goods_id) !== plan.payload.goods_id || signature(reply.awards) !== signature(plan.expectedRewards)) unknown(action, '兑换商品或奖励不匹配');
                     rewards = reply.awards;
+                } else if (action === 'useItem') {
+                    const usedItems = Array.isArray(reply.used_items) ? reply.used_items : [];
+                    if (usedItems.length && !usedItems.some((row: any) => quantity(row.id) === String(plan.marker.itemId) && BigInt(quantity(row.count)) === BigInt(plan.marker.count))) {
+                        unknown(action, '道具消耗与本次使用不匹配');
+                    }
+                    rewards = Array.isArray(reply.items) ? reply.items : [];
+                    if (!rewards.length || rewards.some((row: any) => BigInt(quantity(row.id)) <= 0n || BigInt(quantity(row.count)) <= 0n)) {
+                        unknown(action, '道具使用奖励未能确认');
+                    }
+                    completed = 1;
                 } else if (action === 'feed') {
                     const used = BigInt(quantity(reply.deduct_secs));
                     const cap = BigInt(plan.costItems[0].count);
@@ -679,7 +702,7 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
                     }
                 }
             }
-            if (['place', 'addGrass', 'useCan', 'exchange', 'buyCan', 'buyMall', 'research'].includes(action)) {
+            if (['place', 'addGrass', 'useCan', 'useItem', 'exchange', 'buyCan', 'buyMall', 'research'].includes(action)) {
                 if (!after) unknown(action, '操作后的库存未能读取');
                 for (const cost of plan.costItems) {
                     const actual = BigInt((await resourceBalance(before, cost.id)).total) - BigInt((await resourceBalance(after, cost.id)).total);
@@ -718,7 +741,7 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
             // 单批出售与放养一样给出具体收益，一键出售数量太多时仍沿用汇总提示。
             const notice = before.recipient ? `已向${before.recipient.name}赠送 ${completed} 份牧草`
                 : action === 'placeDecor' || action === 'recallDecor' || action === 'research' ? `${plan.label}完成`
-                : action === 'release' || action === 'claimDecorReward' || action === 'sell' && input.all !== true ? `${plan.label}完成${rewards.length ? `，获得 ${sumItems(rewards).map((item: any) => `${item.name} ×${item.count}`).join('、')}` : ''}`
+                : action === 'useItem' || action === 'release' || action === 'claimDecorReward' || action === 'sell' && input.all !== true ? `${plan.label}完成${rewards.length ? `，获得 ${sumItems(rewards).map((item: any) => `${item.name} ×${item.count}`).join('、')}` : ''}`
                 : plan.resultKeys && completed < plan.count ? `已完成 ${completed} / ${plan.count} 项，其余状态已变化，请刷新核对` : undefined;
             return { status: skipped ? 'skipped' : 'confirmed', snapshot: after && !before.recipient ? snapshot(after) : null,
                 refreshRequired: !after || !!before.recipient, costs: actualCosts, notice,

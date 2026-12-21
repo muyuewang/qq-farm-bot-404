@@ -47,6 +47,7 @@ const ROUTES: Record<string, [string, string, string, string?]> = {
     unlockItems: ['itempb.ItemService', 'UnlockItems', 'UnlockItems', 'UnlockItemsReply'],
     sell: ['itempb.ItemService', 'Sell', 'RanchSell'],
     useCan: ['itempb.ItemService', 'Use', 'RanchUse'],
+    useItem: ['itempb.ItemService', 'Use', 'Use', 'UseReply'],
     // 读取集市轮次状态：RotationShopNotify 只推送到访，具体场次/时间要从 ShopProfiles 拉。
     shopProfiles: ['shoppb.ShopService', 'ShopProfiles', 'ShopProfiles'],
     shop: ['shoppb.ShopService', 'ShopInfo', 'ShopInfo'],

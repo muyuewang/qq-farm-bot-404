@@ -188,6 +188,8 @@ function inventory(raw: any): any[] {
             type: metadata?.type || 0, sellPrices: item.show?.sells?.map(itemDto) || [],
             // 是否可卖统一走 salePrices：锁定、有出售条件、数量为 0 或多货币报价不完整都会返回空。
             canSell: salePrices(item).length > 0,
+            // 可与牧场背包「使用」动作对应的消耗类道具（如闪耀礼包）。
+            canUse: metadata?.can_use === 1 && Number(metadata?.type) === 11,
             can: canMap.get(Number(item.id)) || null, animalId: animal?.id || null, giantCub: !!animal?.giantCubItemId,
             husbandryType: animal?.husbandry_type ?? null,
             product: item.item_detail?.ranch_product ? {

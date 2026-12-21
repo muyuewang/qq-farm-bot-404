@@ -63,6 +63,7 @@ export const RANCH_ACTIONS = [
   'place',
   'addGrass',
   'useCan',
+  'useItem',
   'feed',
   'produce',
   'harvest',
@@ -106,6 +107,7 @@ export const RANCH_ACTION_FIELDS: Record<RanchAction, string[]> = {
   /** 好友赠送牧草：带 hostGid 时后端会进入好友牧场，对对方牧草机执行 AddFeed。 */
   addGrass: ['facilityId', 'count', 'hostGid'],
   useCan: ['uid', 'count'],
+  useItem: ['uid', 'count'],
   // normalStage / organicStage / produceAfterFeed 是喂养专用参数，后端只在这两个动作里读；
   // 按桶类型分别对应普通罐头与有机罐头的使用时机，缺省时按「任意阶段」处理。
   feed: ['bucketType', 'all', 'ranchId', 'animalId', 'normalStage', 'organicStage', 'produceAfterFeed'],
@@ -151,6 +153,7 @@ export const RANCH_ACTION_REQUIRED: Record<RanchAction, string[][]> = {
   place: [['ranchId', 'itemId', 'count']],
   addGrass: [['facilityId', 'count']],
   useCan: [['uid', 'count']],
+  useItem: [['uid', 'count']],
   feed: [['all'], ['bucketType', 'ranchId', 'animalId']],
   produce: [['all'], ['ranchId', 'animalId']],
   harvest: [['all'], ['ranchId', 'animalId']],
@@ -711,6 +714,7 @@ function mapBagItem(raw: any) {
     type: number(item.type, 0) || 0,
     sellPrices: toItems(item.sellPrices),
     canSell: item.canSell === true,
+    canUse: item.canUse === true,
     can: item.can && typeof item.can === 'object' ? item.can : null,
     animalId: nullableNumber(item.animalId),
     giantCub: item.giantCub === true,

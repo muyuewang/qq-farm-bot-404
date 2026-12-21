@@ -88,6 +88,16 @@ function requestUseCan(item: any) {
   })
 }
 
+function requestUseItem(item: any) {
+  const count = countOf(item)
+  emit('request', {
+    action: 'useItem',
+    input: { uid: item.uid, count },
+    title: `使用${item.name} ×${count}`,
+    note: '使用后道具会按服务端规则消耗，获得的奖励进入牧场背包。',
+  })
+}
+
 function requestSell(item: any) {
   const count = countOf(item)
   emit('request', {
@@ -152,7 +162,7 @@ watch(filter, () => {
  * 同一批物品可以同时有多个动作：幼崽既能放养也能卖，罐头既能入桶也能卖。
  * 之前按分类只给一个动作，导致背包里的幼崽与罐头根本卖不掉。
  */
-type BagActionKey = 'useCan' | 'place' | 'sell'
+type BagActionKey = 'useCan' | 'useItem' | 'place' | 'sell'
 
 function actionsFor(item: any): Array<{ key: BagActionKey, label: string, primary: boolean }> {
   if (item.locked || Number(item.count) <= 0)
@@ -162,6 +172,8 @@ function actionsFor(item: any): Array<{ key: BagActionKey, label: string, primar
     actions.push({ key: 'useCan', label: '加入罐头桶', primary: true })
   else if (item.animalId)
     actions.push({ key: 'place', label: '放养', primary: true })
+  else if (item.canUse)
+    actions.push({ key: 'useItem', label: '使用', primary: true })
   if (item.canSell)
     actions.push({ key: 'sell', label: '出售', primary: actions.length === 0 })
   return actions
@@ -172,6 +184,8 @@ function onAction(item: any, key: BagActionKey) {
     requestPlace(item)
   else if (key === 'useCan')
     requestUseCan(item)
+  else if (key === 'useItem')
+    requestUseItem(item)
   else
     requestSell(item)
 }
