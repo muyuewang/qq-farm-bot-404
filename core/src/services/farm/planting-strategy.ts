@@ -14,6 +14,7 @@ const PLANTING_STRATEGY_LABELS: Record<string, string> = {
     max_profit: '最大净利润/时',
     max_fert_profit: '最大普通肥净利润/时',
     bag_priority: '背包种子优先',
+    bag_smart: '背包智能比较（活动>经验>金币）',
 };
 
 function sortBagSeedsForPlanting(bagSeeds: any[], priorityList: any[] | undefined | null): any[] {

@@ -46,6 +46,7 @@ export function useStrategySettings({
   })
 
   const plantingStrategyOptions = [
+    { label: '背包智能比较（活动>经验>金币）', value: 'bag_smart' },
     { label: '背包种子优先', value: 'bag_priority' },
     { label: '任务作物优先', value: 'task_priority' },
     { label: '最高等级作物', value: 'level' },
@@ -70,6 +71,10 @@ export function useStrategySettings({
   watchEffect(async () => {
     const requestId = ++strategyPreviewRequestId
     let strategy = localStrategySettings.value.plantingStrategy
+    if (strategy === 'bag_smart') {
+      strategyPreviewLabel.value = '活动种子优先；其余背包种子经验/时≥商店最佳才先种，否则买商店最佳（同经验比金币）'
+      return
+    }
     if (strategy === 'bag_priority' || strategy === 'task_priority') {
       strategy = localStrategySettings.value.bagSeedFallbackStrategy || 'level'
     }
