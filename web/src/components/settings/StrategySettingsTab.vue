@@ -117,6 +117,10 @@ function isBagFallbackStrategySelected(value: string | number) {
         </div>
       </div>
 
+      <div v-if="settings.plantingStrategy === 'bag_smart'" class="rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2 text-xs leading-5 text-blue-800 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-200">
+        规则：活动种子（当前活动窗口内的指定种子）永远最先种；其余背包种子与当前金币买得起的最佳商店种子比较经验/时，低于商店则留在背包并购买商店种子；经验/时相同再比金币收益（背包按毛收益、商店按扣种子成本后的净收益）。背包入选种子种完后，剩余空地回退“最大经验/时”从商店补种。
+      </div>
+
       <BagSeedPriority v-if="settings.plantingStrategy === 'bag_priority'" :key="currentAccountId" v-model="settings.bagSeedPriority" :account-id="currentAccountId" />
 
       <div v-if="['bag_priority', 'task_priority'].includes(settings.plantingStrategy)" class="flex flex-col gap-2">

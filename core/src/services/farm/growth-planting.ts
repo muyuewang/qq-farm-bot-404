@@ -35,7 +35,8 @@ interface PlantGrowthTasksDeps {
     getTasks: () => Promise<any[]>;
     getBagSeeds: () => Promise<any[]>;
     getPlant: (seedId: number) => any;
-    isLocked: (seedId: number, plant: any) => boolean;
+    /** 可选的额外跳过条件（例如占地类型限制）；种子等级不是种植门槛，不应在这里按等级拦截。 */
+    isLocked?: (seedId: number, plant: any) => boolean;
     plantSeeds: (seedId: number, landIds: number[], options?: any) => Promise<{ plantedLandIds?: number[]; occupiedLandIds?: number[]; planted?: number }>;
     buySeed: (seedId: number, count: number, previousOwned: number) => Promise<number>;
     warn?: (message: string) => void;
@@ -60,7 +61,8 @@ async function plantGrowthTasks(landIds: number[], deps: PlantGrowthTasksDeps): 
     for (const need of needs) {
         if (!remainingLandIds.length) break;
         const plant = deps.getPlant(need.seedId);
-        if (!plant || toNum(plant.size || 1) !== 1 || deps.isLocked(need.seedId, plant)) continue;
+        // 只按可种植配置（单格）与调用方的额外条件筛选；背包种子等级不限制种植，交由服务端 Plant 裁决。
+        if (!plant || toNum(plant.size || 1) !== 1 || (deps.isLocked ? deps.isLocked(need.seedId, plant) : false)) continue;
         const count = Math.min(need.count, remainingLandIds.length);
         const owned = Math.max(0, toNum((seeds || []).find((seed: any) => toNum(seed && seed.seedId) === need.seedId)?.count));
         let available = Math.min(count, owned);

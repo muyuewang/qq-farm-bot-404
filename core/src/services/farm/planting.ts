@@ -6,12 +6,13 @@ export {};
 const protobuf = require('protobufjs');
 const { performance } = require('node:perf_hooks');
 const { getPlantingStrategyLabel, sortBagSeedsForPlanting, resolveSeedLandTypes } = require('./planting-strategy');
-const { getPlantNameBySeedId, formatGrowTime, getPlantGrowTime, getAllSeeds, getPlantBySeedId, getItemById } = require('../../config/gameConfig');
+const { getPlantNameBySeedId, formatGrowTime, getPlantGrowTime, getAllSeeds, getPlantBySeedId } = require('../../config/gameConfig');
 const { getPreferredSeed, getAutomation, getPlantingStrategy, getPrioritize2x2Crops, getPrioritizeGrowthTasks, getBagSeedPriority, getBagSeedMultiLandReservationEnabled, getBagSeedLandTypes, getBagSeedFallbackStrategy, getPlantDelaySeconds } = require('../../models/store');
 const { getUserState, getWsErrorState, sendMsgAsync } = require('../../utils/network');
 const { toNum, getServerTimeSec, log, logWarn, sleep } = require('../../utils/utils');
 const { types } = require('../../utils/proto');
 const { getPlantRankings } = require('../analytics');
+const { getActiveActivitySeedIds } = require('../../config/activity-seed-priority');
 const { recordOperation } = require('../stats');
 const { getBagSeeds } = require('../warehouse');
 const farmLedger = require('../operation-ledger');
@@ -43,6 +44,18 @@ const {
     resolveOccupiedLandIds,
 } = require('./land-analysis');
 
+/**
+ * 可注入依赖：默认全部指向真实模块；单元测试可替换网络/存储/配置读取，验证纯调度逻辑而不触网。
+ * （TS 编译为 commonjs 后用对象属性访问，解构改在调用时读取，避免被早期解构固定。）
+ */
+const plantingDeps: any = {
+    getPreferredSeed, getAutomation, getPlantingStrategy, getPrioritize2x2Crops, getPrioritizeGrowthTasks,
+    getBagSeedPriority, getBagSeedMultiLandReservationEnabled, getBagSeedLandTypes, getBagSeedFallbackStrategy, getPlantDelaySeconds,
+    getUserState, getWsErrorState, sendMsgAsync, toNum, getServerTimeSec, log, logWarn, sleep, types,
+    getPlantRankings, getActiveActivitySeedIds, recordOperation, getBagSeeds, farmLedger, getCareerInfoOrNull, getAllLands, buyGoods, removePlant, fertilizeOne,
+    isRipeningOnlyMode, runRipeningFertilizer,
+};
+
 interface PlantingLayout {
     anchorLandId: number;
     landIds: number[];
@@ -59,12 +72,12 @@ interface PlantingPacing {
 
 function getRemainingPlantDelayMs(pacing: PlantingPacing): number {
     if (pacing.lastPlantAt === null) return 0;
-    return Math.max(0, Math.max(50, (pacing.delaySeconds ?? getPlantDelaySeconds()) * 1000)
+    return Math.max(0, Math.max(50, (pacing.delaySeconds ?? plantingDeps.getPlantDelaySeconds()) * 1000)
         - (performance.now() - pacing.lastPlantAt));
 }
 
 function isSlicedPlanting(pacing: PlantingPacing): boolean {
-    return !!pacing.defer && (pacing.delaySeconds ?? getPlantDelaySeconds()) > 0;
+    return !!pacing.defer && (pacing.delaySeconds ?? plantingDeps.getPlantDelaySeconds()) > 0;
 }
 
 interface PlantSeedsResult {
@@ -93,8 +106,8 @@ function confirmsPlantedFootprint(
 // ============ 种植 ============
 
 function getPlantSizeBySeedId(seedId: number | string): number {
-    const plantCfg = getPlantBySeedId(toNum(seedId));
-    return Math.max(1, toNum(plantCfg && plantCfg.size) || 1);
+    const plantCfg = getPlantBySeedId(plantingDeps.toNum(seedId));
+    return Math.max(1, plantingDeps.toNum(plantCfg && plantCfg.size) || 1);
 }
 
 /**
@@ -108,15 +121,15 @@ async function plantSeeds(seedId: number | string, landIds: number[], options: {
     pacing?: PlantingPacing;
 } = {}): Promise<PlantSeedsResult> {
     const pacing = options.pacing || { lastPlantAt: null };
-    const normalizedLandIds = (Array.isArray(landIds) ? landIds : []).map((id: any) => toNum(id)).filter(Boolean);
-    const maxPlantCount: number = Math.max(0, toNum(options.maxPlantCount) || 0) || Number.POSITIVE_INFINITY;
+    const normalizedLandIds = (Array.isArray(landIds) ? landIds : []).map((id: any) => plantingDeps.toNum(id)).filter(Boolean);
+    const maxPlantCount: number = Math.max(0, plantingDeps.toNum(options.maxPlantCount) || 0) || Number.POSITIVE_INFINITY;
     const suppliedLayouts: PlantingLayout[] = Array.isArray(options.layouts) ? options.layouts : [];
     const layouts: PlantingLayout[] = suppliedLayouts.length > 0
         ? suppliedLayouts
             .map((layout: any) => ({
-                anchorLandId: toNum(layout && layout.anchorLandId),
+                anchorLandId: plantingDeps.toNum(layout && layout.anchorLandId),
                 landIds: [...new Set<number>((Array.isArray(layout && layout.landIds) ? layout.landIds : [])
-                    .map((id: any) => toNum(id)).filter((id: number) => id > 0))],
+                    .map((id: any) => plantingDeps.toNum(id)).filter((id: number) => id > 0))],
             }))
             .filter((layout: PlantingLayout) => layout.anchorLandId > 0 && layout.landIds.length > 0)
         : normalizedLandIds.map((id: number) => ({ anchorLandId: id, landIds: [id] }));
@@ -136,38 +149,38 @@ async function plantSeeds(seedId: number | string, landIds: number[], options: {
                 pacing.deferred = true;
                 break;
             }
-            if (remainingMs > 0) await sleep(remainingMs);
+            if (remainingMs > 0) await plantingDeps.sleep(remainingMs);
         }
         let rpcSucceeded = false;
         let resolvedMasterId = 0;
         let resolvedOccupiedIds: number[] = [];
         try {
             const body = encodePlantRequest(seedId, layout.landIds);
-            const { body: replyBody } = await sendMsgAsync('gamepb.plantpb.PlantService', 'Plant', body);
+            const { body: replyBody } = await plantingDeps.sendMsgAsync('gamepb.plantpb.PlantService', 'Plant', body);
             pacing.lastPlantAt = performance.now();
             rpcSucceeded = true;
-            const reply = types.PlantReply.decode(replyBody);
+            const reply = plantingDeps.types.PlantReply.decode(replyBody);
             const changedLands = Array.isArray(reply && reply.land) ? reply.land : [];
             let resolved = resolveOccupiedLandIds(landId, changedLands);
-            resolvedMasterId = toNum(resolved.masterLandId) || landId;
+            resolvedMasterId = plantingDeps.toNum(resolved.masterLandId) || landId;
             resolvedOccupiedIds = (Array.isArray(resolved.occupiedLandIds) ? resolved.occupiedLandIds : [])
-                .map((id: any) => toNum(id)).filter(Boolean);
+                .map((id: any) => plantingDeps.toNum(id)).filter(Boolean);
 
             const expectedIds = new Set(layout.landIds);
             let confirmed = confirmsPlantedFootprint(expectedIds, resolvedMasterId, resolvedOccupiedIds, changedLands);
             if (!confirmed) {
                 try {
-                    const latest = await getAllLands();
+                    const latest = await plantingDeps.getAllLands();
                     const latestLands = Array.isArray(latest && latest.lands) ? latest.lands : [];
                     resolved = resolveOccupiedLandIds(landId, latestLands);
-                    resolvedMasterId = toNum(resolved.masterLandId) || landId;
+                    resolvedMasterId = plantingDeps.toNum(resolved.masterLandId) || landId;
                     resolvedOccupiedIds = (Array.isArray(resolved.occupiedLandIds) ? resolved.occupiedLandIds : [])
-                        .map((id: any) => toNum(id)).filter(Boolean);
+                        .map((id: any) => plantingDeps.toNum(id)).filter(Boolean);
                     confirmed = confirmsPlantedFootprint(expectedIds, resolvedMasterId, resolvedOccupiedIds, latestLands);
                 } catch (e: any) {
                     uncertain = true;
-                    logWarn('种植', `土地#${landId} 种植成功但补拉占地失败 ${e.message}`, {
-                        module: 'farm', event: '种植种子', result: 'footprint_uncertain', seedId: toNum(seedId), landId
+                    plantingDeps.logWarn('种植', `土地#${landId} 种植成功但补拉占地失败 ${e.message}`, {
+                        module: 'farm', event: '种植种子', result: 'footprint_uncertain', seedId: plantingDeps.toNum(seedId), landId
                     });
                     if (options.propagateErrors) throw e;
                 }
@@ -178,8 +191,8 @@ async function plantSeeds(seedId: number | string, landIds: number[], options: {
                 // RPC 已成功但服务端状态无法确认：保留预期占地，避免继续请求重叠土地，
                 // 但不能将其计为成功种植或交给施肥。
                 for (const expectedId of layout.landIds) reservedLandIds.add(expectedId);
-                logWarn('种植', `土地#${landId} 无法确认完整占地 (${resolvedOccupiedIds.join(',') || '无'})`, {
-                    module: 'farm', event: '种植种子', result: 'footprint_uncertain', seedId: toNum(seedId), landId,
+                plantingDeps.logWarn('种植', `土地#${landId} 无法确认完整占地 (${resolvedOccupiedIds.join(',') || '无'})`, {
+                    module: 'farm', event: '种植种子', result: 'footprint_uncertain', seedId: plantingDeps.toNum(seedId), landId,
                     expectedLandIds: layout.landIds,
                 });
                 break;
@@ -190,8 +203,8 @@ async function plantSeeds(seedId: number | string, landIds: number[], options: {
             for (const expectedId of layout.landIds) reservedLandIds.add(expectedId);
         } catch (e: any) {
             uncertain = true;
-            const id = toNum(seedId);
-            logWarn('种植', `土地#${landId} 播种${getPlantNameBySeedId(id)}(${id})失败，${e.message}`, {
+            const id = plantingDeps.toNum(seedId);
+            plantingDeps.logWarn('种植', `土地#${landId} 播种${getPlantNameBySeedId(id)}(${id})失败，${e.message}`, {
                 module: 'farm', event: '种植种子', result: 'rpc_uncertain', seedId: id, landId
             });
             if (options.propagateErrors) throw e;
@@ -203,9 +216,9 @@ async function plantSeeds(seedId: number | string, landIds: number[], options: {
         pacing.deferred = true;
     }
     if (!uncertain && plantedLandIds.length > 0) {
-        farmLedger.recordPlant({
-            seedId: toNum(seedId),
-            seedName: getPlantNameBySeedId(toNum(seedId)),
+        plantingDeps.farmLedger.recordPlant({
+            seedId: plantingDeps.toNum(seedId),
+            seedName: getPlantNameBySeedId(plantingDeps.toNum(seedId)),
             landCount: new Set(plantedLandIds).size,
             landIds: [...new Set(plantedLandIds)],
         });
@@ -236,6 +249,12 @@ async function plantFromBagSeeds(landsToPlant: any[], landTypeById?: Map<number,
     propagateErrors?: boolean;
     allUnlockedLandIds?: number[];
     pacing?: PlantingPacing;
+    /** 覆盖背包种子排序（bag_smart 传入按活动/经验/金币算好的顺序）；不传则沿用账号 bagSeedPriority。 */
+    priorityList?: number[];
+    /** 只允许这些种子参与本轮背包种植（bag_smart 用来排除经验低于商店最佳的非活动种子）。 */
+    allowedSeedIds?: number[];
+    /** 日志里的策略标识，默认 bag_priority。 */
+    strategyLabel?: string;
 } = {}): Promise<{
     remainingLandIds: number[];
     fallbackAllowed: boolean;
@@ -246,43 +265,48 @@ async function plantFromBagSeeds(landsToPlant: any[], landTypeById?: Map<number,
 }> {
     const pacing = options.pacing || { lastPlantAt: null };
     const targetLandIds: number[] = [...new Set((Array.isArray(landsToPlant) ? landsToPlant : [])
-        .map((id: any) => toNum(id)).filter(Boolean))];
+        .map((id: any) => plantingDeps.toNum(id)).filter(Boolean))];
     if (targetLandIds.length === 0) {
         return { remainingLandIds: [], fallbackAllowed: false, plantedLandIds: [], totalPlanted: 0, occupiedCount: 0, deferredLandIds: [] };
     }
 
-    const bagSeeds = await getBagSeeds();
-    const state = getUserState();
-    const priorityList = getBagSeedPriority();
-    const multiLandReservationEnabled = getBagSeedMultiLandReservationEnabled();
+    const bagSeeds = await plantingDeps.getBagSeeds();
+    const state = plantingDeps.getUserState();
+    const priorityList = Array.isArray(options.priorityList) ? options.priorityList : plantingDeps.getBagSeedPriority();
+    const allowedSeedIds = new Set<number>((Array.isArray(options.allowedSeedIds) ? options.allowedSeedIds : [])
+        .map((seedId: any) => plantingDeps.toNum(seedId))
+        .filter((seedId: number) => seedId > 0));
+    const strategyLabel = options.strategyLabel || 'bag_priority';
+    const multiLandReservationEnabled = plantingDeps.getBagSeedMultiLandReservationEnabled();
     const explicitPrioritySeedIds = new Set<number>((Array.isArray(priorityList) ? priorityList : [])
-        .map((seedId: any) => toNum(seedId))
+        .map((seedId: any) => plantingDeps.toNum(seedId))
         .filter((seedId: number) => seedId > 0));
     const allUnlockedLandIds = [...new Set<number>((Array.isArray(options.allUnlockedLandIds) ? options.allUnlockedLandIds : [])
-        .map((id: any) => toNum(id))
+        .map((id: any) => plantingDeps.toNum(id))
         .filter((id: number) => id > 0))];
-    const bagSeedLandTypes = getBagSeedLandTypes() || {};
+    const bagSeedLandTypes = plantingDeps.getBagSeedLandTypes() || {};
     const landTypeAvailable = !!(landTypeById && landTypeById.size > 0);
     const allBagSeeds = (Array.isArray(bagSeeds) ? bagSeeds : []);
     
-    const stateLevel = toNum(state && state.level);
     const normalizedSeeds = allBagSeeds.map((seed: any) => ({
         seedId: seed.seedId,
         name: seed.name,
-        count: toNum(seed && seed.count),
-        requiredLevel: toNum(seed && seed.requiredLevel),
-        plantSize: Math.max(1, toNum(seed && seed.plantSize) || getPlantSizeBySeedId(seed && seed.seedId)),
+        count: plantingDeps.toNum(seed && seed.count),
+        requiredLevel: plantingDeps.toNum(seed && seed.requiredLevel),
+        plantSize: Math.max(1, plantingDeps.toNum(seed && seed.plantSize) || getPlantSizeBySeedId(seed && seed.seedId)),
         // 拿不到土地类型时按不限制处理，避免整轮种不下去。
         landTypes: landTypeAvailable ? resolveSeedLandTypes(bagSeedLandTypes, seed && seed.seedId) : null,
     }));
     // log('种植', `背包种子原始: ${normalizedSeeds.map((s: any) => `${s.name}(${s.seedId})x${s.count},lv${s.requiredLevel},size${s.plantSize}`).join('; ')}`, {
-    //     module: 'farm', event: '种植种子', result: 'bag_raw', priority: priorityList, stateLevel,
+    //     module: 'farm', event: '种植种子', result: 'bag_raw', priority: priorityList,
     // });
 
     // 背包已有种子按优先级选取，种植资格由服务端校验。
     const skippedSeeds: any[] = [];
     const usableSeeds = sortBagSeedsForPlanting(
         normalizedSeeds.filter((seed: any) => {
+            // bag_smart 只让入选种子参与；未入选的（如经验低于商店最佳的金币果）静默留在背包。
+            if (allowedSeedIds.size > 0 && !allowedSeedIds.has(plantingDeps.toNum(seed.seedId))) return false;
             if (seed.count <= 0) {
                 skippedSeeds.push({ seedId: seed.seedId, name: seed.name, reason: 'count_zero', count: seed.count });
                 return false;
@@ -297,8 +321,8 @@ async function plantFromBagSeeds(landsToPlant: any[], landTypeById?: Map<number,
     );
 
     if (skippedSeeds.length > 0) {
-        log('种植', `背包种子不可种植: ${skippedSeeds.map((s: any) => `${s.name}(${s.seedId}) ${s.reason}`).join('; ')}`, {
-            module: 'farm', event: '种植种子', result: 'bag_seed_skip', strategy: 'bag_priority', skipped: skippedSeeds,
+        plantingDeps.log('种植', `背包种子不可种植: ${skippedSeeds.map((s: any) => `${s.name}(${s.seedId}) ${s.reason}`).join('; ')}`, {
+            module: 'farm', event: '种植种子', result: 'bag_seed_skip', strategy: strategyLabel, skipped: skippedSeeds,
         });
     }
     // 严格按优先级列表顺序种植；限制种子无可用地块时跳过，等待下一轮。
@@ -307,17 +331,17 @@ async function plantFromBagSeeds(landsToPlant: any[], landTypeById?: Map<number,
     if (plantingOrder.length > 0) {
         const orderedSeeds = plantingOrder.map((seed: any, index: number) => {
             const scope = seed.landTypes ? `[仅${formatFertilizerLandTypes(seed.landTypes).join('/')}]` : '';
-            return `${index + 1}.${seed.name}(${seed.seedId})x${toNum(seed && seed.count)}${scope}`;
+            return `${index + 1}.${seed.name}(${seed.seedId})x${plantingDeps.toNum(seed && seed.count)}${scope}`;
         }).join(' -> ');
-        log('种植', `背包种子执行顺序: ${orderedSeeds}`, {
-            module: 'farm', event: '种植种子', result: 'bag_priority_order', strategy: 'bag_priority',
+        plantingDeps.log('种植', `背包种子执行顺序: ${orderedSeeds}`, {
+            module: 'farm', event: '种植种子', result: 'bag_priority_order', strategy: strategyLabel,
             priority: priorityList, seedIds: plantingOrder.map((seed: any) => seed.seedId),
         });
     }
 
     if (usableSeeds.length === 0) {
-        log('种植', '背包种子已用完，准备按第二优先策略补种', {
-            module: 'farm', event: '种植种子', result: 'fallback_ready', strategy: 'bag_priority'
+        plantingDeps.log('种植', '背包种子已用完，准备按第二优先策略补种', {
+            module: 'farm', event: '种植种子', result: 'fallback_ready', strategy: strategyLabel
         });
         return { remainingLandIds: targetLandIds, fallbackAllowed: true, plantedLandIds: [], totalPlanted: 0, occupiedCount: 0, deferredLandIds: [] };
     }
@@ -336,16 +360,16 @@ async function plantFromBagSeeds(landsToPlant: any[], landTypeById?: Map<number,
     for (const seed of plantingOrder) {
         if (remainingLandIds.length === 0 || !fallbackAllowed || pacing.deferred) break;
 
-        const plantSize = Math.max(1, toNum(seed && seed.plantSize) || getPlantSizeBySeedId(seed.seedId));
+        const plantSize = Math.max(1, plantingDeps.toNum(seed && seed.plantSize) || getPlantSizeBySeedId(seed.seedId));
         // 受限种子只在命中类型的空地上装箱；未命中的空地留给后续种子或第二优先策略。
         const allowedLandIds: number[] = seed.landTypes
             ? filterLandIdsByTypes(remainingLandIds, landTypeById, seed.landTypes)
             : remainingLandIds;
         const allLayouts: PlantingLayout[] = buildPlantingLayouts(allowedLandIds, plantSize);
-        const layouts: PlantingLayout[] = selectNonOverlappingLayouts(allLayouts, toNum(seed.count));
+        const layouts: PlantingLayout[] = selectNonOverlappingLayouts(allLayouts, plantingDeps.toNum(seed.count));
         const scopeLog = seed.landTypes ? ` 限${formatFertilizerLandTypes(seed.landTypes).join('/')}=${allowedLandIds.length}` : '';
-        log('种植', `背包种子 ${seed.name}(${seed.seedId}) size=${plantSize} count=${seed.count} 剩余=${remainingLandIds.length}${scopeLog} allLayouts=${allLayouts.length} selected=${layouts.length}`, {
-            module: 'farm', event: '种植种子', result: 'layout_check', strategy: 'bag_priority',
+        plantingDeps.log('种植', `背包种子 ${seed.name}(${seed.seedId}) size=${plantSize} count=${seed.count} 剩余=${remainingLandIds.length}${scopeLog} allLayouts=${allLayouts.length} selected=${layouts.length}`, {
+            module: 'farm', event: '种植种子', result: 'layout_check', strategy: strategyLabel,
             seedId: seed.seedId, plantSize, count: seed.count, emptyCount: remainingLandIds.length,
             landTypes: seed.landTypes || null, allowedCount: allowedLandIds.length,
             allLayouts: allLayouts.length, selectedLayouts: layouts.length, remainingLandIds,
@@ -358,9 +382,9 @@ async function plantFromBagSeeds(landsToPlant: any[], landTypeById?: Map<number,
                 ? filterLandIdsByTypes(allUnlockedLandIds, landTypeById, seed.landTypes)
                 : allUnlockedLandIds;
             const reservation = multiLandReservationEnabled
-                && !reservedSeedIds.has(toNum(seed.seedId))
+                && !reservedSeedIds.has(plantingDeps.toNum(seed.seedId))
                 && plantSize > 1
-                && explicitPrioritySeedIds.has(toNum(seed.seedId))
+                && explicitPrioritySeedIds.has(plantingDeps.toNum(seed.seedId))
                 ? selectFutureLayoutReservation(allowedLandIds, allEligibleLandIds, plantSize, {
                     registered: getRegisteredLayout(seed.seedId),
                     excludeLandIds: claimedLayoutLandIds,
@@ -369,21 +393,21 @@ async function plantFromBagSeeds(landsToPlant: any[], landTypeById?: Map<number,
             if (!reservation) clearRegisteredLayout(seed.seedId);
             if (reservation) {
                 registerLayout(seed.seedId, reservation.layout);
-                reservation.layout.landIds.forEach((id: number) => claimedLayoutLandIds.add(toNum(id)));
-                reservedSeedIds.add(toNum(seed.seedId));
+                reservation.layout.landIds.forEach((id: number) => claimedLayoutLandIds.add(plantingDeps.toNum(id)));
+                reservedSeedIds.add(plantingDeps.toNum(seed.seedId));
                 reservation.reservedLandIds.forEach((id: number) => deferredLandIds.add(id));
                 const reserved = new Set(reservation.reservedLandIds);
                 remainingLandIds = remainingLandIds.filter(id => !reserved.has(id));
-                log('种植', `背包种子 ${seed.name} ${reason}，已预留空地 ${reservation.reservedLandIds.join(',')}，等待布局 ${reservation.layout.landIds.join(',')}`, {
-                    module: 'farm', event: '种植种子', result: 'reserve_future_layout', strategy: 'bag_priority',
+                plantingDeps.log('种植', `背包种子 ${seed.name} ${reason}，已预留空地 ${reservation.reservedLandIds.join(',')}，等待布局 ${reservation.layout.landIds.join(',')}`, {
+                    module: 'farm', event: '种植种子', result: 'reserve_future_layout', strategy: strategyLabel,
                     seedId: seed.seedId, plantSize, emptyCount: remainingLandIds.length + reservation.reservedLandIds.length,
                     landTypes: seed.landTypes || null, allowedCount: allowedLandIds.length,
                     reservedLandIds: reservation.reservedLandIds,
                     targetLandIds: reservation.layout.landIds,
                 });
             } else {
-                log('种植', `背包种子 ${seed.name} ${reason}，已跳过`, {
-                    module: 'farm', event: '种植种子', result: 'skip_no_layout', strategy: 'bag_priority',
+                plantingDeps.log('种植', `背包种子 ${seed.name} ${reason}，已跳过`, {
+                    module: 'farm', event: '种植种子', result: 'skip_no_layout', strategy: strategyLabel,
                     seedId: seed.seedId, plantSize, emptyCount: remainingLandIds.length,
                     landTypes: seed.landTypes || null, allowedCount: allowedLandIds.length,
                 });
@@ -401,7 +425,7 @@ async function plantFromBagSeeds(landsToPlant: any[], landTypeById?: Map<number,
         const consumed = new Set<number>([
             ...(Array.isArray(result.reservedLandIds) ? result.reservedLandIds : []),
             ...(Array.isArray(result.occupiedLandIds) ? result.occupiedLandIds : []),
-        ].map((id: any) => toNum(id)).filter(Boolean));
+        ].map((id: any) => plantingDeps.toNum(id)).filter(Boolean));
         consumed.forEach(id => occupiedIds.add(id));
         remainingLandIds = remainingLandIds.filter(id => !consumed.has(id));
 
@@ -412,9 +436,11 @@ async function plantFromBagSeeds(landsToPlant: any[], landTypeById?: Map<number,
             if (!result.uncertain && remainingLandIds.length > 0 && isSlicedPlanting(pacing)) pacing.deferred = true;
         }
         
-        if (result.uncertain && seed.requiredLevel <= stateLevel) {
+        if (result.uncertain) {
+            // 结果不确定（RPC 失败/占地无法确认）时一律停用第二优先策略，避免同一轮继续购买/补种造成误购或重复占地；
+            // 与种子等级无关：高于当前等级的背包种子同样尝试种植，服务端拒绝时也按不确定处理。
             fallbackAllowed = false;
-            logWarn('种植', `背包种子 ${seed.name} 的种植或占地状态不确定，为避免误购商店种子，本轮不执行第二优先策略`, {
+            plantingDeps.logWarn('种植', `背包种子 ${seed.name} 的种植或占地状态不确定，为避免误购商店种子，本轮不执行第二优先策略`, {
                 module: 'farm', event: '种植种子', result: 'bag_plant_uncertain', seedId: seed.seedId,
                 requested: layouts.length, planted: result.planted
             });
@@ -422,8 +448,8 @@ async function plantFromBagSeeds(landsToPlant: any[], landTypeById?: Map<number,
     }
 
     if (usedSeedLogs.length > 0) {
-        log('种植', `已按背包优先策略种植: ${usedSeedLogs.join('，')}`, {
-            module: 'farm', event: '种植种子', result: 'ok', strategy: 'bag_priority', count: totalPlanted
+        plantingDeps.log('种植', `已按${strategyLabel === 'bag_smart' ? '背包智能比较' : '背包优先'}策略种植: ${usedSeedLogs.join('，')}`, {
+            module: 'farm', event: '种植种子', result: 'ok', strategy: strategyLabel, count: totalPlanted
         });
     }
 
@@ -437,16 +463,152 @@ async function plantFromBagSeeds(landsToPlant: any[], landTypeById?: Map<number,
     };
 }
 
+/**
+ * bag_smart 纯选种计划（可单测，不触网）：
+ * 1) 活动种子永远优先（不受经验/金币比较影响）；
+ * 2) 非活动背包种子与“当前金币买得起的最佳商店种子”比较经验/时：低于商店 → 留在背包不种；
+ * 3) 经验/时相同则比金币收益：背包种子按毛收入/时（种子已拥有），商店种子按扣种子成本后的净收益/时；仍相同则背包优先；
+ * 4) 背包入选种子按 活动 > 经验/时 > 金币收益/时 排序；商店候选按 经验/时 > 净收益/时 排序。
+ */
+function selectBagSmartPlan(bagSeeds: any[], shopCandidates: any[], rankings: any[], activitySeedIds: any[], state: any): {
+    bagSeedIds: number[];
+    bagSeeds: any[];
+    skipped: any[];
+    bestShop: any | null;
+    bestShopExpPerHour: number | null;
+} {
+    const metrics = new Map<number, { expPerHour: number; goldPerHour: number; profitPerHour: number }>();
+    for (const row of (Array.isArray(rankings) ? rankings : [])) {
+        const id = Number(row && row.seedId);
+        if (!(id > 0) || metrics.has(id)) continue;
+        metrics.set(id, {
+            expPerHour: Number(row && row.expPerHour) || 0,
+            goldPerHour: Number(row && row.goldPerHour) || 0,
+            profitPerHour: Number(row && row.profitPerHour) || 0,
+        });
+    }
+    const activity = new Set<number>((Array.isArray(activitySeedIds) ? activitySeedIds : []).map((x: any) => Number(x)).filter((x: number) => x > 0));
+    const gold = Number(state && state.gold) || 0;
+    const shopRanked = (Array.isArray(shopCandidates) ? shopCandidates : [])
+        .filter((c: any) => c && Number(c.price) > 0 && gold >= Number(c.price))
+        .map((c: any) => {
+            const m = metrics.get(Number(c.seedId)) || { expPerHour: 0, goldPerHour: 0, profitPerHour: 0 };
+            return { ...c, expPerHour: m.expPerHour, profitPerHour: m.profitPerHour };
+        })
+        .sort((a: any, b: any) => (b.expPerHour - a.expPerHour) || (b.profitPerHour - a.profitPerHour) || (Number(a.price) - Number(b.price)) || (Number(a.seedId) - Number(b.seedId)));
+    const bestShop = shopRanked[0] || null;
+    const bestShopExp = bestShop ? Number(bestShop.expPerHour) : null;
+    const bagRanked: any[] = [];
+    const skipped: any[] = [];
+    for (const seed of (Array.isArray(bagSeeds) ? bagSeeds : [])) {
+        if (!seed || Number(seed.count) <= 0) continue;
+        const id = Number(seed.seedId);
+        if (!(id > 0)) continue;
+        const m = metrics.get(id) || { expPerHour: 0, goldPerHour: 0, profitPerHour: 0 };
+        const isActivity = activity.has(id);
+        const item = {
+            seedId: id,
+            name: String(seed.name || ''),
+            count: Number(seed.count) || 0,
+            requiredLevel: Number(seed.requiredLevel) || 0,
+            plantSize: Math.max(1, Number(seed.plantSize) || 1),
+            expPerHour: m.expPerHour,
+            goldPerHour: m.goldPerHour,
+            profitPerHour: m.profitPerHour,
+            isActivity,
+        };
+        if (isActivity) { bagRanked.push(item); continue; }
+        if (bestShop) {
+            const expDiff = m.expPerHour - Number(bestShopExp);
+            if (expDiff < -1e-9) {
+                skipped.push({ ...item, reason: 'exp_below_shop_best', shopSeedId: Number(bestShop.seedId), shopExpPerHour: Number(bestShopExp) });
+                continue;
+            }
+            if (Math.abs(expDiff) <= 1e-9 && m.goldPerHour < Number(bestShop.profitPerHour) - 1e-9) {
+                skipped.push({ ...item, reason: 'gold_below_shop_best_on_equal_exp', shopSeedId: Number(bestShop.seedId), shopGoldPerHour: Number(bestShop.profitPerHour) });
+                continue;
+            }
+        }
+        bagRanked.push(item);
+    }
+    bagRanked.sort((a: any, b: any) => (Number(b.isActivity) - Number(a.isActivity)) || (b.expPerHour - a.expPerHour) || (b.goldPerHour - a.goldPerHour) || (a.seedId - b.seedId));
+    return {
+        bagSeedIds: bagRanked.map((x: any) => x.seedId),
+        bagSeeds: bagRanked,
+        skipped,
+        bestShop: bestShop ? {
+            seedId: Number(bestShop.seedId),
+            goodsId: Number(bestShop.goodsId),
+            price: Number(bestShop.price),
+            expPerHour: Number(bestShop.expPerHour),
+            profitPerHour: Number(bestShop.profitPerHour),
+        } : null,
+        bestShopExpPerHour: bestShopExp,
+    };
+}
+
+/**
+ * bag_smart 种植：先按 selectBagSmartPlan 选出“活动种子 + 经验不低于商店最佳的非活动背包种子”，
+ * 交给 plantFromBagSeeds 按算好的顺序种；剩余空地（或背包无入选种子）回退 max_exp 从商店买最佳经验种子。
+ */
+async function plantFromBagSmart(landsToPlant: any[], landTypeById?: Map<number, string>, options: {
+    propagateErrors?: boolean;
+    allUnlockedLandIds?: number[];
+    pacing?: PlantingPacing;
+} = {}): Promise<{
+    remainingLandIds: number[];
+    fallbackAllowed: boolean;
+    plantedLandIds: number[];
+    totalPlanted: number;
+    occupiedCount: number;
+    deferredLandIds: number[];
+}> {
+    const bagSeeds = await plantingDeps.getBagSeeds();
+    const state = plantingDeps.getUserState();
+    let shopCandidates: any[] = [];
+    try {
+        shopCandidates = await findBestSeed('max_exp');
+    } catch (e: any) {
+        plantingDeps.logWarn('种植', `背包智能比较：读取商店候选失败，本轮先按背包种子处理: ${e.message}`, {
+            module: 'farm', event: '种植种子', result: 'bag_smart_shop_error', strategy: 'bag_smart',
+        });
+        shopCandidates = [];
+    }
+    const rankings = plantingDeps.getPlantRankings('exp') || [];
+    const activityIds = typeof plantingDeps.getActiveActivitySeedIds === 'function' ? plantingDeps.getActiveActivitySeedIds() : [];
+    const plan = selectBagSmartPlan(bagSeeds, shopCandidates, rankings, activityIds, state);
+    const activityText = plan.bagSeeds.filter((s: any) => s.isActivity).map((s: any) => `${s.name}(${s.seedId})`).join('、') || '无';
+    const bestShopText = plan.bestShop
+        ? `${getPlantNameBySeedId(plan.bestShop.seedId)}(${plan.bestShop.seedId}) exp=${plan.bestShop.expPerHour}/h 净收益=${plan.bestShop.profitPerHour}/h 价格=${plan.bestShop.price}`
+        : '无可买商店种子';
+    const bagText = plan.bagSeeds.map((s: any) => `${s.name}(${s.seedId}) exp=${s.expPerHour}/h 金币=${s.goldPerHour}/h${s.isActivity ? ' [活动]' : ''}`).join('、') || '无';
+    const skipText = plan.skipped.map((s: any) => `${s.name}(${s.seedId}) exp=${s.expPerHour}/h${s.reason === 'gold_below_shop_best_on_equal_exp' ? ` 金币=${s.goldPerHour}/h` : ''} < 商店${s.shopSeedId} exp=${s.shopExpPerHour}/h`).join('、') || '无';
+    plantingDeps.log('种植', `背包智能选种: 活动种子[${activityText}]；商店最佳[${bestShopText}]；背包入选[${bagText}]；留在背包[${skipText}]`, {
+        module: 'farm', event: '种植种子', result: 'bag_smart_plan', strategy: 'bag_smart',
+        activitySeedIds: activityIds, bestShop: plan.bestShop, bagSeedIds: plan.bagSeedIds,
+        skipped: plan.skipped.map((s: any) => ({ seedId: s.seedId, reason: s.reason, expPerHour: s.expPerHour, goldPerHour: s.goldPerHour })),
+    });
+    if (plan.bagSeedIds.length === 0) {
+        return { remainingLandIds: [...landsToPlant], fallbackAllowed: true, plantedLandIds: [], totalPlanted: 0, occupiedCount: 0, deferredLandIds: [] };
+    }
+    return await plantFromBagSeeds(landsToPlant, landTypeById, {
+        ...options,
+        priorityList: plan.bagSeedIds,
+        allowedSeedIds: plan.bagSeedIds,
+        strategyLabel: 'bag_smart',
+    });
+}
+
 async function findBestSeed(overrideStrategy?: string): Promise<any[]> {
     const SEED_SHOP_ID: number = 2;
     const { getShopInfo } = require('./api');
     const shopReply = await getShopInfo(SEED_SHOP_ID);
     if (!shopReply.goods_list || shopReply.goods_list.length === 0) {
-        logWarn('商店', '种子商店无商品');
+        plantingDeps.logWarn('商店', '种子商店无商品');
         return [];
     }
 
-    const state = getUserState();
+    const state = plantingDeps.getUserState();
     const available: any[] = [];
     for (const goods of shopReply.goods_list) {
         if (!goods.unlocked) continue;
@@ -455,8 +617,8 @@ async function findBestSeed(overrideStrategy?: string): Promise<any[]> {
         let requiredLevel: number = 0;
         const conds: any[] = goods.conds || [];
         for (const cond of conds) {
-            if (toNum(cond.type) === 1) {
-                requiredLevel = toNum(cond.param);
+            if (plantingDeps.toNum(cond.type) === 1) {
+                requiredLevel = plantingDeps.toNum(cond.param);
                 if (state.level < requiredLevel) {
                     meetsConditions = false;
                     break;
@@ -465,31 +627,31 @@ async function findBestSeed(overrideStrategy?: string): Promise<any[]> {
         }
         if (!meetsConditions) continue;
 
-        const limitCount = toNum(goods.limit_count);
-        const boughtNum = toNum(goods.bought_num);
+        const limitCount = plantingDeps.toNum(goods.limit_count);
+        const boughtNum = plantingDeps.toNum(goods.bought_num);
         if (limitCount > 0 && boughtNum >= limitCount) continue;
 
-        const price = toNum(goods.price);
+        const price = plantingDeps.toNum(goods.price);
         if (!price || price <= 0) continue;
 
         available.push({
             goods,
-            goodsId: toNum(goods.id),
-            seedId: toNum(goods.item_id),
-            price: toNum(goods.price),
+            goodsId: plantingDeps.toNum(goods.id),
+            seedId: plantingDeps.toNum(goods.item_id),
+            price: plantingDeps.toNum(goods.price),
             requiredLevel,
-            unitItemCount: Math.max(1, toNum(goods.item_count) || 1),
+            unitItemCount: Math.max(1, plantingDeps.toNum(goods.item_count) || 1),
             maxPurchaseCount: limitCount > 0 ? Math.max(0, limitCount - boughtNum) : Number.POSITIVE_INFINITY,
         });
     }
 
     if (available.length === 0) {
-        logWarn('商店', '没有可购买的种子');
+        plantingDeps.logWarn('商店', '没有可购买的种子');
         return [];
     }
 
     // 返回完整候选序列，让调用方能按剩余土地布局逐个尝试。
-    const strategy: string = overrideStrategy || getPlantingStrategy();
+    const strategy: string = overrideStrategy || plantingDeps.getPlantingStrategy();
     const byLevelAndId = (a: any, b: any): number =>
         (b.requiredLevel - a.requiredLevel) || (a.seedId - b.seedId);
     const analyticsSortByMap: Record<string, string> = {
@@ -501,10 +663,10 @@ async function findBestSeed(overrideStrategy?: string): Promise<any[]> {
     const analyticsSortBy = analyticsSortByMap[strategy];
     if (analyticsSortBy) {
         try {
-            const rankings = getPlantRankings(analyticsSortBy);
+            const rankings = plantingDeps.getPlantRankings(analyticsSortBy);
             const rankingBySeedId = new Map<number, number>();
             rankings.forEach((row: any, index: number) => {
-                const seedId = toNum(row && row.seedId);
+                const seedId = plantingDeps.toNum(row && row.seedId);
                 const level = Number(row && row.level);
                 if (seedId > 0 && (!Number.isFinite(level) || level <= state.level) && !rankingBySeedId.has(seedId)) {
                     rankingBySeedId.set(seedId, index);
@@ -516,17 +678,17 @@ async function findBestSeed(overrideStrategy?: string): Promise<any[]> {
                 return (aRank - bRank) || byLevelAndId(a, b);
             });
         } catch (e: any) {
-            logWarn('商店', `策略 ${strategy} 计算失败: ${e.message}，回退最高等级`);
+            plantingDeps.logWarn('商店', `策略 ${strategy} 计算失败: ${e.message}，回退最高等级`);
         }
     }
 
     available.sort(byLevelAndId);
     if (strategy === 'preferred') {
-        const preferred = getPreferredSeed();
+        const preferred = plantingDeps.getPreferredSeed();
         if (preferred > 0) {
             const index = available.findIndex((candidate: any) => candidate.seedId === preferred);
             if (index >= 0) available.unshift(...available.splice(index, 1));
-            else logWarn('商店', `优先种子 ${preferred} 当前不可购买，回退自动选择`);
+            else plantingDeps.logWarn('商店', `优先种子 ${preferred} 当前不可购买，回退自动选择`);
         }
     }
     return available;
@@ -540,32 +702,32 @@ async function purchaseSeed(goodsIdInput: unknown, countInput: unknown): Promise
 
     const { getShopInfo, buyGoods } = require('./api');
     const shopReply = await getShopInfo(2);
-    const goods = (Array.isArray(shopReply.goods_list) ? shopReply.goods_list : []).find((entry: any) => toNum(entry.id) === goodsId);
+    const goods = (Array.isArray(shopReply.goods_list) ? shopReply.goods_list : []).find((entry: any) => plantingDeps.toNum(entry.id) === goodsId);
     if (!goods) throw new Error('种子商品已下架，请刷新后重试');
-    const state = getUserState();
+    const state = plantingDeps.getUserState();
     let requiredLevel = 0;
     for (const condition of goods.conds || []) {
-        if (toNum(condition.type) === 1) requiredLevel = toNum(condition.param);
-        if (toNum(condition.type) === 2) throw new Error('该种子需要解锁卡，暂不支持直接购买');
+        if (plantingDeps.toNum(condition.type) === 1) requiredLevel = plantingDeps.toNum(condition.param);
+        if (plantingDeps.toNum(condition.type) === 2) throw new Error('该种子需要解锁卡，暂不支持直接购买');
     }
     if (!goods.unlocked || state.level < requiredLevel) throw new Error(requiredLevel ? '未达到种子解锁等级' : '种子尚未解锁');
-    const limit = toNum(goods.limit_count);
-    const remaining = limit > 0 ? limit - toNum(goods.bought_num) : Number.POSITIVE_INFINITY;
+    const limit = plantingDeps.toNum(goods.limit_count);
+    const remaining = limit > 0 ? limit - plantingDeps.toNum(goods.bought_num) : Number.POSITIVE_INFINITY;
     if (remaining <= 0) throw new Error('该种子已达到限购数量');
     if (count > remaining) throw new Error('购买数量超过剩余限购数量');
-    const price = toNum(goods.price);
-    if (price <= 0 || toNum(state.gold) < price * count) throw new Error('金币不足或商品价格无效');
-    const reply = await buyGoods(goodsId, count, price);
+    const price = plantingDeps.toNum(goods.price);
+    if (price <= 0 || plantingDeps.toNum(state.gold) < price * count) throw new Error('金币不足或商品价格无效');
+    const reply = await plantingDeps.buyGoods(goodsId, count, price);
     let paidGold = 0;
     for (const item of reply.cost_items || []) {
-        if (toNum(item.id) === 1001) {
-            paidGold += toNum(item.count);
-            state.gold = Math.max(0, toNum(state.gold) - toNum(item.count));
+        if (plantingDeps.toNum(item.id) === 1001) {
+            paidGold += plantingDeps.toNum(item.count);
+            state.gold = Math.max(0, plantingDeps.toNum(state.gold) - plantingDeps.toNum(item.count));
         }
     }
-    farmLedger.recordBuySeed({
-        seedId: toNum(goods.item_id),
-        seedName: getPlantNameBySeedId(toNum(goods.item_id)),
+    plantingDeps.farmLedger.recordBuySeed({
+        seedId: plantingDeps.toNum(goods.item_id),
+        seedName: getPlantNameBySeedId(plantingDeps.toNum(goods.item_id)),
         count,
         totalCost: paidGold,
         unitPrice: price,
@@ -576,7 +738,7 @@ async function purchaseSeed(goodsIdInput: unknown, countInput: unknown): Promise
 async function getAvailableSeeds(propagateErrors: boolean = false): Promise<any[]> {
     const SEED_SHOP_ID: number = 2;
     const { getShopInfo } = require('./api');
-    const state = getUserState();
+    const state = plantingDeps.getUserState();
     let list: any[] = [];
 
     try {
@@ -587,20 +749,20 @@ async function getAvailableSeeds(propagateErrors: boolean = false): Promise<any[
                 let requiredLevel: number = 0;
                 let requiresUnlockCard = false;
                 for (const cond of goods.conds || []) {
-                    if (toNum(cond.type) === 1) requiredLevel = toNum(cond.param);
-                    if (toNum(cond.type) === 2) requiresUnlockCard = true;
+                    if (plantingDeps.toNum(cond.type) === 1) requiredLevel = plantingDeps.toNum(cond.param);
+                    if (plantingDeps.toNum(cond.type) === 2) requiresUnlockCard = true;
                 }
 
-                const limitCount = toNum(goods.limit_count);
-                const boughtNum = toNum(goods.bought_num);
+                const limitCount = plantingDeps.toNum(goods.limit_count);
+                const boughtNum = plantingDeps.toNum(goods.bought_num);
                 const isSoldOut: boolean = limitCount > 0 && boughtNum >= limitCount;
 
                 list.push({
-                    seedId: toNum(goods.item_id),
-                    goodsId: toNum(goods.id),
-                    name: getPlantNameBySeedId(toNum(goods.item_id)),
-                    price: toNum(goods.price),
-                    itemCount: Math.max(1, toNum(goods.item_count) || 1),
+                    seedId: plantingDeps.toNum(goods.item_id),
+                    goodsId: plantingDeps.toNum(goods.id),
+                    name: getPlantNameBySeedId(plantingDeps.toNum(goods.item_id)),
+                    price: plantingDeps.toNum(goods.price),
+                    itemCount: Math.max(1, plantingDeps.toNum(goods.item_count) || 1),
                     remainingPurchaseCount: limitCount > 0 ? Math.max(0, limitCount - boughtNum) : null,
                     requiredLevel,
                     requiresUnlockCard,
@@ -610,9 +772,9 @@ async function getAvailableSeeds(propagateErrors: boolean = false): Promise<any[
             }
         }
     } catch (e: any) {
-        const wsErr = getWsErrorState();
+        const wsErr = plantingDeps.getWsErrorState();
         if (!wsErr || Number(wsErr.code) !== 400) {
-            logWarn('商店', `获取商店失败: ${e.message}，使用本地备选列表`);
+            plantingDeps.logWarn('商店', `获取商店失败: ${e.message}，使用本地备选列表`);
         }
         if (propagateErrors) throw e;
     }
@@ -643,10 +805,10 @@ async function getLandsDetail(propagateErrors: boolean = false): Promise<{ lands
     let summary: any = {};
     let socialEvents: any[] = [];
     try {
-        const landsReply = await getAllLands();
+        const landsReply = await plantingDeps.getAllLands();
         socialEvents = buildFarmSocialEventDetails(landsReply);
         if (landsReply.lands) {
-            const nowSec: number = getServerTimeSec();
+            const nowSec: number = plantingDeps.getServerTimeSec();
             const landsMap = buildLandMap(landsReply.lands);
             lands = landsReply.lands.map((land: any) => buildLandDetail(land, {
                 friendMode: false,
@@ -666,7 +828,7 @@ async function getLandsDetail(propagateErrors: boolean = false): Promise<{ lands
         lands,
         summary,
         socialEvents,
-        career: await getCareerInfoOrNull(getUserState().gid, propagateErrors),
+        career: await plantingDeps.getCareerInfoOrNull(plantingDeps.getUserState().gid, propagateErrors),
     };
 }
 
@@ -675,15 +837,15 @@ async function getLandsDetail(propagateErrors: boolean = false): Promise<{ lands
  * 解析不出来时返回 undefined，调用方按不限制处理。
  */
 async function resolveLandTypeMapForBagSeeds(knownLands: any[]): Promise<Map<number, string> | undefined> {
-    if (Object.keys(getBagSeedLandTypes() || {}).length === 0) return undefined;
+    if (Object.keys(plantingDeps.getBagSeedLandTypes() || {}).length === 0) return undefined;
 
     let lands: any[] = Array.isArray(knownLands) ? knownLands : [];
     if (lands.length === 0) {
         try {
-            const latest = await getAllLands();
+            const latest = await plantingDeps.getAllLands();
             lands = Array.isArray(latest && latest.lands) ? latest.lands : [];
         } catch (e: any) {
-            logWarn('种植', `获取土地类型失败，本轮忽略背包种子的土地限制: ${e.message}`, {
+            plantingDeps.logWarn('种植', `获取土地类型失败，本轮忽略背包种子的土地限制: ${e.message}`, {
                 module: 'farm', event: '种植种子', result: 'land_type_error', strategy: 'bag_priority',
             });
             return undefined;
@@ -692,12 +854,12 @@ async function resolveLandTypeMapForBagSeeds(knownLands: any[]): Promise<Map<num
 
     const landTypeById = new Map<number, string>();
     for (const land of lands) {
-        const landId = toNum(land && land.id);
+        const landId = plantingDeps.toNum(land && land.id);
         if (!landId) continue;
         landTypeById.set(landId, getLandTypeByLevel(land.level));
     }
     if (landTypeById.size === 0) {
-        logWarn('种植', '无法确认土地类型，本轮忽略背包种子的土地限制', {
+        plantingDeps.logWarn('种植', '无法确认土地类型，本轮忽略背包种子的土地限制', {
             module: 'farm', event: '种植种子', result: 'land_type_empty', strategy: 'bag_priority',
         });
     }
@@ -716,29 +878,29 @@ async function autoPlantEmptyLands(deadLandIds: number[], emptyLandIds: number[]
         return { plantedLands: [] };
     }
     let landsToPlant: number[] = [...new Set<number>((Array.isArray(emptyLandIds) ? emptyLandIds : [])
-        .map((id: any) => toNum(id)).filter((id: number) => id > 0))];
+        .map((id: any) => plantingDeps.toNum(id)).filter((id: number) => id > 0))];
     let latestLands: any[] = Array.isArray(options.knownLands) ? options.knownLands : [];
-    const state = getUserState();
+    const state = plantingDeps.getUserState();
 
     // 1. 铲除枯死/收获残留植物（一键操作），随后以服务端最新状态确认可用土地。
     if (Array.isArray(deadLandIds) && deadLandIds.length > 0) {
         try {
-            await removePlant(deadLandIds);
-            log('铲除', `已铲除${deadLandIds.length} 块(${deadLandIds.join(',')})`, {
+            await plantingDeps.removePlant(deadLandIds);
+            plantingDeps.log('铲除', `已铲除${deadLandIds.length} 块(${deadLandIds.join(',')})`, {
                 module: 'farm', event: '铲除植物', result: 'ok', count: deadLandIds.length
             });
             try {
-                const latest = await getAllLands();
+                const latest = await plantingDeps.getAllLands();
                 latestLands = Array.isArray(latest && latest.lands) ? latest.lands : [];
                 landsToPlant = analyzeLands(latestLands).empty;
             } catch (e: any) {
-                logWarn('铲除', `铲除后确认土地失败，保留原有空地且不使用枯死地块: ${e.message}`, {
+                plantingDeps.logWarn('铲除', `铲除后确认土地失败，保留原有空地且不使用枯死地块: ${e.message}`, {
                     module: 'farm', event: '铲除植物', result: 'confirm_error'
                 });
                 if (options.propagateErrors) throw e;
             }
         } catch (e: any) {
-            logWarn('铲除', `批量铲除失败: ${e.message}`, {
+            plantingDeps.logWarn('铲除', `批量铲除失败: ${e.message}`, {
                 module: 'farm', event: '铲除植物', result: 'error'
             });
             if (options.propagateErrors) throw e;
@@ -747,31 +909,32 @@ async function autoPlantEmptyLands(deadLandIds: number[], emptyLandIds: number[]
 
     if (landsToPlant.length === 0) return { plantedLands: [] };
 
-    const accountStrategy = String(getPlantingStrategy() || '').trim();
+    const accountStrategy = String(plantingDeps.getPlantingStrategy() || '').trim();
 
     // 2×2 作物优先（prioritize2x2Crops 独立开关）：
     // 背包里的多格种子优先入土占满完整布局，剩余空地再走后续策略。
     // 与旧版一致只处理完整可种的布局；等待清空的区域本轮留给普通策略。
-    if (landsToPlant.length > 0 && getPrioritize2x2Crops()) {
+    if (landsToPlant.length > 0 && plantingDeps.getPrioritize2x2Crops()) {
         try {
             const { compareBagSeedGameOrder } = require('../../utils/bag-seed-order');
-            const bagSeeds = await getBagSeeds();
+            const bagSeeds = await plantingDeps.getBagSeeds();
+            // 只按背包存量与 2×2 占地筛选；种子等级仅表示商店解锁/购买门槛，不限制种植，
+            // 能否种下由服务端 Plant 裁决（背包里高于当前等级的种子同样优先尝试）。
             const size2Seeds = (bagSeeds || [])
-                .filter((seed: any) => seed && toNum(seed.seedId) > 0 && toNum(seed.count) > 0
-                    && Math.max(1, toNum(seed.plantSize) || getPlantSizeBySeedId(seed.seedId)) === 2
-                    && state.level >= Math.max(0, toNum((getItemById(seed.seedId) as any)?.level)))
+                .filter((seed: any) => seed && plantingDeps.toNum(seed.seedId) > 0 && plantingDeps.toNum(seed.count) > 0
+                    && Math.max(1, plantingDeps.toNum(seed.plantSize) || getPlantSizeBySeedId(seed.seedId)) === 2)
                 .sort(compareBagSeedGameOrder);
             const twoByTwoPlanted: number[] = [];
             for (const seed of size2Seeds) {
                 if (landsToPlant.length === 0 || pacing.deferred) break;
-                const layouts = selectNonOverlappingLayouts(buildPlantingLayouts(landsToPlant, 2), toNum(seed.count));
+                const layouts = selectNonOverlappingLayouts(buildPlantingLayouts(landsToPlant, 2), plantingDeps.toNum(seed.count));
                 if (layouts.length === 0) continue;
                 const result = await plantSeeds(seed.seedId, layouts.map((layout: PlantingLayout) => layout.anchorLandId), {
                     layouts, pacing, propagateErrors: options.propagateErrors,
                 });
                 const occupied = [...new Set([...(result.occupiedLandIds || []), ...(result.plantedLandIds || [])])];
                 if (occupied.length > 0) {
-                    log('种植', `已优先种植 2×2 作物 ${seed.name}(${seed.seedId})，占地 ${occupied.join(',')}`, {
+                    plantingDeps.log('种植', `已优先种植 2×2 作物 ${seed.name}(${seed.seedId})，占地 ${occupied.join(',')}`, {
                         module: 'farm', event: '种植2x2作物', result: 'ok',
                         seedId: seed.seedId, landIds: occupied,
                     });
@@ -779,13 +942,13 @@ async function autoPlantEmptyLands(deadLandIds: number[], emptyLandIds: number[]
                     landsToPlant = landsToPlant.filter((id: number) => !occupied.includes(id));
                 }
                 // 种植结果不完整/不确定时中断本轮 2×2 优先，避免布局交错。
-                if (toNum(result.planted) < layouts.length) break;
+                if (plantingDeps.toNum(result.planted) < layouts.length) break;
             }
             if (twoByTwoPlanted.length > 0) {
                 await runFertilizerByConfig(twoByTwoPlanted, options);
             }
         } catch (e: any) {
-            logWarn('种植', `2×2 优先种植中断，继续普通种植: ${e.message}`, {
+            plantingDeps.logWarn('种植', `2×2 优先种植中断，继续普通种植: ${e.message}`, {
                 module: 'farm', event: '种植2x2作物', result: 'error',
             });
             if (options.propagateErrors) throw e;
@@ -795,7 +958,7 @@ async function autoPlantEmptyLands(deadLandIds: number[], emptyLandIds: number[]
     // 任务作物优先（task_priority 策略或 prioritizeGrowthTasks 独立开关）：
     // 成长任务需要种植的种子优先入土，剩余空地再走后续策略。
     // task_priority 本身不决定补种，商店补种时回退到第二优先策略。
-    const growthTaskPriorityEnabled = accountStrategy === 'task_priority' || getPrioritizeGrowthTasks();
+    const growthTaskPriorityEnabled = accountStrategy === 'task_priority' || plantingDeps.getPrioritizeGrowthTasks();
     const taskPlantedLands: number[] = [];
     if (landsToPlant.length > 0 && growthTaskPriorityEnabled) {
         try {
@@ -809,39 +972,36 @@ async function autoPlantEmptyLands(deadLandIds: number[], emptyLandIds: number[]
                 },
                 getBagSeeds,
                 getPlant: (seedId: number) => getPlantBySeedId(seedId) || null,
-                // 与背包种子列表同一套等级校验：ItemInfo 的种子等级优先于 Plant 的 land_level_need。
-                isLocked: (seedId: number) => {
-                    const seedItem: any = getItemById(seedId);
-                    const requiredLevel = seedItem ? Math.max(0, toNum(seedItem.level)) : Math.max(0, toNum(getPlantBySeedId(seedId)?.land_level_need));
-                    return state.level < requiredLevel;
-                },
+                // 种子等级（ItemInfo.level / Plant.land_level_need）只是商店解锁与购买门槛，
+                // 不限制种植；背包里已有的任务种子（包括高于当前等级的）一律交给服务端 Plant 裁决。
+                isLocked: () => false,
                 plantSeeds: (seedId: number, taskLandIds: number[], taskOptions: any) =>
                     plantSeeds(seedId, taskLandIds, { ...(taskOptions || {}), pacing, propagateErrors: options.propagateErrors }),
                 buySeed: async (seedId: number, count: number, previousOwned: number) => {
                     const { getShopInfo } = require('./api');
                     const shopReply: any = await getShopInfo(2);
-                    const goods = (shopReply.goods_list || []).find((item: any) => toNum(item.item_id) === seedId && item.unlocked);
-                    if (!goods || (goods.conds || []).some((cond: any) => toNum(cond.type) !== 1 || toNum(cond.param) > state.level)) return 0;
-                    if (toNum(goods.item_count) !== 1) return 0;
-                    const price = toNum(goods.price);
+                    const goods = (shopReply.goods_list || []).find((item: any) => plantingDeps.toNum(item.item_id) === seedId && item.unlocked);
+                    if (!goods || (goods.conds || []).some((cond: any) => plantingDeps.toNum(cond.type) !== 1 || plantingDeps.toNum(cond.param) > state.level)) return 0;
+                    if (plantingDeps.toNum(goods.item_count) !== 1) return 0;
+                    const price = plantingDeps.toNum(goods.price);
                     if (price <= 0) return 0;
-                    const limit = toNum(goods.limit_count);
-                    const shopAvailable = limit > 0 ? Math.max(0, limit - toNum(goods.bought_num)) : count;
-                    const buyCount = Math.min(count, shopAvailable, Math.max(0, Math.floor(toNum(state.gold) / price)));
+                    const limit = plantingDeps.toNum(goods.limit_count);
+                    const shopAvailable = limit > 0 ? Math.max(0, limit - plantingDeps.toNum(goods.bought_num)) : count;
+                    const buyCount = Math.min(count, shopAvailable, Math.max(0, Math.floor(plantingDeps.toNum(state.gold) / price)));
                     if (!buyCount) return 0;
-                    await buyGoods(toNum(goods.id), buyCount, price);
-                    state.gold = Math.max(0, toNum(state.gold) - buyCount * price);
+                    await plantingDeps.buyGoods(plantingDeps.toNum(goods.id), buyCount, price);
+                    state.gold = Math.max(0, plantingDeps.toNum(state.gold) - buyCount * price);
                     // 以背包实际入库数量为准，不假设购买必然全部到账。
-                    const bag = await getBagSeeds();
-                    const owned = toNum((bag || []).find((seed: any) => toNum(seed && seed.seedId) === seedId)?.count);
+                    const bag = await plantingDeps.getBagSeeds();
+                    const owned = plantingDeps.toNum((bag || []).find((seed: any) => plantingDeps.toNum(seed && seed.seedId) === seedId)?.count);
                     return Math.min(buyCount, Math.max(0, owned - previousOwned));
                 },
-                warn: (message: string) => logWarn('成长种植', message),
+                warn: (message: string) => plantingDeps.logWarn('成长种植', message),
             });
             taskPlantedLands.push(...(taskResult.plantedLandIds || []));
             landsToPlant = taskResult.remainingLandIds;
             if (taskPlantedLands.length > 0) {
-                log('种植', `已优先种植 ${taskPlantedLands.length} 块任务作物`, {
+                plantingDeps.log('种植', `已优先种植 ${taskPlantedLands.length} 块任务作物`, {
                     module: 'farm', event: '种植种子', result: 'growth_task_ok', count: taskPlantedLands.length,
                 });
                 await runFertilizerByConfig(taskPlantedLands, options);
@@ -851,7 +1011,7 @@ async function autoPlantEmptyLands(deadLandIds: number[], emptyLandIds: number[]
                 return { plantedLands: [...new Set(taskPlantedLands)] };
             }
         } catch (e: any) {
-            logWarn('成长种植', `任务种植中断，下轮重试: ${e.message}`, {
+            plantingDeps.logWarn('成长种植', `任务种植中断，下轮重试: ${e.message}`, {
                 module: 'farm', event: '种植种子', result: 'growth_task_error',
             });
             if (options.propagateErrors) throw e;
@@ -862,6 +1022,45 @@ async function autoPlantEmptyLands(deadLandIds: number[], emptyLandIds: number[]
         }
     }
 
+    // 背包智能比较策略（bag_smart）：
+    // 活动种子 > 经验收益 > 金币收益；非活动背包种子只有经验/时不低于“当前买得起的最佳商店种子”才先种，
+    // 否则留在背包，直接买商店最佳经验种子（例如背包金币果 28/h < 商店秋菊 81/h → 买秋菊）。
+    // 背包入选种子种完后，剩余空地回退 max_exp 继续从商店补种。
+    if (accountStrategy === 'bag_smart') {
+        let bagResult: any;
+        try {
+            const landTypeById = await resolveLandTypeMapForBagSeeds(latestLands);
+            const allUnlockedLandIds = latestLands
+                .filter((land: any) => !!(land && land.unlocked))
+                .map((land: any) => plantingDeps.toNum(land.id))
+                .filter((id: number) => id > 0);
+            bagResult = await plantFromBagSmart(landsToPlant, landTypeById, {
+                propagateErrors: options.propagateErrors,
+                allUnlockedLandIds,
+                pacing,
+            });
+        } catch (e: any) {
+            plantingDeps.logWarn('种植', `背包智能比较失败，本轮跳过第二优先策略以避免误购: ${e.message}`, {
+                module: 'farm', event: '种植种子', result: 'bag_smart_error', strategy: 'bag_smart',
+            });
+            if (options.propagateErrors) throw e;
+            return { plantedLands: [] };
+        }
+
+        const plantedLands: string[] = bagResult.plantedLandIds || [];
+        if (bagResult.fallbackAllowed && bagResult.remainingLandIds.length > 0 && !pacing.deferred) {
+            const shopResult = await plantFromShop(bagResult.remainingLandIds, state, 'max_exp', { ...options, pacing });
+            plantedLands.push(...(shopResult.plantedLands || []));
+        }
+        if (plantedLands.length > 0) {
+            await runFertilizerByConfig(plantedLands, options);
+        }
+        return {
+            plantedLands: [...new Set([...taskPlantedLands, ...plantedLands])],
+            deferredLandIds: bagResult.deferredLandIds || [],
+        };
+    }
+
     // 背包种子优先策略
     if (accountStrategy === 'bag_priority') {
         let bagResult: any;
@@ -869,7 +1068,7 @@ async function autoPlantEmptyLands(deadLandIds: number[], emptyLandIds: number[]
             const landTypeById = await resolveLandTypeMapForBagSeeds(latestLands);
             const allUnlockedLandIds = latestLands
                 .filter((land: any) => !!(land && land.unlocked))
-                .map((land: any) => toNum(land.id))
+                .map((land: any) => plantingDeps.toNum(land.id))
                 .filter((id: number) => id > 0);
             bagResult = await plantFromBagSeeds(landsToPlant, landTypeById, {
                 propagateErrors: options.propagateErrors,
@@ -877,7 +1076,7 @@ async function autoPlantEmptyLands(deadLandIds: number[], emptyLandIds: number[]
                 pacing,
             });
         } catch (e: any) {
-            logWarn('种植', `读取背包种子失败，本轮跳过第二优先策略以避免误购: ${e.message}`, {
+            plantingDeps.logWarn('种植', `读取背包种子失败，本轮跳过第二优先策略以避免误购: ${e.message}`, {
                 module: 'farm',
                 event: '种植种子',
                 result: 'bag_load_error',
@@ -890,8 +1089,8 @@ async function autoPlantEmptyLands(deadLandIds: number[], emptyLandIds: number[]
 
         // 如果允许回退且有剩余空地，使用第二优先策略补种
         if (bagResult.fallbackAllowed && bagResult.remainingLandIds.length > 0 && !pacing.deferred) {
-            const fallbackStrategy = getBagSeedFallbackStrategy() || 'level';
-            log('种植', `开始按第二优先策略"${getPlantingStrategyLabel(fallbackStrategy)}"补种剩余空地`, {
+            const fallbackStrategy = plantingDeps.getBagSeedFallbackStrategy() || 'level';
+            plantingDeps.log('种植', `开始按第二优先策略"${getPlantingStrategyLabel(fallbackStrategy)}"补种剩余空地`, {
                 module: 'farm',
                 event: '种植种子',
                 result: 'fallback_start',
@@ -913,7 +1112,7 @@ async function autoPlantEmptyLands(deadLandIds: number[], emptyLandIds: number[]
     }
 
     // 其他策略：从商店购买种植；task_priority 的补种按第二优先策略排序
-    const shopFallbackStrategy = accountStrategy === 'task_priority' ? (getBagSeedFallbackStrategy() || 'level') : undefined;
+    const shopFallbackStrategy = accountStrategy === 'task_priority' ? (plantingDeps.getBagSeedFallbackStrategy() || 'level') : undefined;
     const shopResult = await plantFromShop(landsToPlant, state, shopFallbackStrategy, { ...options, pacing });
     if (shopResult.plantedLands && shopResult.plantedLands.length > 0) {
         await runFertilizerByConfig(shopResult.plantedLands, options);
@@ -934,16 +1133,16 @@ async function plantFromShop(landsToPlant: number[], state: any, overrideStrateg
         return { plantedLands: [], remainingLandIds: [...landsToPlant], uncertain: false };
     }
     let remainingLandIds: number[] = [...new Set<number>((Array.isArray(landsToPlant) ? landsToPlant : [])
-        .map((id: any) => toNum(id)).filter((id: number) => id > 0))];
+        .map((id: any) => plantingDeps.toNum(id)).filter((id: number) => id > 0))];
     const plantedLands: number[] = [];
     let uncertain = false;
-    const strategyKey = `${getPlantingStrategy()}:${overrideStrategy || ''}:${getPreferredSeed()}`;
+    const strategyKey = `${plantingDeps.getPlantingStrategy()}:${overrideStrategy || ''}:${plantingDeps.getPreferredSeed()}`;
     if (pacing.shopSeed?.strategy !== strategyKey) delete pacing.shopSeed;
     // 分次种植可能留下已购的一包种子。即使商品已售罄，也先核对背包后使用余量。
     if (pacing.shopSeed) {
         const seedId = pacing.shopSeed.seedId;
-        const bag = await getBagSeeds();
-        const count = Math.min(pacing.shopSeed.remaining, toNum(bag.find((seed: any) => toNum(seed.seedId) === seedId)?.count));
+        const bag = await plantingDeps.getBagSeeds();
+        const count = Math.min(pacing.shopSeed.remaining, plantingDeps.toNum(bag.find((seed: any) => plantingDeps.toNum(seed.seedId) === seedId)?.count));
         const layouts = selectNonOverlappingLayouts(buildPlantingLayouts(remainingLandIds, getPlantSizeBySeedId(seedId)), count);
         if (layouts.length > 0) {
             const result = await plantSeeds(seedId, layouts.map((layout: PlantingLayout) => layout.anchorLandId), {
@@ -966,7 +1165,7 @@ async function plantFromShop(landsToPlant: number[], state: any, overrideStrateg
     try {
         candidates = await findBestSeed(overrideStrategy);
     } catch (e: any) {
-        logWarn('商店', `查询失败: ${e.message}`);
+        plantingDeps.logWarn('商店', `查询失败: ${e.message}`);
         if (options.propagateErrors) throw e;
         return { plantedLands, remainingLandIds, uncertain: true };
     }
@@ -982,7 +1181,7 @@ async function plantFromShop(landsToPlant: number[], state: any, overrideStrateg
         const allLayouts: PlantingLayout[] = buildPlantingLayouts(remainingLandIds, plantSize);
         let layouts: PlantingLayout[] = selectNonOverlappingLayouts(allLayouts, allLayouts.length);
         if (layouts.length === 0) {
-            log('种植', `${seedName} 无合法${plantSize}x${plantSize} 布局，继续下一候选`, {
+            plantingDeps.log('种植', `${seedName} 无合法${plantSize}x${plantSize} 布局，继续下一候选`, {
                 module: 'farm', event: '种植种子', result: 'skip_no_layout', seedId: candidate.seedId,
                 plantSize, emptyCount: remainingLandIds.length
             });
@@ -991,32 +1190,32 @@ async function plantFromShop(landsToPlant: number[], state: any, overrideStrateg
 
         if (isSlicedPlanting(pacing)) layouts = layouts.slice(0, 1);
 
-        const unitItemCount = Math.max(1, toNum(candidate.unitItemCount) || 1);
+        const unitItemCount = Math.max(1, plantingDeps.toNum(candidate.unitItemCount) || 1);
         const requiredSeedCount = layouts.length;
         const requiredPurchaseUnits = Math.ceil(requiredSeedCount / unitItemCount);
         const maxPurchaseUnits = Number(candidate.maxPurchaseCount);
-        const affordablePurchaseUnits = Math.floor(Math.max(0, toNum(state && state.gold)) / candidate.price);
+        const affordablePurchaseUnits = Math.floor(Math.max(0, plantingDeps.toNum(state && state.gold)) / candidate.price);
         const purchaseUnits = Math.min(
             requiredPurchaseUnits,
             Number.isFinite(maxPurchaseUnits) ? maxPurchaseUnits : requiredPurchaseUnits,
             affordablePurchaseUnits,
         );
         if (purchaseUnits <= 0) {
-            logWarn('商店', `金币或限购额度不足，无法购买 ${seedName} 种子，继续下一候选`, {
+            plantingDeps.logWarn('商店', `金币或限购额度不足，无法购买 ${seedName} 种子，继续下一候选`, {
                 module: 'farm', event: '购买种子跳过', result: 'insufficient_gold_or_limit',
-                seedId: candidate.seedId, price: candidate.price, current: toNum(state && state.gold)
+                seedId: candidate.seedId, price: candidate.price, current: plantingDeps.toNum(state && state.gold)
             });
             continue;
         }
         let needCount = Math.min(requiredSeedCount, purchaseUnits * unitItemCount);
         layouts = layouts.slice(0, needCount);
         if (needCount < requiredSeedCount) {
-            log('商店', plantSize > 1
+            plantingDeps.log('商店', plantSize > 1
                 ? `金币或限购额度有限，只尝试种植${needCount} 组${plantSize}x${plantSize} 作物`
                 : `金币或限购额度有限，只种 ${needCount} 块地`);
         }
 
-        log('商店', `选择种子: ${seedName} (${candidate.seedId}) 价格=${candidate.price}金币${growTimeStr}`, {
+        plantingDeps.log('商店', `选择种子: ${seedName} (${candidate.seedId}) 价格=${candidate.price}金币${growTimeStr}`, {
             module: 'warehouse', event: '选择种子', seedId: candidate.seedId, price: candidate.price,
             count: needCount, purchaseUnits, unitItemCount
         });
@@ -1024,11 +1223,11 @@ async function plantFromShop(landsToPlant: number[], state: any, overrideStrateg
         let actualSeedId = candidate.seedId;
         let receivedSeedCount = purchaseUnits * unitItemCount;
         try {
-            const buyReply = await buyGoods(candidate.goodsId, purchaseUnits, candidate.price);
+            const buyReply = await plantingDeps.buyGoods(candidate.goodsId, purchaseUnits, candidate.price);
             if (buyReply.get_items && buyReply.get_items.length > 0) {
                 const gotItem = buyReply.get_items[0];
-                const gotId = toNum(gotItem && gotItem.id);
-                const gotCount = toNum(gotItem && gotItem.count);
+                const gotId = plantingDeps.toNum(gotItem && gotItem.id);
+                const gotCount = plantingDeps.toNum(gotItem && gotItem.count);
                 if (gotId > 0) actualSeedId = gotId;
                 if (gotCount > 0) receivedSeedCount = gotCount;
                 if (gotCount > 0 && gotCount < needCount) {
@@ -1037,21 +1236,21 @@ async function plantFromShop(landsToPlant: number[], state: any, overrideStrateg
                 }
             }
             if (buyReply.cost_items) {
-                for (const item of buyReply.cost_items) state.gold -= toNum(item.count);
+                for (const item of buyReply.cost_items) state.gold -= plantingDeps.toNum(item.count);
             }
-            farmLedger.recordBuySeed({
+            plantingDeps.farmLedger.recordBuySeed({
                 seedId: actualSeedId,
                 seedName: getPlantNameBySeedId(actualSeedId),
                 count: receivedSeedCount,
                 totalCost: candidate.price * purchaseUnits,
                 unitPrice: candidate.price,
             });
-            log('购买', `已购买${getPlantNameBySeedId(actualSeedId)}种子 x${purchaseUnits * unitItemCount}, 花费 ${candidate.price * purchaseUnits} 金币`, {
+            plantingDeps.log('购买', `已购买${getPlantNameBySeedId(actualSeedId)}种子 x${purchaseUnits * unitItemCount}, 花费 ${candidate.price * purchaseUnits} 金币`, {
                 module: 'warehouse', event: '购买种子', result: 'ok', seedId: actualSeedId,
                 count: purchaseUnits * unitItemCount, purchaseUnits, cost: candidate.price * purchaseUnits
             });
         } catch (e: any) {
-            logWarn('购买', `${seedName} 购买结果不确定，停止后续购买: ${e.message}`, {
+            plantingDeps.logWarn('购买', `${seedName} 购买结果不确定，停止后续购买: ${e.message}`, {
                 module: 'warehouse', event: '购买种子', result: 'purchase_uncertain', seedId: candidate.seedId
             });
             if (options.propagateErrors) throw e;
@@ -1069,9 +1268,9 @@ async function plantFromShop(landsToPlant: number[], state: any, overrideStrateg
         const consumed = new Set<number>([
             ...result.reservedLandIds,
             ...result.occupiedLandIds,
-        ].map((id: any) => toNum(id)).filter((id: number) => id > 0));
+        ].map((id: any) => plantingDeps.toNum(id)).filter((id: number) => id > 0));
         remainingLandIds = remainingLandIds.filter(id => !consumed.has(id));
-        log('种植', plantSize > 1
+        plantingDeps.log('种植', plantSize > 1
             ? `已种植${result.planted} 组${plantSize}x${plantSize} 作物，占用${result.occupiedLandIds.length} 块地 (${result.occupiedLandIds.join(',')})`
             : `已在 ${result.planted} 块地种植 (${result.plantedLandIds.join(',')})`, {
             module: 'farm', event: '种植种子', result: result.uncertain ? 'uncertain' : 'ok',
@@ -1079,7 +1278,7 @@ async function plantFromShop(landsToPlant: number[], state: any, overrideStrateg
         });
         if (result.uncertain) {
             uncertain = true;
-            logWarn('种植', `${seedName} 种植或占地状态不确定，停止后续购买`, {
+            plantingDeps.logWarn('种植', `${seedName} 种植或占地状态不确定，停止后续购买`, {
                 module: 'farm', event: '种植种子', result: 'plant_uncertain', seedId: actualSeedId
             });
         } else if (pacing.defer) {
@@ -1117,10 +1316,13 @@ async function fertilizeOwnLand(landIdInput: unknown, fertilizerTypeInput: unkno
 
 module.exports = {
     ...require('./planting-strategy'),
+    plantingDeps,
     getRemainingPlantDelayMs,
     getPlantSizeBySeedId,
     plantSeeds,
     plantFromBagSeeds,
+    plantFromBagSmart,
+    selectBagSmartPlan,
     findBestSeed,
     getAvailableSeeds,
     purchaseSeed,
