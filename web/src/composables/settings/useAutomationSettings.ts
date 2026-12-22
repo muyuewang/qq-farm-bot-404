@@ -3,6 +3,13 @@ import { storeToRefs } from 'pinia'
 import { ref } from 'vue'
 import api from '@/api'
 import { useSettingStore } from '@/stores/setting'
+import {
+  DEFAULT_MYSTERY_SHOP_BUY_TYPES,
+  DEFAULT_MYSTERY_SHOP_SEED_TIERS,
+  normalizeMysteryShopBuyTypes,
+  normalizeMysteryShopSeedIds,
+  normalizeMysteryShopSeedTiers,
+} from '@/utils/mystery-shop'
 import { migrateRanchMasterFields, RANCH_AUTOMATION_DEFAULTS } from '@/utils/ranch'
 
 type AlertType = 'primary' | 'danger'
@@ -80,6 +87,9 @@ const defaultAutomation = {
   fertilizer_buy_normal: false,
   mall_coupon_gift_buy: false,
   mystery_shop_auto_buy: false,
+  mystery_shop_buy_types: [...DEFAULT_MYSTERY_SHOP_BUY_TYPES],
+  mystery_shop_seed_tiers: [...DEFAULT_MYSTERY_SHOP_SEED_TIERS],
+  mystery_shop_seed_ids: [] as number[],
   mystery_shop_allow_gold: true,
   mystery_shop_allow_coupon: false,
   mystery_shop_allow_gold_bean: false,
@@ -207,6 +217,9 @@ export function useAutomationSettings({
 
       localAutomationSettings.value.automation.fertilizer_land_types = normalizeFertilizerLandTypes(localAutomationSettings.value.automation.fertilizer_land_types)
       localAutomationSettings.value.automation.qixi_friend_priority = normalizeQixiFriendPriority(localAutomationSettings.value.automation.qixi_friend_priority)
+      localAutomationSettings.value.automation.mystery_shop_buy_types = normalizeMysteryShopBuyTypes(localAutomationSettings.value.automation.mystery_shop_buy_types)
+      localAutomationSettings.value.automation.mystery_shop_seed_tiers = normalizeMysteryShopSeedTiers(localAutomationSettings.value.automation.mystery_shop_seed_tiers)
+      localAutomationSettings.value.automation.mystery_shop_seed_ids = normalizeMysteryShopSeedIds(localAutomationSettings.value.automation.mystery_shop_seed_ids)
       if (localAutomationSettings.value.automation.fertilizer_smart_seconds === undefined) {
         localAutomationSettings.value.automation.fertilizer_smart_seconds = 300
       }

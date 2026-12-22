@@ -2,25 +2,23 @@ export {};
 
 const { getAutomation } = require('../models/store');
 const { log, logWarn } = require('../utils/utils');
-
-const GOLD_ITEM_ID = 1001;
-const COUPON_ITEM_ID = 1002;
-const DIAMOND_ITEM_ID = 1004;
-const GOLD_BEAN_ITEM_ID = 1005;
-
-const CURRENCY_ALLOW_KEYS: Record<number, string> = {
-    [GOLD_ITEM_ID]: 'mystery_shop_allow_gold',
-    [COUPON_ITEM_ID]: 'mystery_shop_allow_coupon',
-    [DIAMOND_ITEM_ID]: 'mystery_shop_allow_diamond',
-    [GOLD_BEAN_ITEM_ID]: 'mystery_shop_allow_gold_bean',
-};
+const {
+    GOLD_ITEM_ID,
+    COUPON_ITEM_ID,
+    GOLD_BEAN_ITEM_ID,
+    isCurrencyAllowed,
+    canAffordOffer,
+    evaluateMysteryOffer,
+} = require('../config/mystery-shop-policy');
 
 const MYSTERY_SHOP_AUTOMATION_KEYS = [
     'mystery_shop_auto_buy',
+    'mystery_shop_buy_types',
+    'mystery_shop_seed_tiers',
+    'mystery_shop_seed_ids',
     'mystery_shop_allow_gold',
     'mystery_shop_allow_coupon',
     'mystery_shop_allow_gold_bean',
-    'mystery_shop_allow_diamond',
     'mystery_shop_arrival_notify',
     'mystery_shop_purchase_notify',
 ] as const;
@@ -30,6 +28,7 @@ const AUTO_BUY_CHECK_INTERVAL_MS = 2 * 60 * 60 * 1000;
 interface MysteryShopAutoState {
     lastArrivalKey: string;
     lastPurchaseKey: string;
+    lastInsufficientKey: string;
 }
 
 interface MysteryShopDecision {
@@ -37,21 +36,23 @@ interface MysteryShopDecision {
     visitKey?: string;
     notifyArrival: boolean;
     shouldBuy: boolean;
-    skipBuyReason?: 'auto_buy_off' | 'currency_not_allowed' | 'balance_unknown' | 'insufficient';
+    skipBuyReason?: 'auto_buy_off' | 'type_not_allowed' | 'seed_not_matched' | 'currency_not_allowed' | 'balance_unknown' | 'insufficient';
 }
 
 interface MysteryShopPushFlags {
     arrival: boolean;
     purchase: boolean;
+    insufficient: boolean;
 }
 
 const defaultState: MysteryShopAutoState = {
     lastArrivalKey: '',
     lastPurchaseKey: '',
+    lastInsufficientKey: '',
 };
 
 function createMysteryShopAutoState(): MysteryShopAutoState {
-    return { lastArrivalKey: '', lastPurchaseKey: '' };
+    return { lastArrivalKey: '', lastPurchaseKey: '', lastInsufficientKey: '' };
 }
 
 function isMysteryShopWatchEnabled(automation: any = {}): boolean {
@@ -59,22 +60,8 @@ function isMysteryShopWatchEnabled(automation: any = {}): boolean {
 }
 
 function mysteryShopConfigChanged(prevAuto: any = {}, nextAuto: any = {}): boolean {
-    return MYSTERY_SHOP_AUTOMATION_KEYS.some(key => !!prevAuto[key] !== !!nextAuto[key]);
-}
-
-function isCurrencyAllowed(currencyId: number, automation: any = {}): boolean {
-    const key = CURRENCY_ALLOW_KEYS[Number(currencyId) || 0];
-    return !!key && automation[key] === true;
-}
-
-function canAffordOffer(price: any): { ok: boolean; reason?: 'balance_unknown' | 'insufficient' } {
-    if (price?.balance === null || price?.balance === undefined) {
-        return { ok: false, reason: 'balance_unknown' };
-    }
-    if (Number(price.balance) < Number(price.count)) {
-        return { ok: false, reason: 'insufficient' };
-    }
-    return { ok: true };
+    const comparable = (value: any) => Array.isArray(value) ? value.map(String).sort() : (value ?? null);
+    return MYSTERY_SHOP_AUTOMATION_KEYS.some(key => JSON.stringify(comparable(prevAuto[key])) !== JSON.stringify(comparable(nextAuto[key])));
 }
 
 function mysteryShopVisitKey(shop: any): string {
@@ -95,14 +82,13 @@ function decideMysteryShopTick(shop: any, automation: any = {}, state: MysterySh
     if (automation.mystery_shop_auto_buy !== true) {
         return { visitKey, notifyArrival, shouldBuy: false, skipBuyReason: 'auto_buy_off' };
     }
-    if (!isCurrencyAllowed(npc.price?.id, automation)) {
-        return { visitKey, notifyArrival, shouldBuy: false, skipBuyReason: 'currency_not_allowed' };
-    }
-    const afford = canAffordOffer(npc.price);
-    if (!afford.ok) {
-        return { visitKey, notifyArrival, shouldBuy: false, skipBuyReason: afford.reason };
-    }
-    return { visitKey, notifyArrival, shouldBuy: true };
+    const evaluation = evaluateMysteryOffer(npc, automation);
+    return {
+        visitKey,
+        notifyArrival,
+        shouldBuy: evaluation.eligible,
+        ...(evaluation.skipBuyReason ? { skipBuyReason: evaluation.skipBuyReason } : {}),
+    };
 }
 
 function resolveMysteryShopPushFlags(
@@ -111,10 +97,13 @@ function resolveMysteryShopPushFlags(
     automation: any = {},
     state: MysteryShopAutoState = defaultState,
 ): MysteryShopPushFlags {
-    if (!decision.visitKey) return { arrival: false, purchase: false };
+    if (!decision.visitKey) return { arrival: false, purchase: false, insufficient: false };
     return {
         arrival: !!decision.notifyArrival,
         purchase: !!(bought && automation.mystery_shop_purchase_notify === true && state.lastPurchaseKey !== decision.visitKey),
+        insufficient: !!(!bought && automation.mystery_shop_auto_buy === true
+            && decision.skipBuyReason === 'insufficient'
+            && state.lastInsufficientKey !== decision.visitKey),
     };
 }
 
@@ -122,6 +111,7 @@ function commitMysteryShopNotify(state: MysteryShopAutoState, visitKey: string, 
     if (!visitKey) return;
     if (flags.arrival) state.lastArrivalKey = visitKey;
     if (flags.purchase) state.lastPurchaseKey = visitKey;
+    if (flags.insufficient) state.lastInsufficientKey = visitKey;
 }
 
 function remainingLabel(expireTime: number): string {
@@ -133,13 +123,21 @@ function remainingLabel(expireTime: number): string {
 }
 
 function buildMysteryShopPush(shop: any, flags: MysteryShopPushFlags): { title: string; content: string } | null {
-    if (!flags.arrival && !flags.purchase) return null;
+    if (!flags.arrival && !flags.purchase && !flags.insufficient) return null;
     const npc = shop?.npc;
     const item = `${npc?.reward?.name || '神秘商品'} x${Number(npc?.reward?.count) || 0}`;
     const price = `${Number(npc?.price?.count || 0).toLocaleString()} ${npc?.price?.name || '货币'}`;
     const remain = remainingLabel(shop?.expireTime);
     const remainLine = remain ? `\n剩余 ${remain}` : '';
 
+    if (flags.insufficient) {
+        const balance = `${Number(npc?.price?.balance || 0).toLocaleString()} ${npc?.price?.name || '货币'}`;
+        const arrivalLine = flags.arrival ? `到货 ${item}` : `商品 ${item}`;
+        return {
+            title: '神秘商人余额不足',
+            content: `${arrivalLine}\n需要 ${price}\n当前 ${balance}，未自动购买${remainLine}`,
+        };
+    }
     if (flags.arrival && flags.purchase) {
         return {
             title: '神秘商人已自动购买',
@@ -160,6 +158,12 @@ function buildMysteryShopPush(shop: any, flags: MysteryShopPushFlags): { title: 
 
 function skipBuyLog(decision: MysteryShopDecision, shop: any): string {
     const currencyName = shop?.npc?.price?.name || '该货币';
+    if (decision.skipBuyReason === 'type_not_allowed') {
+        return '神秘商人自动购买已跳过：商品类型不在自动购买范围';
+    }
+    if (decision.skipBuyReason === 'seed_not_matched') {
+        return '神秘商人自动购买已跳过：种子不符合已选星级或指定种子';
+    }
     if (decision.skipBuyReason === 'currency_not_allowed') {
         return `神秘商人自动购买已跳过：未允许使用${currencyName}`;
     }
@@ -186,7 +190,7 @@ async function checkMysteryShopTick(options: {
 
     const commerce = require('./commerce');
     const getShop = options.getShop || commerce.getMysteryShop;
-    const buy = options.buy || ((npcId: number) => commerce.purchaseMysteryOffer(npcId));
+    const buy = options.buy || ((npcId: number) => commerce.purchaseMysteryOffer(npcId, { autoPolicy: automation }));
 
     let shop: any;
     try {
@@ -198,7 +202,7 @@ async function checkMysteryShopTick(options: {
         return { skipped: true, reason: 'error' };
     }
 
-    const decision = decideMysteryShopTick(shop, automation, state);
+    let decision = decideMysteryShopTick(shop, automation, state);
     if (decision.skipReason === 'inactive' || decision.skipReason === 'disabled') {
         return { skipped: true, reason: decision.skipReason };
     }
@@ -221,6 +225,10 @@ async function checkMysteryShopTick(options: {
             logWarn('商城', `神秘商人自动购买失败: ${err.message}`, {
                 module: 'shop', event: '神秘商人自动购买', result: 'error', error: err.message,
             });
+            if (err?.code === 'MYSTERY_AUTO_POLICY_CHANGED' && err?.shop?.active && err?.shop?.npc) {
+                shop = err.shop;
+                decision = decideMysteryShopTick(shop, automation, state);
+            }
         }
     } else {
         const message = skipBuyLog(decision, shop);
@@ -236,7 +244,7 @@ async function checkMysteryShopTick(options: {
     }
 
     const flags = resolveMysteryShopPushFlags(decision, bought, automation, state);
-    if (!flags.arrival && !flags.purchase) {
+    if (!flags.arrival && !flags.purchase && !flags.insufficient) {
         return { bought };
     }
     commitMysteryShopNotify(state, String(decision.visitKey), flags);
@@ -246,7 +254,6 @@ async function checkMysteryShopTick(options: {
 module.exports = {
     GOLD_ITEM_ID,
     COUPON_ITEM_ID,
-    DIAMOND_ITEM_ID,
     GOLD_BEAN_ITEM_ID,
     MYSTERY_SHOP_AUTOMATION_KEYS,
     AUTO_BUY_CHECK_INTERVAL_MS,

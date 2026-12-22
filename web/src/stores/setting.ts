@@ -83,6 +83,9 @@ export interface AutomationConfig {
   /** 琼酿换万金：自动用钻石买特惠商城永久限购黑布林礼包 */
   qingmei_auto_buy_diamond?: boolean
   mystery_shop_auto_buy?: boolean
+  mystery_shop_buy_types?: ('seed' | 'fertilizer' | 'golden_bug')[]
+  mystery_shop_seed_tiers?: number[]
+  mystery_shop_seed_ids?: number[]
   mystery_shop_allow_gold?: boolean
   mystery_shop_allow_coupon?: boolean
   mystery_shop_allow_gold_bean?: boolean

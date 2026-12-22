@@ -36,6 +36,8 @@ test('红薯（官方表）/绣球花（活动增量）种子能被背包识别'
 
     const seeds = getAllSeeds();
     assert.ok(seeds.some(seed => seed.seedId === 20307), 'getAllSeeds 必须包含红薯种子');
+    assert.equal(seeds.find(seed => seed.seedId === 21135)?.rarity, 2, '种子配置应带官方稀有度供神秘商人筛选');
+    assert.equal(seeds.find(seed => seed.seedId === 29004)?.rarity, 4);
     assert.ok(getPlantByFruitId(40307), '红薯果实 40307 必须能反查到植物');
 });
 

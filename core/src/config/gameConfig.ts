@@ -110,6 +110,7 @@ interface SeedInfo {
     growTime: number;
     size: number;
     harvestCount: number;
+    rarity: number;
 }
 
 interface LandConfigItem {
@@ -619,19 +620,23 @@ function getPlantByFruitId(fruitId: number): PlantItem | undefined {
 }
 
 function getAllSeeds(): SeedInfo[] {
-    return Array.from(seedToPlant.values()).filter(p => !isInvalidPlant(p)).map(p => ({
-        seedId: p.seed_id!,
-        name: p.name,
-        requiredLevel: (() => { const si = seedItemMap.get(p.seed_id!); return si ? (Number(si.level) || 0) : (Number(p.land_level_need) || 0); })(),
-        price: getSeedPrice(p.seed_id!),
-        image: getSeedImageBySeedId(p.seed_id!),
-        seasons: Number(p.seasons) || 1,
-        exp: Number(p.exp) || 0,
-        growPhases: p.grow_phases || '',
-        growTime: getPlantGrowTime(p.id),
-        size: Number(p.size) || 0,
-        harvestCount: Number(p.fruit.count) || 0,
-    }));
+    return Array.from(seedToPlant.values()).filter(p => !isInvalidPlant(p)).map((p) => {
+        const seedItem = seedItemMap.get(p.seed_id!);
+        return {
+            seedId: p.seed_id!,
+            name: p.name,
+            requiredLevel: seedItem ? (Number(seedItem.level) || 0) : (Number(p.land_level_need) || 0),
+            price: getSeedPrice(p.seed_id!),
+            image: getSeedImageBySeedId(p.seed_id!),
+            seasons: Number(p.seasons) || 1,
+            exp: Number(p.exp) || 0,
+            growPhases: p.grow_phases || '',
+            growTime: getPlantGrowTime(p.id),
+            size: Number(p.size) || 0,
+            harvestCount: Number(p.fruit.count) || 0,
+            rarity: Math.max(0, Number(seedItem?.rarity) || 0),
+        };
+    });
 }
 
 function getMappedSeedImage(targetId: number): string {
