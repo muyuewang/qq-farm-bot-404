@@ -822,3 +822,103 @@ test('自动点亮巨大图鉴：读取期间策略变化后放弃旧目标，�
     assert.deepEqual(calls, [], '目标选择期间设置变化时不能拿旧目标继续放养或购买');
     assert.ok(logs.some(entry => entry.message.includes('设置已变化，放弃本轮补栏目标')));
 });
+
+// ===== 只买折扣的松果换化肥（ranch_market_discount_pinecone）=====
+// 2026-12-21 实测集市：农场精选货架里只有松果换化肥会打折（原价 750 / 2850 / 5400 松果换 1/4/8 小时），
+// 便便特惠、金券好物不打折。Discount 开关只兑「松果计价 + 有机化肥 + discounted===true」的商品。
+
+function loadMarketAutomation({ goods, balances = {}, automation = {}, checkedCalls = [] } = {}) {
+    const raw = { bag: {}, cells: { facilities: [] } };
+    const buy = (item, count) => ({ label: '集市兑换', skipped: false, costItems: [{ id: item.price.id, count: String(Number(item.price.count) * count) }], rewards: [{ id: item.reward.id, count: String(count) }], expected: {} });
+    const level = loadAutomation({
+        automation: { ...automation, ranch_check_minutes: 30 },
+        raw,
+        stateDeps: {
+            market: () => ({ opened: true, present: true, periodDay: 1, roundIndex: 1, goods: goods.map(g => ({ ...g })) }),
+            balance: (_bag, id) => ({ total: String(balances[id] ?? 0), locked: '0' }),
+        },
+        prepareAction: async (action, input) => {
+            const item = goods.find(g => g.id === input.goodsId);
+            checkedCalls.push({ action, input, price: item.price });
+            return buy(item, input.count);
+        },
+        operate: async (action, input) => { checkedCalls.push({ operate: input }); return { status: 'ok' }; },
+    });
+    return level;
+}
+
+test('只买折扣松果：只兑 discounted=true 的松果化肥，原价、便便、金券都不买', async () => {
+    // 带折扣标记的典型商品集合：松果 8h 打折（9001），松果 4h 未打折（9002），松果 1h 打折（9003）；
+    // 便便 4h 打折标记（不该兑，货币不对）；金券好物打折标记（不该兑）。
+    const goods = [
+        { id: 9001, available: true, remaining: 2, reward: { id: 80013, count: '1' }, price: { id: 1008, count: '2700' }, discounted: true },
+        { id: 9002, available: true, remaining: 2, reward: { id: 80012, count: '1' }, price: { id: 1008, count: '2850' }, discounted: false },
+        { id: 9003, available: true, remaining: 1, reward: { id: 80011, count: '1' }, price: { id: 1008, count: '375' }, discounted: true },
+        { id: 9011, available: true, remaining: 5, reward: { id: 80012, count: '1' }, price: { id: 7002, count: '12' }, discounted: true },
+        { id: 9012, available: true, remaining: 5, reward: { id: 80012, count: '1' }, price: { id: 1007, count: '999' }, discounted: true },
+    ];
+    const calls = [];
+    // 只开折扣松果开关：普通松果、便便开关都关着
+    const level = loadMarketAutomation({ goods, balances: { 1008: 5000, 7002: 100, 1007: 999999 }, automation: { ranch_market_discount_pinecone: true }, checkedCalls: calls });
+    await level.run({ farmDeadline: () => Infinity });
+    const bought = calls.filter(c => c.operate).map(c => ({ goodsId: c.operate.goodsId, count: c.operate.count }));
+    assert.deepEqual(bought.map(b => b.goodsId).sort(), [9001, 9003].sort(), '只买带折扣标记的松果商品');
+    assert.ok(bought.every(b => b.goodsId !== 9002), '不打折的松果化肥不买');
+    assert.ok(!bought.some(b => b.goodsId === 9011 || b.goodsId === 9012), '便便/金券商品即使在打折也不买');
+    // 余额 5000 松果：先 8h 折后 2700×1（限购 2 → 最多付 5400，余额只够 1 件）→ 再 1h 折后 375×1
+    const h8 = bought.find(b => b.goodsId === 9001);
+    const h1 = bought.find(b => b.goodsId === 9003);
+    assert.equal(h8.count, 1, '8 小时按余额与限购取小，折后价 2700');
+    assert.equal(h1.count, 1, '1 小时折后价 375');
+    const paid = calls.filter(c => c.operate).map(c => c.input ? null : null);
+    // 验证报价用的是折后价，不是原价
+    const priceUsed = calls.filter(c => c.action === 'exchange').map(c => ({ goodsId: c.input.goodsId, price: c.price.count }));
+    assert.ok(priceUsed.every(p => p.goodsId === 9001 && p.price === '2700' || p.goodsId === 9003 && p.price === '375'));
+});
+
+test('只买折扣松果：全不打折时一件也不买，普通松果开关仍按原价买（两者互不替代）', async () => {
+    const goods = [
+        { id: 9002, available: true, remaining: 2, reward: { id: 80012, count: '1' }, price: { id: 1008, count: '2850' }, discounted: false },
+    ];
+    // 只开折扣开关：没有折扣 → 不兑
+    const none = [];
+    await loadMarketAutomation({ goods, balances: { 1008: 10000 }, automation: { ranch_market_discount_pinecone: true }, checkedCalls: none }).run({ farmDeadline: () => Infinity });
+    assert.deepEqual(none.filter(c => c.operate), [], '没有折扣时一件不买');
+    // 只开普通松果开关：不打折也按原价买
+    const normal = [];
+    await loadMarketAutomation({ goods, balances: { 1008: 10000 }, automation: { ranch_market_organic_pinecone: true }, checkedCalls: normal }).run({ farmDeadline: () => Infinity });
+    const bought = normal.filter(c => c.operate).map(c => c.operate.goodsId);
+    assert.ok(bought.includes(9002), '普通松果开关照旧，不受折扣开关影响');
+    // 两个都开：同一商品被两边选中时也只兑一次（completedSteps 去重）
+    const both = [];
+    await loadMarketAutomation({ goods: [{ ...goods[0], discounted: true }], balances: { 1008: 10000 }, automation: { ranch_market_discount_pinecone: true, ranch_market_organic_pinecone: true }, checkedCalls: both }).run({ farmDeadline: () => Infinity });
+    const bothBought = both.filter(c => c.operate).map(c => c.operate.goodsId);
+    assert.equal(bothBought.filter(id => id === 9002).length, 1, '两个开关同时命中同一商品时不得买两次');
+});
+
+test('只买折扣松果：旧的 market 桩没有 discounted 字段时不当成折扣', async () => {
+    const goods = [
+        { id: 9002, available: true, remaining: 2, reward: { id: 80012, count: '1' }, price: { id: 1008, count: '2850' } },
+    ];
+    const calls = [];
+    await loadMarketAutomation({ goods, balances: { 1008: 10000 }, automation: { ranch_market_discount_pinecone: true }, checkedCalls: calls }).run({ farmDeadline: () => Infinity });
+    assert.deepEqual(calls.filter(c => c.operate), [], '缺少折扣标记（旧后端/未打折）不买');
+});
+
+test('只买折扣松果：开关开时排入巡查，关时不排；到账/到访唤醒也认它', () => {
+    const state = loadAutomation({ automation: { ranch_market_discount_pinecone: true } }).getRoutineState();
+    assert.equal(state.doneToday, false, '折扣松果开关打开即有待查标记，排入巡查');
+    assert.equal(loadAutomation({ automation: { ranch_market_discount_pinecone: false } }).getRoutineState().doneToday, true, '默认关闭不排入巡查');
+    assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_market_discount_pinecone, false, '消耗资源的兑换类动作默认关闭');
+    assert.ok(RANCH_SWITCH_KEYS.includes('ranch_market_discount_pinecone'), '必须是可持久化的开关');
+    const { RANCH_OWN_ACTION_KEYS, isRanchActionActive, isRanchMarketEnabled, isRanchMarketCurrencyEnabled, migrateRanchMarketAutomation } = require('../dist/config/ranch-automation');
+    assert.ok(RANCH_OWN_ACTION_KEYS.includes('ranch_market_discount_pinecone'), '受自家牧场总开关门控');
+    assert.equal(isRanchActionActive({ ranch_enabled: true, ranch_own_enabled: false, ranch_market_discount_pinecone: true }, 'ranch_market_discount_pinecone'), false, '自家牧场总开关关时不生效');
+    assert.equal(isRanchActionActive({ ranch_enabled: true, ranch_own_enabled: true, ranch_market_discount_pinecone: true }, 'ranch_market_discount_pinecone'), true);
+    assert.equal(isRanchMarketEnabled({ ranch_enabled: true, ranch_own_enabled: true, ranch_market_discount_pinecone: true }), true, '只开折扣松果也算集市兑换启用');
+    assert.equal(isRanchMarketCurrencyEnabled({ ranch_market_discount_pinecone: true }, 1008), true, '松果到账唤醒要认折扣开关');
+    assert.equal(isRanchMarketCurrencyEnabled({ ranch_market_discount_pinecone: true }, 7002), false, '折扣开关与便便无关');
+    assert.equal(isRanchMarketCurrencyEnabled({ ranch_market_discount_pinecone: false }, 1008), false, '折扣开关关着不算松果启用（旧总开关也没开）');
+    assert.equal(isRanchMarketCurrencyEnabled({ ranch_market_organic_pinecone: true }, 1008), true, '普通松果开关照旧启用');
+    assert.deepEqual(migrateRanchMarketAutomation({ ranch_market_organic: true }), { ranch_market_organic: true, ranch_market_organic_poop: true, ranch_market_organic_pinecone: true }, '旧配置迁移不凭空打开折扣开关');
+});

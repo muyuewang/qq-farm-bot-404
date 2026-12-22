@@ -106,6 +106,8 @@ export interface AutomationConfig {
   // 集市兑换按货币拆成独立开关；旧 ranch_market_organic 只用于兼容旧配置。
   ranch_market_organic_poop?: boolean
   ranch_market_organic_pinecone?: boolean
+  /** 只买正在打折的松果换化肥（折后价低于原价且在折扣期内）；不打折不买。 */
+  ranch_market_discount_pinecone?: boolean
   // 动物腾栏后顺带补领普通与巨大图鉴奖励。
   ranch_illustrated?: boolean
   // 培育所自动培育、闪耀动物自动放置与自动领取掉落礼包。

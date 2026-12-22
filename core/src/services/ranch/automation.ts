@@ -5,7 +5,7 @@ import { getRanchFriendList, refreshRanchFriendStatus } from './friend-roster';
 import { postToMaster } from '../friend/gid-manager';
 export {};
 
-const { RANCH_SWITCH_KEYS, RANCH_OWN_ACTION_KEYS, RANCH_MARKET_SWITCH_KEYS, RANCH_MARKET_SWITCH_BY_CURRENCY, RANCH_NEAR_HARVEST_MS, isRanchMarketEnabled, isRanchActionActive } = require('../../config/ranch-automation');
+const { RANCH_SWITCH_KEYS, RANCH_OWN_ACTION_KEYS, RANCH_MARKET_SWITCH_KEYS, RANCH_MARKET_SWITCH_BY_CURRENCY, RANCH_MARKET_DISCOUNT_PINECONE_KEY, RANCH_MARKET_ALL_KEYS, RANCH_NEAR_HARVEST_MS, isRanchMarketEnabled, isRanchActionActive } = require('../../config/ranch-automation');
 // 牧场黑名单的落盘改由主进程负责（子进程通过 postToMaster 请求），这里不再直接写库。
 const { getAutomation, getRanchFriendBlacklist } = require('../../models/store');
 const { inScene, isUnlocked } = require('./transport');
@@ -62,13 +62,21 @@ const FRIEND_ENTRY_RETRY_MS = 30 * 60_000;
 const MARKET_EXCHANGES = [
     { currencyId: 7002, rewardPriority: [80012, 80011], minBalance: 3n },
     { currencyId: 1008, rewardPriority: [80013, 80012, 80011], minBalance: 1n },
-].map(exchange => ({ ...exchange, key: RANCH_MARKET_SWITCH_BY_CURRENCY[exchange.currencyId] }));
+].map(exchange => ({ ...exchange, key: RANCH_MARKET_SWITCH_BY_CURRENCY[exchange.currencyId], discountedOnly: false }));
+/**
+ * 松果换化肥里「只买折扣」的有奖目标：农场精选货架的 1 / 4 / 8 小时有机化肥（80011 / 80012 / 80013）。
+ * 只兑松果（1008）计价、且后端 market() 判定折扣生效（折后价严格低于原价、在有效期内）的商品。
+ * 便便特惠、金券好物不在目标里；没有折扣的商品在这条开关下永远不买。
+ */
+const DISCOUNT_PINECONE_EXCHANGE = { key: RANCH_MARKET_DISCOUNT_PINECONE_KEY, currencyId: 1008, rewardPriority: [80013, 80012, 80011], minBalance: 1n, discountedOnly: true as const };
 type MarketRotation = { periodDay: string; roundIndex: number; startsAt: number; endsAt: number; present: boolean };
 // 有事可查而非仅定时轮询：到访通知/货币到账都会把它置 true。
 let marketCheckPending = true;
 let marketRunId = 0;
 let lastMarketRotation: MarketRotation | null = null;
 const lastMarketBalances = new Map<number, bigint>();
+/** 最近一次确认过集市（含折扣）状态的时间戳（毫秒）。仅折扣松果开关开启时用于安排下一次重查。 */
+let marketDiscountCheckedAt = 0;
 
 function resetCycle(keepFriendProgress = false): void {
     completedPhases.clear();
@@ -183,7 +191,7 @@ function getRoutineState(): any {
     const rewardOn = rewardMasterOn(auto);
     // 互动次数用完后仍要保留一个未来的唤醒时间（次日重置），否则当天再也不巡查。
     const ownWork = ownOn && RANCH_OWN_ACTION_KEYS.some((key: string) => ![
-        'ranch_grass_buy', 'ranch_activate_shed', ...RANCH_MARKET_SWITCH_KEYS,
+        'ranch_grass_buy', 'ranch_activate_shed', ...RANCH_MARKET_ALL_KEYS,
     ].includes(key) && auto[key]);
     const work = friendWork || ownWork;
     // 图鉴待补领与一级棚待激活都是「有事要办」的信号，不能因为其余开关都关着就判定无事可做。
@@ -194,10 +202,15 @@ function getRoutineState(): any {
             || auto.ranch_share && due(daily.getShareRoutineState())
             || auto.ranch_daily_benefit && due(daily.getBenefitRoutineState())
         );
-    const pending = routineDue || isRanchMarketEnabled(auto) && marketCheckPending;
+    // 折扣松果开关：普通 ownWork 不含它，所以单独给出「到期重查」的排期。
+    // 只在它开着、而且门控（牧场总开关 + 自家总开关）都开着时才算待办。
+    const discountMarketDue = isRanchMarketEnabled(auto) && auto[RANCH_MARKET_DISCOUNT_PINECONE_KEY] === true
+        && Date.now() - marketDiscountCheckedAt >= Math.max(1, Number(auto.ranch_check_minutes) || 5) * 60_000;
+    const pending = routineDue || isRanchMarketEnabled(auto) && (marketCheckPending || discountMarketDue);
     return {
         doneToday: !pending,
-        nextCheckAt: pending ? nextCheckAt : Math.min(strokeReset || Infinity, mosquitoReset || Infinity, rewardOn && auto.ranch_illustrated ? nextBookCheckAt : Infinity),
+        nextCheckAt: pending ? nextCheckAt : Math.min(strokeReset || Infinity, mosquitoReset || Infinity, rewardOn && auto.ranch_illustrated ? nextBookCheckAt : Infinity,
+            isRanchMarketEnabled(auto) && auto[RANCH_MARKET_DISCOUNT_PINECONE_KEY] === true ? marketDiscountCheckedAt + Math.max(1, Number(auto.ranch_check_minutes) || 5) * 60_000 : Infinity),
     };
 }
 
@@ -389,11 +402,16 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
             if (isRanchMarketEnabled(auto) && marketCheckPending) completedPhases.delete('market-organic');
             await phase('market-organic', async () => {
                 if (!isRanchMarketEnabled(getAutomation())) return;
+                // stockReady 只认普通兑换开关（折扣开关由 marketCheckPending / 定时巡查驱动，
+                // 它的「余额比上次多」并不代表有折扣可买）。普通开关的 stockReady 判定保持原样。
                 const stockReady = MARKET_EXCHANGES.some(({ key, currencyId, minBalance }) => {
                     const stock = available(currencyId);
                     return enabled(key) && stock >= minBalance && stock > (lastMarketBalances.get(currencyId) ?? 0n);
                 });
-                if (!marketCheckPending && !stockReady && marketIsOpen(lastMarketRotation)) return;
+                // 折扣松果开关：到访通知会置 marketCheckPending；平常也按巡查间隔重看一次，
+                // 这样折扣开始/到期都能在下一轮被感知（到期后 discounted 变 false 自动停手）。
+                const discountMarketOn = enabled(RANCH_MARKET_DISCOUNT_PINECONE_KEY);
+                if (!marketCheckPending && !stockReady && !discountMarketOn && marketIsOpen(lastMarketRotation)) return;
                 // 兑换前重新核对一次截止时间：真正花钱的动作不该在被叫停后还继续发。
                 checkpoint(true);
                 const runId = marketRunId;
@@ -406,14 +424,21 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                 }
                 // 场次必须与 ShopProfiles 读到的一致，否则报价可能已被换货。
                 if (current && marketIsOpen(rotation) && current.opened && current.present && sameMarketRound(current, rotation)) {
-                    for (const { key, currencyId, rewardPriority } of MARKET_EXCHANGES) {
+                    // 普通两档（便便 / 松果原价也买）与「只买折扣松果」三档各走一遍；
+                    // 同一件商品若被两个开关同时选中，靠 act 的 completedSteps 去重，不会重复兑换。
+                    for (const { key, currencyId, rewardPriority, discountedOnly } of [...MARKET_EXCHANGES, DISCOUNT_PINECONE_EXCHANGE]) {
                         if (!enabled(key)) continue;
+                        // 只买折扣：必须后端 market() 明确判定 discounted（折后价严格低于原价且在有效期内）。
+                        // 旧后端 / 未打折 / 折扣已过期的一律不选，绝不按原价买。
                         const goods = current.goods.filter((entry: any) => entry.available && Number(entry.price.id) === currencyId
-                            && BigInt(entry.price.count) > 0n && rewardPriority.includes(Number(entry.reward.id)));
+                            && BigInt(entry.price.count) > 0n && rewardPriority.includes(Number(entry.reward.id))
+                            && (!discountedOnly || entry.discounted === true));
                         goods.sort((a: any, b: any) => rewardPriority.indexOf(Number(a.reward.id)) - rewardPriority.indexOf(Number(b.reward.id)));
                         for (const good of goods) {
                             // 循环里重新判开关：运行中关掉某一项后要立刻停手，不能把剩余额度兑完。
                             while (enabled(key) && good.remaining !== 0 && marketIsOpen(rotation)) {
+                                // 折扣可能在兑换过程中失效（到期）：每买一次都重新确认折扣仍生效，失效就不再买。
+                                if (discountedOnly && good.discounted !== true) break;
                                 const stock = available(currencyId);
                                 const count = affordable(good, Math.min(good.remaining ?? 2147483647, 2147483647));
                                 if (count < 1) break;
@@ -426,10 +451,13 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                     }
                 } else if (current) rotation = null;
                 for (const { currencyId } of MARKET_EXCHANGES) lastMarketBalances.set(currencyId, available(currencyId));
+                // 折扣松果开关开着、也确认过集市状态：记一笔「最近查过折扣」的时间戳给调度层，
+                // 让「只开这一个开关、又没有其它自家动作」时也能按巡查间隔回来重查折扣是否开始/到期。
                 // 旧一轮结束时保留执行期间收到的到访或到账待办。
                 if (runId === marketRunId) {
                     lastMarketRotation = rotation;
                     marketCheckPending = false;
+                    marketDiscountCheckedAt = Date.now();
                 }
             });
 
@@ -820,6 +848,7 @@ module.exports = {
         nextCheckAt = 0;
         lastMarketRotation = null;
         lastMarketBalances.clear();
+        marketDiscountCheckedAt = 0;
         friendRetryAt.clear();
         shedCheckPending = true;
         nextBookCheckAt = 0;

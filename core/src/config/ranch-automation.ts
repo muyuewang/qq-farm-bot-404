@@ -42,6 +42,9 @@ export const RANCH_AUTOMATION_DEFAULTS = {
     ranch_market_organic: false,
     ranch_market_organic_poop: false,
     ranch_market_organic_pinecone: false,
+    // 只买「正在打折」的松果换化肥（折后价低于原价且在有效期内）；原价、便便、金券一律不买。
+    // 与 ranch_market_organic_pinecone（原价也买）互不替代，想只买折扣就只开这一项；默认关闭。
+    ranch_market_discount_pinecone: false,
     ranch_grass: false,
     ranch_grass_buy: false,
     ranch_grass_threshold_percent: 20,
@@ -100,6 +103,7 @@ export const RANCH_OWN_ACTION_KEYS = [
     'ranch_sell',
     'ranch_market_organic_poop',
     'ranch_market_organic_pinecone',
+    'ranch_market_discount_pinecone',
     'ranch_grass',
     'ranch_grass_buy',
     'ranch_fill_cans',
@@ -223,6 +227,10 @@ export const RANCH_MARKET_SWITCH_BY_CURRENCY = {
     1008: 'ranch_market_organic_pinecone',
 } as const;
 export const RANCH_MARKET_SWITCH_KEYS = Object.values(RANCH_MARKET_SWITCH_BY_CURRENCY);
+/** 折扣松果开关的键名：只兑松果计价、且当前折扣生效（折后价严格低于原价）的有机化肥。 */
+export const RANCH_MARKET_DISCOUNT_PINECONE_KEY = 'ranch_market_discount_pinecone';
+/** 全部集市兑换开关（含折扣松果）：用于「只开集市开关时要排入巡查」排除普通自家动作、以及到账/到访唤醒判断。 */
+export const RANCH_MARKET_ALL_KEYS = [...RANCH_MARKET_SWITCH_KEYS, RANCH_MARKET_DISCOUNT_PINECONE_KEY] as const;
 
 /**
  * 旧配置只有总开关 ranch_market_organic，新配置拆成便便/松果两个独立开关。
@@ -238,8 +246,22 @@ export function migrateRanchMarketAutomation(input: Record<string, any>): Record
     return result;
 }
 
+/**
+ * 该货币的集市兑换是否启用：普通开关（或旧总开关）开了即启用；
+ * 松果（1008）额外认「只买折扣」开关，到账/到访唤醒时不能把它漏掉。
+ */
+export function isRanchMarketCurrencyEnabled(input: Record<string, any>, currencyId: number): boolean {
+    const key = RANCH_MARKET_SWITCH_BY_CURRENCY[currencyId as 7002 | 1008];
+    if (!key) return false;
+    if ((input[key] ?? input.ranch_market_organic) === true) return true;
+    return currencyId === 1008 && input[RANCH_MARKET_DISCOUNT_PINECONE_KEY] === true;
+}
+
 /** 任一货币兑换开关与自家牧场/牧场总开关同时开启才视为集市兑换启用。 */
-export function isRanchMarketEnabled(input: Partial<RanchAutomationConfig>): boolean {
-    return input.ranch_enabled === true && input.ranch_own_enabled === true
-        && RANCH_MARKET_SWITCH_KEYS.some(key => (input[key] ?? input.ranch_market_organic) === true);
+export function isRanchMarketEnabled(input: Partial<RanchAutomationConfig> & Record<string, any>): boolean {
+    if (input.ranch_enabled !== true || input.ranch_own_enabled !== true) return false;
+    // 两个货币开关兼容旧总开关（旧配置只有 ranch_market_organic 时按它的值）；
+    // 折扣松果开关是新增项，不吃旧总开关回退，没明确打开就是关的。
+    if (RANCH_MARKET_SWITCH_KEYS.some(key => (input[key] ?? input.ranch_market_organic) === true)) return true;
+    return input[RANCH_MARKET_DISCOUNT_PINECONE_KEY] === true;
 }

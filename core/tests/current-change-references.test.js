@@ -281,6 +281,14 @@ const CHANGED_PATHS = [
   // 自动化任务最小间隔与低频任务相位错峰
   'core/src/services/automation-lock.ts',
   'core/src/services/scheduler.ts',
+  // 牧场集市折扣展示 + 牧场流水缺失短名的动作（claimDecorReward 等）
+  'core/src/services/operation-ledger.ts',
+  'core/tests/operation-ledger.test.js',
+  'web/src/components/ranch/RanchMarketPanel.vue',
+  'web/tests/ranch-view-model.test.mjs',
+  // 牧场自动化新增「只买折扣的松果换化肥」开关（其余改动文件此前已登记）
+  'core/tests/ranch-automation.test.js',
+  'core/tests/ranch-animal-dto.test.js',
 ];
 
 test('本次改动路径清单非空且无重复', () => {

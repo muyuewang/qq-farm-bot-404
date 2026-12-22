@@ -3,7 +3,7 @@ import type { RanchRequest, RanchState } from '@/utils/ranch'
 import { computed, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
-import { affordability, formatQuantity, itemLine } from '@/utils/ranch'
+import { affordability, formatDateTime, formatQuantity, itemLine } from '@/utils/ranch'
 
 const props = defineProps<{ state: RanchState | null }>()
 
@@ -112,14 +112,29 @@ function requestExchange(good: any) {
                 <p class="truncate text-sm font-medium">
                   {{ itemLine(good.reward) }}
                 </p>
-                <p class="mt-0.5 truncate text-xs text-gray-500">
-                  {{ formatQuantity(good.price.count) }} {{ good.price.name }}
+                <p class="mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-gray-500">
+                  <!-- 限时折扣（农场精选的松果换化肥等）：原价划线 + 红色折后价 + 由两者算出的几折 -->
+                  <template v-if="good.discounted && good.originalPrice">
+                    <span class="text-gray-400 line-through">{{ formatQuantity(good.originalPrice.count) }} {{ good.price.name }}</span>
+                    <span class="font-semibold text-rose-600 dark:text-rose-400">{{ formatQuantity(good.price.count) }} {{ good.price.name }}</span>
+                    <span v-if="good.discountText" class="rounded bg-rose-50 px-1 py-0 font-semibold text-rose-600 dark:bg-rose-950/40 dark:text-rose-300">{{ good.discountText }}</span>
+                  </template>
+                  <template v-else>
+                    <span>{{ formatQuantity(good.price.count) }} {{ good.price.name }}</span>
+                  </template>
                   <span v-if="good.remaining !== null">· 限购余 {{ good.remaining }}</span>
                 </p>
               </div>
             </div>
 
             <div class="mt-2 flex min-h-5 flex-wrap content-start items-center gap-1.5 text-[12px]">
+              <span
+                v-if="good.discounted"
+                class="rounded bg-rose-50 px-1.5 py-0.5 font-semibold text-rose-600 dark:bg-rose-950/40 dark:text-rose-300"
+                :title="good.discountEndTime ? `折扣截止 ${formatDateTime(good.discountEndTime * 1000)}` : '限时折扣进行中'"
+              >
+                折扣中
+              </span>
               <span v-if="good.requiredLevel" class="rounded bg-gray-50 px-1.5 py-0.5 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
                 需 Lv.{{ good.requiredLevel }}
               </span>

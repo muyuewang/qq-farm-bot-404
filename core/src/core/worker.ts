@@ -18,7 +18,7 @@ const { performDailyVipGift, getVipDailyState } = require('../services/qqvip');
 const { runExclusiveAutomationTask } = require('../services/automation-lock');
 const ranchAutomation = require('../services/ranch/automation');
 const illustratedAutomation = require('../services/illustrated-automation');
-const { isRanchMarketEnabled, isRanchActionActive, RANCH_MARKET_SWITCH_BY_CURRENCY } = require('../config/ranch-automation');
+const { isRanchMarketEnabled, isRanchActionActive, isRanchMarketCurrencyEnabled, RANCH_MARKET_SWITCH_BY_CURRENCY } = require('../config/ranch-automation');
 const { createScheduler, getSchedulerRegistrySnapshot } = require('../services/scheduler');
 const { checkDailyShareStatus, getShareDailyState } = require('../services/share');
 const { refreshActivityWindows } = require('../services/activity-windows');
@@ -155,9 +155,10 @@ function ranchNextRunAt(): number {
 
 function wakeRanchMarketExchange({ id }: { id: 7002 | 1008 }): void {
     // 便便与松果拆成独立开关后按到账币种分别判断；同时受自家牧场总开关门控。
+    // 松果到账还要认「只买折扣松果」开关：否则只开它时到账不会唤醒。
     if (!session.loginReady) return;
     const auto = getAutomation();
-    if (!isRanchMarketEnabled(auto) || (auto[RANCH_MARKET_SWITCH_BY_CURRENCY[id]] ?? auto.ranch_market_organic) !== true) return;
+    if (!isRanchMarketEnabled(auto) || !isRanchMarketCurrencyEnabled(auto, id)) return;
     ranchAutomation.requestMarketCheck();
     scheduleUnifiedNextTick();
 }
