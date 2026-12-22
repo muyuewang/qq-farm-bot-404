@@ -80,6 +80,9 @@ export interface MysteryShopOffer {
   itemName: string
   itemImage?: string
   itemCount: number
+  itemCategory: string
+  seedTier: number
+  seedTierLabel: string
   currencyId: number
   currencyName: string
   price: number
@@ -274,6 +277,9 @@ function mapMysteryOffer(shop: any): MysteryShopOffer | null {
     itemName: String(reward.name || ''),
     itemImage: typeof reward.image === 'string' ? reward.image : '',
     itemCount: toNumber(reward.count),
+    itemCategory: String(reward.category || 'unknown'),
+    seedTier: toNumber(reward.seedTier),
+    seedTierLabel: String(reward.seedTierLabel || ''),
     currencyId: toNumber(price.id),
     currencyName: String(price.name || ''),
     price: toNumber(price.count),

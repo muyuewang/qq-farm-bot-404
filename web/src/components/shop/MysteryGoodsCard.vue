@@ -32,6 +32,14 @@ function formatEndTime(timestamp: number) {
     minute: '2-digit',
   })
 }
+
+function seedTierBadgeClass(tier: number) {
+  if (tier === 4)
+    return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+  if (tier === 3)
+    return 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300'
+  return 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'
+}
 </script>
 
 <template>
@@ -43,8 +51,15 @@ function formatEndTime(timestamp: number) {
       </div>
 
       <div class="min-w-0 flex-1">
-        <div class="text-xs text-purple-600 font-semibold dark:text-purple-300">
-          限时神秘商品
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-purple-600 font-semibold dark:text-purple-300">限时神秘商品</span>
+          <span
+            v-if="offer.seedTierLabel"
+            class="rounded-full px-2 py-0.5 text-[11px] font-medium"
+            :class="seedTierBadgeClass(offer.seedTier)"
+          >
+            {{ offer.seedTier }}星{{ offer.seedTierLabel }}
+          </span>
         </div>
         <h3 class="mt-1 truncate text-base text-gray-900 font-bold dark:text-gray-100">
           {{ offer.itemName }} ×{{ offer.itemCount }}

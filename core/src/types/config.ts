@@ -1,4 +1,5 @@
 import type { RanchAutomationConfig } from '../config/ranch-automation';
+import type { MysteryShopBuyType, MysteryShopSeedTier } from '../config/mystery-shop-policy';
 export {};
 export type PlantingStrategy =
   | 'preferred'
@@ -37,10 +38,12 @@ export interface AutomationConfig extends RanchAutomationConfig {
   fertilizer_buy_organic: boolean;
   fertilizer_buy_normal: boolean;
   mystery_shop_auto_buy: boolean;
+  mystery_shop_buy_types: MysteryShopBuyType[];
+  mystery_shop_seed_tiers: MysteryShopSeedTier[];
+  mystery_shop_seed_ids: number[];
   mystery_shop_allow_gold: boolean;
   mystery_shop_allow_coupon: boolean;
   mystery_shop_allow_gold_bean: boolean;
-  mystery_shop_allow_diamond: boolean;
   mystery_shop_arrival_notify: boolean;
   mystery_shop_purchase_notify: boolean;
   rare_shop_auto_refresh: boolean;
