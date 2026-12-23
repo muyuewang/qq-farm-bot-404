@@ -54,13 +54,13 @@
 `checkRareShopTick()` 按以下顺序执行：
 
 1. **读取当前货架。** 默认调用 `commerce.getRareShop()`，读取稀有商店（`shop_id = 8`）的货架、库存、单价、余额和 `nextRefreshTime`。读取失败只记录警告并结束本轮，不继续购买或刷新。
-2. **确定货架轮次并载入状态。** 轮次键优先使用服务端 `nextRefreshTime`（秒或毫秒统一折算为秒），生成 `next:<秒>`；该字段缺失时退回自然日 `day:<日期>`。每个账号的状态保存在运行数据目录的 `rare-shop-state.json`（源码运行默认是 `core/data/rare-shop-state.json`，打包运行在可执行文件目录的 `data/`，可用 `FARM_DATA_DIR` 覆盖），包含 `date`、`cycleKey`、`refreshed`、`refreshedAt`、`bought`。轮次变化后旧轮次的已刷新与已购记录不再生效。
+2. **确定货架轮次并载入状态。** 轮次键优先使用服务端 `nextRefreshTime`（秒或毫秒统一折算为秒），生成 `next:<秒>`；该字段缺失时退回自然日 `day:<日期>`。每个账号的状态保存在运行数据目录的 `rare-shop-state.json`（源码运行默认是 `core/data/rare-shop-state.json`，打包运行在可执行文件目录的 `data/`，可用 `FARM_DATA_DIR` 覆盖），包含 `date`、`cycleKey`、`refreshed`、`refreshedAt`、`bought`、`refreshFailures`、`nextRefreshAt`。轮次变化后旧轮次的已刷新、已购记录与失败计数不再生效。
 3. **应用超变图鉴筛选（开关开启时）。** 通过 `illustrated.getMutantIllustratedStatuses()` 读取一次超变图鉴状态；读取失败或列表为空时记录警告并结束本轮，不购买也不刷新。候选种子必须至少有一个映射条目明确为未解锁，详见上一节。
 4. **筛选当前货架的购买候选。** `decideRareShopTick()` 只保留同时满足以下条件的货架：`available === true`；`affordable === true`（余额已知且足够）；币种允许（当前只有金币）；通过超变图鉴筛选（若开启）；本账号本轮次尚未成功购买过的货架键。货架键由 `index:rewardId:unitPrice` 组成。
 5. **先买当前货架。** `buySlots()` 逐格调用购买动作，每格购买数量取 `min(remaining, floor(balance / unitPrice), 999)`；成功后才把货架键加入 `state.bought`，某格失败只记录警告并继续处理其它格。默认购买函数为 `commerce.purchaseRareShop(index, count, { itemId, priceId, price })`。
-6. **再看广告刷新。** 当前轮次尚未刷新时（`shouldRefresh = !normalized.refreshed`），调用 `refresh()`；默认是 `commerce.refreshRareShop()`，其内部调用 `rareShopService.refreshWithAd()` 完成广告刷新并重新读取货架。成功后把 `state.refreshed` 置为 `true`、记录刷新时间、更新轮次键，并清空旧货架的 `bought` 记录。
+6. **再看广告刷新。** 当前轮次尚未刷新且不在失败退避/停止状态时（`shouldRefresh` 为真），调用 `refresh()`；默认是 `commerce.refreshRareShop()`，其内部调用 `rareShopService.refreshWithAd()` 完成广告刷新并重新读取货架。成功后把 `state.refreshed` 置为 `true`、记录刷新时间、更新轮次键、清零失败计数，并清空旧货架的 `bought` 记录。
 7. **购买新货架。** 只有刷新成功后才重新执行 `decideRareShopTick()`，对刷新后的货架再次逐格自动购买，并把新成功购买项并入本次结果；若开启了图鉴筛选，继续复用本次检查已读取的状态。先买后刷新是刻意顺序：官方提示未购买的货架会在刷新后被替换，先买当前货架可避免浪费本轮可买商品。
-8. **处理刷新失败与释放结果。** 刷新抛出 `RARE_SHOP_AD_PERIOD_USED`（本周期广告次数已用完）或 `RARE_SHOP_AD_UNAVAILABLE`（旧版本不可用）时，会把本轮次标记为已处理，避免每 30 分钟重复尝试；当前货架已经成功的购买保留，本轮不会购买新货架。其它刷新失败不标记已刷新，后续检查会再次尝试。只要已读完货架并进入本轮决策，即使刷新失败也会在结束前保存本轮状态。
+8. **处理刷新失败与释放结果。** 刷新抛出 `RARE_SHOP_AD_PERIOD_USED`（本周期广告次数已用完）、`RARE_SHOP_AD_UNAVAILABLE`（旧版本不可用）或 `RARE_SHOP_AD_NOT_COMPLETED`（`1044006` 广告未观看完成，自动化环境无法通过）时，会把本轮次标记为已处理，并输出一条 `info` 日志，不再每 30 分钟重复尝试；当前货架已经成功的购买保留，本轮不会购买新货架。其它未知临时失败会累计 `refreshFailures`：第 1 次退避 1 小时、第 2 次退避 4 小时，连续 3 次后停止本轮次自动刷新，日志带失败次数与下次重试时间，自动购买仍照常执行。只要已读完货架并进入本轮决策，即使刷新失败也会在结束前保存本轮状态。
 9. **可选消息推送。** 存在成功购买项且 `rare_shop_purchase_notify === true` 时，返回标题「稀有商店已自动购买」的推送，内容为本次买到的种子名称与数量；`runRareShopTick()` 通过 `sendToMaster({ type: 'push_notify', ... })` 交给主进程发送。没有成功购买或未开启消息推送时不生成推送。
 
 ### 下单校验与流水
@@ -82,7 +82,7 @@
 | 回归范围 | 覆盖内容 |
 | --- | --- |
 | `web/tests/rare-shop-ui.test.mjs` | 当前 `Settings.vue` 引用 `AccountFeatureSettings.vue`；`rare_shop` 是独立卡片并排在「神秘商人」与「日常与活动」之间；弹窗渲染 `rare_shop_auto_refresh`、`rare_shop_only_locked_mutant_illustrated`、`rare_shop_allow_gold`、`rare_shop_purchase_notify` 四个开关，包含「只购买未解锁超变图鉴的作物」和「消息推送」；当前组件、默认值、store 与旧组件中不再存在 `rare_shop_allow_diamond` 或钻石购买开关文案 |
-| `core/tests/rare-shop.test.js` | 候选筛选、先买当前货架与刷新后购买新货架的流程、每轮刷新一次与状态落盘、广告次数用完与不可用分支、金币自动购买、旧配置 `rare_shop_allow_diamond: true` 被忽略、超变图鉴种子映射与筛选、图鉴状态读取失败或为空时跳过、前后端接线引用 |
+| `core/tests/rare-shop.test.js` | 候选筛选、先买当前货架与刷新后购买新货架的流程、每轮刷新一次与状态落盘、广告次数用完、不可用与广告未完成分支、未知错误退避与连续失败上限、金币自动购买、旧配置 `rare_shop_allow_diamond: true` 被忽略、超变图鉴种子映射与筛选、图鉴状态读取失败或为空时跳过、前后端接线引用 |
 | `core/tests/illustrated-rewards.test.js` | `GetIllustratedListV2(type = 2)` 的读取与 `fruit_id → unlocked` 状态映射 |
 | `core/tests/new-content-1204.test.js` | 后端默认自动化保守且只保留金币；默认对象不再包含 `rare_shop_allow_diamond`，新增超变图鉴筛选默认关闭 |
 

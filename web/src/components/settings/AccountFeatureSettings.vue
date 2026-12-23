@@ -878,7 +878,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
                     自动流程
                   </div>
                   <p class="mb-3 text-xs text-gray-500 leading-5 dark:text-gray-400">
-                    到点后会先购买当前货架的可用稀有种子，再看广告刷新，并购买新货架；每个货架轮次只刷新一次，广告次数用完或不可用后本轮次不再重试。
+                    到点后会先购买当前货架的可用稀有种子，再看广告刷新，并购买新货架；每个货架轮次只刷新一次，广告次数用完、暂不可用或无法完成广告观看后本轮次不再重试。
                   </p>
                   <BaseSwitch v-model="automation.automation.rare_shop_auto_refresh" label="自动刷新稀有商店并购买" />
                 </div>
