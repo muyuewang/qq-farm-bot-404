@@ -72,7 +72,7 @@ function loadFriends({ ranches = defaultRanches(), reply = null, leaveError = nu
     });
     mock('services/stats', { recordOperation: () => {} });
     mock('services/ranch/context', { getAmbientSendContext: () => null, runWithSendContext: async (_ctx, work) => work() });
-    mock('utils/utils', { getServerTimeSec: () => 1000, logWarn: () => {} });
+    mock('utils/utils', { getServerTimeSec: () => 1000, logWarn: () => {}, randomDelay: async () => {} });
 
     const id = require.resolve('../dist/services/ranch/friends');
     delete require.cache[id];
