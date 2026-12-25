@@ -56,10 +56,12 @@ function resolveKickoutDelayMs(cfg: WxKickoutReloginConfig, attemptIndex: number
     : kickoutBackoffMs(attemptIndex);
 }
 
+/** 连续失败熔断是安全底线，不随 dailyLimit=0（不限次数）一起关闭。 */
 function isReloginBudgetExhausted(cfg: WxKickoutReloginConfig, recovery: { attempts: number; failures: number }): boolean {
+  if (Number(recovery?.failures) >= MAX_CONSECUTIVE_FAILURES) return true;
   const limit = Number(cfg?.dailyLimit) || 0;
   if (limit <= 0) return false;
-  return Number(recovery?.attempts) >= limit || Number(recovery?.failures) >= MAX_CONSECUTIVE_FAILURES;
+  return Number(recovery?.attempts) >= limit;
 }
 
 module.exports = {

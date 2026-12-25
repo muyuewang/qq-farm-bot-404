@@ -639,6 +639,34 @@ test('应用宝2掉线重连：完整刷新被吊销时阻断凭据并停止自�
     assert.equal(h.accountLogs.some(entry => entry.action === 'auto_relogin_blocked' && entry.extra.provider === 'appstore2'), true);
 });
 
+test('应用宝2掉线重连：中文文案的 login_buffer -101 连续 3 次后阻断凭据并提示重扫', async t => {
+    const h = createHarness(t, {
+        running: false,
+        autoStart: true,
+        settings: { dailyLimit: 0 },
+        issueCodeImpl: async () => {
+            throw new Error('ManualAuth rejected: code=-101 message=access token invalid');
+        },
+        refreshLoginBufferImpl: async () => {
+            const error = new Error('应用宝2换取登录票据失败（代码 -101）');
+            error.wxStage = 'login_buffer';
+            error.wxCode = -101;
+            throw error;
+        },
+    });
+    assert.equal(h.service.onTerminalEvent('1', 'kickout', {}), true);
+    await h.scheduler.run('relogin_1');
+    assert.equal(h.service.getStatus('1').blocked, false);
+    assert.equal(h.scheduler.has('relogin_1'), true);
+    await h.scheduler.run('relogin_1');
+    assert.equal(h.service.getStatus('1').blocked, false);
+    await h.scheduler.run('relogin_1');
+    assert.equal(h.service.getStatus('1').blocked, true);
+    assert.equal(h.scheduler.has('relogin_1'), false);
+    assert.equal(h.accountLogs.some(entry => entry.action === 'auto_relogin_blocked' && entry.extra.provider === 'appstore2'), true);
+    assert.equal(h.logs.some(entry => /连续 3 次换取登录票据被拒/.test(entry.msg) && /重新扫码/.test(entry.msg)), true);
+});
+
 test('应用宝2启动前换 Code：新渠道同样 buffer 优先、不启动 Worker、不调用旧原生或新预检刷新', async t => {
     const h = createHarness(t, { running: false, autoStart: false });
     const prepared = await h.service.refreshCodeForStartup('1');

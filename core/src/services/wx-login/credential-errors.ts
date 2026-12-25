@@ -4,18 +4,36 @@ export {};
  * 微信凭据错误分类。判定规则与 evolution 项目一致：只有明确授权失效才要求重新扫码，
  * 网络波动、结构异常码（如 -1）仍按可重试失败处理。
  */
+/**
+ * 错误的结构化诊断信息。渠道错误经 describeChannelError 变成中文展示文案后，
+ * 字符串里的 `code=-101` / `login_buffer failed` 会丢失，因此分类必须优先读 wxStage / wxCode。
+ */
+function describeCredentialError(raw: unknown): { message: string; stage: string | null; code: number | null } {
+  const source = (raw && typeof raw === 'object') ? raw as any : {};
+  const message = String(source.message ?? raw ?? '').toLowerCase();
+  const stage = typeof source.wxStage === 'string' ? source.wxStage.toLowerCase() : null;
+  const rawCode = source.wxCode;
+  const code = (typeof rawCode === 'number' || (typeof rawCode === 'string' && /^-?\d+$/.test(rawCode)))
+    && Number.isSafeInteger(Number(rawCode)) ? Number(rawCode) : null;
+  return { message, stage, code };
+}
+
 /** 错误是否来自 refresh_token 成功之后的 login_buffer 阶段。 */
 function isLoginBufferStageError(raw: unknown): boolean {
-  return String(raw || '').toLowerCase().includes('login_buffer failed');
+  const { message, stage } = describeCredentialError(raw);
+  return stage === 'login_buffer' || message.includes('login_buffer failed');
 }
 
 function isDefinitiveWxCredentialError(raw: unknown): boolean {
-  const message = String(raw || '').toLowerCase();
+  const { message, code } = describeCredentialError(raw);
   if (/\b40188\b/.test(message)) return true;
   if (message.includes('授权范围') && (message.includes('失效') || message.includes('无效') || message.includes('重新扫码'))) return true;
   // login_buffer 阶段发生在 refresh_token 已成功轮换之后，说明刷新凭据本身仍有效；
   // 此处的 -101 按可重试处理，避免一次瞬时失败就封死自动连回、要求重新扫码。
-  if (/code=-101\b/.test(message) && message.includes('credential response rejected') && !isLoginBufferStageError(message)) return true;
+  // 连续多次仍被拒的升级判定由 wx-kickout-recovery 的 noteLoginBufferRejection 负责。
+  if ((code === -101 || /code=-101\b/.test(message))
+    && (message.includes('credential response rejected') || code !== null)
+    && !isLoginBufferStageError(raw)) return true;
   // 微信侧明确拒绝用已保存的 loginBuffer 换 Code：重试不会恢复，只能重新扫码。
   if (message.includes('manualauth rejected')) return true;
   if (message.includes('40030') || message.includes('42007')) return true;
@@ -27,7 +45,7 @@ function isDefinitiveWxCredentialError(raw: unknown): boolean {
 
 /** 换 Code 失败时，是否值得先滚动长凭据再重试一次。 */
 function shouldRefreshForCodeError(raw: unknown): boolean {
-  const message = String(raw || '').toLowerCase();
+  const { message } = describeCredentialError(raw);
   return message.includes('manualauth rejected')
     || message.includes('invalid scope')
     || message.includes('授权范围')

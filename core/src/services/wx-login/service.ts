@@ -56,13 +56,33 @@ export interface WxLoginSession {
     providerData?: Record<string, any>;
 }
 
+export interface WxCredentialErrorDetails {
+    wxStage?: string;
+    wxCode?: number | null;
+}
+
+/** 渠道异常的结构化诊断字段；中文展示文案会丢掉阶段与业务码，不能只靠 message 分类。 */
+function channelErrorDetails(error: unknown): WxCredentialErrorDetails {
+    if (error instanceof ChannelExchangeError) return { wxStage: error.stage, wxCode: error.code };
+    const source = (error && typeof error === 'object') ? error as any : {};
+    const stage = typeof source.wxStage === 'string' ? source.wxStage : undefined;
+    const rawCode = source.wxCode;
+    const code = (typeof rawCode === 'number' || (typeof rawCode === 'string' && /^-?\d+$/.test(rawCode)))
+        && Number.isSafeInteger(Number(rawCode)) ? Number(rawCode) : null;
+    return { wxStage: stage, wxCode: code };
+}
+
 export class WxCredentialRefreshError extends Error {
     rotatedCredential?: WxCredentialCheckpoint;
+    wxStage?: string;
+    wxCode: number | null;
 
-    constructor(message: string, rotatedCredential?: WxCredentialCheckpoint) {
+    constructor(message: string, rotatedCredential?: WxCredentialCheckpoint, details: WxCredentialErrorDetails = {}) {
         super(message);
         this.name = 'WxCredentialRefreshError';
         this.rotatedCredential = rotatedCredential;
+        this.wxStage = details.wxStage;
+        this.wxCode = details.wxCode ?? null;
     }
 }
 
@@ -352,10 +372,11 @@ export class WxLoginService {
                 timeoutMs: options.timeoutMs,
             });
         } catch (error: any) {
+            const details = channelErrorDetails(error);
             if (error instanceof ChannelExchangeError && error.code === 40030) {
-                throw new WxCredentialRefreshError(`${channel.label}授权已失效，需要重新扫码`, checkpoint || undefined);
+                throw new WxCredentialRefreshError(`${channel.label}授权已失效，需要重新扫码`, checkpoint || undefined, details);
             }
-            throw new WxCredentialRefreshError(describeChannelError(channel, error), checkpoint || undefined);
+            throw new WxCredentialRefreshError(describeChannelError(channel, error), checkpoint || undefined, details);
         }
         if (typeof options.shouldContinue === 'function' && !options.shouldContinue()) {
             throw new WxCredentialRefreshError('微信凭证刷新已取消', checkpoint || undefined);
@@ -386,7 +407,7 @@ export class WxLoginService {
                 timeoutMs: options.timeoutMs,
             });
         } catch (error: any) {
-            throw new WxCredentialRefreshError(describeChannelError(channel, error));
+            throw new WxCredentialRefreshError(describeChannelError(channel, error), undefined, channelErrorDetails(error));
         }
         if (!refreshed) throw new WxCredentialRefreshError('微信凭证刷新未返回结果');
         const snapshot = toSnapshot({ ...refreshed, loginBuffer: refreshed.loginBuffer || base.loginBuffer });
