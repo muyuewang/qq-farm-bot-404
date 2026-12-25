@@ -515,6 +515,23 @@ test('好友名单的可帮生产与次数只取后端显式字段，缺字段�
   assert.equal(state.friends[1].helpCount, 0, '没下发的次数不能猜成可互动')
 })
 
+test('好友名单的牧场等级来自后端字段，缺省为 0 且不参与「可互动」判断', () => {
+  const state = mapRanchState(baseState({
+    friends: [
+      { gid: '88001', name: '小明', bigFarmLevel: 69, canSteal: true },
+      { gid: '88002', name: '小红', bigFarmLevel: '48' },
+      { gid: '88003', name: '小刚' },
+      { gid: '88004', name: '坏数据', bigFarmLevel: 'abc' },
+    ],
+  }))
+  assert.deepEqual(state.friends.map(friend => friend.bigFarmLevel), [69, 48, 0, 0])
+  assert.equal(state.friends[0].canSteal, true)
+  // 等级只是排序展示信息：不具备偷取条件的好友不能因为等级高就被标成可互动。
+  const source = readFileSync(resolve(here, '../../web/src/components/ranch/RanchFriendsPanel.vue'), 'utf8')
+  assert.match(source, /friend\.bigFarmLevel > 0/)
+  assert.match(source, /牧场 Lv\.\{\{ friend\.bigFarmLevel \}\}/)
+})
+
 test('好友栏舍的动物没有自家动作位', () => {
   const state = mapRanchState(baseState({
     friendRanch: {

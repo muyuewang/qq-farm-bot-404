@@ -88,11 +88,11 @@ function loadAutomation({ automation = {}, unlocked = true, taskState = { doneTo
                     errorMessage: reject.errorMessage ?? reject.message ?? '不是好友',
                 });
             }
-            return friendDeps.visit?.(progress) ?? { times: {}, results: [], yielded: false };
+            return friendDeps.visit?.(progress, gid) ?? { times: {}, results: [], yielded: false };
         },
     });
     mock('utils/utils', {
-        getServerTimeSec: () => 1_800_000_000,
+        getServerTimeSec: () => friendDeps.nowSec?.() ?? 1_800_000_000,
         log: (tag, message) => logs.push({ tag, message }),
         // 状态刷新之间的随机间隔在测试里直接跳过，避免用例变慢。
         randomDelay: async () => {},
@@ -679,6 +679,86 @@ test('名单为空时不拜访任何好友', async () => {
     });
     await level.run({ farmDeadline: () => Infinity, canContinue: () => true });
     assert.deepEqual(visits, [], '牧场名单为空时不发起拜访');
+});
+
+test('每日抚摸按好友牧场等级从高到低安排，同等级或未下发等级时保持名单顺序', async () => {
+    const visits = [];
+    // 名单本身按昵称排序（后端 friend-roster 的顺序），这里故意打乱等级：
+    // 拜访顺序应只看牧场等级；等级相同或缺失（旧数据/回包没带 field 25）时保持原名单顺序。
+    const level = loadAutomation({
+        automation: { ranch_friend_enabled: true, ranch_stroke: true },
+        friendDeps: {
+            roster: () => [
+                { gid: 1, name: 'A', bigFarmLevel: 40 },
+                { gid: 2, name: 'B', bigFarmLevel: 70 },
+                { gid: 3, name: 'C', bigFarmLevel: 70 },
+                { gid: 4, name: 'D' },
+                { gid: 5, name: 'E', bigFarmLevel: 55 },
+            ],
+            onVisit: gid => visits.push(gid),
+        },
+    });
+    await level.run({ farmDeadline: () => Infinity, canContinue: () => true });
+    assert.deepEqual(visits, [2, 3, 5], '第一轮先摸牧场等级最高的两位（同等级按名单顺序），再顺延到 55 级');
+
+    visits.length = 0;
+    await level.run({ farmDeadline: () => Infinity, canContinue: () => true });
+    assert.deepEqual(visits, [1, 4, 2], '同一天内次数没用完就继续顺延：轮到 40 级、未下发等级的 D，再回到队首');
+});
+
+test('等级最高的好友没有可摸动物时顺着往下，次数被用完就停止', async () => {
+    const visits = [];
+    const level = loadAutomation({
+        automation: { ranch_friend_enabled: true, ranch_stroke: true },
+        friendDeps: {
+            roster: () => [
+                { gid: 1, name: 'A', bigFarmLevel: 80 },
+                { gid: 2, name: 'B', bigFarmLevel: 60 },
+                { gid: 3, name: 'C', bigFarmLevel: 50 },
+            ],
+            onVisit: gid => visits.push(gid),
+            // 第一位没有可抚摸的动物（什么也没摸到，次数不变）；第二位把当天剩余的抚摸次数用完。
+            visit: (_progress, gid) => (gid === 2 ? { times: { stroke: 0 }, results: [], yielded: false } : { times: {}, results: [], yielded: false }),
+        },
+    });
+    await level.run({ farmDeadline: () => Infinity, canContinue: () => true });
+    assert.deepEqual(visits, [1, 2], '最高等级好友没有可摸的就进入下一位，次数用完立刻停下，不再进入第三位');
+});
+
+test('抚摸顺序按北京时间每日重置，新一天重新从牧场等级最高的好友开始', async () => {
+    const visits = [];
+    const rosterCalls = [];
+    // 固定时间戳：只看北京时间日界，不依赖运行机器的时区。
+    const daySeconds = 86_400;
+    let nowSec = daySeconds * 20_000; // 北京时间当日 08:00
+    const level = loadAutomation({
+        automation: { ranch_friend_enabled: true, ranch_friend_steal: true },
+        friendDeps: {
+            nowSec: () => nowSec,
+            roster: () => [
+                { gid: 1, name: 'A', bigFarmLevel: 90 },
+                { gid: 2, name: 'B', bigFarmLevel: 80 },
+                { gid: 3, name: 'C', bigFarmLevel: 70 },
+                { gid: 4, name: 'D', bigFarmLevel: 60 },
+            ],
+            onRosterCall: () => rosterCalls.push(1),
+            onVisit: gid => visits.push(gid),
+        },
+    });
+    const run = () => level.run({ farmDeadline: () => Infinity, canContinue: () => true });
+    await run();
+    assert.deepEqual(visits, [1, 2, 3], '当天第一轮从最高的 90 级开始，每轮最多拜访三位');
+
+    visits.length = 0;
+    nowSec += 3600; // 当天稍后：保持轮询进度，不回到队首
+    await run();
+    assert.deepEqual(visits, [4, 1, 2], '同一游戏日继续轮询，不重新从队首开始');
+
+    visits.length = 0;
+    nowSec = daySeconds * 20_001; // UTC 次日 00:00 = 北京时间 08:00，已跨过游戏日
+    await run();
+    assert.deepEqual(visits, [1, 2, 3], '跨过北京时间零点后重新从牧场等级最高的好友开始');
+    assert.ok(rosterCalls.length >= 2, '新一天重新同步牧场名单，不复用昨天的缓存');
 });
 
 test('核对完待核对账本会重置让路退避，立刻允许重新进牧场', async () => {

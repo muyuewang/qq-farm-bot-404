@@ -1216,7 +1216,7 @@ export interface RanchState {
   book: ReturnType<typeof mapBook>
   activities: { id: string, name: string, startTime: number, endTime: number, status: ReturnType<typeof activityStatus> }[] | null
   /** 好友列表项：巡查判据（可偷/可帮）由后端整条下发，前端只负责展示。 */
-  friends: { gid: string, name: string, avatarUrl: string, blacklisted: boolean, canSteal: boolean, canHelp: boolean, canMidwife: boolean, stealLotCount: number, midwifeCount: number, helpCount: number }[] | null
+  friends: { gid: string, name: string, avatarUrl: string, blacklisted: boolean, bigFarmLevel: number, canSteal: boolean, canHelp: boolean, canMidwife: boolean, stealLotCount: number, midwifeCount: number, helpCount: number }[] | null
   friendRanch: ReturnType<typeof mapFriendRanch>
   dailyShare: ReturnType<typeof mapDailyShare>
   dailyBenefit: ReturnType<typeof mapDailyBenefit>
@@ -1311,6 +1311,8 @@ export function mapRanchState(state?: Record<string, any> | null): RanchState | 
           name: text(friend.name) || text(friend.gid),
           avatarUrl: text(friend.avatarUrl),
           blacklisted: friend.blacklisted === true,
+          // 好友牧场等级（GameFriend field 25），自动化每日抚摸按它从高到低排；回包没带时记 0，界面不显示 Lv.0。
+          bigFarmLevel: Math.max(0, Math.floor(number(friend.bigFarmLevel, 0)) || 0),
           // 巡查判据：后端在好友名单里整条下发，界面据此标「可偷 / 可帮生产 / 可清理」。
           canSteal: friend.canSteal === true,
           canHelp: friend.canHelp === true,
