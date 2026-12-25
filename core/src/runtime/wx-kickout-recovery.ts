@@ -32,6 +32,8 @@ const KEEPALIVE_MIGRATION_MAX_MS = 8_000;
 const KEEPALIVE_RETRY_BASE_MS = 5 * 60_000;
 const KEEPALIVE_RETRY_MAX_MS = 20 * 60_000;
 const CREDENTIAL_NEAR_EXPIRY_MS = KEEPALIVE_AHEAD_MAX_MS;
+/** login_buffer 阶段 access token 连续被拒达到该次数，视为授权失效并要求重新扫码。 */
+const LOGIN_BUFFER_RESCAN_FAILURES = 3;
 
 interface RecoveryDeps {
     store: any;
@@ -83,6 +85,7 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
     const codeRefreshInFlight = new Map<string, Promise<CodeRefreshResult>>();
     const credentialLocks = new Map<string, Promise<any>>();
     const keepaliveFailures = new Map<string, number>();
+    const loginBufferRejections = new Map<string, number>();
     const preflightGovernor = createPreflightGovernor(now);
     let shutdownRequested = false;
     let shutdownEpoch = 0;
@@ -178,6 +181,32 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
     function clearRelogin(accountId: string): void {
         scheduler.clear(reloginTaskName(accountId));
         pending.delete(keyOf(accountId));
+        loginBufferRejections.delete(keyOf(accountId));
+    }
+
+    /** 记录一次 login_buffer 阶段 access token 拒绝；连回成功或手动操作时清零。 */
+    function noteLoginBufferRejection(accountId: string, error: unknown): boolean {
+        const key = keyOf(accountId);
+        // 同一次尝试里后续换 Code 的网络波动不能抹掉前面已记录的 -101。
+        if (classifyProtocolError(error).kind !== 'access_rejected' || !isLoginBufferStageError(error)) return false;
+        const count = (loginBufferRejections.get(key) || 0) + 1;
+        if (count < LOGIN_BUFFER_RESCAN_FAILURES) {
+            loginBufferRejections.set(key, count);
+            return false;
+        }
+        loginBufferRejections.delete(key);
+        return true;
+    }
+
+    /** 回退分支已判定升级时直接沿用结果，避免同一次失败被计两次数。 */
+    function loginBufferRescanRequired(error: unknown): boolean {
+        return (error as any)?.wxRescanRequired === true;
+    }
+
+    function logLoginBufferRescan(accountId: string, accountName: string, reason: string, provider: string): void {
+        safeLog('错误', `账号 ${accountName} 连续 ${LOGIN_BUFFER_RESCAN_FAILURES} 次换取登录票据被拒（-101），已停止自动连回，请在面板重新扫码`, {
+            accountId, accountName, reason, provider,
+        });
     }
 
     function blockCredential(accountId: string, accountName = ''): void {
@@ -186,6 +215,7 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
         scheduler.clear(reloginTaskName(key));
         scheduler.clear(keepaliveTaskName(key));
         pending.delete(key);
+        loginBufferRejections.delete(key);
         bumpGeneration(key);
         safeAccountLog('wx_credential_blocked', '微信授权已明确失效，请重新扫码后再启用自动连回', key, accountName);
     }
@@ -290,8 +320,11 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
         try {
             return await refreshCredentialRecord(accountId, expectedGeneration, stillCurrent);
         } catch (error: any) {
-            const message = error?.message || error;
-            if (error?.rotatedCredential && isLoginBufferStageError(message) && !isDefinitiveWxCredentialError(message)) {
+            if (error?.rotatedCredential && isLoginBufferStageError(error) && !isDefinitiveWxCredentialError(error)) {
+                if (noteLoginBufferRejection(accountId, error)) {
+                    error.wxRescanRequired = true;
+                    throw error;
+                }
                 return credentialStore.get(keyOf(accountId));
             }
             throw error;
@@ -536,7 +569,7 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
             } catch (error: any) {
                 if (!stillCurrent()) return;
                 const message = sanitizeWxCredentialError(error);
-                if (isDefinitiveWxCredentialError(error?.message || error)) {
+                if (isDefinitiveWxCredentialError(error)) {
                     const account = findAccount(key);
                     blockCredential(key, account?.name || '');
                     return;
@@ -635,13 +668,15 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
         } catch (error: any) {
             const info = classifyProtocolError(error);
             const message = sanitizeWxCredentialError(error);
+            const escalated = loginBufferRescanRequired(error) || noteLoginBufferRejection(key, error);
             if (mode === 'relogin') {
                 if (!isReloginCurrent(epoch)) return failed;
-                if (info.definitive) {
+                if (info.definitive || escalated) {
                     blockCredential(key, account.name);
                     safeAccountLog('auto_relogin_blocked', '应用宝2授权已明确失效，请重新扫码后再继续自动连回', key, account.name, {
                         reason, provider: 'appstore2', kind: info.kind,
                     });
+                    if (escalated) logLoginBufferRescan(key, account.name, reason, 'appstore2');
                     return failed;
                 }
                 if (!stillCurrent()) return failed;
@@ -662,10 +697,11 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
                 }
                 return failed;
             }
-            if (info.definitive) blockCredential(key, account.name);
+            if (info.definitive || escalated) blockCredential(key, account.name);
             safeAccountLog('startup_code_refresh_failed', `启动前自动换 Code 失败: ${message}`, key, account.name, {
                 provider: 'appstore2', kind: info.kind,
             });
+            if (escalated) logLoginBufferRescan(key, account.name, reason, 'appstore2');
             safeLog('错误', `账号 ${account.name} 启动前自动换 Code 失败: ${message}`, {
                 accountId: key, accountName: account.name, provider: 'appstore2',
             });
@@ -756,12 +792,14 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
             return { ok: true, account: persisted, started: false };
         } catch (error: any) {
             const message = sanitizeWxCredentialError(error);
+            const escalated = loginBufferRescanRequired(error) || noteLoginBufferRejection(key, error);
             if (mode === 'relogin') {
                 // 开关关闭导致的取消不是失败，不应误记失败次数或阻断凭据。
                 if (!isReloginCurrent(epoch)) return failed;
-                if (isDefinitiveWxCredentialError(error?.message || error)) {
+                if (isDefinitiveWxCredentialError(error) || escalated) {
                     blockCredential(key, account.name);
                     safeAccountLog('auto_relogin_blocked', '微信授权已明确失效，请重新扫码后再继续自动连回', key, account.name, { reason });
+                    if (escalated) logLoginBufferRescan(key, account.name, reason, String(record?.provider || 'appstore'));
                     return failed;
                 }
                 if (!stillCurrent()) return failed;
@@ -777,10 +815,11 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
                 }
                 return failed;
             }
-            if (isDefinitiveWxCredentialError(error?.message || error)) {
+            if (isDefinitiveWxCredentialError(error) || escalated) {
                 blockCredential(key, account.name);
             }
             safeAccountLog('startup_code_refresh_failed', `启动前自动换 Code 失败: ${message}`, key, account.name);
+            if (escalated) logLoginBufferRescan(key, account.name, reason, String(record?.provider || 'appstore'));
             safeLog('错误', `账号 ${account.name} 启动前自动换 Code 失败: ${message}`, {
                 accountId: key,
                 accountName: account.name,

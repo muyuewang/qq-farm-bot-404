@@ -11,9 +11,11 @@ const { WxLoginService, getWxCredentialSnapshot } = require('../dist/services/wx
 const { CookieJar } = require('../dist/services/wx-login/channels/http');
 const {
     isDefinitiveWxCredentialError,
+    isLoginBufferStageError,
     sanitizeWxCredentialError,
     credentialResponseError,
 } = require('../dist/services/wx-login/credential-errors');
+const { classifyProtocolError } = require('../dist/services/wx-login/appstore2/recovery-policy');
 
 const APPSTORE_HOST = 'wxd44977328b36e647';
 
@@ -216,13 +218,34 @@ test('loginBuffer 阶段失败仍保留已轮换的凭据检查点，且按可�
             error => {
                 assert.equal(error.rotatedCredential.refreshToken, 'rt2');
                 assert.equal(error.rotatedCredential.accessToken, 'at2');
+                assert.equal(error.wxStage, 'login_buffer');
+                assert.equal(error.wxCode, -101);
+                assert.match(error.message, /换取登录票据失败/);
+                assert.equal(isLoginBufferStageError(error), true);
                 assert.equal(isDefinitiveWxCredentialError(error.message), false);
+                assert.equal(isDefinitiveWxCredentialError(error), false);
+                assert.equal(classifyProtocolError(error).kind, 'access_rejected');
                 return true;
             },
         );
     } finally {
         globalThis.fetch = originalFetch;
     }
+});
+
+test('中文展示文案配合结构化 stage/code 仍可区分两种 -101', () => {
+    const refreshStage = new Error('应用宝刷新登录凭据失败（代码 -101）');
+    refreshStage.wxStage = 'refresh_token';
+    refreshStage.wxCode = -101;
+    assert.equal(isDefinitiveWxCredentialError(refreshStage), true);
+
+    const bufferStage = new Error('应用宝换取登录票据失败（代码 -101）');
+    bufferStage.wxStage = 'login_buffer';
+    bufferStage.wxCode = -101;
+    assert.equal(isDefinitiveWxCredentialError(bufferStage), false);
+    assert.equal(isLoginBufferStageError(bufferStage), true);
+    assert.equal(classifyProtocolError(bufferStage).code, -101);
+    assert.equal(classifyProtocolError(bufferStage).kind, 'access_rejected');
 });
 
 test('明确授权失效与临时错误分类正确，日志不会回显 token', () => {

@@ -91,7 +91,11 @@ function looksRevoked(message: string): boolean {
 
 function classifyProtocolError(error: unknown): ProtocolErrorInfo {
   const message = String((error && (error as any).message) || error || '');
-  const code = extractCode(message);
+  // 中文展示文案里没有可解析的 code；优先沿用渠道错误保留的 wxCode。
+  const source = (error && typeof error === 'object') ? error as any : {};
+  const structured = (typeof source.wxCode === 'number' || (typeof source.wxCode === 'string' && /^-?\d+$/.test(source.wxCode)))
+    && Number.isSafeInteger(Number(source.wxCode)) ? Number(source.wxCode) : null;
+  const code = extractCode(message) ?? structured;
   let kind = kindOfCode(code);
   if (!kind) kind = looksRevoked(message) ? 'refresh_rejected' : 'transient';
 

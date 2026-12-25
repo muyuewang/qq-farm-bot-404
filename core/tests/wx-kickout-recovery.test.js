@@ -69,6 +69,7 @@ function createHarness(options = {}) {
         },
     };
     const logs = [];
+    const syslogs = [];
     const issued = [];
     const refreshed = [];
     const started = [];
@@ -133,7 +134,7 @@ function createHarness(options = {}) {
         },
         issueCode,
         refreshLoginBuffer: options.refreshLoginBufferImpl || defaultRefresh,
-        log: () => {},
+        log: (tag, msg, extra = {}) => { syslogs.push({ tag, msg, extra }); },
         addAccountLog: (action, msg, accountId, accountName, extra = {}) => {
             logs.push({ action, msg, accountId, accountName, extra });
         },
@@ -147,11 +148,37 @@ function createHarness(options = {}) {
         credentialStore,
         nowRef,
         logs,
+        syslogs,
         issued,
         refreshed,
         started,
         setRunning: value => { running = value; },
         cleanup: () => fs.rmSync(dir, { recursive: true, force: true }),
+    };
+}
+
+/** 生产日志里的形态：中文展示文案 + 渠道错误保留的结构化 stage/code。 */
+function localizedLoginBufferRejection(checkpoint) {
+    const error = new Error('应用宝换取登录票据失败（代码 -101）');
+    error.wxStage = 'login_buffer';
+    error.wxCode = -101;
+    if (checkpoint) error.rotatedCredential = checkpoint;
+    return error;
+}
+
+function rejectedRefresh(expiresAt) {
+    return async (credential, refreshOptions = {}) => {
+        const checkpoint = {
+            ...credential,
+            refreshToken: 'rt2',
+            accessToken: 'at2',
+            expiresAt,
+            expiresIn: 7200,
+            observedAt: NOW,
+            rotated: true,
+        };
+        await refreshOptions.onCredentialsRefreshed(checkpoint);
+        throw localizedLoginBufferRejection(checkpoint);
     };
 }
 
@@ -179,7 +206,10 @@ test('配置归一化、递增退避、有效期与每日预算', () => {
     assert.equal(isCustomDelayActive({ delayMinutes: 17, validUntil: '2026-11-27T12:00' }, NOW), false);
     assert.equal(isReloginBudgetExhausted(DEFAULT_WX_KICKOUT_RELOGIN, { attempts: 5, failures: 0 }), true);
     assert.equal(isReloginBudgetExhausted(DEFAULT_WX_KICKOUT_RELOGIN, { attempts: 0, failures: 3 }), true);
-    assert.equal(isReloginBudgetExhausted(normalizeWxKickoutRelogin({ dailyLimit: 0 }), { attempts: 99, failures: 99 }), false);
+    // dailyLimit=0 只是不限次数，连续失败熔断仍是安全底线。
+    assert.equal(isReloginBudgetExhausted(normalizeWxKickoutRelogin({ dailyLimit: 0 }), { attempts: 99, failures: 0 }), false);
+    assert.equal(isReloginBudgetExhausted(normalizeWxKickoutRelogin({ dailyLimit: 0 }), { attempts: 99, failures: 2 }), false);
+    assert.equal(isReloginBudgetExhausted(normalizeWxKickoutRelogin({ dailyLimit: 0 }), { attempts: 99, failures: 3 }), true);
 });
 
 test('被踢后按默认退避排程，等待期只保活，到点换取新 Code 并启动账号', async t => {
@@ -349,6 +379,56 @@ test('刷新时仅 login_buffer 阶段失败：沿用已轮换凭据继续换 Co
     assert.equal(h.credentialStore.get('1').refreshToken, 'rt2');
     assert.equal(h.issued[0].loginBuffer, 'lb1');
     assert.equal(h.started.length, 1);
+});
+
+test('中文展示文案仍可识别 login_buffer/-101，沿用旧 loginBuffer 连回', async t => {
+    const h = createHarness({
+        nearExpiry: true,
+        refreshLoginBufferImpl: rejectedRefresh(NOW + 7200 * 1000),
+    });
+    t.after(h.cleanup);
+    assert.equal(await h.service.refreshAccountCode('1', 'kickout'), true);
+    assert.equal(h.service.getStatus('1').blocked, false);
+    assert.equal(h.credentialStore.get('1').refreshToken, 'rt2');
+    assert.equal(h.issued[0].loginBuffer, 'lb1');
+    assert.equal(h.started.length, 1);
+});
+
+test('login_buffer -101 连续 3 次后要求重扫并停止重试（dailyLimit=0）', async t => {
+    const h = createHarness({
+        nearExpiry: true,
+        settings: { dailyLimit: 0 },
+        refreshLoginBufferImpl: rejectedRefresh(NOW + 10 * MINUTE),
+        issueCodeImpl: async () => { throw new Error('socket read timeout'); },
+    });
+    t.after(h.cleanup);
+    assert.equal(h.service.onTerminalEvent('1', 'kickout', {}), true);
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+        await h.scheduler.run('relogin_1');
+        assert.equal(h.service.getStatus('1').blocked, false);
+        assert.equal(h.scheduler.has('relogin_1'), true, `第 ${attempt} 次仍应可重试`);
+    }
+    await h.scheduler.run('relogin_1');
+    assert.equal(h.service.getStatus('1').blocked, true);
+    assert.equal(h.scheduler.has('relogin_1'), false);
+    assert.equal(h.started.length, 0);
+    assert.equal(h.logs.some(entry => entry.action === 'auto_relogin_blocked' && /重新扫码/.test(entry.msg)), true);
+    assert.equal(h.syslogs.some(entry => entry.tag === '错误' && /连续 3 次换取登录票据被拒/.test(entry.msg) && /重新扫码/.test(entry.msg)), true);
+});
+
+test('dailyLimit=0 时连续 3 次临时失败仍会熔断', async t => {
+    const h = createHarness({
+        settings: { dailyLimit: 0 },
+        issueCodeImpl: async () => { throw new Error('socket read timeout'); },
+    });
+    t.after(h.cleanup);
+    assert.equal(h.service.onTerminalEvent('1', 'kickout', {}), true);
+    await h.scheduler.run('relogin_1');
+    await h.scheduler.run('relogin_1');
+    assert.equal(h.scheduler.has('relogin_1'), true);
+    await h.scheduler.run('relogin_1');
+    assert.equal(h.scheduler.has('relogin_1'), false);
+    assert.equal(h.service.getStatus('1').failures, 3);
 });
 
 test('保活刷新遇到 login_buffer 阶段 -101 不会封死凭据，而是重试', async t => {
