@@ -951,17 +951,33 @@ function createTravelService(deps: any) {
         const travelMap = needMemory ? await getTravelMap() : { ok: true, cities: [] as any[] };
         let collectionSnapshot: any = null;
         if (needMemory) {
-            try {
-                collectionSnapshot = await require('../collections').getCollectionsSnapshot();
-            } catch (cause: any) {
-                logWarn('活动', `文创藏品实时状态读取失败，回退背包计数：${cause?.message || cause}`, { module: 'activity-center' });
-                collectionSnapshot = null;
+            let lastError: any = null;
+            // 藏品激活后会从背包消耗，读不到实时状态就会把已点亮的文创藏品误判成未收集；
+            // 放在主流程之后并重试一次，避免与 GetTravelInfo/GetTravelMap 挤在一起超时。
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+                try {
+                    const snapshot = await require('../collections').getCollectionsSnapshot();
+                    if (snapshot) {
+                        collectionSnapshot = snapshot;
+                        break;
+                    }
+                } catch (cause: any) {
+                    lastError = cause;
+                }
+            }
+            if (!collectionSnapshot) {
+                logWarn('活动', `文创藏品实时状态读取失败，回退背包计数：${lastError?.message || lastError}`, { module: 'activity-center' });
             }
         }
         const liveCollections = new Map<string, any>();
         for (const series of collectionSnapshot?.series || []) {
             for (const item of series.items || []) {
-                liveCollections.set(String(item.id), { ...item, count: Number(item.ownCount || 0), owned: Boolean(item.activated) || Number(item.ownCount || 0) > 0 });
+                const starLevel = Number(item.starLevel || 0);
+                liveCollections.set(String(item.id), {
+                    ...item,
+                    count: Number(item.ownCount || 0),
+                    owned: Boolean(item.activated) || starLevel > 0 || Number(item.ownCount || 0) > 0,
+                });
             }
         }
         // 背包与卡册取并集：卡册是权威来源，背包对已落袋的道具再做一层兜底。
@@ -1147,8 +1163,9 @@ function createTravelService(deps: any) {
                     /** 获取途径文案：详情弹层直接用，避免前端再拼一遍 */
                     wayDesc: city ? `在川蜀·${city}旅行中有机会带回` : '川蜀旅途中随机获得',
                     // 已激活（升星）的藏品会从背包消耗掉，不能只看背包持有数；以藏品实时状态为准。
-                    owned: Boolean(live?.owned) || held > 0,
-                    activated: Boolean(live?.activated),
+                    // starLevel > 0 或实时列表里存在该藏品都说明已经点亮，避免回包字段缺失时误显示“未收集”。
+                    owned: Boolean(live?.owned) || Number(live?.starLevel || 0) > 0 || held > 0,
+                    activated: Boolean(live?.activated) || Number(live?.starLevel || 0) > 0,
                     displayed: Boolean(live?.displayed),
                     starLevel: Number(live?.starLevel || 0),
                     count: Math.max(held, Number(live?.count || 0)),

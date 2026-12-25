@@ -1,0 +1,82 @@
+[
+  {
+    "condition_id": 95001,
+    "condition_type": 1,
+    "target_series_id": 1011,
+    "target_item_ids": null,
+    "required_count": 0,
+    "required_star": 0
+  },
+  {
+    "condition_id": 95002,
+    "condition_type": 3,
+    "target_series_id": 1011,
+    "target_item_ids": "96025;96026;96027;96028;96029",
+    "required_count": 0,
+    "required_star": 0
+  },
+  {
+    "condition_id": 95101,
+    "condition_type": 3,
+    "target_series_id": 1011,
+    "target_item_ids": null,
+    "required_count": 3,
+    "required_star": 2
+  },
+  {
+    "condition_id": 95102,
+    "condition_type": 3,
+    "target_series_id": 1011,
+    "target_item_ids": null,
+    "required_count": 6,
+    "required_star": 5
+  },
+  {
+    "condition_id": 95103,
+    "condition_type": 3,
+    "target_series_id": 1021,
+    "target_item_ids": null,
+    "required_count": 3,
+    "required_star": 2
+  },
+  {
+    "condition_id": 95104,
+    "condition_type": 3,
+    "target_series_id": 1021,
+    "target_item_ids": null,
+    "required_count": 6,
+    "required_star": 5
+  },
+  {
+    "condition_id": 95105,
+    "condition_type": 3,
+    "target_series_id": 1031,
+    "target_item_ids": null,
+    "required_count": 3,
+    "required_star": 2
+  },
+  {
+    "condition_id": 95106,
+    "condition_type": 3,
+    "target_series_id": 1031,
+    "target_item_ids": null,
+    "required_count": 6,
+    "required_star": 5
+  },
+  {
+    "condition_id": 95107,
+    "condition_type": 3,
+    "target_series_id": 1041,
+    "target_item_ids": null,
+    "required_count": 3,
+    "required_star": 2
+  },
+  {
+    "condition_id": 95108,
+    "condition_type": 3,
+    "target_series_id": 1041,
+    "target_item_ids": null,
+    "required_count": 3,
+    "required_star": 2
+  }
+]

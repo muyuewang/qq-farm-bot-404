@@ -37,6 +37,14 @@ message WishSignClaimRsp {
 
 message ActivityBodyShareReward {
     ShareRewardSummary summary = 1;
+    repeated ShareRewardItemLinkSummary item_links = 2;
+}
+
+message ShareRewardItemLinkSummary {
+    int64 item_id = 1;
+    int64 item_uid = 2;
+    int32 claimed_count = 3;
+    int32 claim_limit = 4;
 }
 
 message ShareRewardSummary {
@@ -108,7 +116,7 @@ message ShareRewardArkClickParam {
 }
 
 message ShareRewardResolveArkReq {
-
+    string ark_token = 1;
 }
 
 message ShareRewardResolveArkRsp {
@@ -119,6 +127,8 @@ message ShareRewardResolveArkRsp {
     ShareRewardPoolView pool = 5;
     ShareRewardDailyView daily = 6;
     int64 activity_id = 7;
+    repeated corepb.Item rewards = 8;
+    string ark_token = 9;
 }
 
 message ShareRewardResolveArkNotify {
@@ -129,6 +139,8 @@ message ShareRewardResolveArkNotify {
     ShareRewardPoolView pool = 5;
     ShareRewardDailyView daily = 6;
     int64 activity_id = 7;
+    repeated corepb.Item rewards = 8;
+    string ark_token = 9;
 }
 
 message ShareRewardClaimMilestonesReq {
@@ -162,6 +174,7 @@ message ShareRewardLogView {
     int64 score = 4;
     int64 created_at = 5;
     string ark_token = 6;
+    repeated corepb.Item rewards = 7;
 }
 
 message ShareRewardGetLogsRsp {
@@ -179,4 +192,6 @@ message AutumnOperateRequest {
     ShareRewardGetLogsReq share_reward_get_logs = 155;
     ShareRewardResolveArkReq share_reward_resolve = 156;
     ShareRewardClaimDailyReq share_reward_claim_daily = 157;
+    WishDoReq wish_do = 1850;
+    WishGetHistoryReq wish_get_history = 1858;
 }

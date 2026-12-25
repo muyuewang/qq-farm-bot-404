@@ -22,5 +22,13 @@
     "icon_res": "gui/texture/collectDisplayDetail/img_collect_display_610312/spriteFrame",
     "spine_res": "spine/v2/collection_stand/zhenpin/610312/610312",
     "offsetY": 20
+  },
+  {
+    "pedestal_id": 610314,
+    "is_default": 0,
+    "category": 1,
+    "icon_res": "gui/texture/collectDisplayDetail/img_collect_display_610314/spriteFrame",
+    "spine_res": "spine/v2/collection_stand/zhenpin/610314/610314",
+    "offsetY": 30
   }
 ]

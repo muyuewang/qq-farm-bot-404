@@ -1,13 +1,13 @@
 # TSDK Node.js 运行约定
 
-微信账号使用独立的 `tsdk-wx.wasm`（2026-12-18 第 97 版官方包中的 `v3.9.0.1797585237`，161,019 bytes，SHA-256 `8d7225d9b66fdd46287ff033f21e07ce3f7c7b41b72c71d0c23321548e204d92`）；下述 QQ 向量与宿主参数仅适用于 QQ。平台选择及已知 ACEVM 限制见 [微信连接诊断](wechat-connection.md)。实际加载的资源路径与哈希分别记录为 diagnostics 的 `wasmPath` 和 `wasmSha256`。
+微信账号使用独立的 `tsdk-wx.wasm`（2026-12-25 第 99 版官方包中的 `v3.9.0.1798110183`，160,949 bytes，SHA-256 `1e4294c22c8944ac2adf245acfc73636caa36d4edf463b0f92def736989c4aa6`）；下述 QQ 向量与宿主参数仅适用于 QQ。平台选择及已知 ACEVM 限制见 [微信连接诊断](wechat-connection.md)。实际加载的资源路径与哈希分别记录为 diagnostics 的 `wasmPath` 和 `wasmSha256`。
 
 ## 版本与来源
 
-项目当前使用 `core/src/utils/tsdk.wasm`，来源为 2026-12-18 22:06 QQ 端农场小程序运行时解包目录 `%APPDATA%\QQEX\miniapp\temps\miniapp_src\1112386029_3_9905aed7852e943510d7f121ec9ae3ec\tsdk\tsdk.wasm`（同目录 `game.js` 内的版本串即 `v3.9.0.1797585980`）中的 TSDK `v3.9.0.1797585980`。文件大小为 161,134 bytes，对应客户端 `1.18.2.25_20261218`。旧版 `v3.9.0.1797539261` 的版本化副本仍保留用于回退。
+项目当前使用 `core/src/utils/tsdk.wasm`，来源为 2026-12-25 10:06 QQ 端农场小程序运行时解包目录 `%APPDATA%\QQEX\miniapp\temps\miniapp_src\1112386029_3_bffb0f67eadd8a6c96f0570d5aaf6259\tsdk\tsdk.wasm`（同目录 `game.js` 内的版本串即 `v3.9.0.1798110877`）中的 TSDK `v3.9.0.1798110877`。文件大小为 160,939 bytes，对应客户端 `1.18.3.29_20261223`。
 
 ```text
-f8c532f8a58ef6bd4db16de31d1713a5bdbc1df77bfe8f74465b392e6a61e0b3
+a7b1934b07b296304831e085470d7ee358a21b256d0331b727b15c468c025422
 ```
 
 该构建为客户端实际加载的 QQ 侧包，本轮只做了离线验证：Node 初始化成功、`tsdk-transform-regression` 加解密往返一致、合成账号初始化凭据可稳定复现（连续两次一致，136 bytes，见下方回归向量），**尚未用新抓包做在线握手比对**。QQ 宿主特征布局（`currentPtr 17288` / `referencePtr 17352`）在这一版仍然成立，未出现「布局与已验证版本不一致」。

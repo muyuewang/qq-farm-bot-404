@@ -9,13 +9,112 @@ const { getItemById, getItemImageById } = require('../config/gameConfig');
 const { buildLedgerAttribution } = require('../utils/ledger-attribution');
 
 // Operation numbers belong to the client protocol, not to an activity instance.
-// Verified against the 1.15.0.1_20261001 official encoder.
+// Verified against the 1.18.3.29_20261223 official encoder.
 const OPERATIONS = {
     share: { cmd: 70, field: 'share_reward_share' },
     milestones: { cmd: 71, field: 'share_reward_claim_milestones' },
     logs: { cmd: 72, field: 'share_reward_get_logs' },
+    resolve: { cmd: 73, field: 'share_reward_resolve' },
     daily: { cmd: 74, field: 'share_reward_claim_daily' },
 } as const;
+
+const RESOLVE_MESSAGES: Record<number, string> = {
+    0: '领取结果未知，请稍后查看领取日志',
+    1: '礼包已领取过（普通）',
+    2: '领取成功',
+    3: '礼包已被领完',
+    4: '今日领取次数已达上限',
+    5: '领取处理中，请稍后查看',
+};
+
+function resolveMessage(code: number): string {
+    return RESOLVE_MESSAGES[code] || RESOLVE_MESSAGES[0];
+}
+
+function toBase64Url(buffer: any): string {
+    return Buffer.from(buffer).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function shareCodeFromArk(ark: any): string {
+    if (!ark) return '';
+    try {
+        return toBase64Url(types.ShareRewardArk.encode(ark).finish());
+    } catch {
+        return '';
+    }
+}
+
+function shareCodeFromToken(activityId: string, arkToken: string): string {
+    if (!arkToken) return '';
+    try {
+        return toBase64Url(types.ShareRewardArkClickParam.encode({ activity_id: activityId, ark_token: arkToken }).finish());
+    } catch {
+        return '';
+    }
+}
+
+function safeDecode(type: any, bytes: any): any {
+    try {
+        return type.decode(bytes);
+    } catch {
+        return null;
+    }
+}
+
+function tokenFromClickParam(activityId: string, param: any): string {
+    const token = typeof param?.ark_token === 'string' ? param.ark_token.trim() : '';
+    if (!token) return '';
+    if (param?.activity_id && String(param.activity_id) !== String(activityId)) {
+        fail('SHARE_CODE_ACTIVITY_MISMATCH', '这个分享码不属于本次雪乡围炉活动');
+    }
+    return token;
+}
+
+function extractArkToken(activityId: string, input: any): string {
+    const raw = String(input?.code ?? input?.shareCode ?? input?.arkToken ?? '').trim();
+    if (!raw) fail('INVALID_SHARE_CODE', '请输入好友分享码');
+
+    // 兼容带 ark_biz_param 参数的分享链接。
+    const fromLink = raw.match(/[?&]ark_biz_param=([^&\s]+)/);
+    if (fromLink) {
+        try {
+            const paramBytes = Buffer.from(decodeURIComponent(fromLink[1]).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+            const param = safeDecode(types.ShareRewardArkClickParam, paramBytes);
+            const token = tokenFromClickParam(activityId, param);
+            if (token) return token;
+        } catch {}
+    }
+
+    const compact = raw.replace(/\s+/g, '');
+    if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(compact)) {
+        fail('INVALID_SHARE_CODE', '分享码格式不正确，请完整复制好友的分享码');
+    }
+    let bytes: Buffer | null = null;
+    try {
+        bytes = Buffer.from(compact.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+    } catch {}
+    if (bytes && bytes.length > 2) {
+        const ark = safeDecode(types.ShareRewardArk, bytes);
+        if (ark) {
+            const bizParam = ark.ark_biz_param;
+            if (bizParam && bizParam.length > 0) {
+                const param = safeDecode(types.ShareRewardArkClickParam, bizParam) || safeDecode(types.ShareRewardArkClickParam, Buffer.from(bizParam));
+                const token = tokenFromClickParam(activityId, param);
+                if (token) return token;
+            }
+            // 兼容直接粘贴 ShareRewardArkClickParam 的 base64url 编码。
+            if (String(ark.host_gid) === String(activityId) && typeof ark.share_key === 'string' && ark.share_key) {
+                return ark.share_key;
+            }
+            if (ark.host_gid && ark.share_key && !bizParam?.length) {
+                fail('SHARE_CODE_INCOMPLETE', '分享码缺少好友礼包信息，请让好友重新生成分享码');
+            }
+        }
+    }
+    // 兼容直接粘贴 ark_token；其余格式视为无效。
+    if (compact.length >= 8 && compact.length <= 1024) return compact;
+    fail('INVALID_SHARE_CODE', '分享码无效，请检查后重试');
+}
 
 // Module state is scoped to one account worker. Reads before writes are serialized.
 let mutationTail: Promise<any> = Promise.resolve();
@@ -67,6 +166,13 @@ async function getShareRewardActivity(activityId: unknown) {
         poolClaimedCount: toNum(summary.my_pool?.claimed_count), poolClaimLimit: toNum(summary.my_pool?.claim_limit),
         canClaimDaily: active && !summary.daily.daily_reward_claimed,
         canShare: active && !summary.daily.first_share_awarded, firstShareAwarded: !!summary.daily.first_share_awarded,
+        canResolve: active && toNum(summary.daily.claimed_count) < toNum(summary.daily.claim_limit),
+        itemLinks: (entry?.share_reward?.item_links || []).map((row: any) => ({
+            itemId: String(row.item_id ?? '0'),
+            itemUid: String(row.item_uid ?? '0'),
+            claimedCount: toNum(row.claimed_count),
+            claimLimit: toNum(row.claim_limit),
+        })),
         canClaimMilestones: active && (summary.milestones || []).some((v: any) => toNum(v.state) === 2),
         milestones: (summary.milestones || []).map((v: any) => ({ id: String(v.tier_id), threshold: toNum(v.threshold), state: toNum(v.state), rewards: (v.rewards || []).map(reward) })),
     };
@@ -81,9 +187,12 @@ async function performOperation(activityId: unknown, action: string, input: any)
     if (action === 'daily' && !state.canClaimDaily) fail('HAPPY_DAILY_CLAIMED', '今日快乐值已领取');
     if (action === 'share' && !state.canShare) fail('HAPPY_SHARE_CLAIMED', '今日分享奖励已领取');
     if (action === 'milestones' && !state.canClaimMilestones) fail('HAPPY_MILESTONE_UNAVAILABLE', '当前没有可领取的档位奖励');
-    const params = action === 'logs' ? { page: -1, page_size: 100, tab: input?.tab === 0 ? 0 : 1 } : {};
+    const arkToken = action === 'resolve' ? extractArkToken(instance.activityId, input) : '';
+    const params = action === 'logs'
+        ? { page: -1, page_size: 100, tab: input?.tab === 0 ? 0 : 1 }
+        : (action === 'resolve' ? { ark_token: arkToken } : {});
     const body = types.AutumnOperateRequest.encode({ activity_id: instance.activityId, operate_type: operation.cmd, [operation.field]: params }).finish();
-    // logs 是 Operate 里的只读查询，不挂归因；其余三个是真实写操作。
+    // logs 是 Operate 里的只读查询，不挂归因；分享/领奖等写操作保留货币流水归因。
     const actionMeta: Record<string, { action: string; detail: string; summaryAction: string }> = {
         share: { action: 'share', detail: `已分享活动（快乐值 +${state.firstShareReward}）`, summaryAction: '分享活动' },
         milestones: { action: 'claim_milestones', detail: '已领取快乐值档位奖励', summaryAction: '领取档位奖励' },
@@ -103,19 +212,50 @@ async function performOperation(activityId: unknown, action: string, input: any)
     if (String(reply.activity_id) !== instance.activityId || toNum(reply.operate_type) !== operation.cmd || !reply[operation.field]) {
         fail('SHARE_REWARD_RESPONSE_INVALID', '操作回包不完整，请刷新确认结果，勿重复提交');
     }
+    const rawResult = reply[operation.field];
     let result = types.ActivityOperateReply.toObject(reply, { longs: String, bytes: String })[operation.field];
-    // Share credentials are never exposed to the browser or used to send messages.
-    if (action === 'share') result = { granted_score: result.granted_score || '0' };
-    if (action === 'logs') result = {
-        total: result.total || 0,
-        logs: (result.logs || []).map((entry: any) => ({
-            seq: entry.seq, kind: entry.kind, score: entry.score, created_at: entry.created_at,
-            actor: entry.actor ? { name: entry.actor.name } : undefined,
-        })),
-    };
-    const rewards = (reply[operation.field].awards || reply[operation.field].rewards || []).map(reward);
-    try { return { activity: await getShareRewardActivity(instance.activityId), result, rewards }; }
-    catch { return { activity: null, result, rewards, refreshRequired: true }; }
+    let resolveResult: any = null;
+    if (action === 'share') {
+        // 分享码沿用客户端 ARK 数据结构，由好友面板解析出 ark_token 后领取。
+        const shareCode = shareCodeFromArk(rawResult.ark);
+        result = { granted_score: result.granted_score || '0' };
+        if (shareCode) result.shareCode = shareCode;
+    }
+    if (action === 'resolve') {
+        const code = toNum(rawResult.result);
+        resolveResult = {
+            ...result,
+            result: code,
+            message: resolveMessage(code),
+        };
+        result = {
+            result: code,
+            message: resolveResult.message,
+            status: ['未知', '已领取过', '领取成功', '礼包已被领完', '今日领取次数已达上限', '处理中'][code] || '未知',
+            showPopup: Boolean(rawResult.show_popup),
+            grantedScore: toNum(rawResult.granted_score),
+            host: rawResult.host ? { name: rawResult.host.name || '', gid: String(rawResult.host.gid ?? '') } : null,
+            pool: rawResult.pool ? { claimedCount: toNum(rawResult.pool.claimed_count), claimLimit: toNum(rawResult.pool.claim_limit) } : null,
+            daily: rawResult.daily ? { claimedCount: toNum(rawResult.daily.claimed_count), claimLimit: toNum(rawResult.daily.claim_limit) } : null,
+        };
+    }
+    if (action === 'logs') {
+        const hostLogs = input?.tab === 1;
+        result = {
+            total: result.total || 0,
+            logs: (result.logs || []).map((entry: any) => ({
+                seq: entry.seq, kind: entry.kind, score: entry.score, created_at: entry.created_at,
+                actor: entry.actor ? { name: entry.actor.name } : undefined,
+                rewards: (entry.rewards || []).map(reward),
+                shareCode: hostLogs && entry.ark_token ? shareCodeFromToken(instance.activityId, entry.ark_token) : undefined,
+            })),
+        };
+    }
+    const rewards = (rawResult.awards || rawResult.rewards || []).map(reward);
+    let message = '';
+    if (action === 'resolve') message = resolveResult?.message || '';
+    try { return { activity: await getShareRewardActivity(instance.activityId), result, rewards, ...(message ? { message } : {}) }; }
+    catch { return { activity: null, result, rewards, ...(message ? { message } : {}), refreshRequired: true }; }
 }
 
 function operateShareRewardActivity(activityId: unknown, action: string, input: any = {}) {

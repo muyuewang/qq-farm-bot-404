@@ -28,18 +28,27 @@ message ActivityItem {
     int64 count = 2;
 }
 
+// 对应客户端 ShopGoodsInfo（活动类型 3 兑换商店）。
+// 注意：item / cost 在客户端是 repeated，且字段 4 为 purchase_limit、5 为 purchased_count。
 message StarSandGoods {
     int64 goods_id = 1;
-    ActivityItem item = 2;
-    ActivityItem cost = 3;
+    repeated ActivityItem item = 2;
+    repeated ActivityItem cost = 3;
     int64 status = 4;
-    bool owned = 5;
+    int64 owned = 5;
     int64 sort_order = 6;
     bytes name = 7;
-    bytes resource_json = 8;
-    int64 field_10 = 10;
-    int64 field_11 = 11;
+    bytes desc = 8;
+    int64 diamond_cost_count = 9;
+    int64 background_type = 10;
+    int64 restriction_type = 11;
     bytes category = 12;
+    repeated ActivityItem cond_hints = 13;
+    int64 bonus_need = 14;
+    repeated ActivityItem bonus_reward = 15;
+    int64 bonus_progress = 16;
+    bool is_hide = 17;
+    bool blocked_by_ownership = 18;
 }
 
 message StarSandGoodsList {
@@ -433,6 +442,7 @@ message ActivityData {
     ActivityBodyGrowthFund growth_fund = 122;
     ActivityBodyWishSign wish_sign = 119;
     ActivityBodyShareReward share_reward = 120;
+    ActivityBodyWish wish = 133;
     ActivityContent activity = 1;
     repeated ActivityData children = 2;
     YshfState yishuhuanfu = 130;
@@ -448,6 +458,62 @@ message ActivityData {
     CharityRedFlowerData charity_red_flower = 116;
     WeatherActivityTasks weather_tasks = 117;
     WeatherResearchData weather_research = 118;
+}
+
+// 客户端 ActivityBodyWish（活动类型 36，2026 雪乡围炉祈愿）。
+message ActivityBodyWish {
+    int64 total_wish_count = 1;
+    int64 special_progress = 2;
+    repeated int64 owned_goods = 3 [packed = true];
+    bool skip_anim = 4;
+    bool settle_shown = 5;
+    int64 daily_wish_count = 6;
+}
+
+message WishResult {
+    repeated corepb.Item items = 1;
+    bool is_new = 2;
+    int32 source = 3;
+    int64 goods_id = 4;
+}
+
+message WishCostSourceStatus {
+    int64 cost_source_id = 1;
+    int64 item_id = 2;
+    int64 required_count = 3;
+    int64 available_count = 4;
+    int64 shortage_count = 5;
+    bool satisfied = 6;
+    int64 discount_used = 7;
+}
+
+message WishDoReq {
+    int64 count = 1;
+}
+
+message WishDoRsp {
+    repeated WishResult normal_rewards = 1;
+    repeated WishResult special_rewards = 2;
+    repeated corepb.Item drop_rewards = 3;
+    repeated corepb.Item costs = 4;
+    int64 discount_ticket_used = 5;
+    int64 total_wish_count = 6;
+    int64 special_progress = 7;
+    repeated int64 newly_owned_goods = 8 [packed = true];
+    repeated WishCostSourceStatus cost_sources = 9;
+    int64 daily_wish_count = 11;
+}
+
+message WishGetHistoryReq {
+}
+
+message WishRecord {
+    int64 timestamp = 1;
+    WishResult results = 2;
+}
+
+message WishGetHistoryRsp {
+    repeated WishRecord records = 1;
 }
 
 message CharityRedFlowerProgressReward {
@@ -819,6 +885,8 @@ message ActivityOperateReply {
     YshfCatalog yshf_catalog = 197;
     YshfShareReply yshf_share = 198;
     YshfCommissionReply yshf_commission = 199;
+    WishDoRsp wish_do = 1852;
+    WishGetHistoryRsp wish_get_history = 1860;
 }
 
 message ExchangeShopResult {

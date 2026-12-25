@@ -197,10 +197,11 @@ function shopDto(child: any, balances: Map<string, string>, active: boolean): an
     const goods = Array.isArray(child?.catalog?.goods) ? child.catalog.goods : [];
     const entry = goods.find((goodsEntry: any) => int64String(goodsEntry?.goods_id) === '200') || goods[0] || null;
     if (!entry) return null;
-    const item = itemDto(entry.item);
-    const cost = itemDto(entry.cost);
+    const firstEntry = (value: any) => Array.isArray(value) ? value[0] : value;
+    const item = itemDto(firstEntry(entry.item));
+    const cost = itemDto(firstEntry(entry.cost));
     const balance = balances.get(cost.id) || '0';
-    const owned = !!entry.owned;
+    const owned = !!entry.blocked_by_ownership || Number(int64String(entry.owned) || '0') > 0;
     const available = active && !owned && int64String(entry.status) !== '0' && BigInt(balance) >= BigInt(cost.count || '0');
     return {
         activityId: WEATHER_SHOP_ACTIVITY_ID,

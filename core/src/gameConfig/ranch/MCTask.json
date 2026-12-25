@@ -3935,9 +3935,9 @@
   {
     "id": 300058,
     "task_type": "家园成长任务",
-    "desc": "完成6次收获",
-    "condition": "收获 N 次（主副都算）",
-    "total_progress": 6,
+    "desc": "解锁\"动物培育所\"",
+    "condition": "拥有X建筑N座",
+    "total_progress": 1,
     "group": 2001,
     "is_show_text": 0
   },

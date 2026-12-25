@@ -406,17 +406,24 @@ function createStellarActivityService(deps: any) {
         return false;
     }
 
+    function firstShopItem(value: any): any {
+        if (Array.isArray(value)) return value[0] || null;
+        return value || null;
+    }
+
     function normalizeShopFromReply(seasonReply: any, shopActivity: any, reply: any, balances: Map<string, string> | null) {
         const goods = Array.isArray(reply.data?.catalog?.goods) ? reply.data.catalog.goods : [];
         const currencyIds: string[] = Array.from(new Set<string>(goods
-            .map((entry: any) => int64String(entry?.cost?.item_id))
+            .map((entry: any) => int64String(firstShopItem(entry?.cost)?.item_id))
             .filter((id: string) => id !== '0')));
         const balanceKnown = balances !== null;
         const activityId = int64String(reply.activity_id);
         const goodsDtos = goods.map((entry: any) => {
             const statusCode = int64String(entry.status);
-            const costId = int64String(entry?.cost?.item_id);
-            const costCount = int64String(entry?.cost?.count);
+            const costEntry = firstShopItem(entry?.cost);
+            const itemEntry = firstShopItem(entry?.item);
+            const costId = int64String(costEntry?.item_id);
+            const costCount = int64String(costEntry?.count);
             const costValid = costId !== '0' && BigInt(costCount) > 0n;
             const exchangeable = costValid && !isExplicitlyUnavailableShopStatus(statusCode);
             const balance = balanceKnown ? BigInt(balances!.get(costId) || '0') : 0n;
@@ -428,12 +435,16 @@ function createStellarActivityService(deps: any) {
                 activityId,
                 name: bytesToText(entry.name),
                 category: bytesToText(entry.category),
-                item: itemDto(entry.item),
-                cost: itemDto(entry.cost),
+                desc: bytesToText(entry.desc),
+                item: itemDto(itemEntry),
+                items: (Array.isArray(entry.item) ? entry.item : [entry.item]).filter(Boolean).map(itemDto),
+                cost: itemDto(costEntry),
+                costs: (Array.isArray(entry.cost) ? entry.cost : [entry.cost]).filter(Boolean).map(itemDto),
                 sortOrder: int64String(entry.sort_order),
                 resource: parseJsonText(entry.resource_json),
                 statusCode,
-                owned: entry.owned === true,
+                purchasedCount: int64String(entry.owned),
+                owned: Boolean(entry.blocked_by_ownership) || BigInt(int64String(entry.owned) || '0') > 0n,
                 exchangeable,
                 soldOut: false,
                 balanceKnown,
@@ -501,7 +512,7 @@ function createStellarActivityService(deps: any) {
         const reply = await queryShopCatalog(shopActivity);
         const goods = reply.data.catalog.goods;
         const currencyIds: string[] = Array.from(new Set<string>(goods
-            .map((entry: any) => int64String(entry?.cost?.item_id))
+            .map((entry: any) => int64String(firstShopItem(entry?.cost)?.item_id))
             .filter((id: string) => id !== '0')));
         let balances: Map<string, string> | null = null;
         try {
@@ -675,8 +686,9 @@ function createStellarActivityService(deps: any) {
             const rawGoods = catalogGoods.find((entry: any) => int64String(entry?.goods_id) === goodsId);
             if (!rawGoods) throw businessError('SHOP_GOODS_NOT_FOUND', '活动商店中未找到指定商品');
     
-            const currencyId = int64String(rawGoods?.cost?.item_id);
-            const unitCostText = int64String(rawGoods?.cost?.count);
+            const rawCost = firstShopItem(rawGoods?.cost);
+            const currencyId = int64String(rawCost?.item_id);
+            const unitCostText = int64String(rawCost?.count);
             const unitCost = BigInt(unitCostText);
             if (currencyId === '0' || unitCost <= 0n) {
                 throw businessError('SHOP_RESPONSE_INVALID', '商品兑换成本无效，请刷新商店后重试');
@@ -735,7 +747,7 @@ function createStellarActivityService(deps: any) {
             }
     
             const responseCurrencyIds: string[] = Array.from(new Set<string>(reply.data.catalog.goods
-                .map((entry: any) => int64String(entry?.cost?.item_id))
+                .map((entry: any) => int64String(firstShopItem(entry?.cost)?.item_id))
                 .filter((id: string) => id !== '0')));
             let latestBalances: Map<string, string> | null = null;
             try {
@@ -745,10 +757,11 @@ function createStellarActivityService(deps: any) {
             }
             const shop = normalizeShopFromReply(seasonReply, shopActivity, reply, latestBalances);
             const snapshot = await getActivityCenterSnapshot(shop);
-            const unitItemCount = BigInt(int64String(rawGoods?.item?.count));
+            const unitItem = firstShopItem(rawGoods?.item);
+            const unitItemCount = BigInt(int64String(unitItem?.count));
             const totalItemCount = (unitItemCount > 0n ? unitItemCount * purchaseCount : 0n).toString();
             const receivedItem = itemDto({
-                item_id: rawGoods?.item?.item_id,
+                item_id: unitItem?.item_id,
                 count: totalItemCount,
             });
             const rewards = receivedItem.id !== '0' && totalItemCount !== '0' ? [receivedItem] : [];

@@ -207,8 +207,8 @@ test('文创藏品激活状态与装扮/闪耀入口在仓库内接线', () => {
     const fs = require('node:fs');
     const travel = fs.readFileSync(pathToFile('core/src/services/activity-center/travel.ts'), 'utf8');
     assert.match(travel, /getCollectionsSnapshot\(\)/);
-    assert.match(travel, /owned: Boolean\(live\?\.owned\) \|\| held > 0/);
-    assert.match(travel, /activated: Boolean\(live\?\.activated\)/);
+    assert.match(travel, /owned: Boolean\(live\?\.owned\) \|\| Number\(live\?\.starLevel \|\| 0\) > 0 \|\| held > 0/);
+    assert.match(travel, /activated: Boolean\(live\?\.activated\) \|\| Number\(live\?\.starLevel \|\| 0\) > 0/);
     const personal = fs.readFileSync(pathToFile('web/src/views/Personal.vue'), 'utf8');
     assert.match(personal, /RanchDecorPanel/);
     assert.match(personal, /'decor'/);

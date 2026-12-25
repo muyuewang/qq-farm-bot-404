@@ -3,43 +3,43 @@
     "mutant_id": 1,
     "rarity": null,
     "public_probability": 320,
-    "order": 1003
+    "order": 1004
   },
   {
     "mutant_id": 2,
     "rarity": null,
     "public_probability": 320,
-    "order": 1004
+    "order": 1005
   },
   {
     "mutant_id": 3,
     "rarity": null,
     "public_probability": 480,
-    "order": 1005
+    "order": 1006
   },
   {
     "mutant_id": 4,
     "rarity": null,
     "public_probability": 480,
-    "order": 1006
+    "order": 1007
   },
   {
     "mutant_id": 5,
     "rarity": 4,
     "public_probability": 926,
-    "order": 1000
+    "order": 1003
   },
   {
     "mutant_id": 5,
     "rarity": 3,
     "public_probability": 851,
-    "order": 1000
+    "order": 1003
   },
   {
     "mutant_id": 5,
     "rarity": 2,
     "public_probability": 760,
-    "order": 1000
+    "order": 1003
   },
   {
     "mutant_id": 6,
@@ -112,5 +112,11 @@
     "rarity": 4,
     "public_probability": 770,
     "order": 895
+  },
+  {
+    "mutant_id": 19,
+    "rarity": null,
+    "public_probability": 400,
+    "order": 1000
   }
 ]

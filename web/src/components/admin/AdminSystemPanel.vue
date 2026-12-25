@@ -118,7 +118,7 @@ const defaultClientVersion = computed(() => {
             v-model="activeClientVersion"
             label="客户端版本"
             type="text"
-            :placeholder="defaultClientVersion || '版本号，如 1.18.2.25_20261218'"
+            :placeholder="defaultClientVersion || '版本号，如 1.18.3.29_20261223'"
             class="col-span-2"
           />
           <div class="flex flex-col gap-1.5">

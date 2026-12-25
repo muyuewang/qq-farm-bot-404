@@ -10,5 +10,12 @@
     "groupId": "2026110100",
     "title": "快乐不独享",
     "icon": "/activity-assets/autumn/happy.png"
+  },
+  {
+    "activityId": "2026122204",
+    "groupId": "2026122200",
+    "title": "雪乡围炉-有福同享",
+    "icon": "/activity-assets/autumn/happy.png",
+    "hideInDirectory": true
   }
 ]
