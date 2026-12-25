@@ -1044,6 +1044,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
                 </p>
                 <p v-if="group.key === 'friend'" class="text-xs text-amber-600 dark:text-amber-400">
                   好友动作会真实进入好友牧场并在对方牧场内操作，抚摸与放蚊子受每日次数限制；后台每轮巡查最多拜访三位好友。
+                  每日抚摸按好友牧场等级从高到低依次进行，前一位没有可抚摸的动物或次数用完后自动顺延到下一位，次日零点（北京时间）重新从最高等级的好友开始。
                 </p>
               </section>
 

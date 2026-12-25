@@ -33,6 +33,23 @@ let pendingFriend: { gid: string; progress: FriendPatrolProgress } | null = null
 let patrolFriends: RanchFriend[] | null = null;
 // 好友状态批量刷新：attempted 记录本轮已核对的 GID，rejected 表示服务端拒绝后本轮不再尝试。
 let patrolStatusRefresh = { attempted: new Set<number>(), lastAt: 0, rejected: false };
+// 好友拜访顺序所属的游戏日（北京时间）。每日抚摸次数有限，新一天必须重新从牧场等级最高的好友摸起，
+// 不能沿用昨天的轮询下标，否则当天第一批次数会落在低等级好友身上。
+const DAY_SECONDS = 86_400;
+const SHANGHAI_OFFSET_SECONDS = 8 * 3600;
+let friendOrderDay = 0;
+
+/** 换日时重置好友拜访顺序与昨日断点；同一游戏日内保留当天的轮询进度。 */
+function syncFriendOrderDay(): void {
+    const day = Math.floor((getServerTimeSec() + SHANGHAI_OFFSET_SECONDS) / DAY_SECONDS);
+    if (day === friendOrderDay) return;
+    friendOrderDay = day;
+    nextFriendIndex = 0;
+    friendVisits = 0;
+    pendingFriend = null;
+    patrolFriends = null;
+    patrolStatusRefresh = { attempted: new Set<number>(), lastAt: 0, rejected: false };
+}
 // 进不去的好友按下一次可重试时间退避，避免每轮都为同一个 GID 白跑一次进场景。
 const friendRetryAt = new Map<number, number>();
 let cycleStartedAt = 0;
@@ -720,6 +737,7 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
             if (pendingFriend || friendVisits > 0) await claimDailyRewards();
             await phase('friends', async () => {
                 if (Object.keys(FRIEND_CONTROLS).some(canInteract)) {
+                    syncFriendOrderDay();
                     checkpoint();
                     // 牧场名单按 global_scene_id=2 单独同步：回包带 big_farm_status 的才算牧场好友。
                     // 首次同步可能跨多批，每完成一批都记一步并让路一次。
@@ -729,7 +747,10 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                     });
                     // 牧场黑名单与农场好友黑名单分开：牧场好友名单本身是单独同步的。
                     const blacklist = new Set(getRanchFriendBlacklist(process.env.FARM_ACCOUNT_ID));
-                    const friends = patrolFriends.filter(friend => !blacklist.has(friend.gid));
+                    // 每日抚摸从牧场等级最高的好友开始；这位没有可摸的动物（或已摸完）就顺着等级往下。
+                    // sort 是稳定排序：同等级（或回包没带等级的旧数据）保持名单原本的昵称顺序。
+                    const friends = patrolFriends.filter(friend => !blacklist.has(friend.gid))
+                        .sort((a, b) => (Number(b.bigFarmLevel) || 0) - (Number(a.bigFarmLevel) || 0));
                     if (!friends.length) return;
                     // 偷取/帮忙生产/清理不消耗互动次数，不必先查次数；只有摸头/放蚊才需要。
                     const hasBulkWork = canInteract('steal') || canInteract('produceFriend') || canInteract('cleanFriend');
