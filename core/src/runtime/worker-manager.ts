@@ -21,6 +21,9 @@ const API_CALL_TIMEOUTS_MS: Record<string, number> = {
     // 牧场只读状态可能等待当前自动化任务结束并恢复场景，默认 10s 容易在后台巡查期间误报超时。
     getRanchState: 40000,
     useItem: 40000,
+    // 锁定/解锁是面板写操作，需要排在自动化任务之后执行（内部还会先拉一次背包再发 LockItems/UnlockItems），
+    // 与 useItem 同类：后台巡查占用互斥队列时默认 10s 会直接以 API Timeout 失败，前端只看到「锁定失败」。
+    setItemsLocked: 40000,
     purchaseMallProduct: 40000,
 };
 
