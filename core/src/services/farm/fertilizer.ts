@@ -9,6 +9,7 @@ export interface FertilizerServiceDependencies {
     getAutomation: () => any;
     getAllLands: () => Promise<any>;
     fertilize: (landIds: number[], fertilizerId: number, propagateErrors?: boolean) => Promise<number>;
+    fertilizeBatchAuto?: (landIds: number[], fertilizerId: number, propagateErrors?: boolean) => Promise<number>;
     fertilizeOrganicLoop: (landIds: number[], propagateErrors?: boolean) => Promise<number>;
     fertilizeOne: (landId: number, fertilizerId: number) => Promise<any>;
     isRipeningOnlyMode: (mode: any) => boolean;
@@ -35,7 +36,8 @@ export class FertilizerService {
         if (d.isRipeningOnlyMode(fertilizerConfig)) return { normal: 0, organic: 0 };
         const { skipNormal = false } = options;
         if (skipNormal && fertilizerConfig === 'smart') {
-            return { normal: 0, organic: await d.runRipeningFertilizer(automation, undefined, options.propagateErrors) };
+            // 智能催熟统一由巡田流程在施肥后立刻收获，这里不再单独触发催熟，避免成熟后暴露被偷。
+            return { normal: 0, organic: 0 };
         }
         const reason = String(options.reason || '').trim().toLowerCase() === 'multi_season' ? 'multi_season' : 'normal';
         const reasonLabel = reason === 'multi_season' ? '多季补肥' : '常规施肥';
@@ -98,7 +100,10 @@ export class FertilizerService {
                     module: 'farm', event: eventName, result: 'skip', reason, type: 'normal', count: 0, landTypes: selectedLandTypes,
                 });
             } else {
-                fertilizedNormal = await fertilize(normalTargets, 1011, options.propagateErrors);
+                const runNormalFertilize = fertilizerConfig === 'smart' && typeof d.fertilizeBatchAuto === 'function'
+                    ? d.fertilizeBatchAuto
+                    : fertilize;
+                fertilizedNormal = await runNormalFertilize(normalTargets, 1011, options.propagateErrors);
                 if (fertilizedNormal > 0) {
                     d.log('施肥', `${reasonLabel}：已为${fertilizedNormal}/${normalTargets.length} 块地施普通化肥（范围: ${selectedLandTypeNames.join('、')}）`, {
                         module: 'farm', event: eventName, result: 'ok', reason, type: 'normal', count: fertilizedNormal, landTypes: selectedLandTypes,
@@ -125,14 +130,6 @@ export class FertilizerService {
                     module: 'farm', event: eventName, result: 'ok', reason, type: 'organic', count: fertilizedOrganic, landTypes: selectedLandTypes,
                 });
                 d.recordOperation('fertilize', fertilizedOrganic);
-            }
-        } else if (fertilizerConfig === 'smart') {
-            try {
-                const snapshot = normalTargets.length === 0 && latestLands.length > 0 ? latestLands : undefined;
-                fertilizedOrganic = await d.runRipeningFertilizer(automation, snapshot, options.propagateErrors);
-            } catch (e: any) {
-                d.logWarn('施肥', `临熟催熟失败: ${e.message}`);
-                if (options.propagateErrors) throw e;
             }
         }
         return { normal: fertilizedNormal, organic: fertilizedOrganic };

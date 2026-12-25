@@ -9,7 +9,7 @@ const { RANCH_SWITCH_KEYS, RANCH_OWN_ACTION_KEYS, RANCH_MARKET_SWITCH_KEYS, RANC
 // 牧场黑名单的落盘改由主进程负责（子进程通过 postToMaster 请求），这里不再直接写库。
 const { getAutomation, getRanchFriendBlacklist } = require('../../models/store');
 const { inScene, isUnlocked } = require('./transport');
-const { loadRaw, isPendingShed, shedAwaitingActivation, snapshot, inventory, catalog, market, readMarketRotation, balance } = require('./state');
+const { loadRaw, loadBag, isPendingShed, shedAwaitingActivation, snapshot, inventory, catalog, market, readMarketRotation, balance } = require('./state');
 const { cubMap, quantity } = require('./model');
 const { prepareAction, operate } = require('./actions');
 const { getGiantBookEntries } = require('./book');
@@ -69,6 +69,8 @@ let shedCheckPending = true;
 let shedNotifyRevision = 0;
 const PATROL_SLICE_MS = 5000;
 const SCENE_REENTRY_MS = 20_000;
+/** 闪耀礼包（牧场背包道具，开箱得闪耀幼崽/动物）。 */
+const SHINY_GIFT_PACK_ID = 300001;
 // 好友状态数据超过这个时间就认为需要重新核对，避免用陈旧状态决定要不要进门。
 const FRIEND_STATUS_FRESH_MS = 10_000;
 // 进不去的好友半小时后才重试。
@@ -541,6 +543,20 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                 const panel = await decor.getRanchDecorPanel(raw);
                 for (const entry of panel.placed.filter((row: any) => row.pendingGifts > 0)) {
                     await act('ranch_decor_gift', 'claimDecorReward', { slot: entry.slot });
+                }
+            });
+
+            await phase('open-shiny-gift', async () => {
+                if (!enabled('ranch_open_shiny_gift')) return;
+                // 闪耀礼包在牧场背包（scene 2），不能读农场背包；逐堆走既有 useItem 链路开箱。
+                const bag = await loadBag();
+                const gifts = (bag.physical_items || []).filter((row: any) =>
+                    Number(quantity(row.id)) === SHINY_GIFT_PACK_ID && !row.is_locked && Number(quantity(row.count)) > 0);
+                for (const gift of gifts) {
+                    await act('ranch_open_shiny_gift', 'useItem', {
+                        uid: quantity(gift.uid),
+                        count: Number(quantity(gift.count)),
+                    });
                 }
             });
 

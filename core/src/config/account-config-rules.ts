@@ -38,8 +38,12 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         friend_help: true,
         friend_bad: true,
         friend_help_protect_dog_ignore_exp_limit: true,
+        friend_close_help_harvest: true,
+        friend_close_help_plant: true,
         task: true,
         fertilizer_gift: false,
+        // 每日自动打开同气连枝礼包（101351）：当天开过就不再翻背包，跨日再开。
+        open_companion_gift: true,
         fertilizer_buy_organic: false,
         fertilizer_buy_normal: false,
         mystery_shop_auto_buy: false,

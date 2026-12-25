@@ -94,7 +94,8 @@ message ShareRewardActorView {
 }
 
 message ShareRewardShareReq {
-
+    int64 item_uid = 1;
+    int64 item_id = 2;
 }
 
 message ShareRewardShareRsp {
@@ -192,6 +193,6 @@ message AutumnOperateRequest {
     ShareRewardGetLogsReq share_reward_get_logs = 155;
     ShareRewardResolveArkReq share_reward_resolve = 156;
     ShareRewardClaimDailyReq share_reward_claim_daily = 157;
-    WishDoReq wish_do = 1850;
-    WishGetHistoryReq wish_get_history = 1858;
+    WishDoReq wish_do = 231;
+    WishGetHistoryReq wish_get_history = 232;
 }

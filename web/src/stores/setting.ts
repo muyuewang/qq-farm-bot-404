@@ -117,6 +117,7 @@ export interface AutomationConfig {
   ranch_lab_auto?: boolean
   ranch_decor_place?: boolean
   ranch_decor_gift?: boolean
+  ranch_open_shiny_gift?: boolean
   // 罐头的使用时机，四种取值见 utils/ranch.ts 的 RANCH_FEED_STAGES。
   ranch_feed_normal_stage?: RanchFeedStage
   ranch_feed_organic_stage?: RanchFeedStage
@@ -130,6 +131,9 @@ export interface AutomationConfig {
   friend_bad?: boolean
   friend_golden_bug?: boolean
   friend_help_exp_limit?: boolean
+  friend_close_help_harvest?: boolean
+  friend_close_help_plant?: boolean
+  open_companion_gift?: boolean
   golden_bug_clear?: boolean
   skip_own_weed_bug?: boolean
   skip_auto_social_cleanup?: boolean

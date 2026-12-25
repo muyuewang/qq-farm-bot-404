@@ -223,17 +223,53 @@ message AllLandsReply {
 }
 
 // --- 收获 ---
+// 2026-12-25 新版客户端（1.18.3.29）新增 host_type / reason / mode：
+// mode = 1 自己收获、2 偷取、3 密友帮收。帮收与偷取共用 Harvest，仅 mode 不同。
+enum HarvestMode {
+    HARVEST_MODE_UNKNOWN = 0;
+    HARVEST_MODE_SELF = 1;
+    HARVEST_MODE_STEAL = 2;
+    HARVEST_MODE_HELP = 3;
+}
+
+// 进入农场来源，写进 Harvest/Plant 的 reason 字段。
+enum VisitSource {
+    VISIT_SOURCE_UNKNOWN = 0;
+    VISIT_SOURCE_BUBBLE = 1;
+    VISIT_SOURCE_FRIEND = 2;
+    VISIT_SOURCE_INTERACT = 3;
+    VISIT_SOURCE_QQGROUP = 4;
+    VISIT_SOURCE_ARK = 5;
+}
+
 message HarvestRequest {
     repeated int64 land_ids = 1;    // 要收获的土地ID列表
     int64 host_gid = 2;            // 农场主GID
     bool is_all = 3;               // 是否全部收获
+    int32 host_type = 4;           // 0 真实玩家 / 1 BOT / 3 HUMANOID
+    int32 reason = 5;              // VisitSource
+    int32 mode = 6;                // HarvestMode
 }
 
 message HarvestReply {
     repeated LandInfo land = 1;
-    // repeated Item items = 2;     // corepb.Item
-    // repeated Item lost_items = 3;
+    repeated corepb.Item items = 2;
+    repeated corepb.Item lost_items = 3;
     repeated OperationLimit operation_limits = 4;
+    map<int64, string> warnings = 5;
+    repeated corepb.Item extra_items = 6;
+    repeated LandOpDrop land_op_drops = 7;
+    int32 mode = 9;                // HarvestMode；>0 时据此确认本次是帮收还是偷取
+}
+
+// 密友帮收/帮种资格查询：只在非自己的真实玩家农场调用。
+message CheckCanHelpRequest {
+    int64 host_gid = 1;
+}
+
+message CheckCanHelpReply {
+    bool can_help_plant = 1;
+    bool can_help_harvest = 2;
 }
 
 // --- 浇水 ---
@@ -297,6 +333,12 @@ message InsecticideReply {
 }
 
 // --- 播种 ---
+enum PlantMode {
+    PLANT_MODE_UNKNOWN = 0;
+    PLANT_MODE_SELF = 1;
+    PLANT_MODE_HELP = 2;   // 密友帮种
+}
+
 message PlantItem {
     int64 seed_id = 1;              // 种子ID
     repeated int64 land_ids = 2;    // 要种植的土地ID列表
@@ -306,11 +348,16 @@ message PlantItem {
 message PlantRequest {
     map<int64, int64> land_and_seed = 1;   // land_id -> seed_id (旧版)
     repeated PlantItem items = 2;          // 新版: 按种子分组种植
+    int32 mode = 3;                        // PlantMode
+    int64 host_gid = 4;                    // 帮种时的农场主 GID
+    int32 reason = 5;                      // VisitSource
 }
 
 message PlantReply {
     repeated LandInfo land = 1;
     repeated OperationLimit operation_limits = 2;
+    repeated LandOpDrop land_op_drops = 3;
+    int32 mode = 4;                        // PlantMode
 }
 
 // --- 移除植物 ---

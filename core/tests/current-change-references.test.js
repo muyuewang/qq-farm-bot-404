@@ -323,6 +323,24 @@ const CHANGED_PATHS = [
   'core/src/services/weather-activity.ts',
   'web/public/activity-assets/winter-wish/',
   'web/src/views/activity-center/',
+  // 2026-12-25：雪乡围炉祈愿/分享礼包修复、密友 4 级帮收帮种、日常自动开礼包、智能催熟批量提交
+  'core/src/proto/closefriendpb.proto',
+  'core/src/proto/plantpb.proto',
+  'core/src/services/close-friend.ts',
+  'core/src/services/friend/api.ts',
+  'core/src/services/friend/scheduler.ts',
+  'core/src/services/friend/visit-plan.ts',
+  'core/src/services/friend/visit-strategy.ts',
+  'core/src/services/farm/api.ts',
+  'core/src/services/farm/fertilizer.ts',
+  'core/src/services/farm/planting.ts',
+  'core/src/services/farm/ripening.ts',
+  'core/src/services/warehouse.ts',
+  'web/src/components/friends/FriendsFriendList.vue',
+  'web/src/components/settings/AutomationSettingsTab.vue',
+  'web/src/utils/runtime-log.ts',
+  'web/src/views/Friends.vue',
+  'web/src/views/activity-center/WinterWishPage.vue',
 ];
 
 test('本次改动路径清单非空且无重复', () => {

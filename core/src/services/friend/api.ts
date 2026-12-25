@@ -277,6 +277,63 @@ export async function stealHarvest(friendGid: number, landIds: number[]): Promis
     }
 }
 
+/**
+ * 密友帮收 / 帮种资格确认（进入好友农场后调用）。
+ * 服务端按密友关系等级与对方隐私设置决定 can_help_harvest / can_help_plant。
+ */
+export async function checkCanHelp(friendGid: number): Promise<{ canHelpPlant: boolean; canHelpHarvest: boolean }> {
+    const body: Uint8Array = types.CheckCanHelpRequest.encode(types.CheckCanHelpRequest.create({
+        host_gid: toLong(friendGid),
+    })).finish();
+    const { body: replyBody } = await sendMsgAsync('gamepb.plantpb.PlantService', 'CheckCanHelp', body);
+    const reply: any = types.CheckCanHelpReply.decode(replyBody);
+    return {
+        canHelpPlant: !!reply.can_help_plant,
+        canHelpHarvest: !!reply.can_help_harvest,
+    };
+}
+
+/** 密友帮收：与偷取共用 Harvest，仅 mode = HARVEST_MODE_HELP(3)、host_type = REAL(0)、reason = FRIEND(2)。 */
+export async function helpHarvest(friendGid: number, landIds: number[]): Promise<any> {
+    const ids = [...new Set<number>((Array.isArray(landIds) ? landIds : [])
+        .map((id: any) => toNum(id))
+        .filter((id: number) => id > 0))];
+    if (ids.length === 0) return { land: [], mode: 0 };
+    const body: Uint8Array = types.HarvestRequest.encode(types.HarvestRequest.create({
+        land_ids: ids.map((id: number) => toLong(id)),
+        host_gid: toLong(friendGid),
+        is_all: false,
+        host_type: 0,
+        reason: 2,
+        mode: 3,
+    })).finish();
+    const { body: replyBody } = await sendMsgAsync('gamepb.plantpb.PlantService', 'Harvest', body);
+    const reply: any = types.HarvestReply.decode(replyBody);
+    schedulerRef().updateOperationLimits(reply.operation_limits);
+    return reply;
+}
+
+/** 密友帮种：消耗自己背包种子，mode = PLANT_MODE_HELP(2)、host_gid = 好友、reason = FRIEND(2)。 */
+export async function helpPlant(friendGid: number, seedId: number, landIds: number[]): Promise<any> {
+    const ids = [...new Set<number>((Array.isArray(landIds) ? landIds : [])
+        .map((id: any) => toNum(id))
+        .filter((id: number) => id > 0))];
+    if (ids.length === 0 || !(Number(seedId) > 0)) return { land: [], mode: 0 };
+    const body: Uint8Array = types.PlantRequest.encode(types.PlantRequest.create({
+        items: [{
+            seed_id: toLong(seedId),
+            land_ids: ids.map((id: number) => toLong(id)),
+        }],
+        mode: 2,
+        host_gid: toLong(friendGid),
+        reason: 2,
+    })).finish();
+    const { body: replyBody } = await sendMsgAsync('gamepb.plantpb.PlantService', 'Plant', body);
+    const reply: any = types.PlantReply.decode(replyBody);
+    schedulerRef().updateOperationLimits(reply.operation_limits);
+    return reply;
+}
+
 export async function putPlantItems(friendGid: number, landIds: number[], RequestType: any, ReplyType: any, method: string, propagateErrors: boolean = false): Promise<number> {
     const result = await putPlantItemsDetailed(friendGid, landIds, RequestType, ReplyType, method, propagateErrors);
     if (result.failed.length > 0 && !result.limitReached) {

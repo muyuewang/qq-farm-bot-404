@@ -353,6 +353,8 @@ async function handleOp(friendId: string, type: string, e: Event) {
     weed: '除草',
     bug: '除虫',
     bad: '捣乱',
+    helpHarvest: '帮收',
+    helpPlant: '帮种',
   }
 
   if (type === 'bad') {
@@ -363,7 +365,10 @@ async function handleOp(friendId: string, type: string, e: Event) {
     })
   }
   else {
-    confirmAction(`确定对好友执行${opNames[type] || type}操作吗?`, async () => {
+    const confirmText = type === 'helpPlant'
+      ? '确定对该密友执行帮种吗？\n帮种会消耗自己背包里的种子。'
+      : `确定对好友执行${opNames[type] || type}操作吗?`
+    confirmAction(confirmText, async () => {
       const result = await friendStore.operate(currentAccountId.value!, friendId, type)
       if (result?.ok) {
         toast.success(result.message || `${opNames[type] || type}完成`)

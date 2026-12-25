@@ -18,6 +18,7 @@ const WISH_DO_OPERATE = 106;
 const EXCHANGE_SHOP_OPERATE = 1;
 const TICKET_ITEM_ID = 1056;
 const STARDUST_ITEM_ID = 1055;
+const TICKET_COST_PER_WISH = 10;
 
 let mutationTail: Promise<any> = Promise.resolve();
 
@@ -245,6 +246,14 @@ function normalizeShare(entry: any) {
         rewards: (row.rewards || []).map((reward: any) => itemDto(reward.id, reward.count)),
     }));
     const scoreItem = itemDto(summary.score_item_id, 0);
+    const itemLinks = (entry?.share_reward?.item_links || []).map((row: any) => ({
+        itemId: s(row.item_id),
+        itemUid: s(row.item_uid),
+        claimedCount: Number(s(row.claimed_count)),
+        claimLimit: Number(s(row.claim_limit)),
+    }));
+    const availableLinkCount = itemLinks.filter((row: any) =>
+        (!row.claimLimit || row.claimedCount < row.claimLimit) && row.itemUid && row.itemUid !== '0').length;
     return {
         activityId: SHARE_ACTIVITY_ID,
         title: text(entry?.activity?.name) || '雪乡围炉-有福同享',
@@ -258,16 +267,12 @@ function normalizeShare(entry: any) {
         poolClaimLimit: Number(s(summary.my_pool?.claim_limit)),
         firstShareAwarded: Boolean(summary.daily?.first_share_awarded),
         dailyRewardClaimed: Boolean(summary.daily?.daily_reward_claimed),
-        canShare: active && !summary.daily?.first_share_awarded,
+        canShare: active && availableLinkCount > 0,
         canResolve: active && claimedCount < claimLimit,
         canClaimMilestones: milestones.some((row: any) => row.state === 2),
         milestones,
-        itemLinks: (entry?.share_reward?.item_links || []).map((row: any) => ({
-            itemId: s(row.item_id),
-            itemUid: s(row.item_uid),
-            claimedCount: Number(s(row.claimed_count)),
-            claimLimit: Number(s(row.claim_limit)),
-        })),
+        itemLinks,
+        availableLinkCount,
         logs: [],
     };
 }
@@ -324,9 +329,9 @@ async function getWinterWishActivity() {
     const active = (!startTime || now >= startTime) && (!endTime || now <= endTime);
     const wish: any = normalizeWish(wishEntry, balances, pool);
     wish.actions = {
-        canDraw: active && (wish.dailyLimit <= 0 || wish.dailyWishCount < wish.dailyLimit),
-        canDrawTen: active && wish.ticketBalance >= 10 && (wish.dailyLimit <= 0 || wish.dailyRemaining == null || wish.dailyRemaining >= 10),
-        drawReason: !active ? '活动未开放或已结束' : (wish.dailyLimit > 0 && wish.dailyWishCount >= wish.dailyLimit ? '今日祈愿次数已达上限' : (wish.ticketBalance <= 0 ? '祈愿券不足' : '')),
+        canDraw: active && wish.ticketBalance >= TICKET_COST_PER_WISH && (wish.dailyLimit <= 0 || wish.dailyWishCount < wish.dailyLimit),
+        canDrawTen: active && wish.ticketBalance >= TICKET_COST_PER_WISH * 10 && (wish.dailyLimit <= 0 || wish.dailyRemaining == null || wish.dailyRemaining >= 10),
+        drawReason: !active ? '活动未开放或已结束' : (wish.dailyLimit > 0 && wish.dailyWishCount >= wish.dailyLimit ? '今日祈愿次数已达上限' : (wish.ticketBalance < TICKET_COST_PER_WISH ? `祈愿券不足（单抽需 ${TICKET_COST_PER_WISH} 张）` : '')),
     };
     const shop = normalizeShop(shopEntry, balances);
     const share = normalizeShare(shareEntry);
@@ -361,8 +366,9 @@ async function drawWinterWish(countInput: any) {
         if (before.wish.dailyLimit > 0 && before.wish.dailyWishCount + count > before.wish.dailyLimit) {
             fail('WISH_DAILY_LIMIT', '今日祈愿次数不足');
         }
-        if (before.wish.ticketBalance < count) {
-            fail('WISH_TICKET_NOT_ENOUGH', '祈愿券不足，无法完成祈愿');
+        const ticketCost = count * TICKET_COST_PER_WISH;
+        if (before.wish.ticketBalance < ticketCost) {
+            fail('WISH_TICKET_NOT_ENOUGH', `祈愿券不足：${count} 次祈愿需要 ${ticketCost} 张祈愿券`);
         }
         const request = types.AutumnOperateRequest.create({
             activity_id: WISH_ACTIVITY_ID,

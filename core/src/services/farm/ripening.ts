@@ -1,6 +1,6 @@
 import type { AutomationConfig, FertilizerMode } from '../../types/config';
 
-const { getAllLands, fertilizeBatch, fertilizeOrganicLoop } = require('./api');
+const { getAllLands, fertilizeBatch } = require('./api');
 const {
     filterLandIdsByTypes,
     getFastMatureLands,
@@ -60,16 +60,10 @@ export async function runRipeningFertilizer(
     }
     if (targets.length === 0) return 0;
 
-    let count: number;
-    if (mode === 'smart') {
-        count = await fertilizeOrganicLoop(targets, propagateErrors);
-    }
-    else {
-        // 批量施肥一次发完，用回包 land 里出现的 id 计数，比按目标数猜测更准确。
-        const reply = await fertilizeBatch(targets, normal ? 1011 : 1012);
-        const updated = new Set<number>((Array.isArray(reply?.land) ? reply.land : []).map(land => toNum(land?.id)));
-        count = targets.filter(landId => updated.has(landId)).length;
-    }
+    // 催熟统一一次批量提交，缩短作物成熟到收获之间的窗口，避免成熟后等待循环施肥被偷。
+    const reply = await fertilizeBatch(targets, normal ? 1011 : 1012);
+    const updated = new Set<number>((Array.isArray(reply?.land) ? reply.land : []).map(land => toNum(land?.id)));
+    const count = targets.filter(landId => updated.has(landId)).length;
     if (count > 0) {
         recordOperation('fertilize', count);
         log('施肥', `临熟催熟：${normal ? '普通化肥' : '有机化肥'}已施 ${count} 次`, {

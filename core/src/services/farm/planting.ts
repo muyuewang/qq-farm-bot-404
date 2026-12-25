@@ -1294,6 +1294,7 @@ const fertilizerService = new (require('./fertilizer').FertilizerService)({
     getAutomation,
     getAllLands,
     fertilize: (...args: any[]) => require('./api').fertilize(...args),
+    fertilizeBatchAuto: (...args: any[]) => require('./api').fertilizeBatchAuto(...args),
     fertilizeOrganicLoop: (...args: any[]) => require('./api').fertilizeOrganicLoop(...args),
     fertilizeOne: (...args: any[]) => require('./api').fertilizeOne(...args),
     isRipeningOnlyMode,

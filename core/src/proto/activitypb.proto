@@ -885,8 +885,8 @@ message ActivityOperateReply {
     YshfCatalog yshf_catalog = 197;
     YshfShareReply yshf_share = 198;
     YshfCommissionReply yshf_commission = 199;
-    WishDoRsp wish_do = 1852;
-    WishGetHistoryRsp wish_get_history = 1860;
+    WishDoRsp wish_do = 231;
+    WishGetHistoryRsp wish_get_history = 232;
 }
 
 message ExchangeShopResult {

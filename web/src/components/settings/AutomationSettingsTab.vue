@@ -22,6 +22,8 @@ interface AutomationSettings {
     friend_bad: boolean
     friend_golden_bug: boolean
     friend_help_exp_limit: boolean
+    friend_close_help_harvest: boolean
+    friend_close_help_plant: boolean
     star_passport_claim: boolean
     star_solar_claim: boolean
     star_record_claim: boolean
@@ -52,6 +54,7 @@ interface AutomationSettings {
     pet_diary_battle: boolean
     golden_bug_clear: boolean
     fertilizer_gift: boolean
+    open_companion_gift: boolean
     fertilizer_buy_organic: boolean
     fertilizer_buy_normal: boolean
     mall_coupon_gift_buy: boolean
@@ -208,6 +211,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
         <BaseSwitch v-model="settings.automation.farm_illustrated" label="自动领取图鉴奖励（普通/超变）" />
         <BaseSwitch v-model="settings.automation.land_upgrade" label="自动升级土地" />
         <BaseSwitch v-model="settings.automation.fertilizer_gift" label="自动填充化肥" />
+        <BaseSwitch v-model="settings.automation.open_companion_gift" label="自动打开同气连枝礼包" />
         <section v-if="isWithinActivityWindowMs(MILK_TEA_ACTIVITY_WINDOW, nowMs)" class="space-y-3">
           <h3 class="text-sm font-medium">
             奶茶热销中
@@ -508,6 +512,8 @@ watch(() => props.currentAccountId, loadQixiFriends)
         <BaseSwitch v-model="settings.automation.friend_auto_accept" label="自动通过好友申请" />
         <BaseSwitch v-model="settings.automation.friend_golden_bug" label="自动放黄金虫" />
         <BaseSwitch v-model="settings.automation.friend_help_exp_limit" label="经验满只帮护主犬" />
+        <BaseSwitch v-model="settings.automation.friend_close_help_harvest" label="密友4级自动帮收" />
+        <BaseSwitch v-model="settings.automation.friend_close_help_plant" label="密友4级自动帮种" />
       </div>
 
       <div v-if="settings.automation.friend && settings.automation.friend_golden_bug" class="grid grid-cols-1 gap-3 rounded bg-amber-50 p-3 text-sm md:grid-cols-2 dark:bg-amber-900/20">

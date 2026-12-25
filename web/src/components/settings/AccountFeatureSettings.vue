@@ -669,6 +669,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
                 <div class="grid gap-3 sm:grid-cols-2">
                   <BaseSwitch v-model="automation.automation.land_upgrade" label="升级土地" />
                   <BaseSwitch v-model="automation.automation.fertilizer_gift" label="填充化肥" />
+                  <BaseSwitch v-model="automation.automation.open_companion_gift" label="自动打开同气连枝礼包" />
                   <BaseSwitch v-model="automation.automation.fertilizer_buy_organic" label="购买有机肥" />
                   <BaseSwitch v-model="automation.automation.fertilizer_buy_normal" label="购买无机肥" />
                 </div>
@@ -739,6 +740,8 @@ watch(() => props.currentAccountId, loadQixiFriends)
                   <BaseSwitch v-model="automation.automation.friend_bad" label="好友捣乱" />
                   <BaseSwitch v-model="automation.automation.friend_golden_bug" label="放黄金虫" />
                   <BaseSwitch v-model="automation.automation.friend_help_exp_limit" label="经验满只帮护主犬" />
+                  <BaseSwitch v-model="automation.automation.friend_close_help_harvest" label="密友4级自动帮收" />
+                  <BaseSwitch v-model="automation.automation.friend_close_help_plant" label="密友4级自动帮种（用背包种子）" />
                 </div>
               </section>
 

@@ -9,7 +9,7 @@ const ROOT = path.resolve(__dirname, '..');
 test('雪乡围炉祈愿协议与配置齐备', async () => {
     await loadProto();
     assert.ok(types.ActivityOperateReply.fields.wish_do, 'ActivityOperateReply 缺少 wish_do 字段');
-    assert.equal(types.ActivityOperateReply.fields.wish_do.id, 1852);
+    assert.equal(types.ActivityOperateReply.fields.wish_do.id, 231);
     const encoded = types.ActivityOperateReply.encode({
         activity_id: 2026122201,
         operate_type: 106,

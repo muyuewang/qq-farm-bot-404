@@ -61,6 +61,8 @@ export const RANCH_AUTOMATION_DEFAULTS = {
     ranch_decor_place: false,
     // 领取闪耀动物掉落礼包只收下已掉落的奖励，默认开启。
     ranch_decor_gift: true,
+    // 每日自动打开背包里的闪耀礼包（300001）：当天开过就不再翻背包，跨日再开。
+    ranch_open_shiny_gift: true,
     // 好友牧场是独立总开关：只负责门控下面五个好友动作，不随单个动作的开关变化。
     // 默认关闭；旧配置里已有好友动作开启时由迁移函数补齐为开启。
     ranch_friend_enabled: false,
@@ -113,6 +115,7 @@ export const RANCH_OWN_ACTION_KEYS = [
     'ranch_lab_auto',
     'ranch_decor_place',
     'ranch_decor_gift',
+    'ranch_open_shiny_gift',
 ] as const;
 
 /** 受「每日奖励」总开关门控的动作。 */

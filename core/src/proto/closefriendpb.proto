@@ -61,19 +61,26 @@ message CloseFriendStats {
 //   f2 = 关系类型（3 = 兄弟）、f7 = 亲密度（100）、f10 = 关系等级（1）、f12 = 对方等级
 //   f11 的四个子字段与截图四个数字完全一致
 // f6 / f8 在两条样本里都是 1 / 400，无法从界面反推，保留原义待确认。
+// 最新客户端（1.18.3.29）新增：对方是否关闭密友帮收 / 帮种。
+message CloseFriendPrivilegeSetting {
+    bool disable_help_plant = 1;    // true = 不允许密友帮种
+    bool disable_help_harvest = 2;  // true = 不允许密友帮收
+}
+
 message CloseFriend {
     int64 gid = 1;
     int64 relation_type = 2;    // 3 = 兄弟
     string name = 3;
     string avatar_url = 4;
-    int64 status = 6;           // 抓包恒为 1，界面无对应项
-    int64 intimacy = 7;         // 亲密度（界面 ♡100）
-    int64 intimacy_next = 8;    // 抓包恒为 400，疑似下一级所需
-    int64 relation_level = 10;  // 关系等级（界面「兄弟 1级」）
+    string remark = 5;          // 称谓 / 备注（新版客户端移至 f5）
+    int64 relation_level = 6;   // 关系等级（界面「兄弟 2 级」）；4 级解锁帮收帮种
+    int64 intimacy = 7;         // 亲密度（界面 ♡540）
+    int64 intimacy_next = 8;    // 距下一级还需的亲密度（540 + 330 = 870 升 3 级）
+    int64 claimed_level = 10;   // 已领取升级奖励的等级（旧版 f10；新版客户端改为 bool reward_claimable）
     CloseFriendStats stats = 11;
     int64 level = 12;           // 对方玩家等级
     repeated gamepb.avatarframepb.AvatarFrame equip_avatar_frames = 13;
-    string remark = 15;         // 称谓 / 备注（SetCloseFriendRemark 写入，抓包为空串）
+    CloseFriendPrivilegeSetting privilege_setting = 15; // 新版客户端 f15（旧版此处是空 remark）
 }
 
 message GetCloseFriendsRequest {
@@ -246,6 +253,17 @@ message SetCloseFriendRemarkRequest {
 }
 
 message SetCloseFriendRemarkReply {}
+
+// 设置是否允许该密友帮收 / 帮种（只编码显式传入的布尔字段）。
+message SetCloseFriendPrivilegeSettingRequest {
+    int64 gid = 1;
+    bool disable_help_plant = 2;
+    bool disable_help_harvest = 3;
+}
+
+message SetCloseFriendPrivilegeSettingReply {
+    CloseFriendPrivilegeSetting setting = 1;
+}
 
 message MarkCloseFriendApplicationsViewedRequest {
     repeated int64 gids = 1 [packed = true];

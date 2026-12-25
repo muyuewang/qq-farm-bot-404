@@ -1498,6 +1498,7 @@ export const RANCH_AUTOMATION_SWITCHES: ReadonlyArray<{ key: string, label: stri
   { key: 'ranch_lab_auto', label: '自动培育闪耀幼崽', desc: '在动物培育所按本周培育方案自动研究，消耗对应松果或点券并占用当周次数', group: 'own' },
   { key: 'ranch_decor_place', label: '自动放置闪耀动物装扮', desc: '有空装扮位时按品阶从高到低自动放置背包中的闪耀成体', group: 'own' },
   { key: 'ranch_decor_gift', label: '自动领取闪耀动物礼包', desc: '自动领取已放置闪耀动物掉落的闪耀礼包', group: 'own' },
+  { key: 'ranch_open_shiny_gift', label: '自动打开闪耀礼包', desc: '自动使用牧场背包里的闪耀礼包，开出闪耀幼崽/动物', group: 'own' },
   // 20 级升到 21 级时服务端下发 state=3 的一级棚，必须单独发激活请求。
   // 激活本身免费，但会改动账号状态，所以和补栏、升级一样默认关闭。
   { key: 'ranch_activate_shed', label: '自动解锁一级棚', desc: '牧场 21 级后服务端下发的一级棚需要单独解锁，解锁免费但会改动账号状态', group: 'own' },
@@ -1549,6 +1550,8 @@ export const RANCH_AUTOMATION_DEFAULTS = {
   ranch_lab_auto: false,
   ranch_decor_place: false,
   ranch_decor_gift: true,
+  // 每日自动打开背包里的闪耀礼包（300001），与后端默认值一致。
+  ranch_open_shiny_gift: true,
   // 解锁一级棚免费，但仍会改动账号状态，按保守默认关闭；上游默认开启。
   ranch_activate_shed: false,
   // 好友牧场独立总开关，只门控好友动作；旧配置中已有好友动作开启时由后端/前端迁移为开启。

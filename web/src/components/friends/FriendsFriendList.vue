@@ -2,7 +2,7 @@
 import FarmScene from '@/components/FarmScene.vue'
 import InteractionItemsPanel from '@/components/InteractionItemsPanel.vue'
 
-type FriendActionType = 'steal' | 'water' | 'weed' | 'bug' | 'bad'
+type FriendActionType = 'steal' | 'water' | 'weed' | 'bug' | 'bad' | 'helpHarvest' | 'helpPlant'
 
 const props = defineProps<{
   friends: any[]
@@ -42,6 +42,33 @@ const currentPage = defineModel<number>('currentPage', { required: true })
 function goToPage(page: number) {
   currentPage.value = Math.max(1, Math.min(page, props.totalPages))
 }
+
+function getCloseFriendLevel(friend: any) {
+  const level = Number(friend?.closeFriendLevel ?? friend?.closeFriend?.relationLevel ?? 0)
+  if (!Number.isFinite(level) || level <= 0)
+    return 0
+  return Math.trunc(level)
+}
+
+function closeFriendTitle(friend: any) {
+  const level = getCloseFriendLevel(friend)
+  const relation = String(friend?.closeFriendTypeName || '').trim()
+  const remark = String(friend?.closeFriendRemark || '').trim()
+  return `密友${relation ? `（${remark || relation}）` : ''} ${level} 级`
+}
+
+function closeFriendHelpDisabled(friend: any, kind: 'helpHarvest' | 'helpPlant') {
+  const setting = friend?.closeFriendPrivilegeSetting || friend?.closeFriend?.privilegeSetting
+  if (kind === 'helpHarvest')
+    return setting?.disableHelpHarvest === true || friend?.closeFriendCanHelpHarvest === false
+  return setting?.disableHelpPlant === true || friend?.closeFriendCanHelpPlant === false
+}
+
+function closeFriendHelpDisabledTitle(friend: any, kind: 'helpHarvest' | 'helpPlant') {
+  return closeFriendHelpDisabled(friend, kind)
+    ? `对方已关闭${kind === 'helpHarvest' ? '帮收' : '帮种'}权限`
+    : ''
+}
 </script>
 
 <template>
@@ -79,6 +106,13 @@ function goToPage(page: number) {
               class="rounded bg-gray-100 px-1.5 py-0.5 text-gray-500 dark:bg-gray-700 dark:text-gray-300"
             >
               Lv.{{ getFriendLevel(friend) }}
+            </span>
+            <span
+              v-if="getCloseFriendLevel(friend) > 0"
+              class="rounded bg-violet-50 px-1.5 py-0.5 font-medium text-violet-600 dark:bg-violet-900/20 dark:text-violet-300"
+              :title="closeFriendTitle(friend)"
+            >
+              密友 Lv.{{ getCloseFriendLevel(friend) }}
             </span>
             <span
               v-if="getFriendGold(friend) > 0"
@@ -134,6 +168,24 @@ function goToPage(page: number) {
         >
           除虫
         </button>
+        <template v-if="getCloseFriendLevel(friend) >= 4">
+          <button
+            class="rounded bg-teal-100 px-3 py-2 text-sm text-teal-700 transition hover:bg-teal-200 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-teal-900/30 dark:text-teal-300 dark:hover:bg-teal-900/50"
+            :disabled="closeFriendHelpDisabled(friend, 'helpHarvest')"
+            :title="closeFriendHelpDisabledTitle(friend, 'helpHarvest') || '帮密友收获成熟作物'"
+            @click="emit('operate', friend.gid, 'helpHarvest', $event)"
+          >
+            帮收
+          </button>
+          <button
+            class="rounded bg-lime-100 px-3 py-2 text-sm text-lime-700 transition hover:bg-lime-200 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-lime-900/30 dark:text-lime-300 dark:hover:bg-lime-900/50"
+            :disabled="closeFriendHelpDisabled(friend, 'helpPlant')"
+            :title="closeFriendHelpDisabledTitle(friend, 'helpPlant') || '帮密友空地播种（消耗自己背包种子）'"
+            @click="emit('operate', friend.gid, 'helpPlant', $event)"
+          >
+            帮种
+          </button>
+        </template>
         <button
           class="rounded bg-red-100 px-3 py-2 text-sm text-red-700 transition hover:bg-red-200"
           @click="emit('operate', friend.gid, 'bad', $event)"

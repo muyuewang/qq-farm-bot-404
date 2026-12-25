@@ -99,14 +99,30 @@ const drawDisabledReason = computed(() => {
   if (!data.value.active) return '活动未开放或已结束'
   if (!wish.value) return '祈愿数据不可用'
   if (wish.value.dailyLimit > 0 && wish.value.dailyWishCount >= wish.value.dailyLimit) return '今日祈愿次数已达上限'
-  if (wish.value.ticketBalance <= 0) return '祈愿券不足（商城或分享可获得）'
+  if (wish.value.ticketBalance < 10) return '祈愿券不足（单抽需 10 张）'
   return ''
 })
 
 const drawTenDisabledReason = computed(() => {
-  if (drawDisabledReason.value) return drawDisabledReason.value
-  if (wish.value.ticketBalance < 10) return '祈愿券不足 10 张'
+  if (!data.value) return '活动数据未加载'
+  if (!data.value.active) return '活动未开放或已结束'
+  if (!wish.value) return '祈愿数据不可用'
+  if (wish.value.dailyLimit > 0 && wish.value.dailyWishCount >= wish.value.dailyLimit) return '今日祈愿次数已达上限'
+  if (wish.value.ticketBalance < 100) return '祈愿券不足（十连需 100 张）'
   if (wish.value.dailyLimit > 0 && Number(wish.value.dailyRemaining ?? 0) < 10) return '今日剩余祈愿次数不足 10 次'
+  return ''
+})
+
+const availableShareGifts = computed(() => (share.value?.itemLinks || []).filter((row: any) => {
+  const limit = Number(row.claimLimit || 0)
+  return (!limit || Number(row.claimedCount || 0) < limit) && row.itemUid && String(row.itemUid) !== '0'
+}))
+
+const shareDisabledReason = computed(() => {
+  if (!data.value) return '活动数据未加载'
+  if (!data.value.active) return '活动未开放或已结束'
+  if (!share.value) return '分享数据不可用'
+  if (!availableShareGifts.value.length) return '暂无可分享的有福同享礼包，每购买 50 张祈愿券可获得 1 个'
   return ''
 })
 
@@ -417,7 +433,7 @@ watch(currentAccountId, () => {
                     @click="drawWish(1)"
                   >
                     <span class="wish-action__label">祈愿 1 次</span>
-                    <span class="wish-action__sub">消耗祈愿券 ×1</span>
+                    <span class="wish-action__sub">消耗祈愿券 ×10</span>
                   </button>
                   <button
                     type="button"
@@ -427,13 +443,13 @@ watch(currentAccountId, () => {
                     @click="drawWish(10)"
                   >
                     <span class="wish-action__label">祈愿 10 次</span>
-                    <span class="wish-action__sub">必得一次特殊祈愿</span>
+                    <span class="wish-action__sub">消耗祈愿券 ×100</span>
                   </button>
                 </div>
                 <p v-if="pending.draw" class="wish-pending">正在进行祈愿，请稍候…</p>
                 <p v-else-if="drawDisabledReason" class="wish-reason">{{ drawDisabledReason }}</p>
                 <p v-else class="wish-rule-tip">
-                  每次祈愿消耗 1 张祈愿券；每累计祈愿 10 次额外赠送 1 次特殊祈愿。未使用的祈愿券活动结束后保留，可下期继续使用。
+                  单抽消耗 10 张祈愿券，十连消耗 100 张祈愿券；每累计祈愿 10 次额外赠送 1 次特殊祈愿。未使用的祈愿券活动结束后保留，可下期继续使用。
                 </p>
               </div>
             </section>
@@ -588,16 +604,17 @@ watch(currentAccountId, () => {
                 </div>
               </div>
               <p class="wish-rule-tip">
-                分享有福同享礼包给好友，好友点击领取后，分享者获得 1 点福气值，好友获得 1 张祈愿券。单个礼包最多被 5 位好友领取，每人每日最多领取 3 次其他玩家的礼包。
+                每购买 50 张祈愿券可获得 1 个有福同享礼包。分享给好友领取后，分享者获得 1 点福气值，好友随机获得 1～3 张祈愿券。单个礼包最多被 5 位好友领取，每人每日最多领取 3 次其他玩家的礼包。
               </p>
               <div class="wish-actions">
                 <button
                   type="button"
                   class="wish-btn is-secondary"
-                  :disabled="!data?.active || pending['share:share']"
+                  :disabled="!!shareDisabledReason || pending['share:share']"
+                  :title="shareDisabledReason"
                   @click="operateShare('share')"
                 >
-                  {{ pending['share:share'] ? '生成中…' : share?.canShare ? '分享有福同享礼包' : '生成分享码' }}
+                  {{ pending['share:share'] ? '生成中…' : '分享有福同享礼包' }}
                 </button>
                 <button
                   type="button"
@@ -609,6 +626,7 @@ watch(currentAccountId, () => {
                   领取福气值奖励
                 </button>
               </div>
+              <p v-if="shareDisabledReason" class="wish-reason">{{ shareDisabledReason }}</p>
               <div v-if="shareCode" class="share-code-box">
                 <div class="share-code-box__label">
                   <span>我的分享码</span>

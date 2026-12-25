@@ -166,6 +166,12 @@ function relationLevelOf(raw: any, relationType: number): number {
 function mapFriend(raw: any): any {
     const relationType = num(raw.relation_type);
     const stats = raw.stats || {};
+    const relationLevel = relationLevelOf(raw, relationType);
+    const privilege = raw.privilege_setting || {};
+    const privilegeSetting = {
+        disableHelpPlant: !!privilege.disable_help_plant,
+        disableHelpHarvest: !!privilege.disable_help_harvest,
+    };
     return {
         gid: String(num(raw.gid) || ''),
         name: String(raw.name || ''),
@@ -173,9 +179,9 @@ function mapFriend(raw: any): any {
         level: num(raw.level),
         relationType,
         relationTypeName: relationName(relationType),
-        relationLevel: relationLevelOf(raw, relationType),
+        relationLevel,
         intimacy: num(raw.intimacy),
-        /** 抓包恒为 400，疑似下一级所需亲密度，界面无对应项。 */
+        /** 距下一级还需的亲密度，界面无对应项。 */
         intimacyNext: num(raw.intimacy_next),
         remark: String(raw.remark || ''),
         stats: {
@@ -185,6 +191,10 @@ function mapFriend(raw: any): any {
             itemInteractions: num(stats.item_interactions),
         },
         avatarFrames: avatarFrames(raw.equip_avatar_frames),
+        /** 新版客户端 f15：对方是否关闭密友帮收 / 帮种 */
+        privilegeSetting,
+        canHelpHarvest: relationLevel >= 4 && !privilegeSetting.disableHelpHarvest,
+        canHelpPlant: relationLevel >= 4 && !privilegeSetting.disableHelpPlant,
     };
 }
 
@@ -368,6 +378,70 @@ function setCloseFriendRemark(gidInput: unknown, remarkInput: unknown): Promise<
 }
 
 /**
+ * 设置是否允许指定密友帮收 / 帮种。
+ * 只把显式传入的布尔字段写进请求，未传的一项保持服务端原值。
+ */
+function setPrivilegeSetting(
+    gidInput: unknown,
+    options: { disableHelpPlant?: boolean; disableHelpHarvest?: boolean } = {},
+): Promise<any> {
+    return serializeMutation(async () => {
+        const gid = toGidLong(gidInput);
+        const payload: Record<string, any> = { gid };
+        if (typeof options.disableHelpPlant === 'boolean') {
+            payload.disable_help_plant = options.disableHelpPlant;
+        }
+        if (typeof options.disableHelpHarvest === 'boolean') {
+            payload.disable_help_harvest = options.disableHelpHarvest;
+        }
+        if (payload.disable_help_plant === undefined && payload.disable_help_harvest === undefined) {
+            throw new Error('至少需要指定禁用帮种或禁用帮收其中一项');
+        }
+        const result = await callWithPayload(
+            'SetCloseFriendPrivilegeSetting',
+            'SetCloseFriendPrivilegeSettingRequest',
+            'SetCloseFriendPrivilegeSettingReply',
+            payload,
+        );
+        const setting = result?.reply?.setting || {};
+        overviewCache = null;
+        return {
+            ok: true,
+            gid: String(gid),
+            setting: {
+                disableHelpPlant: !!setting.disable_help_plant,
+                disableHelpHarvest: !!setting.disable_help_harvest,
+            },
+            hex: result.hex,
+        };
+    });
+}
+
+/**
+ * 自动帮收 / 帮种的巡访清单：只返回关系等级 >= 4、且对方未关闭对应权限的密友。
+ * 返回值供好友巡访计划使用，真正能不能帮仍以进入农场后的 CheckCanHelp 为准。
+ */
+async function fetchHelpableCloseFriends(): Promise<Map<number, { gid: number; name: string; level: number; harvest: boolean; plant: boolean }>> {
+    const data = await fetchFriends();
+    const result = new Map<number, { gid: number; name: string; level: number; harvest: boolean; plant: boolean }>();
+    for (const friend of data.friends || []) {
+        const gid = num(friend.gid);
+        if (gid <= 0 || num(friend.relationLevel) < 4) continue;
+        const harvest = !friend.privilegeSetting?.disableHelpHarvest;
+        const plant = !friend.privilegeSetting?.disableHelpPlant;
+        if (!harvest && !plant) continue;
+        result.set(gid, {
+            gid,
+            name: String(friend.name || ''),
+            level: num(friend.relationLevel),
+            harvest,
+            plant,
+        });
+    }
+    return result;
+}
+
+/**
  * 领取互动记录里的密友奖励（亲密度等级提升奖励）。
  *
  * 抓包两例明文：`08f5effbc704 1000 1801`（gid 1224669173）、`08f9d6ffc504 1000 1801`（gid 1220537209）
@@ -462,10 +536,39 @@ async function fetchWeeklyIntimacy(targetGid: unknown = 0, itemId: unknown = 0):
     };
 }
 
+let closeFriendsListCache: any[] | null = null;
+let closeFriendsListCacheAt: number = 0;
+const CLOSE_FRIENDS_LIST_CACHE_TTL_MS = 60 * 1000;
+
 async function fetchFriends(): Promise<any> {
     const { reply, hex } = await call('GetCloseFriends', 'GetCloseFriendsRequest', 'GetCloseFriendsReply');
     const list = (reply.friends || []).map(mapFriend);
+    closeFriendsListCache = list;
+    closeFriendsListCacheAt = Date.now();
     return { count: list.length, friends: list, page: num(reply.page), total: num(reply.total), rawHex: hex };
+}
+
+/** 同步取最近一次密友列表（供好友列表直接附加密友等级/帮收帮种权限，不额外发请求）。 */
+function getCachedCloseFriendMap(): Map<number, any> {
+    const map = new Map<number, any>();
+    for (const friend of closeFriendsListCache || []) {
+        const gid = num(friend.gid);
+        if (gid > 0) map.set(gid, friend);
+    }
+    return map;
+}
+
+async function ensureCloseFriendViewMap(force: boolean = false): Promise<Map<number, any>> {
+    const now = Date.now();
+    if (!force && closeFriendsListCache && now - closeFriendsListCacheAt < CLOSE_FRIENDS_LIST_CACHE_TTL_MS) {
+        return getCachedCloseFriendMap();
+    }
+    try {
+        await fetchFriends();
+    } catch {
+        // 读密友失败不影响好友列表本身，沿用已有缓存
+    }
+    return getCachedCloseFriendMap();
 }
 
 async function fetchApplications(): Promise<any> {
@@ -578,6 +681,8 @@ async function getCloseFriendOverview(options: { force?: boolean } = {}): Promis
 function resetCloseFriendCache(): void {
     overviewCache = null;
     overviewInFlight = null;
+    closeFriendsListCache = null;
+    closeFriendsListCacheAt = 0;
 }
 
 networkEvents.on('disconnected', resetCloseFriendCache);
@@ -591,6 +696,8 @@ module.exports = {
     describeWire,
     fetchWeeklyIntimacy,
     fetchFriends,
+    getCachedCloseFriendMap,
+    ensureCloseFriendViewMap,
     fetchApplications,
     fetchCandidates,
     fetchInteractions,
@@ -600,6 +707,8 @@ module.exports = {
     rejectCloseFriend,
     dissolveCloseFriend,
     setCloseFriendRemark,
+    setPrivilegeSetting,
+    fetchHelpableCloseFriends,
     claimCloseFriendReward,
     markInteractionsViewed,
     markApplicationsViewed,
