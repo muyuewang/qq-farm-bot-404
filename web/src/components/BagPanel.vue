@@ -268,7 +268,10 @@ async function handleConfirm() {
         await loadBag()
       }
       else {
-        toastStore.error(`${locked ? '锁定' : '解锁'}失败: ${res.error || '未知错误'}`)
+        const reason = String(res.error || '未知错误')
+        // 写操作需要排进自动化互斥队列；排队超过预算时后端只回裸的 API Timeout，换成用户能采取行动的说法。
+        const friendly = /^(?:API|Request) Timeout$/i.test(reason) ? '后台自动化任务正在执行，请稍后重试' : reason
+        toastStore.error(`${locked ? '锁定' : '解锁'}失败: ${friendly}`)
       }
     }
     else if (action === 'use' && item) {
@@ -560,10 +563,11 @@ useIntervalFn(loadBag, 60000)
               {{ lockMode ? '退出锁定' : '锁定管理' }}
             </BaseButton>
             <template v-if="lockMode">
-              <BaseButton size="sm" variant="secondary" @click="selectAllLockable(true)">
+              <!-- 参数是物品当前的锁定状态：false 才对应「未锁」，true 对应「已锁」。 -->
+              <BaseButton size="sm" variant="secondary" title="选中当前分类下所有未锁定的物品，用于批量锁定" @click="selectAllLockable(false)">
                 全选未锁
               </BaseButton>
-              <BaseButton size="sm" variant="secondary" @click="selectAllLockable(false)">
+              <BaseButton size="sm" variant="secondary" title="选中当前分类下所有已锁定的物品，用于批量解锁" @click="selectAllLockable(true)">
                 全选已锁
               </BaseButton>
               <BaseButton size="sm" variant="primary" :disabled="selectedLockCount === 0" @click="handleLockClick(true)">
