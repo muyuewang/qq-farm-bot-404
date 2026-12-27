@@ -43,7 +43,7 @@ const KNOWN_FRIEND_GIDS_DIR: string = getDataFile('known_friend_gids');
 const YISHU_SHARE_KEYS_DIR: string = getDataFile('yishu_share_keys');
 
 const PUSHOO_CHANNELS: Set<string> = new Set([
-    'webhook', 'qmsg', 'serverchan', 'pushplus', 'pushplushxtrip',
+    'smtp', 'webhook', 'qmsg', 'serverchan', 'pushplus', 'pushplushxtrip',
     'dingtalk', 'wecom', 'bark', 'gocqhttp', 'onebot', 'atri',
     'pushdeer', 'igot', 'telegram', 'feishu', 'ifttt', 'wecombot',
     'discord', 'wxpusher', 'meow',
@@ -61,6 +61,13 @@ const DEFAULT_OFFLINE_REMINDER: OfflineReminder = {
     title: '账号下线提醒',
     msg: '账号下线',
     offlineDeleteSec: 0,
+    smtpHost: '',
+    smtpPort: 465,
+    smtpUser: '',
+    smtpPass: '',
+    senderName: '',
+    recipientEmail: '',
+    emailContent: '',
 };
 
 const DEFAULT_LOGIN_SETTINGS: LoginSettings = {

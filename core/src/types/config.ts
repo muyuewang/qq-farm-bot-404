@@ -220,6 +220,13 @@ export interface OfflineReminder {
   title: string;
   msg: string;
   offlineDeleteSec: number;
+  smtpHost: string;
+  smtpPort: number;
+  smtpUser: string;
+  smtpPass: string;
+  senderName: string;
+  recipientEmail: string;
+  emailContent: string;
 }
 
 export interface UIConfig {
