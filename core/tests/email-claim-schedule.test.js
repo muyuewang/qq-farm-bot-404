@@ -57,7 +57,7 @@ test('邮箱时间保存拒绝非法输入，且不影响同次提交中的其�
     const previousFallback = shared.accountFallbackConfig;
     const previousDefault = shared.globalConfig.defaultAccountConfig;
     try {
-        const baseline = shared.cloneAccountConfig(previousFallback);
+        const baseline = structuredClone(previousFallback);
         for (const invalid of [-1, 24, 10.5, '10.5', '10abc', '1e1', '', ' ', null, undefined, true, [], {}, Infinity, Number.NaN]) {
             const payload = { emailClaimHour: invalid, automation: { sell: !baseline.automation.sell } };
             assert.throws(() => accountConfig.applyConfigSnapshot(payload, { persist: false, accountId: '' }), error => error.code === 'INVALID_CONFIG');
