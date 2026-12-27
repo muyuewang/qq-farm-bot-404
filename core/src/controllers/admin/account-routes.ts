@@ -403,19 +403,30 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             const endpoint = String(cfg.endpoint || '').trim();
             const token = String(cfg.token || '').trim();
             const secret = String(cfg.secret || '').trim();
+            const smtpHost = String(cfg.smtpHost || '').trim();
+            const smtpPort = Number.parseInt(cfg.smtpPort, 10) || 465;
+            const smtpUser = String(cfg.smtpUser || '').trim();
+            const smtpPass = String(cfg.smtpPass || '').trim();
+            const senderName = String(cfg.senderName || '').trim();
+            const recipientEmail = String(cfg.recipientEmail || '').trim();
+            const emailContent = String(cfg.emailContent || '').trim();
             const titleBase = String(cfg.title || '账号下线提醒').trim();
-            const msgBase = String(cfg.msg || '账号下线').trim();
+            const msgBase = (channel === 'smtp' && emailContent)
+                ? emailContent
+                : String(cfg.msg || '账号下线').trim();
 
             if (!channel) {
                 return res.status(400).json({ ok: false, error: '推送渠道不能为空' });
             }
-            if (channel === 'webhook' && !endpoint) {
+            if (channel === 'smtp') {
+                if (!smtpHost || !smtpUser || !smtpPass || !recipientEmail) {
+                    return res.status(400).json({ ok: false, error: 'SMTP 邮件需要填写服务器地址、邮箱账号、授权码和收件人邮箱' });
+                }
+            } else if (channel === 'webhook' && !endpoint) {
                 return res.status(400).json({ ok: false, error: 'Webhook 渠道需要填写接口地址' });
-            }
-            if (channel === 'dingtalk' && !endpoint && !token) {
+            } else if (channel === 'dingtalk' && !endpoint && !token) {
                 return res.status(400).json({ ok: false, error: '钉钉渠道需要填写 Webhook 地址' });
-            }
-            if (channel !== 'webhook' && channel !== 'dingtalk' && !token) {
+            } else if (channel !== 'webhook' && channel !== 'dingtalk' && !token) {
                 return res.status(400).json({ ok: false, error: '当前推送渠道需要填写 Token' });
             }
 
@@ -428,6 +439,12 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                 endpoint,
                 token,
                 secret,
+                smtpHost,
+                smtpPort,
+                smtpUser,
+                smtpPass,
+                senderName,
+                recipientEmail,
                 title: `${titleBase}（测试）`,
                 content: `${msgBase}\n\n这是一条下线提醒测试消息。\n时间: ${ts}`,
             });

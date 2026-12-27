@@ -22,7 +22,19 @@ function createReloginReminderService(options: ReloginReminderOptions) {
         return sec === 0 ? Infinity : sec * 1000;
     }
 
-    function resolvePushChannel(): { ok: true; channel: string; endpoint: string; token: string; secret: string } | { ok: false; reason: string } {
+    function resolvePushChannel(): {
+        ok: true;
+        channel: string;
+        endpoint: string;
+        token: string;
+        secret: string;
+        smtpHost: string;
+        smtpPort: number;
+        smtpUser: string;
+        smtpPass: string;
+        senderName: string;
+        recipientEmail: string;
+    } | { ok: false; reason: string } {
         const cfg = store.getOfflineReminder ? store.getOfflineReminder() : null;
         if (!cfg) return { ok: false, reason: '未找到下线提醒配置' };
 
@@ -30,11 +42,25 @@ function createReloginReminderService(options: ReloginReminderOptions) {
         const endpoint = String(cfg.endpoint || '').trim();
         const token = String(cfg.token || '').trim();
         const secret = String(cfg.secret || '').trim();
+        const smtpHost = String(cfg.smtpHost || '').trim();
+        const smtpPort = Number.parseInt(cfg.smtpPort, 10) || 465;
+        const smtpUser = String(cfg.smtpUser || '').trim();
+        const smtpPass = String(cfg.smtpPass || '').trim();
+        const senderName = String(cfg.senderName || '').trim();
+        const recipientEmail = String(cfg.recipientEmail || '').trim();
         if (!channel) return { ok: false, reason: '下线提醒配置不完整' };
-        if (channel === 'webhook' && !endpoint) return { ok: false, reason: 'Webhook 渠道未设置接口地址' };
-        if (channel === 'dingtalk' && !endpoint && !token) return { ok: false, reason: '钉钉渠道未设置 Webhook 地址' };
-        if (channel !== 'webhook' && channel !== 'dingtalk' && !token) return { ok: false, reason: '下线提醒渠道未设置 Token' };
-        return { ok: true, channel, endpoint, token, secret };
+        if (channel === 'smtp') {
+            if (!smtpHost || !smtpUser || !smtpPass || !recipientEmail) {
+                return { ok: false, reason: 'SMTP 邮件配置不完整' };
+            }
+        } else if (channel === 'webhook' && !endpoint) {
+            return { ok: false, reason: 'Webhook 渠道未设置接口地址' };
+        } else if (channel === 'dingtalk' && !endpoint && !token) {
+            return { ok: false, reason: '钉钉渠道未设置 Webhook 地址' };
+        } else if (channel !== 'webhook' && channel !== 'dingtalk' && !token) {
+            return { ok: false, reason: '下线提醒渠道未设置 Token' };
+        }
+        return { ok: true, channel, endpoint, token, secret, smtpHost, smtpPort, smtpUser, smtpPass, senderName, recipientEmail };
     }
 
     async function sendConfiguredPush(payload: { title?: string; content?: string; accountId?: string; accountName?: string; logLabel?: string } = {}): Promise<void> {
@@ -59,6 +85,12 @@ function createReloginReminderService(options: ReloginReminderOptions) {
                 endpoint: channelCfg.endpoint,
                 token: channelCfg.token,
                 secret: channelCfg.secret,
+                smtpHost: channelCfg.smtpHost,
+                smtpPort: channelCfg.smtpPort,
+                smtpUser: channelCfg.smtpUser,
+                smtpPass: channelCfg.smtpPass,
+                senderName: channelCfg.senderName,
+                recipientEmail: channelCfg.recipientEmail,
                 title,
                 content,
             });
@@ -85,8 +117,11 @@ function createReloginReminderService(options: ReloginReminderOptions) {
                 return;
             }
 
-            const baseTitle = String(cfg.title || '').trim();
-            const content = String(cfg.msg || '').trim();
+            const baseTitle = String(cfg.title || '账号下线提醒').trim();
+            const channel = String(cfg.channel || '').trim().toLowerCase();
+            const content = (channel === 'smtp' && String(cfg.emailContent || '').trim())
+                ? String(cfg.emailContent).trim()
+                : String(cfg.msg || '账号下线').trim();
             if (!baseTitle || !content) {
                 log('错误', '下线提醒配置不完整');
                 return;

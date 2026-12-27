@@ -53,6 +53,28 @@ function normalizeOfflineReminder(input: unknown): OfflineReminder {
     const reloginUrlMode = ['none', 'qq_link', 'qr_link'].includes(rawReloginUrlMode)
         ? rawReloginUrlMode
         : DEFAULT_OFFLINE_REMINDER.reloginUrlMode;
+    const smtpHost = (src.smtpHost !== undefined && src.smtpHost !== null)
+        ? String(src.smtpHost).trim()
+        : DEFAULT_OFFLINE_REMINDER.smtpHost;
+    let smtpPort = Number.parseInt(src.smtpPort, 10);
+    if (!Number.isFinite(smtpPort) || smtpPort <= 0 || smtpPort > 65535) {
+        smtpPort = DEFAULT_OFFLINE_REMINDER.smtpPort;
+    }
+    const smtpUser = (src.smtpUser !== undefined && src.smtpUser !== null)
+        ? String(src.smtpUser).trim()
+        : DEFAULT_OFFLINE_REMINDER.smtpUser;
+    const smtpPass = (src.smtpPass !== undefined && src.smtpPass !== null)
+        ? String(src.smtpPass).trim()
+        : DEFAULT_OFFLINE_REMINDER.smtpPass;
+    const senderName = (src.senderName !== undefined && src.senderName !== null)
+        ? String(src.senderName).trim()
+        : DEFAULT_OFFLINE_REMINDER.senderName;
+    const recipientEmail = (src.recipientEmail !== undefined && src.recipientEmail !== null)
+        ? String(src.recipientEmail).trim()
+        : DEFAULT_OFFLINE_REMINDER.recipientEmail;
+    const emailContent = (src.emailContent !== undefined && src.emailContent !== null)
+        ? String(src.emailContent).trim()
+        : DEFAULT_OFFLINE_REMINDER.emailContent;
     return {
         channel,
         endpoint,
@@ -62,6 +84,13 @@ function normalizeOfflineReminder(input: unknown): OfflineReminder {
         msg,
         reloginUrlMode,
         offlineDeleteSec,
+        smtpHost,
+        smtpPort,
+        smtpUser,
+        smtpPass,
+        senderName,
+        recipientEmail,
+        emailContent,
     };
 }
 
