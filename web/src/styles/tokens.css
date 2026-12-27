@@ -9,10 +9,14 @@
  */
 
 :root {
-  /* 品牌色由 main.ts / stores/app.ts 写入，这里只给兜底值 */
+  color-scheme: light;
+
+  /* 品牌色由 utils/theme.ts 写入，这里只给兜底值；需与 theme-presets.ts 的亮色晴空蓝一致 */
   --theme-primary: #2563eb;
   --theme-secondary: #0ea5e9;
   --theme-gradient: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
+  /* 强调色背景上的文字色；暗色晴空蓝主色较亮，需要深色文字 */
+  --on-primary: #ffffff;
   /* 兼容仍在用 --theme-bg / --theme-text 的弹窗组件，明暗都指向语义色 */
   --theme-bg: var(--surface-1);
   --theme-text: var(--text-1);
@@ -79,8 +83,9 @@
   --sidebar-w: 15rem;
   --content-max: 92.5rem;
 
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB',
-    'Microsoft YaHei', system-ui, sans-serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui,
+    sans-serif;
   --font-mono: 'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
 
   --input-bg: var(--surface-1);
@@ -113,6 +118,13 @@
 }
 
 .dark {
+  color-scheme: dark;
+  /* 首屏预置脚本只切换 .dark；JS 启动前先用默认晴空蓝暗色兜底值 */
+  --theme-primary: #7dd3fc;
+  --theme-secondary: #38bdf8;
+  --theme-gradient: linear-gradient(135deg, #7dd3fc 0%, #38bdf8 100%);
+  --on-primary: #0b0e13;
+
   --theme-bg: var(--surface-1);
   --theme-text: var(--text-1);
   --app-bg: color-mix(in oklab, var(--theme-primary) 5%, #0b0e13);
@@ -287,7 +299,10 @@ h4 {
   font-size: var(--text-meta);
   font-weight: 500;
   white-space: nowrap;
-  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
 }
 
 .segmented-item:hover {
@@ -297,14 +312,14 @@ h4 {
 
 .segmented-item[aria-pressed='true'],
 .segmented-item.is-active {
-  color: #fff;
+  color: var(--on-primary);
   background: var(--theme-primary);
   box-shadow: var(--shadow-1);
 }
 
 .dark .segmented-item[aria-pressed='true'],
 .dark .segmented-item.is-active {
-  color: #0b0e13;
+  color: var(--on-primary);
 }
 
 .segmented-count {
@@ -396,7 +411,7 @@ h4 {
 .btn-primary {
   background: var(--theme-primary);
   border-color: var(--theme-primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .btn-primary:hover {
