@@ -129,7 +129,11 @@ export interface ShopActionResult {
   error?: string
 }
 
-export interface LimitedMallReward {
+export type LimitedMallReward = MallReward
+export type LimitedMallGoods = MallGoods
+export type LimitedMallCatalog = MallCatalog
+
+export interface MallReward {
   id: number
   count: number
   name: string
@@ -137,12 +141,12 @@ export interface LimitedMallReward {
   rarity: number
 }
 
-export interface LimitedMallGoods {
+export interface MallGoods {
   id: number
   name: string
   type: number
-  rewards: LimitedMallReward[]
-  price: LimitedMallReward & { balance: number | null }
+  rewards: MallReward[]
+  price: MallReward & { balance: number | null }
   originalPrice: number | null
   isFree: boolean
   limit: { type: number, bought: number, max: number, remaining: number } | null
@@ -156,13 +160,13 @@ export interface LimitedMallGoods {
   purchasable: boolean
 }
 
-export interface LimitedMallCatalog {
+export interface MallCatalog {
   slotType: number
   subSlotType: number
   serverTime: number
   refreshCountdown: number
-  currencies: Array<LimitedMallReward & { balanceKnown: boolean }>
-  goods: LimitedMallGoods[]
+  currencies: Array<MallReward & { balanceKnown: boolean }>
+  goods: MallGoods[]
 }
 
 export const GOLD_ITEM_ID = 1001
@@ -398,7 +402,9 @@ export const useShopStore = defineStore('shop', () => {
   const rare = ref<RareShop | null>(null)
   const rareAccountId = ref('')
 
-  const limitedMall = ref<LimitedMallCatalog | null>(null)
+  const gameMall = ref<MallCatalog | null>(null)
+  const gameMallAccountId = ref('')
+  const limitedMall = ref<MallCatalog | null>(null)
   const limitedMallAccountId = ref('')
 
   const loading = ref(false)
@@ -407,6 +413,8 @@ export const useShopStore = defineStore('shop', () => {
   const rareLoading = ref(false)
   const rareRefreshing = ref(false)
   const rarePurchasingIndex = ref<number | null>(null)
+  const gameMallLoading = ref(false)
+  const gameMallPurchasingId = ref<number | null>(null)
   const limitedMallLoading = ref(false)
   const limitedMallPurchasingId = ref<number | null>(null)
 
@@ -414,6 +422,7 @@ export const useShopStore = defineStore('shop', () => {
   const propsError = ref('')
   const mysteryError = ref('')
   const rareError = ref('')
+  const gameMallError = ref('')
   const limitedMallError = ref('')
 
   /** 后端商店读取失败时回退的本地备选列表：价格与限购均不可信 */
@@ -431,6 +440,7 @@ export const useShopStore = defineStore('shop', () => {
   let propsRequestId = 0
   let mysteryRequestId = 0
   let rareRequestId = 0
+  let gameMallRequestId = 0
   let limitedMallRequestId = 0
 
   function clearShopData() {
@@ -441,6 +451,8 @@ export const useShopStore = defineStore('shop', () => {
     mysteryOfferAccountId.value = ''
     rare.value = null
     rareAccountId.value = ''
+    gameMall.value = null
+    gameMallAccountId.value = ''
     limitedMall.value = null
     limitedMallAccountId.value = ''
     loading.value = false
@@ -449,12 +461,15 @@ export const useShopStore = defineStore('shop', () => {
     rareLoading.value = false
     rareRefreshing.value = false
     rarePurchasingIndex.value = null
+    gameMallLoading.value = false
+    gameMallPurchasingId.value = null
     limitedMallLoading.value = false
     limitedMallPurchasingId.value = null
     error.value = ''
     propsError.value = ''
     mysteryError.value = ''
     rareError.value = ''
+    gameMallError.value = ''
     limitedMallError.value = ''
   }
 
@@ -744,6 +759,86 @@ export const useShopStore = defineStore('shop', () => {
     }
   }
 
+  async function fetchGameMall(accountId: string) {
+    const requestedId = String(accountId || '').trim()
+    if (!requestedId)
+      return
+    const requestId = ++gameMallRequestId
+    gameMallLoading.value = true
+    gameMallError.value = ''
+    if (gameMallAccountId.value && gameMallAccountId.value !== requestedId)
+      gameMall.value = null
+    gameMallAccountId.value = requestedId
+    try {
+      const { data } = await api.get('/api/game-mall', {
+        headers: { 'x-account-id': requestedId },
+        params: { slotType: 1, subSlotType: 1 },
+        skipErrorToast: true,
+      } as any)
+      if (requestId !== gameMallRequestId || !isCurrentAccount(requestedId))
+        return
+      if (data?.ok) {
+        gameMall.value = mapLimitedMallCatalog(data.data)
+      }
+      else {
+        gameMall.value = null
+        gameMallError.value = String(data?.error || data?.errorMessage || '获取游戏商城失败')
+      }
+    }
+    catch (err: any) {
+      if (requestId === gameMallRequestId && isCurrentAccount(requestedId)) {
+        gameMall.value = null
+        gameMallError.value = requestError(err, '获取游戏商城失败')
+      }
+    }
+    finally {
+      if (requestId === gameMallRequestId)
+        gameMallLoading.value = false
+    }
+  }
+
+  async function purchaseGameMall(accountId: string, goods: MallGoods, count: number): Promise<ShopActionResult> {
+    if (gameMallPurchasingId.value !== null)
+      return { ok: false, error: '正在购买，请稍候' }
+    const requestedId = String(accountId || '').trim()
+    gameMallPurchasingId.value = goods.id
+    gameMallError.value = ''
+    try {
+      const { data } = await api.post('/api/game-mall/purchase', {
+        goodsId: goods.id,
+        count,
+        slotType: 1,
+        expectedPrice: {
+          id: goods.price.id,
+          count: goods.price.count,
+          rewards: goods.rewards.map(item => ({ id: item.id, count: item.count })),
+        },
+      }, {
+        headers: { 'x-account-id': requestedId },
+        skipErrorToast: true,
+      } as any)
+      const result = normalizeResult(data, '购买游戏商城商品失败')
+      if (result.ok && isCurrentAccount(requestedId)) {
+        if (result.data?.catalog)
+          gameMall.value = mapLimitedMallCatalog(result.data.catalog)
+        else
+          await fetchGameMall(requestedId)
+      }
+      else if (!result.ok) {
+        gameMallError.value = result.error || '购买游戏商城商品失败'
+      }
+      return result
+    }
+    catch (err: any) {
+      const message = requestError(err, '购买游戏商城商品失败')
+      gameMallError.value = message
+      return { ok: false, error: message }
+    }
+    finally {
+      gameMallPurchasingId.value = null
+    }
+  }
+
   async function fetchLimitedMall(accountId: string) {
     const requestedId = String(accountId || '').trim()
     if (!requestedId)
@@ -841,6 +936,8 @@ export const useShopStore = defineStore('shop', () => {
     mysteryOfferAccountId,
     rare,
     rareAccountId,
+    gameMall,
+    gameMallAccountId,
     limitedMall,
     limitedMallAccountId,
     loading,
@@ -849,12 +946,15 @@ export const useShopStore = defineStore('shop', () => {
     rareLoading,
     rareRefreshing,
     rarePurchasingIndex,
+    gameMallLoading,
+    gameMallPurchasingId,
     limitedMallLoading,
     limitedMallPurchasingId,
     error,
     propsError,
     mysteryError,
     rareError,
+    gameMallError,
     limitedMallError,
     seedsFromLocalConfig,
     currencyBalance,
@@ -863,6 +963,7 @@ export const useShopStore = defineStore('shop', () => {
     fetchPropsShop,
     fetchMysteryShop,
     fetchRareShop,
+    fetchGameMall,
     fetchLimitedMall,
     refreshAll,
     refreshRareShop,
@@ -870,6 +971,7 @@ export const useShopStore = defineStore('shop', () => {
     purchasePropsGoods,
     purchaseMysteryOffer,
     purchaseRareShop,
+    purchaseGameMall,
     purchaseLimitedMall,
   }
 })

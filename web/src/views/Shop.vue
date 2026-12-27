@@ -10,6 +10,7 @@ import RanchMarketPanel from '@/components/ranch/RanchMarketPanel.vue'
 import RanchSceneHost from '@/components/ranch/RanchSceneHost.vue'
 import RanchShopPanel from '@/components/ranch/RanchShopPanel.vue'
 import DecorationGoodsCard from '@/components/shop/DecorationGoodsCard.vue'
+import GameMallPanel from '@/components/shop/GameMallPanel.vue'
 import LimitedMallPanel from '@/components/shop/LimitedMallPanel.vue'
 import MysteryGoodsCard from '@/components/shop/MysteryGoodsCard.vue'
 import PurchaseQuantityModal from '@/components/shop/PurchaseQuantityModal.vue'
@@ -48,23 +49,26 @@ const {
   propsGoods,
   mysteryOffer,
   rare,
+  gameMall,
   limitedMall,
   loading,
   propsLoading,
   mysteryLoading,
   rareLoading,
+  gameMallLoading,
   limitedMallLoading,
   error,
   propsError,
   mysteryError,
   rareError,
+  gameMallError,
   limitedMallError,
   seedsFromLocalConfig,
 } = storeToRefs(shopStore)
 
-const tab = ref<'seed' | 'decoration' | 'mystery' | 'rare' | 'skin' | 'petDecor' | 'limited'>('seed')
+const tab = ref<'mall' | 'seed' | 'decoration' | 'mystery' | 'rare' | 'skin' | 'petDecor' | 'limited'>('mall')
 const ascending = ref(true)
-const SHOP_TABS = new Set(['seed', 'decoration', 'mystery', 'rare', 'skin', 'petDecor', 'limited'])
+const SHOP_TABS = new Set(['mall', 'seed', 'decoration', 'mystery', 'rare', 'skin', 'petDecor', 'limited'])
 const mysteryAutoBuyEnabled = ref(false)
 // 钻石走 pay 服务单独查询，节流 30s，避免每次进店或切场景都打一次充值接口。
 const diamondBalance = ref<number | null>(null)
@@ -129,8 +133,10 @@ const headerCoupon = computed(() => pickCurrencyBalance(shopStore.currencyBalanc
 const headerDiamond = computed(() => pickCurrencyBalance(shopStore.currencyBalance(DIAMOND_ITEM_ID), diamondBalance.value))
 const headerGoldBean = computed(() => shopStore.currencyBalance(GOLD_BEAN_ITEM_ID))
 const isAnyLoading = computed(() => loading.value || propsLoading.value || mysteryLoading.value || rareLoading.value
-  || limitedMallLoading.value || skinShop.decorLoading || skinShop.petLoading)
+  || gameMallLoading.value || limitedMallLoading.value || skinShop.decorLoading || skinShop.petLoading)
 const activeIsEmpty = computed(() => {
+  if (tab.value === 'mall')
+    return !gameMall.value?.goods.length
   if (tab.value === 'seed')
     return sortedSeeds.value.length === 0
   if (tab.value === 'decoration')
@@ -146,6 +152,8 @@ const activeIsEmpty = computed(() => {
   return !mysteryOffer.value
 })
 const activeError = computed(() => {
+  if (tab.value === 'mall')
+    return gameMallError.value
   if (tab.value === 'seed')
     return error.value
   if (tab.value === 'decoration')
@@ -162,6 +170,8 @@ const activeError = computed(() => {
 })
 const activeEmptyMessage = computed(() => {
   switch (tab.value) {
+    case 'mall':
+      return '暂无上架的游戏商城商品，请稍后刷新看看。'
     case 'seed':
       return '暂无种子商品，先刷新商城数据。'
     case 'decoration':
@@ -234,6 +244,7 @@ async function refreshAll() {
     shopStore.refreshAll(currentAccountId.value),
     refreshDiamond(),
     // 装扮与限时商店按需读取：切到对应 tab 时再拉，避免进商城就多发 RPC。
+    tab.value === 'mall' ? shopStore.fetchGameMall(currentAccountId.value) : Promise.resolve(null),
     tab.value === 'skin' ? skinShop.fetchDecor(currentAccountId.value, true) : Promise.resolve(null),
     tab.value === 'petDecor' ? skinShop.fetchPetDecor(currentAccountId.value, true) : Promise.resolve(null),
     tab.value === 'limited' ? shopStore.fetchLimitedMall(currentAccountId.value) : Promise.resolve(null),
@@ -245,6 +256,8 @@ watch(tab, (next) => {
   const id = String(currentAccountId.value || '')
   if (!id)
     return
+  if (next === 'mall' && !gameMall.value)
+    void shopStore.fetchGameMall(id)
   if (next === 'skin' && !skinShop.decor)
     void skinShop.fetchDecor(id)
   if (next === 'petDecor' && !skinShop.petDecor)
@@ -479,8 +492,12 @@ onMounted(() => {
         正在加载当前分区商品...
       </div>
 
-      <div v-else-if="activeError && activeIsEmpty && tab !== 'rare' && tab !== 'skin' && tab !== 'petDecor' && tab !== 'limited'" class="rounded-lg bg-red-50 p-8 text-center text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
+      <div v-else-if="activeError && activeIsEmpty && tab !== 'rare' && tab !== 'skin' && tab !== 'petDecor' && tab !== 'limited' && tab !== 'mall'" class="rounded-lg bg-red-50 p-8 text-center text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
         {{ activeError }}
+      </div>
+
+      <div v-else-if="tab === 'mall'" class="space-y-4">
+        <GameMallPanel />
       </div>
 
       <div v-else-if="tab === 'seed'" class="space-y-4">
