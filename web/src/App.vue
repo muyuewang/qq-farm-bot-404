@@ -1,21 +1,6 @@
 <script setup lang="ts">
-import type { ThemeKey } from '@/styles/theme-presets'
-import { onMounted } from 'vue'
 import { RouterView } from 'vue-router'
 import ToastContainer from '@/components/ToastContainer.vue'
-import { useAppStore } from '@/stores/app'
-import { isThemeKey } from '@/styles/theme-presets'
-
-const appStore = useAppStore()
-
-// 立即应用保存的主题（在组件挂载前）
-const savedTheme = localStorage.getItem('ui_theme')
-if (isThemeKey(savedTheme))
-  appStore.applyTheme(savedTheme as ThemeKey)
-
-onMounted(() => {
-  appStore.fetchTheme()
-})
 </script>
 
 <template>

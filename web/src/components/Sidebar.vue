@@ -1,14 +1,15 @@
 <script setup lang="ts">
+import type { MenuGroup } from '@/router/menu'
+import type { ThemeMode, ThemePresetKey } from '@/styles/theme-presets'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/api'
-
 import SidebarSceneSwitch from '@/components/SidebarSceneSwitch.vue'
 import UpdateModal from '@/components/UpdateModal.vue'
 import { MENU_GROUPS, menuRoutes } from '@/router/menu'
-import type { MenuGroup } from '@/router/menu'
 import { useAccountStore } from '@/stores/account'
 import { useAppStore } from '@/stores/app'
 import { SCENE_BRAND, useSceneStore } from '@/stores/scene'
@@ -16,6 +17,7 @@ import { useShopStore } from '@/stores/shop'
 import { useStatusStore } from '@/stores/status'
 import { useUpdateStore } from '@/stores/update'
 import { useUserStore } from '@/stores/user'
+import { THEME_MODE_OPTIONS } from '@/styles/theme-presets'
 
 const accountStore = useAccountStore()
 const statusStore = useStatusStore()
@@ -209,6 +211,14 @@ watch(
 const showThemePanel = ref(false)
 const logoutLoading = ref(false)
 
+function selectThemeMode(mode: ThemeMode) {
+  appStore.setThemeMode(mode)
+}
+
+function selectThemePreset(preset: ThemePresetKey) {
+  appStore.setThemePreset(preset)
+}
+
 /** 退出登录：先让后端吊销 token，再清本地凭证并回到登录页。 */
 async function handleLogout() {
   if (logoutLoading.value)
@@ -339,22 +349,45 @@ async function handleLogout() {
       <!-- 主题选择弹出面板 -->
       <div v-show="showThemePanel" class="theme-popover glass-panel">
         <div class="theme-popover-title">
-          主题
+          外观
         </div>
-        <div class="theme-grid">
+        <div class="theme-mode-list" role="group" aria-label="外观模式">
           <button
-            v-for="(t, key) in appStore.themes"
-            :key="key"
-            class="theme-swatch"
-            :class="{ 'is-active': appStore.currentTheme === key }"
-            :aria-pressed="appStore.currentTheme === key"
-            :title="t.name"
-            :style="{ background: t.gradient }"
-            @click="appStore.applyTheme(key as any); showThemePanel = false"
+            v-for="option in THEME_MODE_OPTIONS"
+            :key="option.value"
+            type="button"
+            class="theme-mode-option"
+            :class="{ 'is-active': appStore.themeMode === option.value }"
+            :aria-pressed="appStore.themeMode === option.value"
+            @click="selectThemeMode(option.value)"
           >
-            <span class="theme-swatch-name">{{ t.name }}</span>
-            <span v-if="appStore.currentTheme === key" class="i-carbon-checkmark theme-swatch-check" />
+            <span class="theme-mode-icon" :class="option.icon" aria-hidden="true" />
+            <span class="theme-mode-label">{{ option.label }}</span>
+            <span v-if="appStore.themeMode === option.value" class="theme-mode-check i-carbon-checkmark" />
           </button>
+        </div>
+        <div class="theme-popover-title theme-preset-title">
+          配色
+        </div>
+        <div class="theme-grid" role="group" aria-label="主题配色">
+          <button
+            v-for="swatch in appStore.themeSwatches"
+            :key="swatch.key"
+            type="button"
+            class="theme-swatch"
+            :class="{ 'is-active': appStore.themeKey === swatch.key }"
+            :aria-pressed="appStore.themeKey === swatch.key"
+            :title="swatch.name"
+            :style="{ background: swatch.gradient }"
+            @click="selectThemePreset(swatch.key)"
+          >
+            <span class="theme-swatch-name">{{ swatch.name }}</span>
+            <span v-if="appStore.themeKey === swatch.key" class="theme-swatch-check i-carbon-checkmark" />
+          </button>
+        </div>
+        <div class="theme-color-note">
+          <span class="theme-color-dot" aria-hidden="true" />
+          <span>{{ appStore.themePreset.name }} · {{ appStore.resolvedTheme === 'dark' ? '暗色' : '亮色' }}</span>
         </div>
       </div>
     </div>
@@ -378,7 +411,9 @@ async function handleLogout() {
   background: var(--surface-1);
   transform: translateX(-100%);
   visibility: hidden;
-  transition: transform 200ms ease, visibility 200ms ease;
+  transition:
+    transform 200ms ease,
+    visibility 200ms ease;
 }
 
 .app-sidebar.is-open {
@@ -467,7 +502,9 @@ async function handleLogout() {
   border-radius: var(--r-sm);
   color: var(--text-2);
   font-size: 0.9375rem;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
 .sidebar-link:hover {
@@ -621,7 +658,9 @@ async function handleLogout() {
   border-radius: var(--r-sm);
   color: var(--text-3);
   font-size: 1rem;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
 .sidebar-icon-button:hover,
@@ -640,6 +679,8 @@ async function handleLogout() {
   bottom: calc(100% - 0.25rem);
   left: 0.625rem;
   z-index: 60;
+  max-height: calc(var(--vv-height, 100vh) - 4.5rem);
+  overflow-y: auto;
   padding: 0.625rem;
 }
 
@@ -650,6 +691,57 @@ async function handleLogout() {
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.06em;
+}
+
+.theme-preset-title {
+  margin-top: 0.625rem;
+}
+
+.theme-mode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.theme-mode-option {
+  display: flex;
+  height: 2.25rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.625rem;
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.theme-mode-option:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.theme-mode-option.is-active {
+  background: color-mix(in srgb, var(--theme-primary) 12%, transparent);
+  color: var(--theme-primary);
+  font-weight: 600;
+}
+
+.theme-mode-icon {
+  flex: none;
+  font-size: 1rem;
+}
+
+.theme-mode-label {
+  flex: 1;
+  text-align: left;
+}
+
+.theme-mode-check {
+  flex: none;
+  font-size: 0.875rem;
 }
 
 .theme-grid {
@@ -665,8 +757,10 @@ async function handleLogout() {
   align-items: center;
   justify-content: center;
   border-radius: var(--r-sm);
-  color: #fff;
-  transition: transform 120ms ease, box-shadow 120ms ease;
+  color: var(--on-primary);
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
 }
 
 .theme-swatch:hover {
@@ -674,13 +768,14 @@ async function handleLogout() {
 }
 
 .theme-swatch.is-active {
-  box-shadow: 0 0 0 2px var(--surface-1), 0 0 0 4px var(--theme-primary);
+  box-shadow:
+    0 0 0 2px var(--surface-1),
+    0 0 0 4px var(--theme-primary);
 }
 
 .theme-swatch-name {
   font-size: 0.8125rem;
   font-weight: 600;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
 }
 
 .theme-swatch-check {
@@ -688,6 +783,25 @@ async function handleLogout() {
   top: 0.1875rem;
   right: 0.25rem;
   font-size: 0.75rem;
+}
+
+.theme-color-note {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.25rem 0;
+  border-top: 1px solid var(--surface-border);
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+
+.theme-color-dot {
+  height: 0.625rem;
+  width: 0.625rem;
+  flex: none;
+  border-radius: var(--r-pill);
+  background: var(--theme-gradient);
 }
 
 .custom-scrollbar::-webkit-scrollbar {

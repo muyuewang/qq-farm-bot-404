@@ -1,7 +1,6 @@
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
 import { useAppStore } from '@/stores/app'
-import { DEFAULT_THEME, isThemeKey, THEME_PRESETS } from '@/styles/theme-presets'
 import { useToastStore } from '@/stores/toast'
 import App from './App.vue'
 import router from './router'
@@ -15,17 +14,6 @@ const pinia = createPinia()
 
 app.use(pinia)
 app.use(router)
-
-// Apply theme immediately before app mounts
-const THEME_KEY = 'ui_theme'
-const savedTheme = localStorage.getItem(THEME_KEY)
-const theme = THEME_PRESETS[isThemeKey(savedTheme) ? savedTheme : DEFAULT_THEME]
-if (theme) {
-  document.documentElement.style.setProperty('--theme-primary', theme.primary)
-  document.documentElement.style.setProperty('--theme-secondary', theme.secondary)
-  document.documentElement.style.setProperty('--theme-gradient', theme.gradient)
-  document.documentElement.classList.toggle('dark', theme.isDark)
-}
 
 // Global Error Handling
 const toast = useToastStore()
@@ -55,8 +43,8 @@ window.onerror = (message, _source, _lineno, _colno, error) => {
   toast.error(`系统错误: ${message}`)
 }
 
-// Apply theme from localStorage immediately, then sync from server if authed
+// 主题只存储在浏览器本地，启动时挂载前统一应用，并注册 system 模式监听。
 const appStore = useAppStore()
-appStore.fetchTheme()
+appStore.initTheme()
 
 app.mount('#app')
