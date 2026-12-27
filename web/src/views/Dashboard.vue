@@ -199,6 +199,10 @@ const displayName = computed(() => {
 })
 
 const expRate = computed(() => {
+  const farmRate = status.value?.farmRate
+  if (farmRate?.available && Number.isFinite(Number(farmRate.expPerHour))) {
+    return `${Math.floor(Number(farmRate.expPerHour))}/小时`
+  }
   const gain = status.value?.sessionExpGained || 0
   const uptime = status.value?.uptime || 0
   if (!uptime)
@@ -212,12 +216,12 @@ const timeToLevel = computed(() => {
   const uptime = status.value?.uptime || 0
   const current = status.value?.levelProgress?.current || 0
   const needed = status.value?.levelProgress?.needed || 0
+  const farmRate = status.value?.farmRate
+  const ratePerHour = farmRate?.available && Number.isFinite(Number(farmRate.expPerHour))
+    ? Number(farmRate.expPerHour)
+    : (uptime > 0 ? gain / (uptime / 3600) : 0)
 
-  if (!needed || !uptime || gain <= 0)
-    return ''
-
-  const ratePerHour = gain / (uptime / 3600)
-  if (ratePerHour <= 0)
+  if (!needed || ratePerHour <= 0)
     return ''
 
   const expNeeded = Math.max(0, needed - current)

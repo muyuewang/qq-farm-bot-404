@@ -1343,9 +1343,11 @@ function syncStatus(force: boolean = false): void {
     fullStats.automation = auto;
     fullStats.preferredSeed = getPreferredSeed();
     fullStats.levelProgress = expProgress;
-    fullStats.levelForecast = require('../services/level-forecast').getLevelForecast(
+    const levelForecastService = require('../services/level-forecast');
+    fullStats.levelForecast = levelForecastService.getLevelForecast(
         userState, expProgress, fullStats, fullStats.automation, farmQuiet,
     );
+    fullStats.farmRate = levelForecastService.getTheoreticalFarmRate(userState);
     fullStats.configRevision = appliedConfigRevision;
     const hash = JSON.stringify(fullStats);
     const now = Date.now();
