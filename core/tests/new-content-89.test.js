@@ -144,12 +144,12 @@ test('新物品条目进入官方物品表', () => {
     assert.equal(gift.type, 11);
 });
 
-test('TSDK 双端独立构建不变，客户端版本随 1.18.3.29 保持对齐', () => {
+test('TSDK 双端独立构建不变，客户端版本随 1.19.0.2 保持对齐', () => {
     const runtimeSource = fs.readFileSync(path.join(ROOT, 'core/src/utils/tsdk-runtime.ts'), 'utf8');
-    assert.match(runtimeSource, /'v3\.9\.0\.1798110877'/);
+    assert.match(runtimeSource, /'v3\.9\.0\.1798376485'/);
     assert.match(runtimeSource, /'v3\.9\.0\.1798110183'/);
-    assert.equal(TSDK_VERSION, 'v3.9.0.1798110877');
-    assert.equal(TSDK_BUILDS.qq.version, 'v3.9.0.1798110877');
+    assert.equal(TSDK_VERSION, 'v3.9.0.1798376485');
+    assert.equal(TSDK_BUILDS.qq.version, 'v3.9.0.1798376485');
     assert.equal(TSDK_BUILDS.wx.version, 'v3.9.0.1798110183');
     assert.equal(TSDK_BUILDS.qq.sha256, TSDK_SHA256);
     assert.notEqual(TSDK_BUILDS.qq.sha256, TSDK_BUILDS.wx.sha256);
@@ -157,7 +157,8 @@ test('TSDK 双端独立构建不变，客户端版本随 1.18.3.29 保持对齐'
 
     for (const [relative, expected] of [
         ['core/src/utils/tsdk.wasm', TSDK_SHA256],
-        ['core/src/utils/tsdk-v3.9.0.1798110877.wasm', TSDK_SHA256],
+        ['core/src/utils/tsdk-v3.9.0.1798376485.wasm', TSDK_SHA256],
+        ['core/src/utils/tsdk-v3.9.0.1798110877.wasm', 'a7b1934b07b296304831e085470d7ee358a21b256d0331b727b15c468c025422'],
         ['core/src/utils/tsdk-v3.9.0.1797585980.wasm', 'f8c532f8a58ef6bd4db16de31d1713a5bdbc1df77bfe8f74465b392e6a61e0b3'],
         ['core/src/utils/tsdk-v3.9.0.1797539261.wasm', '788149d355a1e16252cc38e6f1cbad2af1a8b2ea56aa43288348d2138e66a60a'],
         ['core/src/utils/tsdk-wx.wasm', TSDK_BUILDS.wx.sha256],
@@ -169,6 +170,6 @@ test('TSDK 双端独立构建不变，客户端版本随 1.18.3.29 保持对齐'
     }
 
     const configSource = fs.readFileSync(path.join(ROOT, 'core/src/config/config.ts'), 'utf8');
-    assert.match(configSource, /DEFAULT_CLIENT_VERSION = '1\.18\.3\.29_20261223'/);
-    assert.match(configSource, /DEFAULT_WX_CLIENT_VERSION = '1\.18\.3\.29_20261223'/);
+    assert.match(configSource, /DEFAULT_CLIENT_VERSION = '1\.19\.0\.2_20261228'/);
+    assert.match(configSource, /DEFAULT_WX_CLIENT_VERSION = '1\.19\.0\.2_20261228'/);
 });

@@ -130,19 +130,19 @@ test('parallel QQ and WeChat workers select their own protocol, App ID and WASM'
     assert.equal(result[1].host.appId, 'wx5306c5978fdb76e4');
     assert.equal(result[1].host.deviceText, undefined);
     assert.equal(result[1].host.userDataPath, undefined);
-    // 2026-12-25 起 QQ 与微信各自下发独立构建：文件、哈希与版本号都不同。
+    // 2026-12-28 QQ TSDK 更新到 v3.9.0.1798376485；微信本次仅有运行缓存，沿用上一可运行构建。
     assert.notEqual(result[0].build.file, result[1].build.file);
-    assert.equal(result[0].build.version, 'v3.9.0.1798110877');
+    assert.equal(result[0].build.version, 'v3.9.0.1798376485');
     assert.equal(result[1].build.version, 'v3.9.0.1798110183');
-    assert.equal(result[0].build.sha256, 'a7b1934b07b296304831e085470d7ee358a21b256d0331b727b15c468c025422');
+    assert.equal(result[0].build.sha256, '354e69c49b7cfba706229a0adfd8aca46c235120d537913980670931c25d43d6');
     assert.equal(result[1].build.sha256, '1e4294c22c8944ac2adf245acfc73636caa36d4edf463b0f92def736989c4aa6');
 });
 
 test('previous built-in default version migrates even when it was saved later than the new evidence time', () => {
     const h = memoryStore({
-        clientVersion: '1.18.2.24_20261218',
+        clientVersion: '1.18.3.29_20261223',
         clientVersionUpdatedAt: Date.now(),
-        deviceInfo: { clientVersion: '1.18.2.24_20261218', os: 'Windows' },
+        deviceInfo: { clientVersion: '1.18.3.29_20261223', os: 'Windows' },
     });
     const saved = h.store.getSystemConfig();
     assert.equal(saved.clientVersion, config.DEFAULT_CLIENT_VERSION);
