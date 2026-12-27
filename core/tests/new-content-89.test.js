@@ -147,10 +147,10 @@ test('新物品条目进入官方物品表', () => {
 test('TSDK 双端独立构建不变，客户端版本随 1.19.0.2 保持对齐', () => {
     const runtimeSource = fs.readFileSync(path.join(ROOT, 'core/src/utils/tsdk-runtime.ts'), 'utf8');
     assert.match(runtimeSource, /'v3\.9\.0\.1798376485'/);
-    assert.match(runtimeSource, /'v3\.9\.0\.1798110183'/);
+    assert.match(runtimeSource, /'v3\.9\.0\.1798375661'/);
     assert.equal(TSDK_VERSION, 'v3.9.0.1798376485');
     assert.equal(TSDK_BUILDS.qq.version, 'v3.9.0.1798376485');
-    assert.equal(TSDK_BUILDS.wx.version, 'v3.9.0.1798110183');
+    assert.equal(TSDK_BUILDS.wx.version, 'v3.9.0.1798375661');
     assert.equal(TSDK_BUILDS.qq.sha256, TSDK_SHA256);
     assert.notEqual(TSDK_BUILDS.qq.sha256, TSDK_BUILDS.wx.sha256);
     assert.notEqual(TSDK_BUILDS.qq.file, TSDK_BUILDS.wx.file);
@@ -162,7 +162,8 @@ test('TSDK 双端独立构建不变，客户端版本随 1.19.0.2 保持对齐',
         ['core/src/utils/tsdk-v3.9.0.1797585980.wasm', 'f8c532f8a58ef6bd4db16de31d1713a5bdbc1df77bfe8f74465b392e6a61e0b3'],
         ['core/src/utils/tsdk-v3.9.0.1797539261.wasm', '788149d355a1e16252cc38e6f1cbad2af1a8b2ea56aa43288348d2138e66a60a'],
         ['core/src/utils/tsdk-wx.wasm', TSDK_BUILDS.wx.sha256],
-        ['core/src/utils/tsdk-v3.9.0.1798110183.wasm', TSDK_BUILDS.wx.sha256],
+        ['core/src/utils/tsdk-v3.9.0.1798375661.wasm', TSDK_BUILDS.wx.sha256],
+        ['core/src/utils/tsdk-v3.9.0.1798110183.wasm', '1e4294c22c8944ac2adf245acfc73636caa36d4edf463b0f92def736989c4aa6'],
         ['core/src/utils/tsdk-v3.9.0.1797585237.wasm', '8d7225d9b66fdd46287ff033f21e07ce3f7c7b41b72c71d0c23321548e204d92'],
     ]) {
         const hash = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, relative))).digest('hex');

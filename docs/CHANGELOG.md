@@ -7,8 +7,8 @@
 ## 2026-12-28 · 客户端 1.19.0.2 与 QQ TSDK 对齐
 
 - 客户端版本从 `1.18.3.29_20261223` 升到 `1.19.0.2_20261228`，QQ 与微信同步。QQ 版本号取自官方小程序配置资源（`version: 1.19.0.2` / `proto: 20261228`）；微信运行缓存中的 `mainscene`、`extraRes`、`plant` 等 bundle 版本与 QQ 1.19.0.2 `settings` 一致。
-- QQ TSDK 换到 `v3.9.0.1798376485`（161,051 bytes，SHA-256 `354e69c4…`）。官方 `inspect:tsdk` 对比结论为结构兼容：imports 22 项、exports 61 项、17 个数据段与基线一致，`MERGED_DATA_KEY` / `MERGED_DATA_METADATA` 未变。
-- 新增版本化副本 `tsdk-v3.9.0.1798376485.wasm`；上一可运行版本 `tsdk-v3.9.0.1798110877.wasm` 保留用于回退。微信本次仅提供运行缓存，未包含 `tsdk-wx.wasm`，微信 TSDK 暂保持 `v3.9.0.1798110183`。
+- QQ TSDK 换到 `v3.9.0.1798376485`（161,051 bytes，SHA-256 `354e69c4…`），微信 TSDK 换到 `v3.9.0.1798375661`（161,005 bytes，SHA-256 `ab251328…`）；两端均通过官方 `inspect:tsdk` 对比，imports 22 项、exports 61 项、17 个数据段与基线一致，`MERGED_DATA_KEY` / `MERGED_DATA_METADATA` 未变。
+- 新增版本化副本 `tsdk-v3.9.0.1798376485.wasm` 与 `tsdk-v3.9.0.1798375661.wasm`；上一可运行版本 `tsdk-v3.9.0.1798110877.wasm` / `tsdk-v3.9.0.1798110183.wasm` 保留用于回退。
 - 更新版本契约测试、TSDK 凭据向量、`docs/tsdk-runtime.md` 与 README。官方 1.19.0.2 配置新增较多餐厅/活动物品与商城条目，本次仅完成客户端与 TSDK 对齐，未覆盖 `core/src/gameConfig` 既有数据。
 
 ## 2026-12-21 · 稀有商店新增超变图鉴筛选，消息推送开关明确化
