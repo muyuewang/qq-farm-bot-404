@@ -289,6 +289,8 @@ const CHANGED_PATHS = [
   // 牧场自动化新增「只买折扣的松果换化肥」开关（其余改动文件此前已登记）
   'core/tests/ranch-automation.test.js',
   'core/tests/ranch-animal-dto.test.js',
+  'core/src/utils/tsdk-v3.9.0.1798376485.wasm',
+  'core/src/utils/tsdk-v3.9.0.1798375661.wasm',
   'core/src/utils/tsdk-v3.9.0.1798110877.wasm',
   'core/src/utils/tsdk-v3.9.0.1798110183.wasm',
   // 雪乡围炉（2026122200）：祈愿/兑换商店/有福同享、版本与配置同步、藏品状态缓存
