@@ -4,7 +4,7 @@ const network = require('../../utils/network');
 const { types } = require('../../utils/proto');
 const { runExclusiveAutomationTask } = require('../automation-lock');
 const { getAmbientSendContext, runWithSendContext } = require('../ranch/context');
-const { logWarn } = require('../../utils/utils');
+const { log, logWarn } = require('../../utils/utils');
 
 function error(code: string, message: string): Error {
     return Object.assign(new Error(message), { code });
@@ -74,18 +74,28 @@ function isUnlocked(): boolean {
 }
 
 /** 餐厅是独立游戏场景（scene 3），所有餐厅协议都在该场景内串行执行，并在结束后恢复原场景。 */
-function inScene<T>(run: (scene: any) => Promise<T>): Promise<T> {
-    return runExclusiveAutomationTask('restaurant.scene', async () => {
+async function inScene<T>(run: (scene: any) => Promise<T>, query?: { deadline: number }): Promise<T> {
+    const queuedAt = Date.now();
+    let startedAt = 0;
+    let enteredAt = 0;
+    let finishedAt = 0;
+    let restored = true;
+    let success = false;
+    const execute = async () => {
+        startedAt = Date.now();
         const previous = Number(network.getUserState().globalSceneId) || 1;
         const socket = network.getWs();
         let result: any;
         try {
             const scene = previous === 3 ? null : await network.loginGameScene(3);
+            enteredAt = Date.now();
             result = await run(scene);
+            success = true;
             return result;
         } finally {
+            finishedAt = Date.now();
             if (previous !== 3 && network.getWs() === socket) {
-                let restored = false;
+                restored = false;
                 let lastError: any = null;
                 for (let attempt = 0; attempt < 2 && !restored; attempt++) {
                     try {
@@ -104,7 +114,26 @@ function inScene<T>(run: (scene: any) => Promise<T>): Promise<T> {
                 }
             }
         }
-    });
+    };
+    try {
+        return await runExclusiveAutomationTask('restaurant.scene', execute, query
+            ? { interactive: true, skipGap: true, deadline: query.deadline }
+            : {});
+    } finally {
+        if (query) {
+            const now = Date.now();
+            const queueMs = (startedAt || now) - queuedAt;
+            const enterMs = startedAt ? (enteredAt || finishedAt || now) - startedAt : 0;
+            const readMs = enteredAt ? (finishedAt || now) - enteredAt : 0;
+            const restoreMs = finishedAt ? now - finishedAt : 0;
+            const result = !startedAt ? 'queue_timeout' : !enteredAt ? 'enter_failed'
+                : !success ? 'read_failed' : !restored ? 'restore_failed' : 'success';
+            const write = result === 'success' ? log : logWarn;
+            write('餐厅', `读取餐厅 ${result}，排队 ${queueMs}ms，进入 ${enterMs}ms，读取 ${readMs}ms，恢复 ${restoreMs}ms`, {
+                module: 'restaurant', event: 'restaurant_read', result, queueMs, enterMs, readMs, restoreMs,
+            });
+        }
+    }
 }
 
 module.exports = { rpc, inScene, isUnlocked, error, ROUTES };

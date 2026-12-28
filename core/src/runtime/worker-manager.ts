@@ -552,7 +552,9 @@ function createWorkerManager(options: WorkerManagerOptions) {
                 }
             });
 
-            worker.process.send({ type: 'api_call', id, method, args });
+            // 排队预算从主进程收到请求算起，给游戏读写和场景恢复留出时间。
+            const queueDeadline = method === 'getRestaurantState' ? Date.now() + 30000 : undefined;
+            worker.process.send({ type: 'api_call', id, method, args, ...(queueDeadline && { queueDeadline }) });
         });
     }
 

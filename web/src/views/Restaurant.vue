@@ -209,6 +209,8 @@ watch(
   ([accountId, view]) => {
     if (accountId)
       void restaurant.load(String(accountId), view)
+    else
+      restaurant.reset()
   },
   { immediate: true },
 )

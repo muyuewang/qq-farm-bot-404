@@ -348,6 +348,7 @@ export const useSettingStore = defineStore('setting', () => {
     loading.value = true
     try {
       const settingsPayload = {
+        automation: newSettings.automation,
         plantingStrategy: newSettings.plantingStrategy,
         prioritize2x2Crops: newSettings.prioritize2x2Crops === true,
         prioritizeGrowthTasks: newSettings.prioritizeGrowthTasks === true,
@@ -374,12 +375,6 @@ export const useSettingStore = defineStore('setting', () => {
       // worker 尚未确认应用时后端返回 202 / ok:false / unconfirmed:true，
       // 不能当成保存成功，否则 UI 会提示已生效但配置其实还没落地。
       const unconfirmed = saveResult?.unconfirmed === true || saveResult?.status === 'unconfirmed'
-
-      if (newSettings.automation) {
-        await api.post('/api/automation', newSettings.automation, {
-          headers: { 'x-account-id': accountId },
-        })
-      }
 
       await fetchSettings(accountId)
       if (unconfirmed) {

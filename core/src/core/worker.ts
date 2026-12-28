@@ -248,7 +248,7 @@ function startDailyRoutineTimer(runImmediately: boolean = true): void {
     stopDailyRoutineTimer();
     lastDailyRunDate = getSystemDateKey();
     // 登录时检查日常任务，邮箱仍遵守配置的领取时间。
-    if (runImmediately) runExclusiveAutomationTask('daily_routines', () => runDailyRoutines(true)).catch(() => null);
+    if (runImmediately) queuePeriodicCheck('daily_routines', () => runDailyRoutines(true));
     workerScheduler.setIntervalTask('daily_routine_interval', 30 * 1000, () => {
         if (!session.loginReady) return;
         // 图鉴按自己的五分钟节流，不受「今天日常已跑过」影响。
@@ -257,14 +257,14 @@ function startDailyRoutineTimer(runImmediately: boolean = true): void {
         if (today === lastDailyRunDate) {
             const email = getEmailDailyState();
             if (!email.doneToday && email.result !== 'running' && Date.now() >= email.nextCheckAt) {
-                runExclusiveAutomationTask('email_claim', async () => {
+                queuePeriodicCheck('email_claim', async () => {
                     if (session.loginReady) await checkAndClaimEmails();
-                }).catch(() => null);
+                });
             }
             return;
         }
         lastDailyRunDate = today;
-        runExclusiveAutomationTask('daily_routines', () => runDailyRoutines(true)).catch(() => null);
+        queuePeriodicCheck('daily_routines', () => runDailyRoutines(true));
     });
 }
 
@@ -500,6 +500,11 @@ function stopUnifiedScheduler(): void {
     workerScheduler.clear('unified_next_tick');
 }
 
+// 周期检查只保留一个待执行项，执行时再读取配置。注册定时器时可能仍处于登录任务内。
+function queuePeriodicCheck(name: string, check: () => Promise<void>): void {
+    runExclusiveAutomationTask(name, check, { detached: true, coalesce: true }).catch(() => null);
+}
+
 function stopMysteryShopTimer(): void {
     workerScheduler.clear('mystery_shop_initial');
     workerScheduler.clear('mystery_shop_interval');
@@ -573,18 +578,15 @@ function startMysteryShopTimer(): void {
     } = require('../services/mystery-shop-auto');
     stopMysteryShopTimer();
     if (!session.loginReady || !isMysteryShopWatchEnabled(getAutomation())) return;
-    // runImmediately: 定时器默认要等满一个完整间隔(2h)才首次执行，
-    // 且每次保存配置都会 stop+start 重置倒计时 —— 导致用户刚打开自动购买开关后，
-    // 商人可能已过期后端都还没检查过一次。改为注册后立即检查一次。
+    // 登录或商店配置变化时立即检查，避免等到下一周期时商人已离开。
     // 检查走 runExclusiveAutomationTask 串行队列，不会与农场/好友任务并发。
     workerScheduler.setIntervalTask('mystery_shop_interval', AUTO_BUY_CHECK_INTERVAL_MS, () => {
-        runExclusiveAutomationTask('mystery_shop', runMysteryShopTick).catch(() => null);
+        queuePeriodicCheck('mystery_shop', runMysteryShopTick);
     }, { runImmediately: true, phaseMs: MYSTERY_SHOP_CHECK_PHASE_MS });
 }
 
 function stopRareShopTimer(): void {
     workerScheduler.clear('rare_shop_interval');
-    workerScheduler.clear('rare_shop_after_save');
 }
 
 function runRareShopTick(): Promise<void> {
@@ -605,7 +607,7 @@ function startRareShopTimer(): void {
     // 稀有商店每 30 分钟检查一次；首次注册后立即检查，避免开启开关后要等半小时。
     // 每日是否已刷新由 rare-shop-auto 的日期状态控制，不会重复看广告。
     workerScheduler.setIntervalTask('rare_shop_interval', RARE_SHOP_CHECK_INTERVAL_MS, () => {
-        runExclusiveAutomationTask('rare_shop', runRareShopTick).catch(() => null);
+        queuePeriodicCheck('rare_shop', runRareShopTick);
     }, { runImmediately: true, phaseMs: RARE_SHOP_CHECK_PHASE_MS });
 }
 
@@ -693,10 +695,10 @@ function startSolarTermClaimTimer(): void {
     stopSolarTermClaimTimer();
     if (!session.loginReady || !isSolarTermClaimEnabled(getAutomation())) return;
     workerScheduler.setTimeoutTask('solar_term_claim_first_run', SOLAR_TERM_CLAIM_FIRST_RUN_DELAY_MS, () => {
-        runExclusiveAutomationTask('solar_term_claim', runSolarTermClaimTick).catch(() => null);
+        queuePeriodicCheck('solar_term_claim', runSolarTermClaimTick);
     });
     workerScheduler.setIntervalTask('solar_term_claim_interval', SOLAR_TERM_CLAIM_INTERVAL_MS, () => {
-        runExclusiveAutomationTask('solar_term_claim', runSolarTermClaimTick).catch(() => null);
+        queuePeriodicCheck('solar_term_claim', runSolarTermClaimTick);
     }, { phaseMs: SOLAR_TERM_CLAIM_PHASE_MS });
 }
 
@@ -755,10 +757,10 @@ function startQingMeiTimer(): void {
     if (!session.loginReady || !isQingMeiAutomationEnabled(getAutomation())) return;
     // 首跑 260s，避开登录后节令/旅行/宠物等首轮同步。
     workerScheduler.setTimeoutTask('qingmei_initial', 260000, () => {
-        runExclusiveAutomationTask('qingmei', runQingMeiTick).catch(() => null);
+        queuePeriodicCheck('qingmei', runQingMeiTick);
     });
     workerScheduler.setIntervalTask('qingmei_interval', QINGMEI_CHECK_INTERVAL_MS, () => {
-        runExclusiveAutomationTask('qingmei', runQingMeiTick).catch(() => null);
+        queuePeriodicCheck('qingmei', runQingMeiTick);
     }, { phaseMs: QINGMEI_CHECK_PHASE_MS });
 }
 
@@ -786,10 +788,10 @@ function startCloseFriendTimer(): void {
     if (!session.loginReady || !isCloseFriendAutomationEnabled(getAutomation())) return;
     const intervalMs = closeFriendAutoIntervalMs(getAutomation());
     workerScheduler.setTimeoutTask('close_friend_first_run', CLOSE_FRIEND_FIRST_RUN_DELAY_MS, () => {
-        runExclusiveAutomationTask('close_friend', runCloseFriendTick).catch(() => null);
+        queuePeriodicCheck('close_friend', runCloseFriendTick);
     });
     workerScheduler.setIntervalTask('close_friend_interval', intervalMs, () => {
-        runExclusiveAutomationTask('close_friend', runCloseFriendTick).catch(() => null);
+        queuePeriodicCheck('close_friend', runCloseFriendTick);
     });
 }
 
@@ -861,8 +863,11 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
                 });
             }
 
-            startMysteryShopTimer();
-            startRareShopTimer();
+            // 这两个定时器注册后会立即检查，普通配置同步不能触发首跑或重置周期。
+            if (require('../services/mystery-shop-auto').mysteryShopConfigChanged(prevAuto, nextAuto))
+                startMysteryShopTimer();
+            if (require('../services/rare-shop-auto').rareShopConfigChanged(prevAuto, nextAuto))
+                startRareShopTimer();
             startCloseFriendTimer();
             startSolarTermClaimTimer();
             startQingMeiTimer();
@@ -870,7 +875,7 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
                 // 刚打开就查一次：节令窗口只有几天，不该为了等一个半小时的间隔错过可领的。
                 workerScheduler.setTimeoutTask('solar_term_claim_after_save', 800, () => {
                     if (!session.loginReady || !isSolarTermClaimEnabled(getAutomation())) return;
-                    runExclusiveAutomationTask('solar_term_claim', runSolarTermClaimTick).catch(() => null);
+                    queuePeriodicCheck('solar_term_claim', runSolarTermClaimTick);
                 });
             }
             if (require('../services/close-friend-auto').closeFriendAutoConfigChanged(prevAuto, nextAuto)) {
@@ -879,17 +884,11 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
                     if (!session.loginReady) return;
                     const { isCloseFriendAutomationEnabled } = require('../services/close-friend-auto');
                     if (!isCloseFriendAutomationEnabled(getAutomation())) return;
-                    runExclusiveAutomationTask('close_friend', runCloseFriendTick).catch(() => null);
+                    queuePeriodicCheck('close_friend', runCloseFriendTick);
                 });
             }
-            if (require('../services/rare-shop-auto').rareShopConfigChanged(prevAuto, nextAuto)) {
-                workerScheduler.setTimeoutTask('rare_shop_after_save', 800, () => {
-                    if (!session.loginReady || !isRareShopAutomationEnabled(getAutomation())) return;
-                    runExclusiveAutomationTask('rare_shop', runRareShopTick).catch(() => null);
-                });
-            }
-                startTravelTimer(workerScheduler, () => session.loginReady);
-                startPetCareTimer(workerScheduler, () => session.loginReady);
+            startTravelTimer(workerScheduler, () => session.loginReady);
+            startPetCareTimer(workerScheduler, () => session.loginReady);
         }
     }
 

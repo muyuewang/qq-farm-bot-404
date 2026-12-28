@@ -1,16 +1,34 @@
 export {};
 
-const { AsyncLocalStorage } = require('node:async_hooks');
+const { AsyncLocalStorage, AsyncResource } = require('node:async_hooks');
 
 interface AutomationLockStore {
     exclusive: true;
     active: boolean;
 }
 
+interface QueueOptions {
+    detached?: boolean;
+    skipGap?: boolean;
+    interactive?: boolean;
+    deadline?: number;
+    coalesce?: boolean;
+}
+
+interface PendingTask {
+    name: string;
+    options: QueueOptions;
+    run: () => Promise<void>;
+    expire: () => void;
+    timer?: NodeJS.Timeout;
+    promise: Promise<unknown>;
+}
+
 const storage: any = new AsyncLocalStorage();
-let tail: Promise<void> = Promise.resolve();
+const queue: PendingTask[] = [];
 let running = false;
-let pendingCount = 0;
+let gapTimer: NodeJS.Timeout | undefined;
+let lastWasInteractive = false;
 let lastTaskEndedAt = 0;
 
 /**
@@ -20,40 +38,79 @@ let lastTaskEndedAt = 0;
  */
 const MIN_TASK_GAP_MS = 1500;
 
-function sleep(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
+function dispatch(): void {
+    if (running) return;
+    clearTimeout(gapTimer);
+    if (!queue.length) {
+        lastWasInteractive = false;
+        return;
+    }
+
+    // 优先处理一次前台查询，随后让队首任务推进。已排队的面板写操作不能被后续查询越过。
+    const firstPanel = queue.findIndex(item => item.options.interactive || item.name.startsWith('api:'));
+    const index = !lastWasInteractive && firstPanel > 0 && queue[firstPanel].options.interactive ? firstPanel : 0;
+    const task = queue[index];
+    const now = Date.now();
+    if (task.options.deadline !== undefined && now >= task.options.deadline) {
+        task.expire();
+        return;
+    }
+    const gap = lastTaskEndedAt + MIN_TASK_GAP_MS - now;
+    if (!task.options.skipGap && gap > 0) {
+        gapTimer = setTimeout(dispatch, gap);
+        return;
+    }
+    queue.splice(index, 1);
+    clearTimeout(task.timer);
+    running = true;
+    lastWasInteractive = !!task.options.interactive;
+    void task.run();
 }
 
 function runExclusiveAutomationTask<T>(
     taskName: string,
     taskFn: () => T | PromiseLike<T>,
-    options: { detached?: boolean; skipGap?: boolean } = {},
+    options: QueueOptions = {},
 ): Promise<T> {
     const store: AutomationLockStore | undefined = storage.getStore();
     if (!options.detached && store && store.exclusive && store.active) return Promise.resolve(taskFn());
 
-    pendingCount += 1;
-    const run = tail.then(async () => {
+    // 只有无参数、执行时重新读配置的周期检查可以合并。不同账号操作、好友访问及购买不能按名称合并。
+    if (options.coalesce) {
+        const pending = queue.find(item => item.options.coalesce && item.name === taskName);
+        if (pending) return pending.promise as Promise<T>;
+    }
+    let resolve!: (result: T | PromiseLike<T>) => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<T>((ok, fail) => { resolve = ok; reject = fail; });
+    // 调度可能由上一个任务触发，保留提交者的请求班次、流水来源等异步上下文。
+    const run = AsyncResource.bind(async () => {
+        const taskStore: AutomationLockStore = { exclusive: true, active: true };
         try {
-            if (!options.skipGap) {
-                const gapMs = lastTaskEndedAt + MIN_TASK_GAP_MS - Date.now();
-                if (gapMs > 0) await sleep(gapMs);
-            }
-            running = true;
-            const taskStore: AutomationLockStore = { exclusive: true, active: true };
-            try {
-                return await storage.run(taskStore, taskFn);
-            } finally {
-                taskStore.active = false;
-                running = false;
-                lastTaskEndedAt = Date.now();
-            }
+            resolve(await storage.run(taskStore, taskFn));
+        } catch (error) {
+            reject(error);
         } finally {
-            pendingCount = Math.max(0, pendingCount - 1);
+            taskStore.active = false;
+            running = false;
+            lastTaskEndedAt = Date.now();
+            queueMicrotask(dispatch);
         }
     });
-    tail = run.then(() => undefined, () => undefined);
-    return run;
+    const expire = () => {
+        const index = queue.indexOf(task);
+        if (index < 0) return;
+        queue.splice(index, 1);
+        clearTimeout(task.timer);
+        reject(Object.assign(new Error('后台任务繁忙，排队超时，请稍后重试'), { code: 'AUTOMATION_QUEUE_TIMEOUT' }));
+        queueMicrotask(dispatch);
+    };
+    const task: PendingTask = { name: taskName, options, run, expire, promise };
+    if (options.deadline !== undefined)
+        task.timer = setTimeout(expire, Math.max(0, options.deadline - Date.now()));
+    queue.push(task);
+    queueMicrotask(dispatch);
+    return promise;
 }
 
 function isAutomationTaskRunning(): boolean {
@@ -61,7 +118,7 @@ function isAutomationTaskRunning(): boolean {
 }
 
 function isAutomationTaskBusy(): boolean {
-    return running || pendingCount > 0;
+    return running || queue.length > 0;
 }
 
 module.exports = {
