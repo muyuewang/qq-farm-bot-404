@@ -461,12 +461,66 @@ message GrowthFundTierView {
     repeated GrowthFundConditionView conditions = 2;
     repeated corepb.Item reward = 3;
     int32 state = 4;
+    repeated corepb.Item free_reward = 5;
+    bool free_claimed = 6;
+    bool paid_claimed = 7;
+    int32 group_id = 8;
+    bool reached = 9;
+    bool claimable = 10;
+}
+
+message GrowthFundGroupView {
+    int32 group_id = 1;
+    bool unlocked = 2;
+    repeated GrowthFundTierView tiers = 3;
+    int32 level = 4;
+    bool has_claimable_reward = 5;
+}
+
+message GrowthFundGroupOfferView {
+    int32 offer_id = 1;
+    bool available = 5;
+}
+
+message GrowthFundPendingGift {
+    int64 gift_id = 1;
+    int64 sender_gid = 2;
+    string sender_name = 3;
+    string sender_avatar_url = 4;
+    int64 confirm_deadline_at = 5;
+    int32 gift_rule_id = 7;
+    int32 state = 8;
+    int64 receiver_gid = 9;
+}
+
+message GrowthFundGroupGift {
+    int32 gift_rule_id = 1;
+    int32 coupon_cost = 3;
+}
+
+message GrowthFundClaimReq {
+    int32 tier_id = 1;
+}
+
+message GrowthFundClaimedTier {
+    int32 group_id = 1;
+    int32 tier_id = 2;
 }
 
 message ActivityBodyGrowthFund {
     bool unlocked = 1;
     repeated corepb.Item unlock_cost = 2;
     repeated GrowthFundTierView tiers = 3;
+    int64 score = 4;
+    int32 level = 5;
+    int32 pass_type = 6;
+    int64 exp_per_diamond = 7;
+    int64 score_item_id = 8;
+    map<int32, int32> anim_played_tiers = 9;
+    repeated GrowthFundGroupView groups = 10;
+    repeated GrowthFundGroupOfferView offers = 11;
+    repeated GrowthFundPendingGift pending_gifts = 12;
+    repeated GrowthFundGroupGift gift_rules = 13;
 }
 
 message UnlockGrowthFundRsp {
@@ -476,6 +530,7 @@ message UnlockGrowthFundRsp {
 message ClaimGrowthFundRsp {
     repeated int32 claimed_tier_ids = 1;
     repeated corepb.Item awards = 2;
+    repeated GrowthFundClaimedTier claimed_tiers = 3;
 }
 
 message MilkTeaActivityHead {

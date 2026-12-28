@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
+import type { GameScene } from '@/stores/scene'
 import { useSceneStore } from '@/stores/scene'
 
 /**
@@ -15,9 +16,27 @@ import { useSceneStore } from '@/stores/scene'
 const sceneStore = useSceneStore()
 const { scene } = storeToRefs(sceneStore)
 
-const target = computed(() => (scene.value === 'farm'
-  ? { value: 'ranch' as const, label: '去牧场', icon: 'i-carbon-wheat' }
-  : { value: 'farm' as const, label: '去农场', icon: 'i-carbon-sprout' }))
+const ORDER: GameScene[] = ['farm', 'ranch', 'restaurant']
+const SCENE_LABELS: Record<GameScene, string> = {
+  farm: '农场',
+  ranch: '牧场',
+  restaurant: '餐厅',
+}
+const SCENE_ICONS: Record<GameScene, string> = {
+  farm: 'i-carbon-sprout',
+  ranch: 'i-carbon-wheat',
+  restaurant: 'i-carbon-restaurant',
+}
+
+const target = computed(() => {
+  const index = ORDER.indexOf(scene.value)
+  const next = ORDER[(index + 1) % ORDER.length] || 'farm'
+  return {
+    value: next,
+    label: `去${SCENE_LABELS[next]}`,
+    icon: SCENE_ICONS[next],
+  }
+})
 </script>
 
 <template>

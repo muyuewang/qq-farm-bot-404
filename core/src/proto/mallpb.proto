@@ -5,17 +5,34 @@ package gamepb.mallpb;
 import "corepb.proto";
 
 service MallService {
+  rpc GetMallProfiles(GetMallProfilesRequest) returns (GetMallProfilesReply);
   rpc GetMallListBySlotType(GetMallListBySlotTypeRequest) returns (GetMallListBySlotTypeResponse);
   rpc Purchase(PurchaseRequest) returns (PurchaseResponse);
   rpc GetMonthCardInfos(GetMonthCardInfosRequest) returns (GetMonthCardInfosReply);
   rpc ClaimMonthCardReward(ClaimMonthCardRewardRequest) returns (ClaimMonthCardRewardReply);
 }
 
+// 场景商城入口（global_scene_id: 1=农场 2=牧场 3=餐厅）。
+// 餐厅商城对应的 SlotType：8=餐厅礼包商店，9=餐厅限时商店。
+message GetMallProfilesRequest {
+  int32 global_scene_id = 1;
+}
+
+message MallProfile {
+  int64 id = 1;
+  int32 mall_type = 2;
+  string show_name = 3;
+}
+
+message GetMallProfilesReply {
+  repeated MallProfile mall_profiles = 1;
+}
+
 // Official field 2 indicates a manual opening; it is not a subcategory.
 message GetMallListBySlotTypeRequest {
   int32 slot_type = 1;
   bool is_manual_open = 2;
-  int32 global_scene_id = 3; // 1=农场
+  int32 global_scene_id = 3; // 1=农场 2=牧场 3=餐厅
 }
 
 // Purchase limits are returned both with a product and after a purchase.

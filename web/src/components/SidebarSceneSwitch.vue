@@ -21,6 +21,7 @@ const { scene } = storeToRefs(sceneStore)
 const OPTIONS: Array<{ value: GameScene, label: string, icon: string, hint: string }> = [
   { value: 'farm', label: '农场', icon: 'i-carbon-sprout', hint: '浏览农场：地块、种植、农场好友与活动' },
   { value: 'ranch', label: '牧场', icon: 'i-carbon-wheat', hint: '浏览牧场：栏舍、设施、牧场好友与牧场活动' },
+  { value: 'restaurant', label: '餐厅', icon: 'i-carbon-restaurant', hint: '浏览餐厅：经营、菜谱、仓库、员工与好友' },
 ]
 </script>
 
@@ -46,7 +47,7 @@ const OPTIONS: Array<{ value: GameScene, label: string, icon: string, hint: stri
 .sidebar-scene {
   display: grid;
   flex: none;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px;
   margin: 0.625rem 0.625rem 0;
   padding: 3px;
@@ -61,10 +62,10 @@ const OPTIONS: Array<{ value: GameScene, label: string, icon: string, hint: stri
   height: 2rem;
   align-items: center;
   justify-content: center;
-  gap: 0.375rem;
+  gap: 0.25rem;
   border-radius: var(--r-sm);
   color: var(--text-2);
-  font-size: var(--text-meta);
+  font-size: 0.8125rem;
   font-weight: 500;
   transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }

@@ -122,4 +122,13 @@ export const menuRoutes: MenuItem[] = [
     component: () => import('@/views/Settings.vue'),
     group: 'system',
   },
+  {
+    path: 'restaurant',
+    name: 'restaurant',
+    label: '餐厅',
+    scenes: ['restaurant'],
+    description: '餐厅经营、菜谱、仓库、员工与好友',
+    icon: 'i-carbon-restaurant',
+    component: () => import('@/views/Restaurant.vue'),
+  },
 ]

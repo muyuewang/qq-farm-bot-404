@@ -28,13 +28,19 @@ const pageDescription = computed(() => currentMenuItem.value?.description || '')
 // 所以跟着菜单一起回到两个场景都有的个人页。
 const availablePaths = computed(() => new Set(
   menuRoutes
-    .filter(item => !item.scenes || item.scenes.includes(scene.value))
+    .filter(item => (scene.value === 'restaurant'
+      ? item.scenes?.includes('restaurant')
+      : (!item.scenes || item.scenes.includes(scene.value))))
     .map(item => item.path ? `/${item.path}` : '/'),
 ))
 
 watch([() => router.currentRoute.value.path, scene] as const, ([path]) => {
-  if (!availablePaths.value.has(path))
-    router.replace('/personal')
+  if (!availablePaths.value.has(path)) {
+    if (scene.value === 'restaurant')
+      router.replace('/restaurant')
+    else
+      router.replace('/personal')
+  }
 }, { immediate: true })
 
 onUnmounted(() => {
@@ -92,7 +98,7 @@ onUnmounted(() => {
       <!-- Main Content Area -->
       <div class="app-scroll custom-scrollbar">
         <main class="app-content">
-          <MysteryMerchantBanner class="mb-4" />
+          <MysteryMerchantBanner v-if="scene !== 'restaurant'" class="mb-4" />
           <RouterView v-slot="{ Component, route }">
             <component :is="Component" :key="route.path" />
           </RouterView>

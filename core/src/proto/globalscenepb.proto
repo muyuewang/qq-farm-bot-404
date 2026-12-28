@@ -17,4 +17,6 @@ message PlayerSceneLoginReply {
     // These initial snapshots are refreshed through existing farm services.
     bytes farm_scene_ext_data = 10;
     bytes big_farm_scene_ext_data = 11;
+    // 餐厅场景（global_scene_id = 3）的初始快照；现有餐厅服务通过 restaurantpb 读取详情。
+    bytes restaurant_scene_ext_data = 12;
 }

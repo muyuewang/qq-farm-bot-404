@@ -207,7 +207,7 @@ test('藏品栅格与宠物页不再钉死视口高度', () => {
 
 test('场景是全局状态，菜单和页面一起切', () => {
   assert.match(sceneStore, /defineStore\('scene'/)
-  assert.match(sceneStore, /ref<GameScene>\(localStorage\.getItem\(SCENE_KEY\) === 'ranch' \? 'ranch' : 'farm'\)/)
+  assert.match(sceneStore, /saved === 'ranch' \|\| saved === 'restaurant' \? saved : 'farm'/)
   assert.match(sceneStore, /function setScene\(value: GameScene\)/)
   assert.doesNotMatch(sceneStore, /api\.|\$fetch|axios/, '场景只是浏览偏好，不该发请求')
 

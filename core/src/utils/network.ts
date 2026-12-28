@@ -422,7 +422,8 @@ async function loginGameScene(globalSceneId: number): Promise<any> {
     const body = types.PlayerSceneLoginRequest.encode({ global_scene_id: globalSceneId }).finish();
     const response = await sendMsgAsync('gamepb.globalscenepb.GlobalSceneService', 'PlayerSceneLogin', body);
     const scene = types.PlayerSceneLoginReply.decode(response.body);
-    const data = globalSceneId === 2 ? scene.big_farm_scene_ext_data : scene.farm_scene_ext_data;
+    const data = globalSceneId === 2 ? scene.big_farm_scene_ext_data
+        : globalSceneId === 3 ? scene.restaurant_scene_ext_data : scene.farm_scene_ext_data;
     if (scene.global_scene_id !== globalSceneId || !data?.length) throw new Error('游戏场景登录回包不完整');
     userState.globalSceneId = globalSceneId;
     // 场景登录成功本身就是解锁证据：部分 QQ 扫码会话的 PlayerLogin 回包会漏掉

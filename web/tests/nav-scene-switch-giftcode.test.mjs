@@ -59,7 +59,7 @@ test('侧栏两个按钮：农场与牧场，读写全局场景且不发请求',
 
 test('首次进入默认农场，选择结果按场景键持久化', () => {
   const sceneStore = SOURCE['web/src/stores/scene.ts']
-  assert.match(sceneStore, /localStorage\.getItem\(SCENE_KEY\) === 'ranch' \? 'ranch' : 'farm'/, '默认场景必须是农场')
+  assert.match(sceneStore, /saved === 'ranch' \|\| saved === 'restaurant' \? saved : 'farm'/, '默认场景必须是农场')
   assert.match(sceneStore, /localStorage\.setItem\(SCENE_KEY, value\)/)
 })
 

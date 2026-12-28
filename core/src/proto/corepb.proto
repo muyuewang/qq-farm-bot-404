@@ -26,6 +26,7 @@ message Item {
     repeated int64 mutant_types = 8;
     bool locked = 9;
     ItemSourceInfo source_info = 10;
+    int64 tab_id = 12;
     ItemShow show = 100;
 }
 

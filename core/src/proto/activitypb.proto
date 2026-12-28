@@ -458,6 +458,56 @@ message ActivityData {
     CharityRedFlowerData charity_red_flower = 116;
     WeatherActivityTasks weather_tasks = 117;
     WeatherResearchData weather_research = 118;
+    ActivityBodyTask task = 124;
+}
+
+message TaskInfo {
+    int64 task_id = 1;
+    int64 progress = 2;
+    int64 target = 3;
+    int32 status = 4;
+    repeated corepb.Item reward = 5;
+    string desc = 6;
+    int64 unlock_day = 7;
+}
+
+message TaskTierInfo {
+    int64 tier_id = 1;
+    int64 threshold = 2;
+    repeated corepb.Item reward = 3;
+    int32 status = 4;
+}
+
+message ActivityBodyTask {
+    repeated TaskInfo tasks = 1;
+    int64 tier_points = 2;
+    repeated TaskTierInfo tiers = 3;
+}
+
+message TaskClaimReq {
+    int64 task_id = 1;
+}
+
+message TaskClaimRsp {
+    repeated int64 claimed_task_ids = 1 [packed = true];
+    repeated corepb.Item awards = 2;
+}
+
+message TaskTierClaimReq {
+    int64 tier_id = 1;
+}
+
+message TaskTierClaimRsp {
+    repeated int64 claimed_tier_ids = 1 [packed = true];
+    repeated corepb.Item awards = 2;
+}
+
+message RestaurantActivityOperateRequest {
+    int64 activity_id = 1;
+    int64 operate_type = 2;
+    TaskClaimReq task_claim = 182;
+    TaskTierClaimReq task_tier_claim = 183;
+    GrowthFundClaimReq growth_fund_claim = 200;
 }
 
 // 客户端 ActivityBodyWish（活动类型 36，2026 雪乡围炉祈愿）。
@@ -885,6 +935,8 @@ message ActivityOperateReply {
     YshfCatalog yshf_catalog = 197;
     YshfShareReply yshf_share = 198;
     YshfCommissionReply yshf_commission = 199;
+    TaskClaimRsp task_claim = 182;
+    TaskTierClaimRsp task_tier_claim = 183;
     WishDoRsp wish_do = 231;
     WishGetHistoryRsp wish_get_history = 232;
 }

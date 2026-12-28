@@ -109,6 +109,11 @@
   --ui-radius-card: var(--r-lg);
   --ui-shadow-sm: var(--shadow-1);
   --ui-shadow-md: var(--shadow-2);
+  --ui-blue: var(--theme-primary);
+  --ui-blue-soft: var(--ui-primary-soft);
+  --glass-highlight: rgba(255, 255, 255, 0.65);
+  --fw-600: 600;
+  --fw-700: 700;
 }
 
 @media (min-width: 768px) {
@@ -155,6 +160,7 @@
   --shadow-3: 0 12px 32px rgba(0, 0, 0, 0.45), 0 32px 64px rgba(0, 0, 0, 0.4);
 
   --input-bg: var(--surface-2);
+  --glass-highlight: rgba(255, 255, 255, 0.06);
 }
 
 /* ---------- 基础排版 ---------- */
