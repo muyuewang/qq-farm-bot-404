@@ -3,6 +3,7 @@ import type { LedgerMetrics, LedgerTone, LedgerViewEntry, MetricKey } from '@/ut
 import { computed, ref } from 'vue'
 import { useOperationLedgerStore } from '@/stores/operation-ledger'
 import { formatWanAmount } from '@/utils/number-format'
+import { formatExact, formatInTimeZone } from '@/utils/currency-ledger-view'
 import {
   dayLabel,
   describeEntry,
@@ -40,6 +41,8 @@ interface Line {
   title: string
   count: number
   detail: string
+  /** 农场派生指标（出售均价 / 收获入包果实数）的简短文案，单条行才显示 */
+  extra: string
   metrics: LedgerMetrics
 }
 
@@ -111,13 +114,9 @@ function toggleGroup(id: string) {
   expandedGroups.value = next
 }
 
-function pad(value: number) {
-  return String(value).padStart(2, '0')
-}
-
 function clock(ts: number) {
-  const d = new Date(ts)
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  // 账本按服务端时区切天，时间也按同一时区显示（MM-DD HH:mm 里的 HH:mm）
+  return formatInTimeZone(ts, store.timeZone || undefined).slice(6, 11)
 }
 
 function timeRange(earliest: number, latest: number) {
@@ -125,6 +124,41 @@ function timeRange(earliest: number, latest: number) {
   const to = clock(latest)
   return from === to ? to : `${from}–${to}`
 }
+
+/** 农场明细分行里补充派生指标（出售均价、收获入包果实数），旧记录没有该字段时返回空串。 */
+function farmExtrasText(entry: any): string {
+  const extras = entry?.extras
+  if (!extras)
+    return ''
+  if (extras.avgUnitPrice > 0)
+    return `${extras.totalSoldCount} 件 · 均价 ${formatWanAmount(extras.avgUnitPrice)}`
+  if (extras.harvestFruitCount > 0)
+    return `入包果实 ${formatWanAmount(extras.harvestFruitCount)}`
+  return ''
+}
+
+// 导出当前场景/筛选下全部明细为 CSV；失败提示短暂显示，不打断浏览
+const exportingHint = ref('')
+async function handleExport() {
+  const ok = await store.exportCsv()
+  exportingHint.value = ok ? '' : (store.loadMoreError || '导出失败')
+  if (exportingHint.value)
+    setTimeout(() => { exportingHint.value = '' }, 8000)
+}
+
+// ===== 牧场：标准指标（金券/经验）以外的物品汇总（2.2），消耗与获得分列 =====
+const otherItems = computed(() => props.scene === 'ranch' ? (summary.value?.otherItems ?? null) : null)
+const hasOtherItems = computed(() => !!otherItems.value && (otherItems.value.consumed.length > 0 || otherItems.value.gained.length > 0))
+const OTHER_ITEMS_SHOWN = 8
+const otherItemsExpanded = ref(false)
+function otherItemsVisible(list: Array<{ id: number, name: string, count: number }>) {
+  return otherItemsExpanded.value ? list : list.slice(0, OTHER_ITEMS_SHOWN)
+}
+const otherItemsHiddenCount = computed(() => {
+  if (!otherItems.value)
+    return 0
+  return Math.max(0, otherItems.value.consumed.length - OTHER_ITEMS_SHOWN) + Math.max(0, otherItems.value.gained.length - OTHER_ITEMS_SHOWN)
+})
 
 // 筛选单一动作时不合并，否则整天的记录会被并成一行
 const dayBlocks = computed(() => {
@@ -146,6 +180,7 @@ const dayBlocks = computed(() => {
         title: text.title,
         count: group ? row.entries.length : 0,
         detail: text.detail,
+        extra: group ? '' : farmExtrasText(row.entries[0]),
         metrics: row.metrics,
       })
       if (!expanded)
@@ -164,6 +199,7 @@ const dayBlocks = computed(() => {
           title: child.title,
           count: 0,
           detail: child.detail,
+          extra: farmExtrasText(entry),
           metrics,
         })
       }
@@ -193,6 +229,55 @@ const dayBlocks = computed(() => {
           </div>
           <div class="truncate text-xs text-gray-400 dark:text-gray-500">
             {{ card.sub }}
+          </div>
+        </div>
+      </div>
+
+      <!-- 牧场：金券/经验以外的物品汇总（消耗与获得分列），点击展开全部 -->
+      <div v-if="hasOtherItems && otherItems" class="border border-gray-200 rounded-xl bg-white px-3 py-2.5 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 text-xs text-gray-500 font-medium dark:text-gray-400">
+            <span class="h-2 w-2 shrink-0 rounded-full bg-violet-500" />
+            <span>其它物品（{{ currencyName }}、{{ expLabel }}以外）</span>
+          </div>
+          <button
+            v-if="otherItemsHiddenCount > 0 || otherItemsExpanded"
+            class="text-[11px] text-gray-400 transition hover:text-gray-600 dark:hover:text-gray-300"
+            @click="otherItemsExpanded = !otherItemsExpanded"
+          >
+            {{ otherItemsExpanded ? '收起 ▴' : `展开其余 ${otherItemsHiddenCount} 项 ▾` }}
+          </button>
+        </div>
+        <div class="mt-2 grid gap-x-4 gap-y-2 sm:grid-cols-2">
+          <div class="min-w-0">
+            <div class="text-[11px] text-gray-400">获得</div>
+            <div v-if="otherItems.gained.length === 0" class="text-xs text-gray-400">无</div>
+            <div v-else class="mt-0.5 flex flex-wrap gap-1">
+              <span
+                v-for="item in otherItemsVisible(otherItems.gained)"
+                :key="`gained-${item.id}`"
+                class="inline-flex max-w-full items-center gap-1 truncate border border-emerald-100 rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs text-emerald-700 dark:border-emerald-900/40 dark:bg-emerald-900/20 dark:text-emerald-300"
+                :title="`${item.name}（ID ${item.id}）×${formatExact(item.count)}`"
+              >
+                <span class="truncate">{{ item.name }}</span>
+                <span class="shrink-0 font-semibold tabular-nums">+{{ formatWanAmount(item.count) }}</span>
+              </span>
+            </div>
+          </div>
+          <div class="min-w-0">
+            <div class="text-[11px] text-gray-400">消耗</div>
+            <div v-if="otherItems.consumed.length === 0" class="text-xs text-gray-400">无</div>
+            <div v-else class="mt-0.5 flex flex-wrap gap-1">
+              <span
+                v-for="item in otherItemsVisible(otherItems.consumed)"
+                :key="`consumed-${item.id}`"
+                class="inline-flex max-w-full items-center gap-1 truncate border border-red-100 rounded-md bg-red-50 px-1.5 py-0.5 text-xs text-red-700 dark:border-red-900/40 dark:bg-red-900/20 dark:text-red-300"
+                :title="`${item.name}（ID ${item.id}）×${formatExact(item.count)}`"
+              >
+                <span class="truncate">{{ item.name }}</span>
+                <span class="shrink-0 font-semibold tabular-nums">-{{ formatWanAmount(item.count) }}</span>
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -228,6 +313,7 @@ const dayBlocks = computed(() => {
           {{ chipsExpanded ? '收起 ▴' : `更多 ${hiddenChipCount} ▾` }}
         </button>
       </div>
+
     </template>
 
     <!-- 状态 -->
@@ -246,6 +332,20 @@ const dayBlocks = computed(() => {
 
     <!-- 明细：按天分组，一条一行；连续同类记录合并，可展开 -->
     <div v-else class="space-y-2">
+      <div class="flex items-center justify-end gap-2">
+        <p v-if="exportingHint" class="text-xs text-red-500">
+          {{ exportingHint }}
+        </p>
+        <button
+          class="flex h-8 items-center gap-1 border border-gray-200 rounded-lg bg-white px-3 text-xs text-gray-600 transition hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 disabled:opacity-50"
+          :disabled="store.exporting || store.entries.length === 0"
+          @click="handleExport"
+        >
+          <span v-if="store.exporting" class="i-svg-spinners-ring-resize" />
+          <div v-else class="i-carbon-download" />
+          {{ store.exporting ? '导出中…' : '导出 CSV' }}
+        </button>
+      </div>
       <div class="overflow-hidden border border-gray-200 rounded-xl bg-white dark:border-gray-700 dark:bg-gray-800">
         <template v-for="day in dayBlocks" :key="day.day">
           <div class="flex items-center justify-between bg-gray-50 px-3 py-1 text-xs text-gray-400 dark:bg-gray-900/40 dark:text-gray-500">
@@ -274,6 +374,7 @@ const dayBlocks = computed(() => {
                 {{ line.title }}
                 <span v-if="line.count" class="ml-1 border border-gray-200 rounded-full px-1.5 text-xs text-gray-500 dark:border-gray-600 dark:text-gray-400">×{{ line.count }} {{ line.expanded ? '▴' : '▾' }}</span>
                 <span v-if="line.detail" class="hidden text-xs text-gray-400 sm:inline"> · {{ line.detail }}</span>
+                <span v-if="line.extra" class="hidden text-xs text-gray-400 sm:inline"> · {{ line.extra }}</span>
               </span>
             </div>
             <div class="row-span-2 flex flex-col items-end gap-0.5 whitespace-nowrap text-right tabular-nums sm:row-span-1 sm:flex-row sm:items-center sm:gap-2">

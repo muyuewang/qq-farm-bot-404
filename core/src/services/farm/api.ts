@@ -5,6 +5,7 @@ export {};
 
 const protobuf = require('protobufjs');
 const { sendMsgAsync, getUserState } = require('../../utils/network');
+const { buildLedgerAttribution } = require('../../utils/ledger-attribution');
 const { types } = require('../../utils/proto');
 const { toLong, toNum, sleep, randomDelay, log, logWarn } = require('../../utils/utils');
 
@@ -46,6 +47,10 @@ async function getAllLands(): Promise<any> {
     return reply;
 }
 
+/**
+ * 自家收获。不产生金币变动，但同样显式归因：自有 harvest 与偷取/帮收共用 PlantService.Harvest，
+ * 显式标注后账本才能区分三者（若服务端产生意外收支也能正确归到收获而不是好友农场）。
+ */
 async function harvest(landIds: number[]): Promise<any> {
     const state = getUserState();
     const body = types.HarvestRequest.encode(types.HarvestRequest.create({
@@ -53,7 +58,18 @@ async function harvest(landIds: number[]): Promise<any> {
         host_gid: toLong(state.gid),
         is_all: true,
     })).finish();
-    const { body: replyBody } = await sendMsgAsync('gamepb.plantpb.PlantService', 'Harvest', body);
+    const { body: replyBody } = await sendMsgAsync('gamepb.plantpb.PlantService', 'Harvest', body, {
+        ledgerAttribution: buildLedgerAttribution({
+            domain: 'farm',
+            defaultSource: '自家农场',
+            action: 'harvest',
+            detail: `收获 ${landIds.length} 块地`,
+            summaryAction: '收获作物',
+            method: 'PlantService.Harvest',
+            // Harvest 本身只收作物入包，不直接动四币；紧随其后的出售入账不能被归到收获上
+            direction: 'none',
+        }),
+    });
     return types.HarvestReply.decode(replyBody);
 }
 
@@ -269,11 +285,26 @@ async function removePlant(landIds: number[]): Promise<any> {
     return types.RemovePlantReply.decode(replyBody);
 }
 
-async function upgradeLand(landId: number): Promise<any> {
+/** 升级土地（金币大户，明细带哪块地与目标等级；回包前即可知道由 Lv → Lv+1）。 */
+async function upgradeLand(landId: number, ledger?: { fromLevel?: number }): Promise<any> {
     const body = types.UpgradeLandRequest.encode(types.UpgradeLandRequest.create({
         land_id: toLong(landId),
     })).finish();
-    const { body: replyBody } = await sendMsgAsync('gamepb.plantpb.PlantService', 'UpgradeLand', body);
+    const detail = ledger?.fromLevel
+        ? `土地#${landId} 升级（Lv${ledger.fromLevel} → Lv${ledger.fromLevel + 1}）`
+        : `土地#${landId} 升级`;
+    const { body: replyBody } = await sendMsgAsync('gamepb.plantpb.PlantService', 'UpgradeLand', body, {
+        ledgerAttribution: buildLedgerAttribution({
+            domain: 'farm',
+            defaultSource: '自家农场',
+            action: 'upgrade_land',
+            detail,
+            summaryAction: `土地#${landId} 升级`,
+            goodsId: landId,
+            method: 'PlantService.UpgradeLand',
+            direction: 'out',
+        }),
+    });
     return types.UpgradeLandReply.decode(replyBody);
 }
 
@@ -282,7 +313,18 @@ async function unlockLand(landId: number, doShared: boolean = false): Promise<an
         land_id: toLong(landId),
         do_shared: !!doShared,
     })).finish();
-    const { body: replyBody } = await sendMsgAsync('gamepb.plantpb.PlantService', 'UnlockLand', body);
+    const { body: replyBody } = await sendMsgAsync('gamepb.plantpb.PlantService', 'UnlockLand', body, {
+        ledgerAttribution: buildLedgerAttribution({
+            domain: 'farm',
+            defaultSource: '自家农场',
+            action: 'unlock_land',
+            detail: `解锁土地#${landId}`,
+            summaryAction: `土地#${landId} 解锁`,
+            goodsId: landId,
+            method: 'PlantService.UnlockLand',
+            direction: 'out',
+        }),
+    });
     return types.UnlockLandReply.decode(replyBody);
 }
 
@@ -296,13 +338,18 @@ async function getShopInfo(shopId: number): Promise<any> {
     return types.ShopInfoReply.decode(replyBody);
 }
 
-async function buyGoods(goodsId: number, num: number, price: number): Promise<any> {
+/**
+ * 商店购买。`ledgerAttribution` 可选：买种子/道具等调用方知道自己买的是什么，
+ * 发请求时把「商品名 × 数量（币种 金额）」声明清楚，账本就不必靠 2 秒窗口去猜
+ * （否则紧邻的 PlantService.Plant 等写请求会把扣款抢走归因）。
+ */
+async function buyGoods(goodsId: number, num: number, price: number, ledgerAttribution?: any): Promise<any> {
     const body = types.BuyGoodsRequest.encode(types.BuyGoodsRequest.create({
         goods_id: toLong(goodsId),
         num: toLong(num),
         price: toLong(price),
     })).finish();
-    const { body: replyBody } = await sendMsgAsync('gamepb.shoppb.ShopService', 'BuyGoods', body);
+    const { body: replyBody } = await sendMsgAsync('gamepb.shoppb.ShopService', 'BuyGoods', body, ledgerAttribution ? { ledgerAttribution } : undefined);
     return types.BuyGoodsReply.decode(replyBody);
 }
 

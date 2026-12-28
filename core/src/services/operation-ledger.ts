@@ -1,5 +1,6 @@
 export {};
 const { appendEntry, clampInt, dateKeyOf, DAY_MS, paginate, pruneBefore, readEntries } = require('./ledger-store');
+const { CONFIG } = require('../config/config');
 
 /**
  * 农作物流水 + 牧场流水
@@ -39,6 +40,8 @@ export interface FarmEntry {
     // 收获
     harvestCount?: number;
     harvestInfo?: Array<{ landId: number; plantId?: number; name?: string; exp?: number; fruitNum?: number }>;
+    /** 本次收获入包的果实（id / 名称 / 数量），来自 HarvestReply.items；旧记录没有该字段 */
+    fruitGains?: Array<{ id: number; name: string; count: number }>;
     goldDelta?: number;
     expDelta?: number;
     // 出售
@@ -164,6 +167,32 @@ export interface ActionSummary extends EntryMetrics {
     times: number;
 }
 
+export interface FarmEntryExtras {
+    avgUnitPrice?: number | null;
+    totalSoldCount?: number;
+    /** 本次收获实际入包果实总数（来自 HarvestReply.items，最准）；旧记录无 fruitGains 时为 null */
+    harvestFruitCount?: number | null;
+    /** 预计产量合计（按施肥时配置 fruitNum × 地块数），实际入包为空时作参考 */
+    harvestExpectedFruit?: number | null;
+    fertilizeTimes?: number;
+    /** 施肥的地块数与施肥次数，前端可显示「普通化肥 ×N 次」 */
+    fertilizeLands?: number;
+}
+
+/** 牧场经验/金券以外的物品（松果、便便、幼崽、罐头桶…）按 id 汇总的数量。 */
+export interface OtherItemTotal {
+    id: number;
+    name: string;
+    count: number;
+}
+
+export interface OtherItemsSummary {
+    /** 本时间范围内各动作消耗掉的非标准物品 */
+    consumed: OtherItemTotal[];
+    /** 本时间范围内各动作获得的非标准物品 */
+    gained: OtherItemTotal[];
+}
+
 interface SceneMeta {
     expLabel: string;
     currency: { id: number; name: string };
@@ -201,12 +230,55 @@ function farmMetrics(entry: FarmEntry): EntryMetrics {
     };
 }
 
+function farmExtras(entry: FarmEntry): FarmEntryExtras {
+    if (entry.op === 'sell') {
+        const items = Array.isArray(entry.items) ? entry.items : [];
+        const totalSoldCount = items.reduce((sum, item) => sum + (Number(item.count) || 0), 0);
+        const income = Number(entry.goldEarned) || 0;
+        return { totalSoldCount, avgUnitPrice: totalSoldCount > 0 && income > 0 ? Number((income / totalSoldCount).toFixed(2)) : null };
+    }
+    if (entry.op === 'harvest') {
+        const fruitGains = Array.isArray(entry.fruitGains) ? entry.fruitGains : [];
+        const items = Array.isArray(entry.harvestInfo) ? entry.harvestInfo : [];
+        const expected = items.reduce((sum, info) => sum + (Number(info.fruitNum) || 0), 0);
+        return {
+            harvestFruitCount: fruitGains.length ? fruitGains.reduce((sum, item) => sum + (Number(item.count) || 0), 0) : null,
+            harvestExpectedFruit: expected > 0 ? expected : null,
+        };
+    }
+    if (entry.op === 'fertilize') return { fertilizeTimes: Number(entry.times) || Number(entry.landCount) || 0, fertilizeLands: Number(entry.landCount) || 0 };
+    return {};
+}
+
 function ranchMetrics(entry: RanchEntry): EntryMetrics {
     return {
         exp: sumItem(entry.rewards, RANCH_EXP_ID),
         income: sumItem(entry.rewards, RANCH_CURRENCY_ID),
         expense: sumItem(entry.costs, RANCH_CURRENCY_ID),
     };
+}
+
+/** 牧场：把经验/金券以外的物品按方向汇总（按 id 合并同名，数量从大到小）。 */
+function summarizeRanchOtherItems(entries: RanchEntry[]): OtherItemsSummary {
+    const consumed = new Map<number, OtherItemTotal>();
+    const gained = new Map<number, OtherItemTotal>();
+    const add = (bucket: Map<number, OtherItemTotal>, items: any[] | undefined) => {
+        for (const item of items || []) {
+            const id = Number(item?.id);
+            const count = Number(item?.count) || 0;
+            if (!Number.isFinite(id) || id <= 0 || count <= 0) continue;
+            if (id === RANCH_EXP_ID || id === RANCH_CURRENCY_ID) continue;
+            const row = bucket.get(id) || { id, name: String(item?.name || `物品${id}`), count: 0 };
+            row.count += count;
+            bucket.set(id, row);
+        }
+    };
+    for (const entry of entries) {
+        add(consumed, entry.costs);
+        add(gained, entry.rewards);
+    }
+    const sortRows = (map: Map<number, OtherItemTotal>) => Array.from(map.values()).sort((a, b) => b.count - a.count || a.id - b.id);
+    return { consumed: sortRows(consumed), gained: sortRows(gained) };
 }
 
 function actionKeyOf(entry: any): string {
@@ -271,6 +343,8 @@ function queryLedger(namespace: string, accountId: string, query: LedgerQuery = 
         const day = dateKeyOf(entry.ts);
         dayCounts[day] = (dayCounts[day] || 0) + 1;
     }
+    // 牧场：其它物品（经验、金券以外）按消耗/获得汇总，范围是全部记录（同 summary 口径，不受 op 影响）
+    if (isRanch) (summary as any).otherItems = summarizeRanchOtherItems(all);
 
     const { entries: page, hasMore, cursorInvalid, nextCursor } = paginate(entries, limit, query.before);
     // 每条明细附带通用动作名、所属日期和同口径指标，前端不再各自解析
@@ -279,8 +353,9 @@ function queryLedger(namespace: string, accountId: string, query: LedgerQuery = 
         actionLabel: actionLabel(isRanch, actionKeyOf(entry)),
         day: dateKeyOf(entry.ts),
         metrics: isRanch ? ranchMetrics(entry) : farmMetrics(entry),
+        ...(isRanch ? {} : { extras: farmExtras(entry) }),
     }));
-    return { days, startDate: startKey, today: dateKeyOf(now), op: opFilter, entries: enriched, dayCounts, hasMore, cursorInvalid, nextCursor, summary };
+    return { days, startDate: startKey, today: dateKeyOf(now), timeZone: String(CONFIG.timeZone || ''), op: opFilter, entries: enriched, dayCounts, hasMore, cursorInvalid, nextCursor, summary };
 }
 
 function readFarmLedger(accountId: string, query?: LedgerQuery) {

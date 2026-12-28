@@ -343,6 +343,19 @@ const CHANGED_PATHS = [
   'web/src/utils/runtime-log.ts',
   'web/src/views/Friends.vue',
   'web/src/views/activity-center/WinterWishPage.vue',
+  // 2026-12-28：流水账本优化（归因口径修正、经营/未归因拆分、筛选/导出/按天分组/自动刷新）
+  'core/src/services/currency-ledger.ts',
+  'core/src/services/ledger-export.ts',
+  'core/src/services/mall.ts',
+  'core/src/services/farm/scheduler.ts',
+  'core/src/services/solar-calendar.ts',
+  'docs/ledger-improvement-plan.md',
+  'web/src/stores/currency-ledger.ts',
+  'web/src/stores/operation-ledger.ts',
+  'web/src/utils/currency-ledger-view.ts',
+  'web/src/views/CurrencyLedger.vue',
+  'web/src/components/ledger/CurrencyLedgerPanel.vue',
+  'web/src/components/ledger/OperationLedgerPanel.vue',
 ];
 
 test('本次改动路径清单非空且无重复', () => {

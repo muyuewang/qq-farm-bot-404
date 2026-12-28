@@ -6,6 +6,7 @@ const { runExclusiveAutomationTask } = require('../automation-lock');
 const { getAmbientSendContext, runWithSendContext } = require('./context');
 const { logWarn } = require('../../utils/utils');
 const { error } = require('./model');
+const { buildLedgerAttribution } = require('../../utils/ledger-attribution');
 
 const ROUTES: Record<string, [string, string, string, string?]> = {
     cells: ['homesteadpb.HomesteadService', 'AllCells', 'RanchAllCells'],
@@ -74,15 +75,24 @@ const ROUTES: Record<string, [string, string, string, string?]> = {
     buyCan: ['mallpb.MallService', 'Purchase', 'Purchase', 'PurchaseResponse'],
 };
 
-async function rpc(route: string, input: any = {}, writing = false): Promise<any> {
+/**
+ * 牧场 RPC。`attribution` 可选：未显式声明的写请求仍走 currency-ledger 的静态方法映射
+ * （AnimalService.FeedAnimal → 「喂养动物」等），只有静态表里没有具体文案的动作
+ * （如 RanchLabService.ResearchAnimal 培育）才需要在这里显式传入，带出动物名/花费明细。
+ */
+async function rpc(route: string, input: any = {}, writing = false, attribution?: any): Promise<any> {
     const [service, method, type, replyType] = ROUTES[route];
     const request = types[`${type}Request`];
     const body = request.encode(request.fromObject(input)).finish();
     const context = getAmbientSendContext();
-    const reply = await network.sendMsgAsync(`gamepb.${service}`, method, body, {
+    const options: any = {
         beforeSend: () => context?.check(`gamepb.${service}`, method) || null,
         onSent: () => { if (writing) context?.onSent(`gamepb.${service}`, method); },
-    });
+    };
+    if (attribution) {
+        options.ledgerAttribution = { ...attribution, method: `${String(service).split('.').pop()}.${method}` };
+    }
+    const reply = await network.sendMsgAsync(`gamepb.${service}`, method, body, options);
     return types[replyType || `${type}Reply`].decode(reply.body);
 }
 

@@ -7,6 +7,8 @@ const { Buffer } = require('node:buffer');
 const { sendMsgAsync, getUserState } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { toNum, log, sleep, getSystemDateKey } = require('../utils/utils');
+const { buildLedgerAttribution } = require('../utils/ledger-attribution');
+const { getItemById } = require('../config/gameConfig');
 
 const ORGANIC_FERTILIZER_MALL_GOODS_ID: number = 1002;
 const INORGANIC_FERTILIZER_MALL_GOODS_ID: number = 1003;
@@ -42,15 +44,33 @@ async function getMallListBySlotType(slotType: number = 1, subSlotType: number =
     return types.GetMallListBySlotTypeResponse.decode(replyBody);
 }
 
-async function purchaseMallGoods(goodsId: number, count: number = 1): Promise<any> {
+async function purchaseMallGoods(goodsId: number, count: number = 1, attribution?: any): Promise<any> {
     const body: Uint8Array = types.PurchaseRequest.encode(types.PurchaseRequest.create({
         goods_id: Number(goodsId) || 0,
         count: Number(count) || 1,
     })).finish();
-    const { body: replyBody } = await sendMsgAsync('gamepb.mallpb.MallService', 'Purchase', body);
+    const { body: replyBody } = await sendMsgAsync('gamepb.mallpb.MallService', 'Purchase', body, attribution ? { ledgerAttribution: attribution } : undefined);
     const reply = types.PurchaseResponse.decode(replyBody);
     if (reply.success !== true) throw new Error('商城未确认购买成功，请刷新核对');
     return reply;
+}
+
+/** 商城自动买化肥时的流水归因：商品名取配置里的 reward（拿不到时回退为「化肥」）。 */
+function mallGoodsAttribution(goods: any, goodsId: number, count: number, singlePrice: number): any {
+    const reward = Array.isArray(goods?.reward_items) && goods.reward_items[0] ? goods.reward_items[0] : null;
+    const rewardId = toNum(reward?.id ?? reward?.item_id);
+    const goodsName = String(getItemById(rewardId)?.name || '').trim() || '化肥';
+    const price = singlePrice > 0 ? singlePrice * count : 0;
+    return buildLedgerAttribution({
+        domain: 'mall',
+        defaultSource: '商城',
+        action: 'auto_buy_fertilizer',
+        goodsId: rewardId || goodsId,
+        detail: price > 0 ? `已购买「${goodsName}」×${count}（金币 ${price}）` : `已购买「${goodsName}」×${count}`,
+        summaryAction: `购买「${goodsName}」`,
+        method: 'MallService.Purchase',
+        direction: 'out',
+    });
 }
 
 async function getMallGoodsList(slotType: number = 1): Promise<any[]> {
@@ -133,7 +153,7 @@ async function autoBuyOrganicFertilizerViaMall(): Promise<number> {
             break;
         }
         try {
-            await purchaseMallGoods(goodsId, perRound);
+            await purchaseMallGoods(goodsId, perRound, mallGoodsAttribution(goods, goodsId, perRound, singlePrice));
             totalBought += perRound;
             if (singlePrice > 0 && ticket > 0) {
                 ticket = Math.max(0, ticket - (singlePrice * perRound));
@@ -222,7 +242,7 @@ async function autoBuyFertilizerViaMall(type: string = 'organic', targetCount: n
         }
         const buyCount: number = targetCount > 0 ? Math.min(perRound, remainingToBuy - totalBought) : perRound;
         try {
-            await purchaseMallGoods(goodsId, buyCount);
+            await purchaseMallGoods(goodsId, buyCount, mallGoodsAttribution(goods, goodsId, buyCount, singlePrice));
             totalBought += buyCount;
             if (singlePrice > 0 && ticket > 0) {
                 ticket = Math.max(0, ticket - (singlePrice * buyCount));
@@ -338,7 +358,18 @@ async function buyFreeGifts(force: boolean = false): Promise<number> {
         let bought: number = 0;
         for (const g of free) {
             try {
-                await purchaseMallGoods(Number(g.goods_id || 0), 1);
+                // 免费礼包金额为 0，不产生货币变动；仍显式标注，避免被别的在途写请求抢走归因。
+                await purchaseMallGoods(Number(g.goods_id || 0), 1, buildLedgerAttribution({
+                    domain: 'mall',
+                    defaultSource: '商城',
+                    action: 'free_gift',
+                    goodsId: Number(g.goods_id || 0),
+                    detail: '领取商城免费礼包',
+                    summaryAction: '领取商城免费礼包',
+                    method: 'MallService.Purchase',
+                    // 免费礼包不动四币，不能拿去解释其它请求的余额变化
+                    direction: 'none',
+                }));
                 bought += 1;
             } catch {
                 // 单个失败跳过

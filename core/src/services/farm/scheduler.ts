@@ -4,7 +4,7 @@ export {};
  */
 
 const { CONFIG } = require('../../config/config');
-const { getPlantById, getItemById } = require('../../config/gameConfig');
+const { getPlantById, getItemById, getFruitName, getPlantByFruitId } = require('../../config/gameConfig');
 const { isAutomationOn, getAutomation, getFertilizerBuyOrganicCount, getFertilizerBuyOrganicThresholdHours, getFertilizerBuyNormalCount, getFertilizerBuyNormalThresholdHours, getFertilizerBuyCheckIntervalMinutes } = require('../../models/store');
 const { getUserState, networkEvents } = require('../../utils/network');
 const { toNum, log, logWarn, randomDelay } = require('../../utils/utils');
@@ -12,6 +12,25 @@ const { createScheduler } = require('../scheduler');
 const { runExclusiveAutomationTask } = require('../automation-lock');
 const { recordOperation } = require('../stats');
 const farmLedger = require('../operation-ledger');
+
+/** 从 HarvestReply.items 汇总本次入包的果实（只取果实类物品 id，名字按果实配置）。 */
+function harvestFruitGains(reply: any): Array<{ id: number; name: string; count: number }> {
+    const items: any[] = Array.isArray(reply?.items) ? reply.items : [];
+    const merged = new Map<number, { id: number; name: string; count: number }>();
+    for (const item of items) {
+        const id = toNum(item?.id);
+        const count = toNum(item?.count);
+        if (!(id > 0) || !(count > 0)) continue;
+        const info = getItemById(id);
+        // 果实：type 6（果实）/ 17（变异果实，名字自带前缀）；其它（经验、种子等）不算果实收益
+        const type = Number(info?.type) || 0;
+        if (type !== 6 && type !== 17 && !getPlantByFruitId(id)) continue;
+        const row = merged.get(id) || { id, name: String(info?.name || '') || getFruitName(id), count: 0 };
+        row.count += count;
+        merged.set(id, row);
+    }
+    return Array.from(merged.values());
+}
 const { getAllLands, harvest, farming, unlockLand, upgradeLand } = require('./api');
 const {
     analyzeLands,
@@ -146,12 +165,13 @@ async function harvestMatureOwnLandsOnce(actions: string[], propagateErrors: boo
         const harvestReply = await harvest(harvestable);
         actions.push(`施肥后收获${harvestable.length}`);
         recordOperation('harvest', harvestable.length);
-        farmLedger.recordHarvest({
-            harvestCount: harvestable.length,
+                farmLedger.recordHarvest({
+                    harvestCount: harvestable.length,
             harvestInfo: analysis.harvestableInfo
                 .filter((info: any) => harvestable.includes(toNum(info.landId)))
-                .map((info: any) => ({ landId: toNum(info.landId), plantId: toNum(info.plantId), name: info.name, exp: toNum(info.exp) })),
-        });
+                .map((info: any) => ({ landId: toNum(info.landId), plantId: toNum(info.plantId), name: info.name, exp: toNum(info.exp), ...(toNum(info.fruitNum) > 0 ? { fruitNum: toNum(info.fruitNum) } : {}) })),
+            fruitGains: harvestFruitGains(harvestReply),
+                });
         networkEvents.emit('farmHarvested', {
             count: harvestable.length,
             landIds: [...harvestable],
@@ -311,7 +331,8 @@ async function runFarmOperation(
                     harvestCount: harvestable.length,
                     harvestInfo: status.harvestableInfo
                         .filter((info: any) => harvestable.includes(toNum(info.landId)))
-                        .map((info: any) => ({ landId: toNum(info.landId), plantId: toNum(info.plantId), name: info.name, exp: toNum(info.exp) })),
+                        .map((info: any) => ({ landId: toNum(info.landId), plantId: toNum(info.plantId), name: info.name, exp: toNum(info.exp), ...(toNum(info.fruitNum) > 0 ? { fruitNum: toNum(info.fruitNum) } : {}) })),
+                    fruitGains: harvestFruitGains(harvestReply),
                 });
                 harvestedLandIds = [...harvestable];
                 networkEvents.emit('farmHarvested', {
@@ -397,7 +418,10 @@ async function runFarmOperation(
             let upgraded: number = 0;
             for (const landId of status.upgradable) {
                 try {
-                    const reply = await upgradeLand(landId);
+                    // 带上升级前的等级，账本里能读出「土地#n LvX → LvX+1」而不是只写「升级土地」
+                    const beforeLand = lands.find((land: any) => toNum(land?.id) === toNum(landId));
+                    const fromLevel = beforeLand ? toNum(beforeLand.level) : 0;
+                    const reply = await upgradeLand(landId, fromLevel > 0 ? { fromLevel } : undefined);
                     const newLevel = reply.land ? toNum(reply.land.level) : '?';
                     log('升级', `土地#${landId} 升级成功 → 等级${newLevel}`, {
                         module: 'farm', event: '升级土地', result: 'ok', landId, level: newLevel

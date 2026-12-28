@@ -189,7 +189,15 @@ test('牧场汇总与农场同一结构：动作用通用短名归类，牧场�
         { key: 'sell', label: '出售', times: 1, exp: 0, income: 900, expense: 0 },
     ], '按次数从多到少，次数相同按动作键排序；具体对象名不进入分类');
     assert.deepEqual(summary.total, { times: 5, exp: 65, income: 900, expense: 300 });
-    assert.deepEqual(Object.keys(summary).sort(), ['actions', 'currency', 'expLabel', 'standardItemIds', 'total'], '汇总不再累计其他物品，物品只在各条明细里出现');
+    // 2.2：标准指标仍是金券/牧场经验；其余物品单列在 otherItems（农场不产出 otherItems）
+    assert.deepEqual(Object.keys(summary).sort(), ['actions', 'currency', 'expLabel', 'otherItems', 'standardItemIds', 'total']);
+    assert.deepEqual(summary.otherItems.consumed, [
+        { id: 7101, name: '鸡蛋', count: 6 },
+    ], '消耗的非标准物品按 id 汇总（出售消耗鸡蛋 6）');
+    assert.deepEqual(summary.otherItems.gained, [
+        { id: 7101, name: '鸡蛋', count: 6 },
+    ], '获得的非标准物品按 id 汇总（两次收获 4+2）');
+    assert.equal(Object.hasOwn(readFarmLedger(ACCOUNT, { days: 1 }).summary, 'otherItems'), false, '农场汇总不带 otherItems');
     const buy = result.entries.find((e) => e.action === 'buy');
     assert.deepEqual(buy.metrics, { exp: 5, income: 0, expense: 300 });
     assert.equal(buy.actionLabel, '购买');

@@ -848,11 +848,15 @@ function analyzeLands(lands: any[], debug?: boolean, ownGid?: number): {
             const plantId = toNum(plant.id);
             const plantNameFromConfig = getPlantName(plantId);
             const plantExp = getPlantExp(plantId);
+            // 预计单块产量（配置 fruit.count；2x2 地按 gameConfig 的 size 口径这里只给配置值，实际以收获回包 fruitGains 为准）
+            const plantConfig: any = getPlantById(plantId);
+            const fruitNum = Number(plantConfig?.fruit?.count) || 0;
             result.harvestableInfo.push({
                 landId: id,
                 plantId,
                 name: plantNameFromConfig || plantName,
                 exp: plantExp,
+                ...(fruitNum > 0 ? { fruitNum } : {}),
             });
             continue;
         }

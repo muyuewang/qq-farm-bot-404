@@ -433,3 +433,310 @@ test('账号目录名只接受安全字符，其余哈希化', () => {
     assert.equal(accountKey('12'), '12');
     assert.match(accountKey('../escape'), /^[0-9a-f]{32}$/);
 });
+
+// ============ 2026-12-28：归因口径修正（流水优化阶段 0） ============
+
+test('纯场景切换（VisitService.Enter/Leave、GlobalScene）不进候选，也不抢归因', () => {
+    const pending = [
+        { serviceName: 'gamepb.visitpb.VisitService', methodName: 'Enter', at: 1000 },
+        { serviceName: 'gamepb.visitpb.VisitService', methodName: 'Leave', at: 1001 },
+        { serviceName: 'gamepb.globalscenepb.GlobalSceneService', methodName: 'PlayerSceneLogin', at: 1002 },
+        { serviceName: 'gamepb.shoppb.ShopService', methodName: 'BuyGoods', at: 1003 },
+    ];
+    const chosen = pickAttribution(pending, [], 1100);
+    assert.equal(chosen.key, 'ShopService.BuyGoods', '只取真实写请求，不被场景切换顶掉');
+    assert.equal(chosen.candidates, undefined, 'VisitService/GlobalScene 不再列为「同时进行」候选');
+
+    // 只有场景切换在途时，归为服务端推送，而不是「访问好友农场」
+    const sceneOnly = pending.slice(0, 3);
+    assert.equal(pickAttribution(sceneOnly, [], 1100).key, 'server_push');
+    // 2 秒内刚完成的场景切换同样不算写请求
+    const recent = [{ serviceName: 'gamepb.visitpb.VisitService', methodName: 'Enter', at: 1000 }];
+    assert.equal(pickAttribution([], recent, 1500).key, 'server_push');
+});
+
+test('显式归因优先于启发式：偷取时 PlantService.Harvest 在途，仍归到偷取扣款', () => {
+    const hint = {
+        key: 'steal.auto.harvest',
+        label: '好友农场 偷取好友作物（被护主犬看护扣款）',
+        summary: '好友农场 偷取好友作物',
+        method: 'PlantService.Harvest',
+    };
+    const pending = [
+        { serviceName: 'gamepb.plantpb.PlantService', methodName: 'Harvest', at: 1000, ledgerAttribution: hint },
+        { serviceName: 'gamepb.visitpb.VisitService', methodName: 'Enter', at: 1001 },
+    ];
+    const chosen = pickAttribution(pending, [], 1100);
+    assert.equal(chosen.key, hint.key);
+    assert.equal(chosen.label, hint.label);
+    assert.equal(chosen.summary, hint.summary);
+    assert.equal(chosen.method, 'PlantService.Harvest');
+    assert.equal(chosen.candidates, undefined, '同方法名或场景切换都不该重复进候选');
+});
+
+test('补齐未登记服务/方法的文案：牧场培育、节令 V2、明信片图鉴奖励', () => {
+    assert.equal(describeMethod('gamepb.ranchlabpb.RanchLabService', 'ResearchAnimal').label, '培育闪耀动物');
+    assert.equal(describeMethod('gamepb.solartermspb.SolarTermsV2Service', 'AnswerSolarTerms').label, '节气答题');
+    assert.equal(describeMethod('gamepb.solartermspb.SolarTermsV2Service', 'ClaimSolarTermsV2').label, '领取节气奖励');
+    assert.equal(describeMethod('gamepb.ranchlabpb.RanchLabService', 'UnknownWrite').label, '牧场培育操作');
+    assert.equal(describeMethod('gamepb.solartermspb.SolarTermsV2Service', 'UnknownWrite').label, '节令操作');
+});
+
+test('历史旧兜底重解析：已登记的具体写方法恢复业务文案，未知服务/只读兜底保持原样', () => {
+    reset();
+    const now = Date.now();
+    const legacy = (key, method) => ({ key, label: '其他变动（未匹配到对应请求）', method });
+    observeBalance(ACCOUNT, 'coupon', 1000, null, now);
+    observeBalance(ACCOUNT, 'coupon', 1100, legacy('RanchLabService.ResearchAnimal', 'RanchLabService.ResearchAnimal'), now + 1);
+    observeBalance(ACCOUNT, 'coupon', 1200, legacy('CardBookService.ClaimBookProgressReward', 'CardBookService.ClaimBookProgressReward'), now + 2);
+    observeBalance(ACCOUNT, 'coupon', 1300, { key: 'OtherService.Unknown', label: '其他变动（未登记的请求）', method: 'OtherService.Unknown' }, now + 3);
+    const { entries } = readLedger(ACCOUNT, { now: now + 10 });
+    assert.equal(entries[0].reason, '其他变动（未登记的请求）', '未知服务仍不猜');
+    assert.equal(entries[1].reason, '领取明信片图鉴奖励');
+    assert.equal(entries[2].reason, '培育闪耀动物');
+});
+
+test('历史「收获」金币负数重解析为偷取扣款；正数或其它币种保持收获', () => {
+    reset();
+    const now = Date.now();
+    observeBalance(ACCOUNT, 'gold', 1000, null, now);
+    observeBalance(ACCOUNT, 'gold', 880, { key: 'PlantService.Harvest', label: '收获', method: 'PlantService.Harvest' }, now + 1);
+    observeBalance(ACCOUNT, 'gold', 990, { key: 'PlantService.Harvest', label: '收获', method: 'PlantService.Harvest' }, now + 2);
+    observeBalance(ACCOUNT, 'coupon', 100, null, now);
+    observeBalance(ACCOUNT, 'coupon', 90, { key: 'PlantService.Harvest', label: '收获', method: 'PlantService.Harvest' }, now + 3);
+    const { entries, summary } = readLedger(ACCOUNT, { now: now + 10 });
+    const stealRow = entries.find(e => e.currency === 'gold' && e.delta === -120);
+    assert.equal(stealRow.reasonKey, 'steal.harvest');
+    assert.equal(stealRow.reason, '偷取好友作物（被护主犬看护扣款）');
+    assert.equal(stealRow.summaryLabel, '偷取好友作物');
+    assert.equal(stealRow.method, 'PlantService.Harvest');
+    assert.equal(entries.find(e => e.currency === 'gold' && e.delta === 110).reason, '收获', '正数不改');
+    assert.equal(entries.find(e => e.currency === 'coupon' && e.delta === -10).reason, '收获', '非金币不改');
+    const harvestGroup = summary.gold.reasons.find(r => r.reasonKey === 'PlantService.Harvest');
+    assert.equal(harvestGroup.expense, 0, '「收获」分组不再带任何金币支出（只有正数那条 +110）');
+    assert.equal(harvestGroup.income, 110);
+    assert.equal(summary.gold.reasons.find(r => r.reasonKey === 'steal.harvest').expense, 120);
+});
+
+test('历史「种植」金币负数：能从农场流水匹配到同额 buy_seed 才改名为购买种子', () => {
+    reset();
+    const now = Date.now();
+    // 农场流水（同账号）与货币流水同在临时数据目录
+    const { appendEntry } = require('../dist/services/ledger-store');
+    const plantHint = { key: 'PlantService.Plant', label: '种植', method: 'PlantService.Plant' };
+    appendEntry('farm-ledger', ACCOUNT, now + 1, { id: 'f1', ts: now + 1, op: 'buy_seed', seedId: 20100, seedName: '竹笋', count: 1, totalCost: 1560, unitPrice: 1560 });
+    observeBalance(ACCOUNT, 'gold', 10000, null, now);
+    observeBalance(ACCOUNT, 'gold', 8440, plantHint, now + 1);        // 匹配 farm-ledger
+    observeBalance(ACCOUNT, 'gold', 7430, plantHint, now + 100000);   // 无匹配：保持「种植」
+    const { entries, summary } = readLedger(ACCOUNT, { now: now + 200000 });
+    const matched = entries.find(e => e.delta === -1560);
+    assert.equal(matched.reasonKey, 'farm.buy_seed:20100');
+    assert.equal(matched.reason, '农场 购买种子「竹笋」×1（金币 1560）');
+    assert.equal(matched.summaryLabel, '农场 购买种子「竹笋」');
+    assert.equal(matched.method, 'ShopService.BuyGoods');
+    const unmatched = entries.find(e => e.delta === -1010);
+    assert.equal(unmatched.reasonKey, 'PlantService.Plant');
+    assert.equal(unmatched.reason, '种植');
+    const seedGroup = summary.gold.reasons.find(r => r.reasonKey === 'farm.buy_seed:20100');
+    assert.equal(seedGroup.expense, 1560);
+});
+
+test('汇总拆分经营口径与未归因：登录校准/服务端推送不计入经营净收益', () => {
+    reset();
+    const now = Date.now();
+    observeBalance(ACCOUNT, 'gold', 1000, null, now); // 基线，不产生流水
+    // 写一条 login_sync 与一条 server_push，再写正常买卖
+    observeBalance(ACCOUNT, 'gold', 5000, ATTRIBUTION_LOGIN_SYNC, now + 1);
+    observeBalance(ACCOUNT, 'gold', 4800, null, now + 2);               // server_push -200
+    observeBalance(ACCOUNT, 'gold', 5300, SELL, now + 3);                // +500
+    observeBalance(ACCOUNT, 'gold', 5100, BUY, now + 4);                 // -200
+    const { summary } = readLedger(ACCOUNT, { now: now + 10 });
+    const gold = summary.gold;
+    assert.equal(gold.income - gold.expense, gold.net, '旧字段 net 仍等于 income - expense');
+    assert.equal(gold.operating.income, 500);
+    assert.equal(gold.operating.expense, 200);
+    assert.equal(gold.operating.net, 300, '经营净收益不含离线校准与服务端推送');
+    assert.equal(gold.unattributed.income, 4000);
+    assert.equal(gold.unattributed.expense, 200);
+    assert.equal(gold.unattributed.net, 3800);
+    assert.deepEqual(gold.unattributed.reasons.map(r => r.reasonKey).sort(), ['login_sync', 'server_push']);
+    assert.equal(gold.operating.reasons.some(r => r.reasonKey === 'login_sync' || r.reasonKey === 'server_push'), false);
+    assert.equal(gold.operating.income - gold.operating.expense + gold.unattributed.income - gold.unattributed.expense, gold.net, '两桶相加等于总净额');
+});
+
+test('原因筛选与关键字搜索：只收窄明细，不动汇总；返回 reasonOptions 与匹配数', () => {
+    reset();
+    const now = Date.now();
+    observeBalance(ACCOUNT, 'gold', 1000, null, now);
+    observeBalance(ACCOUNT, 'gold', 900, BUY, now + 1);
+    observeBalance(ACCOUNT, 'gold', 1400, SELL, now + 2);
+    observeBalance(ACCOUNT, 'gold', 3700, {
+        key: 'travel.auto.buy_food:8010011', label: '宠物旅行自动 已购买「宠物香肠」×1（金币 10000）',
+        summary: '宠物旅行自动 购买「宠物香肠」', method: 'TravelService.BuyGoods',
+    }, now + 3);
+    observeBalance(ACCOUNT, 'gold', 3600, null, now + 4); // 无归因：server_push
+    const byReason = readLedger(ACCOUNT, { now: now + 10, reason: 'ShopService.BuyGoods' });
+    assert.equal(byReason.entries.length, 1);
+    assert.equal(byReason.matched, 1);
+    assert.equal(byReason.summary.gold.count, 4, '汇总仍覆盖整个时间范围（基线不记流水：买、卖、旅行购买、server_push）');
+    assert.ok(byReason.reasonOptions.some(o => o.reasonKey === 'ShopService.BuyGoods' && o.count === 1));
+    assert.ok(byReason.reasonOptions.some(o => o.reasonKey === 'travel.auto.buy_food:8010011' && o.unattributed === false));
+    assert.ok(byReason.reasonOptions.some(o => o.reasonKey === 'server_push' && o.unattributed === true), '未归因项在分组选项里被标成 unattributed');
+
+    const byKeyword = readLedger(ACCOUNT, { now: now + 10, keyword: '香肠' });
+    assert.equal(byKeyword.entries.length, 1);
+    assert.equal(byKeyword.entries[0].reasonKey, 'travel.auto.buy_food:8010011');
+    assert.equal(byKeyword.summary.gold.count, 4);
+
+    const bySummaryKeyword = readLedger(ACCOUNT, { now: now + 10, keyword: '宠物旅行自动 购买' });
+    assert.equal(bySummaryKeyword.entries.length, 1, '关键字也匹配汇总组名');
+
+    const none = readLedger(ACCOUNT, { now: now + 10, keyword: '不存在的词' });
+    assert.equal(none.entries.length, 0);
+    assert.equal(none.hasMore, false);
+    assert.equal(none.summary.gold.count, 4, '空结果不影响汇总');
+    assert.equal(typeof byReason.timeZone, 'string');
+});
+
+test('历史「收获」合并筛选：prefix:PlantService.Harvest 同时覆盖正数收获与已重解析的偷取扣款', () => {
+    reset();
+    const now = Date.now();
+    observeBalance(ACCOUNT, 'gold', 1000, null, now);
+    observeBalance(ACCOUNT, 'gold', 990, { key: 'steal.harvest', label: '偷取好友作物（被护主犬看护扣款）', summary: '偷取好友作物', method: 'PlantService.Harvest' }, now + 1);
+    observeBalance(ACCOUNT, 'gold', 1100, { key: 'PlantService.Harvest', label: '收获', method: 'PlantService.Harvest' }, now + 2);
+    observeBalance(ACCOUNT, 'gold', 1000, BUY, now + 3);
+    const merged = readLedger(ACCOUNT, { days: 1, now: now + 10 });
+    const harvestOption = merged.reasonOptions.find(o => o.reasonKey === 'prefix:PlantService.Harvest');
+    assert.ok(harvestOption, '有正数收获且存在偷取扣款时提供历史合并选项');
+    assert.equal(harvestOption.count, 2);
+    const byPrefix = readLedger(ACCOUNT, { days: 1, now: now + 10, reason: 'prefix:PlantService.Harvest' });
+    assert.deepEqual(byPrefix.entries.map(e => e.reasonKey).sort(), ['PlantService.Harvest', 'steal.harvest']);
+    assert.equal(byPrefix.matched, 2);
+    // 精确筛 steal.harvest 只出偷取扣款
+    const onlySteal = readLedger(ACCOUNT, { days: 1, now: now + 10, reason: 'steal.harvest' });
+    assert.deepEqual(onlySteal.entries.map(e => e.delta), [-10]);
+    // 业务前缀 farm.buy_seed:* 合并所有重解析出的种子行
+    const { appendEntry } = require('../dist/services/ledger-store');
+    appendEntry('farm-ledger', ACCOUNT, now + 4, { id: 'f1', ts: now + 4, op: 'buy_seed', seedId: 20100, seedName: '竹笋', count: 1, totalCost: 1560, unitPrice: 1560 });
+    appendEntry('farm-ledger', ACCOUNT, now + 5, { id: 'f2', ts: now + 5, op: 'buy_seed', seedId: 20050, seedName: '蘑菇', count: 1, totalCost: 3168, unitPrice: 3168 });
+    // 时间与 farm-ledger 的对齐由调用方保证：这里把两笔种子扣款塞进同一秒内（间隔 < 20s 即可）
+    observeBalance(ACCOUNT, 'gold', 1000 + 5000, null, now + 3);
+    observeBalance(ACCOUNT, 'gold', 6000 - 1560, { key: 'PlantService.Plant', label: '种植', method: 'PlantService.Plant' }, now + 4);
+    observeBalance(ACCOUNT, 'gold', 6000 - 1560 - 3168, { key: 'PlantService.Plant', label: '种植', method: 'PlantService.Plant' }, now + 5);
+    const byBusiness = readLedger(ACCOUNT, { days: 1, now: now + 10, reason: 'farm.buy_seed:*' });
+    assert.deepEqual(byBusiness.entries.map(e => e.reasonKey).sort(), ['farm.buy_seed:20050', 'farm.buy_seed:20100']);
+});
+
+test('新写入的显式归因与旧账同组：自动/手工来源收拢到同一业务键，汇总与筛选不分裂', () => {
+    reset();
+    const now = Date.now();
+    observeBalance(ACCOUNT, 'gold', 5000, null, now);
+    // 新代码写入的显式归因（经 buildLedgerAttribution）：steal.auto.harvest / steal.manual.harvest
+    const manualSteal = { key: 'steal.manual.harvest', label: '好友农场 偷取好友作物（被护主犬看护扣款）', summary: '好友农场 偷取好友作物', method: 'PlantService.Harvest' };
+    const autoSteal = { key: 'steal.auto.harvest', label: '好友农场自动 偷取好友作物（被护主犬看护扣款）', summary: '好友农场自动 偷取好友作物', method: 'PlantService.Harvest' };
+    observeBalance(ACCOUNT, 'gold', 4880, manualSteal, now + 1);
+    observeBalance(ACCOUNT, 'gold', 4700, autoSteal, now + 2);
+    // 帮收不产生金币；即使产生也不并进偷取分组
+    observeBalance(ACCOUNT, 'gold', 4750, { key: 'help.manual.harvest', label: '好友农场 帮好友收获作物', summary: '好友农场 帮好友收获作物', method: 'PlantService.Harvest' }, now + 3);
+    // 自动买种子：farm.auto.buy_seed:<seedId>
+    observeBalance(ACCOUNT, 'gold', 2990, { key: 'farm.auto.buy_seed:20100', label: '自家农场自动 已购买「竹笋」种子 ×1（金币 1760）', summary: '自家农场自动 购买种子「竹笋」', method: 'ShopService.BuyGoods' }, now + 4);
+    const { entries, summary } = readLedger(ACCOUNT, { days: 1, now: now + 10 });
+    const keys = entries.map(e => e.reasonKey).sort();
+    assert.deepEqual(keys, ['farm.buy_seed:20100', 'help.harvest', 'steal.harvest', 'steal.harvest'], '自动/手工来源合并到同一业务键，help 独立');
+    // 汇总里偷取扣款不再拆成两组
+    const stealGroups = summary.gold.reasons.filter(r => r.reasonKey === 'steal.harvest');
+    assert.equal(stealGroups.length, 1);
+    assert.equal(stealGroups[0].expense, 300);
+    assert.equal(stealGroups[0].count, 2);
+    assert.equal(summary.gold.reasons.find(r => r.reasonKey === 'farm.buy_seed:20100').expense, 1760);
+    // 筛选：精确 steal.harvest 命中两条；farm.buy_seed:* 命中自动买种子
+    const onlySteal = readLedger(ACCOUNT, { days: 1, now: now + 10, reason: 'steal.harvest' });
+    assert.equal(onlySteal.matched, 2);
+    const onlySeed = readLedger(ACCOUNT, { days: 1, now: now + 10, reason: 'farm.buy_seed:*' });
+    assert.equal(onlySeed.matched, 1);
+    assert.equal(onlySeed.entries[0].delta, -1760);
+});
+
+// ============ 2026-12-28 下午：方向过滤 + 凌晨错账修复 ============
+
+test('方向过滤：刚完成的偷取扣款（out）不能解释随后的出售入账（+），回退到在途 Sell', () => {
+    const steal = { key: 'steal.manual.harvest', label: '好友农场 偷取好友作物（被护主犬看护扣款）', summary: '好友农场 偷取好友作物', method: 'PlantService.Harvest', direction: 'out' };
+    const recent = [{ serviceName: 'gamepb.plantpb.PlantService', methodName: 'Harvest', at: 1000, ledgerAttribution: steal }];
+    const pendingSell = [{ serviceName: 'gamepb.itempb.ItemService', methodName: 'Sell', at: 1300 }];
+    const income = pickAttribution(pendingSell, recent, 1500, 'in');
+    assert.notEqual(income.key, steal.key, '负数扣款的显式归因不能拿去解释正数入账');
+    assert.equal(income.key, 'ItemService.Sell');
+    // 同一批请求下负数（看护扣款）仍选显式偷取
+    const expense = pickAttribution(pendingSell, recent, 1500, 'out');
+    assert.equal(expense.key, steal.key);
+    assert.equal(expense.direction, 'out');
+    // 不传方向时行为与旧版一致（显式归因优先）
+    assert.equal(pickAttribution(pendingSell, recent, 1500).key, steal.key);
+});
+
+test('方向过滤：纯扣款显式归因不会抢走其它非 Sell 类入账（如领奖/神秘商人）；领奖类 in 归因不会抢走扣款', () => {
+    const buy = { key: 'mall.auto.purchase:9001', label: '商城自动 已购买道具', summary: '商城自动 购买道具', method: 'MallService.Purchase', direction: 'out' };
+    const claim = { key: 'solar_terms.auto.claim_event:101', label: '节气自动 领取节气奖励', summary: '节气 领取节气奖励', method: 'SolarTermsV2Service.ClaimSolarTermsV2', direction: 'in' };
+    // 买完立即领奖：在途的是领奖（显式 in），入账应归领奖
+    assert.equal(pickAttribution([{ serviceName: 'gamepb.solartermspb.SolarTermsV2Service', methodName: 'ClaimSolarTermsV2', at: 2000, ledgerAttribution: claim }], [{ serviceName: 'gamepb.mallpb.MallService', methodName: 'Purchase', at: 1000, ledgerAttribution: buy }], 2100, 'in').key, claim.key);
+    // 买完立即领奖但入账的推送晚到、领奖已不在 pending 而在 recent：buy 声明 out，不能解释入账 → 落到写请求推断的领奖
+    const fromRecentBoth = pickAttribution([], [
+        { serviceName: 'gamepb.solartermspb.SolarTermsV2Service', methodName: 'ClaimSolarTermsV2', at: 2000, ledgerAttribution: claim },
+        { serviceName: 'gamepb.mallpb.MallService', methodName: 'Purchase', at: 1000, ledgerAttribution: buy },
+    ], 2100, 'in');
+    assert.equal(fromRecentBoth.key, claim.key);
+    // 领奖类 in 归因不会抢走正在进行的购买的扣款
+    const spend = pickAttribution([{ serviceName: 'gamepb.mallpb.MallService', methodName: 'Purchase', at: 3000, ledgerAttribution: buy }], [
+        { serviceName: 'gamepb.solartermspb.SolarTermsV2Service', methodName: 'ClaimSolarTermsV2', at: 2000, ledgerAttribution: claim },
+    ], 3100, 'out');
+    assert.equal(spend.key, buy.key);
+});
+
+test('direction:none 的动作（自家收获、帮收、免费礼包）不进入候选也不作为归因原因', () => {
+    const harvest = { key: 'farm.manual.harvest', label: '自家农场 收获 2 块地', summary: '自家农场 收获作物', method: 'PlantService.Harvest', direction: 'none' };
+    // 收获刚完成、出售在途 → 入账归出售，收获不进候选
+    const fromSell = pickAttribution([{ serviceName: 'gamepb.itempb.ItemService', methodName: 'Sell', at: 1000 }], [{ serviceName: 'gamepb.plantpb.PlantService', methodName: 'Harvest', at: 900, ledgerAttribution: harvest }], 1100, 'in');
+    assert.equal(fromSell.key, 'ItemService.Sell');
+    assert.equal(fromSell.candidates, undefined, '收获不产生四币变动，不应列为候选');
+    // 只有收获在途/刚完成 → 不归收获，落到服务端推送
+    const alone = pickAttribution([{ serviceName: 'gamepb.plantpb.PlantService', methodName: 'Harvest', at: 1000, ledgerAttribution: harvest }], [], 1100);
+    assert.equal(alone.key, 'server_push');
+    // 帮收 direction:none 同理
+    const help = { key: 'help.manual.harvest', label: '好友农场 帮好友收获作物', method: 'PlantService.Harvest', direction: 'none' };
+    assert.equal(pickAttribution([{ serviceName: 'gamepb.plantpb.PlantService', methodName: 'Harvest', at: 1000, ledgerAttribution: help }], [], 1100).key, 'server_push');
+});
+
+test('凌晨错账修复：带显式收获/偷取键的正数金币/金豆，候选含 Sell 或 ±1.5s 有同额出售记录 → 改回出售；无证据不动', () => {
+    reset();
+    const now = Date.parse('2026-12-28T10:00:00+08:00');
+    const { appendEntry } = require('../dist/services/ledger-store');
+    const stealIn = { key: 'steal.manual.harvest', label: '好友农场 偷取好友作物（被护主犬看护扣款）', summary: '好友农场 偷取好友作物', method: 'PlantService.Harvest', direction: 'out' };
+    const farmHarvest = { key: 'farm.manual.harvest', label: '自家农场 收获 2 块地', summary: '自家农场 收获作物', method: 'PlantService.Harvest', direction: 'none' };
+    // 农场流水：一笔 203760 的出售在 +206ms
+    appendEntry('farm-ledger', ACCOUNT, now + 1, { id: 's1', ts: now + 207, op: 'sell', goldEarned: 203760, items: [{ id: 1, name: '蘑菇', count: 1 }] });
+    observeBalance(ACCOUNT, 'gold', 1000, null, now);
+    // ① 偷取行被写成正数 203760，候选含 ItemService.Sell → 改回出售
+    observeBalance(ACCOUNT, 'gold', 204760, { ...stealIn, candidates: ['ItemService.Sell'] }, now + 1);
+    // ② 自家收获行 +46800 无候选，但 ±1.5s 有同额 sell → 改回出售（即使 farm-ledger 还没写，也会因候选缺失落入下一判据）
+    appendEntry('farm-ledger', ACCOUNT, now + 2, { id: 's2', ts: now + 3002, op: 'sell', goldEarned: 46800 });
+    observeBalance(ACCOUNT, 'gold', 204760 + 46800, { ...farmHarvest, candidates: ['ItemService.Sell'] }, now + 3001);
+    // ③ 金豆行 +21（出售附带入账），候选没有 Sell 但 ±1.5s 有 sell → 改回出售
+    observeBalance(ACCOUNT, 'goldBean', 100, null, now);
+    observeBalance(ACCOUNT, 'goldBean', 121, stealIn, now + 2);
+    // ④ 正数但找不到任何出售证据：保持原归因，不凭空改
+    observeBalance(ACCOUNT, 'gold', 204760 + 46800 + 7777, { ...farmHarvest, candidates: ['PlantService.Fertilize'] }, now + 60000);
+    // ⑤ 负数偷取扣款不受影响
+    observeBalance(ACCOUNT, 'gold', 204760 + 46800 + 7777 - 568, { ...stealIn }, now + 90000);
+    const { entries, summary } = readLedger(ACCOUNT, { days: 1, now: now + 120000 });
+    const soldGold = entries.filter(e => e.reasonKey === 'ItemService.Sell' && e.currency === 'gold');
+    assert.equal(soldGold.length, 2, '① ②两笔改回出售');
+    assert.equal(soldGold.find(e => e.delta === 203760).reason, '出售');
+    assert.equal(soldGold.find(e => e.delta === 46800).candidates, undefined, '改回后不再展示错位候选');
+    assert.equal(entries.find(e => e.currency === 'goldBean' && e.delta === 21).reasonKey, 'ItemService.Sell');
+    assert.equal(entries.find(e => e.currency === 'gold' && e.delta === 7777).reasonKey, 'farm.manual.harvest', '无证据的不猜（明面上的 7777 不是出售）');
+    assert.equal(entries.find(e => e.delta === -568).reasonKey, 'steal.harvest', '负数偷取扣款保持');
+    // 无证据那条 7777 仍留在 farm.manual.harvest 组里（income 7777），其余真的出售已回到 ItemService.Sell
+    const harvestGroup = summary.gold.reasons.find(r => r.reasonKey === 'farm.manual.harvest');
+    assert.equal(harvestGroup.income, 7777);
+    assert.equal(summary.gold.reasons.find(r => r.reasonKey === 'ItemService.Sell').income, 203760 + 46800);
+});
