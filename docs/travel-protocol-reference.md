@@ -71,10 +71,10 @@
 | `ListReceivedInvites` | 空 | `{1:[TravelReceivedInvite],3:total}` | 读 | 实测 147B/条 |
 | `PlaceItem` | `PlaceItemRequest` | `{1:TravelData}` | 写 | 实测 28B（同游 68B） |
 | `SendInvite` | `{1:bytes(uid varint)}` | `{1:status,2:30,3:uuid}` | 写 | 实测 7B / 42B |
-| `AcceptInvite` | 同 `SendInviteRequest` | 同 `SendInviteReply` | 写 | **未实测**（同构假设；客户端接受实测走 PlaceItem 带同游参数） |
+| ~~`AcceptInvite`~~ | — | — | — | **不存在**：2026-12-24 实网调用回 `code=1020002`（服务或方法不存在）；接受 = `PlaceItem` 带 `{4:companion_uid,5:1,6:invite_code}` |
 | `ClaimLetter` | `{1:1}` | `{1:[Item]}` | 写 | 实测 2B / 7B |
 | `ClaimSettle` | 空 | `{1:TravelData}` | 写 | 实测 798B |
-| `BuyGoods` | `{1:goods_id,2:num}` | `shoppb.BuyGoodsReply` | 写 | 实测请求 6B；回包实测固定 `420a`（2B 未知字段） |
+| `BuyGoods` | `{1:goods_id,2:num}` | `travelpb.BuyGoodsReply{1:TravelData}` | 写 | 实测请求 6B；2026-12-24 回包 978B = `{1:TravelData}`（不再是 shoppb 结构） |
 
 > **没有 `RefuseInvite`**：游戏里收到同游邀请只有「不点」或「接受」，没有拒绝动作；
 > 历史抓包从未出现该帧，项目已删除对应前后端分支。
@@ -248,7 +248,7 @@
 
 | 字段 | 名 | 类型 | 含义 | 等级 |
 | --- | --- | --- | --- | --- |
-| 1 | `state` | `int64` | 1 = 待处理（见枚举 B6） | 实测 |
+| 1 | `state` | `int64` | **邀请方行程序号**（= 邀请方 `TravelData.status`，如实测 106），不是「1=待处理」枚举；`PlaceItem.companion_flag` 必须原样回填此值 | 实测（2026-12-27 实网 state=106，固定发 1 回 1049018） |
 | 2 | `uid` | `int64` | 邀请人 uid | 实测 |
 | 3 | `nickname` | `string` | 昵称 | 实测 |
 | 4 | `avatar` | `string` | 头像 | 实测 |
@@ -270,30 +270,35 @@
 
 | 字段 | 名 | 类型 | 含义 | 等级 |
 | --- | --- | --- | --- | --- |
-| 1 | `food` | `Item` | `{id:food_id, count}`，取 `TravelFood.food_id` | 实测 |
-| 2 | `toy` | `Item` | `{id:toy_id, count}`，取 `TravelToy.toy_id`；不投递就省略该子消息 | 实测 |
+| 1 | `food` | `Item` | `{id:food_id, count}`，取 `TravelFood.food_id`；`count` 为食物份数 1..`place_max`（实测 9）。**被邀请方同游时不发**（行囊由邀请方提供） | 实测 |
+| 2 | `toy` | `Item` | `{id:toy_id, count}`，取 `TravelToy.toy_id`；`count` 为玩具份数 1..食物份数（不能超过食物数量），不投递就省略该子消息。**被邀请方同游时不发** | 实测（2026-12-27 游戏更新：玩具可带多份） |
 | 3 | `dog_id` | `int64` | 出游狗 id，取 `TravelDog.dog_id` | 实测 |
 | 4 | `companion_uid` | `int64` | 同游邀请人 uid；单人发 0 | 实测 |
-| 5 | `companion_flag` | `int64` | 同游发 1；单人发 0 | 实测 |
+| 5 | `companion_flag` | `int64` | 同游行程序号 = 收到的邀请里的 `state`（邀请方 `TravelData.status`，如实测 106）；单人发 0 | 实测（2026-12-27 实网 state=106） |
 | 6 | `invite_code` | `string` | 同游邀请码 uuid；单人发空串 | 实测 |
 
-- 单人包实测 28B；同游包 68B。
+- 旧抓包：单人 28B、同游 68B（当时食物/玩具都按 1 份带）。2026-12-27 起：单人可带多份食物与玩具；被邀请方同游只带狗 + field 4/5/6，不再带 `food` / `toy` 子消息。
 - 回包 `{1:TravelData}`（718B），`trip.3/4` 写入出发时刻。
 - **出发是否受理**：看 `trip.3/4/5/6` 任一 > 0，或 `dog_states` 有 `state=2`；不看 `status`。
+- **同游是否确认**：同游出发时看回包 `data.companions`（`TravelData.field 11`）里是否出现邀请人 uid；服务层据此在返回值里附带 `companionConfirmed`（仅同游出发时存在）。回 `1049018` 视为邀请已失效，转 `TRAVEL_INVITE_EXPIRED` 并把该封邀请从收到的列表里过滤掉（同一 uid 换新 `invite_code` 后重新可见）。
 
-#### `SendInvite` / `AcceptInvite`
+#### `SendInvite`（`AcceptInvite` 不存在）
 
 | 方向 | 字段 | 类型 | 含义 | 等级 |
 | --- | --- | --- | --- | --- |
 | 请求 | 1 `uid` | `bytes` | **不是 int64**：定长外置的 uid varint（7B 包里 `94cc8ae003` = uid 1006806548） | 实测 |
-| 响应 | 1 `status` | `int64` | 1 = 成功；3/4 语义未证实（要回读列表核实） | 实测(1) |
+| 响应 | 1 `status` | `int64` | **不是成败枚举**：成功邀请实测出现过 1、67，以及 19..108 逐日递增的序号（与 `TravelData.status` 行程序号同量级）；是否成功要回读 `ListSentInvites` 看 `pending` / `state=6` 核实 | 实测(1、67)；序号语义推断 |
 | 响应 | 2 `expire_minutes` | `int64` | 30（邀请有效期分钟） | 实测 |
 | 响应 | 3 `invite_code` | `string` | 邀请码 uuid | 实测 |
 
-> `AcceptInvite` 复用同一对结构，未抓到过真实包；失败时服务端会回非 0 `error_code` + 方法名。
+> `AcceptInvite` **不是服务端方法**：2026-12-24 实网对 `TravelService.AcceptInvite` 发 `{uid: varint}`
+> 回 `code=1020002 网络繁忙，请稍候再试`（该码按 `docs/tools` 的调试协议说明就是「服务或方法不存在」，
+> 真正的限流是 1000032）。之前按 `SendInvite` 同构假设写的方法名没有生效过。
 > 抓包实证：`travel2/h2-travel.txt` 里接受方（uid 1220537209）点接受后，真正让同游成立的是
 > `PlaceItem` 68B 帧的 `{4:companion_uid=1220537209, 5:1, 6:invite_code=...}`，不是独立 AcceptInvite 帧。
 > 收到邀请只有「不点」或带着邀请码出发，游戏没有拒绝按钮，故不提供 `RefuseInvite`。
+> 因此「接受同游邀请」= 从 `ListReceivedInvites` 选中白名单邀请人的 uid + invite_code → 走 `placeItem`
+> 带 `companionUid + inviteCode` 出发；自动化的 `travel_auto_accept_invite` 只负责挑选邀请并把这组参数交给出发步骤。
 
 #### `ClaimLetter` 领信件奖励
 - 请求 `{1:1}`（`letter_state=1`，标记位，与 `TravelLetter.letter_id` 无关）。
@@ -304,17 +309,20 @@
 - 领取后 `status` 归 0、`basic` 涨经验、狗状态归 0。
 - `1049013 没有可领取的结算` 视作「已领过」，不算失败。
 
-#### `BuyGoods` 买行囊食物（复用 `shoppb`）
+#### `BuyGoods` 买行囊食物（请求复用 `shoppb.BuyGoodsRequest`，回包是 `travelpb.BuyGoodsReply`）
 - 请求 `{1:goods_id,2:num}`，实测 `08 b1 ea 01 10 01` = `{30001,1}`。
-- 回包**实测固定是 2 字节 `42 0a`**（线上 11/11 次一致，网关 `error_code=0`）：field 8 / wire type 2
-  声明长度 10 却没有负载。按 `shoppb.BuyGoodsReply` 用 protobufjs 8 解会抛
-  `index out of range: 2 + 10 > 2`——根因是 protobufjs 8 的 `Reader.skip()` 新增了边界检查，
-  而游戏客户端内置的老版 protobufjs 直接跳过未知字段，把回包当空 `BuyGoodsReply` 处理。
-- 修复：`rpc()` 对 `BuyGoods` 启用宽松解码，手工按 proto 字段表解析并跳过越界的未知字段，
-  得到空回包（`get_items`/`cost_items` 为空），**不再标 `decodeFailed`**。奖励以购买后刷新的
-  `GetTravelInfo` 库存为准；越界字段之前的合法字段仍会保留。
-- 客户端源码 `mcboot/game.js` 里 `BuyGoodsReply.decode` 只认 field 1/2/3，其余走 `reader.skip()`，
-  与上述处理一致。
+- **2026-12-24 实网抓包（`core/tests/fixtures/travel-buygoods-reply.json`）**：网关 `error_code=0` 的回包是
+  978 字节，顶层 `0a be 07` = `{1: TravelData}`，与 `GetTravelInfo` / `PlaceItem` 同构：
+  `basic{level,exp}`、`trip{owned_dogs,dog_states,begin/end}`、`remaining`（行囊库存：8010011=29、8010031=4、…）、
+  `foods`、`settle`、`status` 等。**不是** `shoppb.BuyGoodsReply`（没有 `goods / get_items / cost_items`）。
+  用 `shoppb.BuyGoodsReply` 解这份回包会在 `TravelData.basic` 之后的行程字段上抛 `invalid wire type 6/7`，
+  这就是日志里「回包含未知字段/越界，按宽松解析返回」告警的根因；12-13 捕获的 2 字节 `42 0a` 是另一种残帧，
+  按 shoppb 解才表现为越界。
+- 修复：新增 `travelpb.BuyGoodsReply { TravelData data = 1 }`，`buyTravelFood` 改用它解码。
+  回包里的 `remaining` 原样映射为 `inventory`；本次「获得 / 消耗」由已受理的请求 + 配置表给出
+  （`gained = 食物 × 份数 × item_count`，`cost = 货币 × 份数 × 单价`）。仍以网关错误码为准：
+  `error_code=0` 即已落账；遇到 `420a` 这类解不开/空的残帧时 `decodeFailed=false`、`synced=false`、
+  `gained/cost/inventory` 为空，由调用方刷新 `GetTravelInfo` 的库存兜底，不当成购买失败。
 
 ---
 
@@ -499,7 +507,7 @@
 
 **B4 `TravelLetter.state`（field 1）**：1 = 待领取（实测）。
 **B5 `TravelDiary.state`（field 1）**：1 = 已查看（实测）。
-**B6 `TravelReceivedInvite.state`（field 1）**：1 = 待处理（实测）。
+**B6 `TravelReceivedInvite.state`（field 1）**：**不是枚举，是邀请方行程序号**（= 邀请方 `TravelData.status`）。2026-12-27 实网：邀请方 `trip.status=106`，接收方收到的邀请 `state=106`。`PlaceItem` 的 `companion_flag`（field 5）必须回填这个值，固定发 1 只对第 1 趟行程的邀请成立，其它行程服务端回 `1049018 当前邀请已失效`（与邀请是否真过期无关）。参考 `Phantom-MacArthur/qq-farm-bot-sl`：筛选 `number(row.state) > 0`，`companionTripNumber: number(companion.state)` 透传。
 
 **B7 `TravelData.status`（field 3）— 不是枚举，是序号**
 | 值 | 含义 | 等级 |
@@ -521,7 +529,7 @@
 | 76 | 领取成长基金档位（一次领全部可领档） | 实测 |
 | 101 | 参数结构和回包都未解出 | 未证实 |
 
-**B10 `SendInviteReply.status`（field 1）**：1 = 成功（实测）；3/4 语义未证实，出现时回读 `ListSentInvites` 用 `pending` / `state===6` 核实。
+**B10 `SendInviteReply.status`（field 1）**：**不是「1=成功」的成败枚举**。成功邀请的运行日志里既有 `status=1`（首趟抓包），也有 `status=67`（2026-12-21）、`undefined`，以及 `19…69、88、95–108` 逐日递增的序号（2026-12-16 → 12-27，大小/增长速度与 `TravelData.status` 行程序号一致）。`status≠1` 不能判死：回读 `ListSentInvites` 用 `pending` / `state===6` 核实；名单核实本身被网关 `1000032` 限流时，返回 `unverified:true` 待下轮名单确认，不报「邀请未被服务端接受」。
 
 **B11 `TravelSettle.field_1`**：`0x65` = 已领取（实测）；缺失 = 未领取。
 
@@ -553,11 +561,11 @@
 | `TravelData.field_10`（初始行囊待领位）、食物 `field_3/7`、`TravelFriend.field_25/26` | 结构已对齐，未见过非空值 | 用没领过见面礼的新号抓一帧 |
 | `GetMap` 已解（空请求 → `TravelVisited` 列表）；`TravelVisited.field_4` 恒 1 语义不明 | 已实测 22B | 换多城市账号抓帧对比 field 4 |
 | `PlaceItem.field_4/5/6` | 单人恒 0/0/"" | 同游已确认；换目的地/玩具再抓对比 |
-| `AcceptInvite` | 按 `SendInvite` 同构假设；游戏实际用 PlaceItem 带同游参数 | 收到一次真实邀请后抓 AcceptInvite 帧比对 |
-| `BuyGoodsReply` 尾部 `420a` | 实测固定 2B 未知字段，protobufjs 8 越界 | 已按老版行为宽松跳过；field 8 语义仍是谜 |
+| ~~`AcceptInvite`~~ | 2026-12-24 实网确认不存在（1020002）；接受 = `PlaceItem` 带 `{4,5,6}` | 已改为 `placeItem(companionUid, inviteCode)`，旧的 invite/accept 接口已下线 |
+| `BuyGoods` 回包 | 2026-12-24 实网 978B = `{1:TravelData}`，已新增 `travelpb.BuyGoodsReply` | 已按 TravelData 解出 remaining/foods；历史 `420a` 残帧仍走宽松解析 |
 | `dog_states.state=4` | 只在好友侧枚举见过 | 等自家狗疲劳时抓帧 |
 | 明信片赠卡 / 求卡 / 收赠卡 / 同意 / 谢绝 / 标已读 | 报文结构已对齐客户端，未逐帧实测 | 游戏内操作一次抓帧，核对请求与回包 |
-| `SendInviteReply.status=3/4` | 语义未证实 | 触发失败态时抓包 |
+| `SendInviteReply.status` 各取值的精确语义（行程序号 vs 其它） | 已确认非成败枚举；成功样本含 1、67、递增序号 | 失败样本（名单里确实没有 pending）时抓包对照 |
 | `Operate(101)` | 参数在 202、回包无差异 | 暂不照抄 |
 
 ---

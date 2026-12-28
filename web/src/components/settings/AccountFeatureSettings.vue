@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import api from '@/api'
 import MysteryShopAutomationFields from '@/components/settings/MysteryShopAutomationFields.vue'
 import RanchCubPriority from '@/components/settings/RanchCubPriority.vue'
+import TravelDogPriority from '@/components/settings/TravelDogPriority.vue'
 import StrategySettingsTab from '@/components/settings/StrategySettingsTab.vue'
 import StrategyTimingPanel from '@/components/settings/StrategyTimingPanel.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -13,7 +14,9 @@ import BaseSwitch from '@/components/ui/BaseSwitch.vue'
 import { CHARITY_FLOWER_ACTIVITY_WINDOW, CHUANSHU_ACTIVITY_WINDOW, isWithinActivityWindowMs, MILK_TEA_ACTIVITY_WINDOW, MILK_TEA_BUSINESS_WINDOW, PET_DIARY_ACTIVITY_WINDOW, QINGMEI_ACTIVITY_WINDOW, RAIN_POEM_ACTIVITY_WINDOW, SHARE_REWARD_ACTIVITY_WINDOW, WISH_SIGN_ACTIVITY_WINDOW } from '@/constants/activity-windows'
 import { useRanchStore } from '@/stores/ranch'
 import { useFriendStore } from '@/stores/friend'
+import { useAccountStore } from '@/stores/account'
 import { mysteryShopSelectionSummary } from '@/utils/mystery-shop'
+import { auditTravelWhitelist, cleanedTravelWhitelist, normalizeTravelWhitelist } from '@/utils/travel-whitelist.mjs'
 import { isRanchActionActive, isRanchFeedStage, isRanchGroupOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_GIANT_BOOK_FALLBACK_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal, setRanchGroupEnabled } from '@/utils/ranch'
 
 type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'rare_shop' | 'activity' | 'ranch'
@@ -254,7 +257,7 @@ function summaryTags(key: ModuleKey) {
     automation.value.automation.task ? '自动完成日常任务' : '不做日常',
     automation.value.automation.pet_auto_feed && `宠物看护 ${automation.value.automation.pet_auto_feed_target_days || 3} 天`,
     automation.value.automation.star_solar_claim && '节令小札',
-    showChuanshuActivity.value && automation.value.automation.travel_auto_enabled && '川蜀纪行·宠物旅行',
+    showChuanshuActivity.value && automation.value.automation.travel_auto_enabled && (automation.value.automation.travel_auto_start_trip === false ? '川蜀纪行·宠物旅行（仅接受同游邀请）' : '川蜀纪行·宠物旅行'),
     showQingMeiActivity.value && (automation.value.automation.qingmei_auto_claim_seed || automation.value.automation.qingmei_auto_brew_sell || automation.value.automation.qingmei_auto_buy_coupon || automation.value.automation.qingmei_auto_buy_diamond) && '琼酿换万金',
     SHOW_STAR_ACTIVITY && starFestivalEnabled.value && '心许千灯星垂野',
     SHOW_QIXI_ACTIVITY && qixiActivityEnabled.value && '鹊桥寄情',
@@ -420,11 +423,22 @@ watch([closeFriendAccountId, needsCloseFriendList], () => { void reloadCloseFrie
 // ==================== 同游白名单（宠物旅行） ====================
 // 存的是好友 uid（与密友自动化同一套 id）。空列表 = 谁都不邀请 / 不接受，
 // 后端也这么判；界面必须把这点写清楚，避免误以为「不勾 = 全部好友」。
+// 白名单是持久化的 uid 数组，不会随好友列表变化自动清理：界面上只渲染「当前账号好友列表」里的人，
+// 但数组里可能残留自己或早已不是好友的 uid。计数只报当前好友里真正会生效的条目，
+// 失效条目单独提示并可一键清理（后端 travelWhiteList 也会剔除自己）。
 const travelFriendFilter = ref('')
 const travelFriendLoading = ref(false)
 const travelFriendError = ref('')
 const travelAvatarErrors = ref<Set<string>>(new Set())
-const travelFriendChoices = computed(() => (friendList.value || []).map((friend: any) => {
+const accountStore = useAccountStore()
+const travelFriendAccountId = computed(() => String(props.currentAccountId || ''))
+/** 只认属于当前账号的好友列表：friendStore 是全局单例，切号后旧账号的列表不能拿来给新账号勾选/审计。 */
+const travelFriendsForAccount = computed(() => (
+  travelFriendAccountId.value && friendStore.friendsAccountId === travelFriendAccountId.value
+    ? (friendList.value || [])
+    : []
+))
+const travelFriendChoices = computed(() => travelFriendsForAccount.value.map((friend: any) => {
   const uid = String(friend?.gid ?? '')
   const name = String(friend?.name || '').trim() || `GID:${uid}`
   return { uid, name, avatarUrl: String(friend?.avatarUrl || '') }
@@ -432,6 +446,27 @@ const travelFriendChoices = computed(() => (friendList.value || []).map((friend:
 const filteredTravelFriends = computed(() => {
   const keyword = travelFriendFilter.value.trim().toLowerCase()
   return keyword ? travelFriendChoices.value.filter(item => `${item.name}${item.uid}`.toLowerCase().includes(keyword)) : travelFriendChoices.value
+})
+/** 当前账号自己的 gid（来自 /api/accounts 的运行时状态；读不到时为空，后端仍会按登录态剔除自己）。 */
+const travelSelfGid = computed(() => String(accountStore.currentAccount?.gid ?? '').trim())
+/** 好友列表是否已属于当前账号且非空：为空可能只是读取失败，不能据此把白名单条目误判成「已不是好友」。 */
+const travelFriendListReady = computed(() => !!travelFriendAccountId.value
+  && friendStore.friendsAccountId === travelFriendAccountId.value
+  && travelFriendChoices.value.length > 0)
+const travelFriendUids = computed(() => travelFriendChoices.value.map(item => item.uid))
+const travelInviteAudit = computed(() => auditTravelWhitelist(whitelist('invite'), travelFriendUids.value, travelSelfGid.value, travelFriendListReady.value))
+const travelAcceptAudit = computed(() => auditTravelWhitelist(whitelist('accept'), travelFriendUids.value, travelSelfGid.value, travelFriendListReady.value))
+const travelInvalidCount = computed(() => travelInviteAudit.value.invalidCount + travelAcceptAudit.value.invalidCount)
+/** 失效条目的来源说明：自己的 gid（不能邀请/接受自己）与已不在当前好友列表的 uid。 */
+const travelStaleHint = computed(() => {
+  const parts: string[] = []
+  const selfCount = travelInviteAudit.value.self.length + travelAcceptAudit.value.self.length
+  const nonFriendCount = travelInviteAudit.value.nonFriends.length + travelAcceptAudit.value.nonFriends.length
+  if (selfCount)
+    parts.push(`自己的 ID${travelSelfGid.value ? `（${travelSelfGid.value}）` : ''} ${selfCount} 处`)
+  if (nonFriendCount)
+    parts.push(`已不在当前好友列表的 uid ${nonFriendCount} 条`)
+  return parts.join('、')
 })
 function whitelist(kind: 'invite' | 'accept'): string[] {
   const key = kind === 'invite' ? 'travel_auto_invite_uids' : 'travel_auto_accept_uids'
@@ -442,7 +477,7 @@ function isWhitelisted(kind: 'invite' | 'accept', uid: string): boolean {
 }
 function toggleWhitelist(kind: 'invite' | 'accept', uid: string, checked: boolean): void {
   const key = kind === 'invite' ? 'travel_auto_invite_uids' : 'travel_auto_accept_uids'
-  const next = whitelist(kind).filter(item => item !== uid)
+  const next = normalizeTravelWhitelist(whitelist(kind)).filter(item => item !== uid)
   if (checked) next.push(uid)
   automation.value.automation[key] = next
 }
@@ -450,9 +485,23 @@ function toggleWhitelist(kind: 'invite' | 'accept', uid: string, checked: boolea
 function selectWhitelist(kind: 'invite' | 'accept', checked: boolean): void {
   const visible = filteredTravelFriends.value.map(item => item.uid)
   const key = kind === 'invite' ? 'travel_auto_invite_uids' : 'travel_auto_accept_uids'
+  const current = normalizeTravelWhitelist(whitelist(kind))
   automation.value.automation[key] = checked
-    ? [...new Set([...whitelist(kind), ...visible])]
-    : whitelist(kind).filter(uid => !visible.includes(uid))
+    ? [...new Set([...current, ...visible])]
+    : current.filter(uid => !visible.includes(uid))
+}
+/** 清理失效条目：去掉自己与已不在好友列表里的 uid。好友列表没读到时不按「非好友」清理，只剔自己。 */
+function cleanInvalidWhitelist(): void {
+  const self = travelSelfGid.value
+  for (const kind of ['invite', 'accept'] as const) {
+    const key = kind === 'invite' ? 'travel_auto_invite_uids' : 'travel_auto_accept_uids'
+    const current = whitelist(kind)
+    const next = travelFriendListReady.value
+      ? cleanedTravelWhitelist(current, travelFriendUids.value, self)
+      : normalizeTravelWhitelist(current).filter(uid => !(self && self !== '0' && uid === self))
+    if (next.length !== current.length || next.some((uid, index) => uid !== current[index]))
+      automation.value.automation[key] = next
+  }
 }
 function markTravelAvatarError(uid: string): void {
   travelAvatarErrors.value = new Set([...travelAvatarErrors.value, uid])
@@ -527,6 +576,14 @@ onUnmounted(() => {
     window.clearInterval(nowTimer)
 })
 watch(() => props.currentAccountId, loadQixiFriends)
+// 同游白名单按「当前账号的好友列表」审计有效条目：打开活动卡片（或卡片开着时切号）后，
+// 若好友列表还不是当前账号的，先读一次（缓存优先，不强制同步）；读取失败时只剔自己、不误判非好友。
+watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.travel_auto_enabled], () => {
+  if (activeModule.value !== 'activity' || !automation.value?.automation?.travel_auto_enabled)
+    return
+  if (friendStore.friendsAccountId !== travelFriendAccountId.value)
+    void reloadTravelFriends()
+})
 </script>
 
 <template>
@@ -1179,6 +1236,12 @@ watch(() => props.currentAccountId, loadQixiFriends)
                   图鉴进度与藏品评分奖励每 30 分钟检查一次，达标就领、已领档位不重复领；文创藏品只点亮到 1 星，后续升星仍需在「个人 → 宠物 → 旅行 → 旅行纪念」手动确认材料。
                 </div>
                 <div v-if="automation.automation.travel_auto_enabled" class="border border-gray-100 rounded-lg bg-gray-50/70 p-3 space-y-3 dark:border-gray-700 dark:bg-gray-900/25">
+                  <div>
+                    <BaseSwitch v-model="automation.automation.travel_auto_start_trip" label="自动出发（自己带行囊出游）" />
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      关闭后不主动自己出游，只接受下面白名单里好友的同游邀请；需同时开启「自动接受指定好友的同游邀请」并勾选好友。关闭期间不会自动买食物，领取类动作照常执行。
+                    </p>
+                  </div>
                   <div class="grid gap-3 sm:grid-cols-2">
                     <BaseSwitch v-model="automation.automation.travel_auto_guard_swap" label="看护换岗" />
                     <BaseSwitch v-model="automation.automation.travel_auto_buy_food" label="缺货时自动买食物" />
@@ -1188,6 +1251,28 @@ watch(() => props.currentAccountId, loadQixiFriends)
                     <BaseSwitch v-model="automation.automation.travel_auto_buy_allow_coupon" label="允许点券" />
                     <BaseSwitch v-model="automation.automation.travel_auto_buy_allow_diamond" label="允许钻石" />
                   </div>
+                  <div class="grid gap-3 sm:grid-cols-2">
+                    <BaseInput
+                      v-model.number="automation.automation.travel_auto_food_count"
+                      label="每次携带食物份数（1~9）"
+                      type="number"
+                      min="1"
+                      max="9"
+                      hint="默认 1 份；实际不超过所选食物的可携带上限，库存不足且允许自动购买时按差额补买。"
+                    />
+                    <BaseInput
+                      v-model.number="automation.automation.travel_auto_toy_count"
+                      label="每次携带玩具份数（0~9）"
+                      type="number"
+                      min="0"
+                      max="9"
+                      hint="默认 1 份；0 表示不带玩具，实际不超过食物份数与玩具库存。"
+                    />
+                  </div>
+                </div>
+
+                <div v-if="automation.automation.travel_auto_enabled" class="border border-gray-100 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700 dark:bg-gray-900/25">
+                  <TravelDogPriority v-model="automation.automation" />
                 </div>
 
                 <!-- 同游邀请：默认关，必须先勾好友，空列表谁都不处理 -->
@@ -1203,11 +1288,19 @@ watch(() => props.currentAccountId, loadQixiFriends)
                     </div>
                     <input v-model="travelFriendFilter" class="travel-whitelist__search" placeholder="搜昵称或 ID" type="search" aria-label="搜昵称或 ID">
                     <div class="travel-whitelist__tools">
-                      <span class="travel-whitelist__count">邀请 {{ whitelist('invite').length }} · 接受 {{ whitelist('accept').length }}</span>
+                      <span class="travel-whitelist__count" title="只统计当前好友列表里、且不是自己的条目；失效条目不计入">邀请 {{ travelInviteAudit.valid.length }} · 接受 {{ travelAcceptAudit.valid.length }}</span>
                       <button type="button" class="travel-whitelist__link" :disabled="travelFriendLoading" @click="reloadTravelFriends(true)">
                         {{ travelFriendLoading ? '刷新中…' : '刷新好友' }}
                       </button>
                     </div>
+                  </div>
+                  <div v-if="travelInvalidCount > 0" class="travel-whitelist__stale">
+                    <span class="travel-whitelist__stale-text">
+                      白名单里另有 {{ travelInvalidCount }} 条不会生效：{{ travelStaleHint }}
+                    </span>
+                    <button type="button" class="travel-whitelist__link" @click="cleanInvalidWhitelist">
+                      清理无效条目
+                    </button>
                   </div>
                   <p v-if="travelFriendError" class="mt-2 text-xs text-rose-500 dark:text-rose-400">{{ travelFriendError }}</p>
                   <p v-else-if="!travelFriendChoices.length" class="mt-2 text-xs text-gray-500 dark:text-gray-400">
@@ -1272,7 +1365,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
                     <span class="travel-whitelist__hint">批量只作用于当前筛选结果</span>
                   </div>
                   <p class="travel-whitelist__note">
-                    邀请只在出发后 60 分钟内发出，且只发给「当前可邀请」的好友；已经发过、正在等对方响应的人不会重复邀请。接受邀请会直接进入好友的行程，所以自己已经在旅行时不会接受。
+                    只有当前好友列表里、且不是自己的白名单条目会生效；邀请只在出发后 60 分钟内发出，且只发给「当前可邀请」的好友；已经发过、正在等对方响应的人不会重复邀请。接受邀请 = 带着邀请人的邀请码出发与好友结伴（游戏没有单独的「接受」接口），所以自己已经有宠物在旅行时不会接受。
                   </p>
                 </div>
               </section>
@@ -1715,6 +1808,26 @@ watch(() => props.currentAccountId, loadQixiFriends)
   color: var(--ui-muted);
   font-size: 11px;
   line-height: 18px;
+}
+
+.travel-whitelist__stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, #b4762b 40%, var(--ui-border));
+  border-radius: 8px;
+  background: color-mix(in srgb, #b4762b 8%, transparent);
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 17px;
+}
+
+.travel-whitelist__stale-text {
+  flex: 1 1 220px;
+  min-width: 0;
 }
 
 @media (max-width: 720px) {

@@ -17,6 +17,8 @@ export interface KnownFriendSettings {
 
 export const useFriendStore = defineStore('friend', () => {
   const friends = ref<any[]>([])
+  /** 当前 friends 列表属于哪个账号：换号后旧列表不能直接拿去当新账号的好友用。 */
+  const friendsAccountId = ref('')
   const loading = ref(false)
   const friendLands = ref<Record<string, any[]>>({})
   const friendLandsLoading = ref<Record<string, boolean>>({})
@@ -35,6 +37,7 @@ export const useFriendStore = defineStore('friend', () => {
 
   function clearFriendData() {
     friends.value = []
+    friendsAccountId.value = ''
     friendLands.value = {}
     friendLandsLoading.value = {}
     blacklist.value = []
@@ -119,6 +122,7 @@ export const useFriendStore = defineStore('friend', () => {
         return { ok: false, error: '账号已切换' }
       if (res.data.ok) {
         friends.value = res.data.data || []
+        friendsAccountId.value = requestedId
         return { ok: true }
       }
       return { ok: false, error: res.data.error || '读取好友列表失败' }
@@ -378,6 +382,7 @@ export const useFriendStore = defineStore('friend', () => {
 
   return {
     friends,
+    friendsAccountId,
     loading,
     friendLands,
     friendLandsLoading,

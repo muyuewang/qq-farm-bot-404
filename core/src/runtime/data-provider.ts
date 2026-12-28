@@ -407,9 +407,6 @@ function createDataProvider(options: DataProviderOptions) {
         sendTravelInvite: (accountRef: string, uid: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'sendTravelInvite', uid)
         ),
-        acceptTravelInvite: (accountRef: string, uid: unknown) => (
-            callWorkerApi(resolveAccountRefId(accountRef), 'acceptTravelInvite', uid)
-        ),
         claimTravelInitialItem: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelInitialItem'),
         claimTravelLetter: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelLetter'),
         claimTravelSettle: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelSettle'),
@@ -620,6 +617,9 @@ function createDataProvider(options: DataProviderOptions) {
                 }
                 if (worker && worker.status && worker.status.status && worker.status.status.avatarUrl) {
                     a.avatar = worker.status.status.avatarUrl;
+                }
+                if (worker && worker.status && worker.status.status && Number(worker.status.status.gid) > 0) {
+                    a.gid = worker.status.status.gid;
                 }
             });
             return data;

@@ -625,9 +625,13 @@ export const useTravelStore = defineStore('travel', () => {
       /** 食物份数：每份按 travelMinutes 叠加（2 份宠物香肠 = 8 小时） */
       foodCount?: number
       toyId?: string
+      /** 玩具份数（可选，默认 1；不能超过食物份数） */
+      toyCount?: number
       dogId?: string
       companionUid?: string
       inviteCode?: string
+      /** 同游行程序号 = 收到的邀请里的 state（邀请方行程序号），原样回填到 PlaceItem field 5 */
+      companionTripNumber?: number
     },
   ) {
     const id = String(accountId || '')
@@ -639,10 +643,16 @@ export const useTravelStore = defineStore('travel', () => {
       const extra = input.foodCount && input.foodCount > 1 ? `（${input.foodCount} 份食物）` : ''
       const result = payload<any>(response)
       // autoSettled：撞到 1049003 时后端已自动补领上一趟游历结算并重发成功
-      if (result?.autoSettled)
+      // companionConfirmed：同游出发回包没出现邀请人 uid 时不能报「已结伴出发」
+      const isGuest = !!input.companionUid
+      if (isGuest && result?.companionConfirmed === false)
+        toast.warning(`宠物已出发，但服务端未确认与好友同行${extra}`)
+      else if (result?.autoSettled)
         toast.success(`已自动领取上一趟游历结算，宠物已出发${extra}`)
+      else if (isGuest)
+        toast.success('已接受邀请，宠物已随好友结伴出发')
       else
-        toast.success(input.companionUid ? `已与好友结伴出发${extra}` : `已出发，宠物开始旅行${extra}`)
+        toast.success(`已出发，宠物开始旅行${extra}`)
       return result
     }, () => loadSection(id, 'trip'))
   }
@@ -740,19 +750,6 @@ export const useTravelStore = defineStore('travel', () => {
         toast.success(result.inviteCode ? `邀请已发出，邀请码 ${result.inviteCode.slice(0, 8)}…` : '邀请已发出')
       return result
     }, () => loadInvites(id))
-  }
-
-  /** 接受同游邀请。游戏里收到邀请只有「不点」或「接受」，没有拒绝动作。 */
-  function replyInvite(accountId: string, uid: string) {
-    const id = String(accountId || '')
-    return mutate('accept', async () => {
-      const response = await api.post('/api/activity-center/travel/invite/accept', { uid }, {
-        headers: { 'x-account-id': id },
-        skipErrorToast: true,
-      } as any)
-      toast.success('已接受同游邀请')
-      return payload<any>(response)
-    }, () => loadSection(id, 'trip'))
   }
 
   function claimPass(accountId: string) {
@@ -1073,7 +1070,6 @@ export const useTravelStore = defineStore('travel', () => {
     loadPass,
     place,
     sendInvite,
-    replyInvite,
     claimPass,
     claimInitial,
     claimLetter,

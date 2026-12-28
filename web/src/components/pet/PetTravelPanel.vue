@@ -23,8 +23,8 @@ const { currentAccountId } = storeToRefs(accountStore)
 const { activity, loading, error, pending } = storeToRefs(travelStore)
 const { snapshot: collectionSnapshot, acting: collectionActing } = storeToRefs(collectionsStore)
 
-/** 接受邀请后待出发的同游伙伴：服务端没有独立的「接受」接口，出发时把 uid + 邀请码一起带上即可。 */
-const companion = ref<{ uid: string, inviteCode: string, nickname: string } | null>(null)
+/** 接受邀请后待出发的同游伙伴：服务端没有独立的「接受」接口，出发时把 uid + 邀请码 + 行程序号（邀请里的 state）一起带上即可。 */
+const companion = ref<{ uid: string, inviteCode: string, nickname: string, companionTripNumber?: number } | null>(null)
 
 const TABS: Array<{ key: TravelTab, label: string }> = [
   { key: 'trip', label: '宠物旅行' },
@@ -189,7 +189,7 @@ function reloadCollections() {
   void collectionsStore.fetchSnapshot(accountId())
 }
 
-function place(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
+function place(input: { foodId: string, foodCount?: number, toyId: string, toyCount?: number, dogId: string, companionUid?: string, inviteCode?: string, companionTripNumber?: number }) {
   travelStore.place(accountId(), input).then(() => {
     companion.value = null
   }).catch(() => {})
@@ -198,7 +198,7 @@ function place(input: { foodId: string, foodCount?: number, toyId: string, dogId
  * 出发前还有狗在看家：先收回再出发。
  * 守护与旅行互斥，服务端会直接拒绝带着守护狗出发，所以顺序必须是 WithdrawDog → PlaceItem。
  */
-async function recallAndPlace(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
+async function recallAndPlace(input: { foodId: string, foodCount?: number, toyId: string, toyCount?: number, dogId: string, companionUid?: string, inviteCode?: string, companionTripNumber?: number }) {
   if (activity.value?.guardDogId) {
     // mutate 失败返回 null（并已弹失败 toast），收回没成功就别继续出发
     const withdrawn = await travelStore.withdrawGuardDog(accountId())
@@ -274,7 +274,7 @@ function markCardsRead(ids: string[]) {
 function claimBookProgress(target: number) {
   travelStore.claimBookProgress(accountId(), target)
 }
-function joinPartner(partner: { uid: string, inviteCode: string, nickname: string }) {
+function joinPartner(partner: { uid: string, inviteCode: string, nickname: string, companionTripNumber?: number }) {
   companion.value = partner
   activeTab.value = 'trip'
 }
@@ -283,9 +283,6 @@ function unjoinPartner() {
 }
 function invite(uid: string) {
   travelStore.sendInvite(accountId(), uid)
-}
-function accept(uid: string) {
-  travelStore.replyInvite(accountId(), uid)
 }
 function claimInitial() {
   travelStore.claimInitial(accountId())
@@ -331,7 +328,6 @@ function claimInitial() {
         @place="place"
         @recall-place="recallAndPlace"
         @invite="invite"
-        @accept="accept"
         @join="joinPartner"
         @unjoin="unjoinPartner"
         @initial="claimInitial"

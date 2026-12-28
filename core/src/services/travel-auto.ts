@@ -19,6 +19,8 @@
 export {};
 
 const { TRAVEL_ACTIVITY_BEGIN_SEC, TRAVEL_ACTIVITY_END_SEC, isTravelActivityActive } = require('../config/travel-activity-window');
+const { normalizeTravelDogPriority } = require('../config/travel-dog-priority');
+const { normalizeTravelFoodCount, normalizeTravelToyCount } = require('../config/travel-carry');
 const { runWithLedgerSource } = require('../utils/request-context');
 
 const TRAVEL_CHECK_INTERVAL_MS = 10 * 60 * 1000;
@@ -74,23 +76,82 @@ const TRAVEL_AUTOMATION_KEYS = [
 ] as const;
 
 /**
- * 同游白名单：只认合法 uid，去重。
+ * 同游白名单：只认合法 uid，去重；传了 selfGid 时再剔除自己的 gid。
+ *
+ * 自己不可能邀请/接受自己：历史配置里可能残留自己的 gid（例如把自己勾进了白名单），
+ * 剔除后空列表仍然按「谁都不处理」处理，不会被当成「全部好友」。
  *
  * **空列表一律当「谁都不处理」**，绝不能解释成「全部好友」——
  * 这两条一旦把空列表当全部，自动邀请就会给所有好友群发，属于不可挽回的操作。
  */
-export function travelWhiteList(value: any): string[] {
+export function travelWhiteList(value: any, selfGid?: any): string[] {
     if (!Array.isArray(value)) return [];
+    const self = selfGid == null ? '' : String(selfGid).trim();
     const out: string[] = [];
     for (const item of value) {
         const uid = String(item ?? '').trim();
         if (!/^[1-9]\d{4,19}$/.test(uid) || out.includes(uid)) continue;
+        if (self && self !== '0' && uid === self) continue;
         out.push(uid);
     }
     return out;
 }
 
-/** 川蜀纪行窗口：未开始或已结束都不排程任何旅行写动作；开启总开关即运行整条流程。 */
+/**
+ * 当前账号自己的 gid：worker 通过 deps.getSelfGid 注入（登录后的网络层 userState.gid）。
+ * 读不到（未登录 / 测试环境）返回空串，此时白名单不做「剔除自己」处理。
+ */
+function resolveSelfGid(deps: any): string {
+    try {
+        const gid = String(deps?.getSelfGid?.() ?? '').trim();
+        return gid === '0' ? '' : gid;
+    } catch {
+        return '';
+    }
+}
+
+/**
+ * 从「收到的同游邀请」里挑一封可接受的：白名单命中、行程序号有效（state > 0 的安全整数）、
+ * 邀请码非空、且服务端给了有效时长（durationSec / durationMin 任一 > 0）。
+ *
+ * 关键：`TravelReceivedInvite.state`（field 1）**不是**「1=待处理」的枚举，而是邀请方的
+ * 行程序号（实测 106，正好等于邀请方 TravelData.status）。它必须原样回填到
+ * `PlaceItem.companion_flag`（field 5）—— 固定发 1 只对第 1 趟行程的邀请碰巧成立，
+ * 其它行程服务端一律回 `1049018 当前邀请已失效`（2026-12-27 实网对照：邀请方
+ * trip.status=106、收到的邀请 state=106，发 1 被拒）。参考 Phantom-MacArthur/qq-farm-bot-sl：
+ * `number(row.state) > 0` 才选中，`companionTripNumber: number(companion.state)` 透传。
+ *
+ * 列表里还会残留已处理 / 已失效的邀请，或半截回包缺邀请码 / 时长；这些一律跳过。
+ * 白名单为空一律返回 null（谁都不接）；uid 非法或不在白名单的行直接忽略。
+ */
+export function pickCompanionInvite(received: any, allow: any, selfGid?: any): { uid: string; inviteCode: string; nickname: string; companionTripNumber: number } | null {
+    const allowed = travelWhiteList(allow, selfGid);
+    if (!allowed.length || !Array.isArray(received)) return null;
+    for (const row of received) {
+        if (!row || typeof row !== 'object') continue;
+        const uid = String((row as any).uid ?? '').trim();
+        if (!/^[1-9]\d{4,19}$/.test(uid) || !allowed.includes(uid)) continue;
+        const companionTripNumber = number((row as any).state);
+        if (!Number.isSafeInteger(companionTripNumber) || companionTripNumber < 1) continue;
+        const inviteCode = String((row as any).inviteCode ?? '').trim();
+        if (!inviteCode) continue;
+        const durationSec = number((row as any).durationSec);
+        const durationMin = number((row as any).durationMin);
+        if (!(durationSec > 0 || durationMin > 0)) continue;
+        return {
+            uid,
+            inviteCode,
+            nickname: String((row as any).nickname || uid),
+            companionTripNumber,
+        };
+    }
+    return null;
+}
+
+/**
+ * 川蜀纪行窗口：未开始或已结束都不排程任何旅行写动作；开启总开关即运行整条流程。
+ * 总开关只管「排程」；流程里的自动出发另由 travel_auto_start_trip 控制（默认开，关闭后只接受白名单同游邀请）。
+ */
 function isTravelAutomationEnabled(automation: any = {}, nowSec = Date.now() / 1000): boolean {
     if (!isTravelActivityActive(nowSec)) return false;
     return automation?.travel_auto_enabled === true;
@@ -115,13 +176,20 @@ function isTraveling(state: any): boolean {
         || number(state?.trip?.remainingSec) > 0;
 }
 
-/** 按旅行加点降序（同分按 id 降序，与配置表里越靠后的狗越高级一致）。 */
-export function rankTravelDogs(dogs: any[]): any[] {
+/**
+ * 宠物犬排序：先按用户配置的出行优先顺序（travel_auto_dog_priority，越靠前越优先），
+ * 未列入或未配置时保持默认规则：旅行加点降序（同分按 id 降序，与配置表里越靠后的狗越高级一致）。
+ */
+export function rankTravelDogs(dogs: any[], priority: unknown = []): any[] {
+    const order = normalizeTravelDogPriority(priority);
+    const ranks = new Map(order.map((id, index) => [id, index]));
+    const rankOf = (dog: any) => ranks.has(String(dog?.id)) ? ranks.get(String(dog?.id))! : order.length;
     return (Array.isArray(dogs) ? dogs : [])
         .filter(dog => dog && dog.unlocked === true)
         .slice()
         .sort((a: any, b: any) =>
-            number(b.speedBonus) - number(a.speedBonus)
+            rankOf(a) - rankOf(b)
+            || number(b.speedBonus) - number(a.speedBonus)
             || number(b.speed) - number(a.speed)
             || number(b.id) - number(a.id));
 }
@@ -161,8 +229,8 @@ export function canGuard(dog: any, tripDogId: string): boolean {
  * 只看 ranked[0] 是否守护是不够的：高加点狗旅行回来在休息、次高加点狗在看护时，
  * 整轮会判「没有可出游的宠物犬」而一直不出发。
  */
-export function pickTripDog(dogs: any[], allowGuardSwap = false): { dog: any; needWithdraw: boolean } | null {
-    for (const dog of rankTravelDogs(dogs)) {
+export function pickTripDog(dogs: any[], allowGuardSwap = false, priority: unknown = []): { dog: any; needWithdraw: boolean } | null {
+    for (const dog of rankTravelDogs(dogs, priority)) {
         if (canTravel(dog)) return { dog, needWithdraw: false };
         if (allowGuardSwap && dog.guarding === true && canTravel({ ...dog, guarding: false }))
             return { dog, needWithdraw: true };
@@ -178,7 +246,20 @@ export function guardDogIdOf(state: any): string {
     return row ? String(row.id) : '';
 }
 
-/** 已解锁的高等级食物优先；库存为 0 时只在允许该货币购买时作为候选。 */
+/**
+ * 实际携带的食物份数：用户配置 1~9 份，同时不能超过该食物自身的可携带上限（placeMax，缺省 9）。
+ * 配置份数大于 placeMax 时按 placeMax 截断，避免发出服务端必拒的请求。
+ */
+export function travelFoodCountFor(food: any, automation: any = null): number {
+    const configured = normalizeTravelFoodCount(automation?.travel_auto_food_count);
+    const placeMax = Math.max(1, number(food?.placeMax) || number(food?.place_max) || 9);
+    return Math.max(1, Math.min(placeMax, configured));
+}
+
+/**
+ * 已解锁的高等级食物优先；库存足够配置份数时直接作为候选，
+ * 库存不足时只在允许该货币购买、可补足差额时作为候选。
+ */
 export function pickTravelFood(state: any, automation: any): any | null {
     const foods = (state?.foods || [])
         .filter((food: any) => food && food.unlocked === true)
@@ -189,22 +270,37 @@ export function pickTravelFood(state: any, automation: any): any | null {
             || number(b.rarity) - number(a.rarity)
             || number(b.id) - number(a.id));
     for (const food of foods) {
-        if (number(food.owned) > 0) return food;
+        const targetCount = travelFoodCountFor(food, automation);
+        if (number(food.owned) >= targetCount) return { ...food, tripFoodCount: targetCount };
         if (automation?.travel_auto_buy_food !== true) continue;
         if (!food.shop?.goodsId) continue;
         const switchKey = CURRENCY_SWITCH[String(food.shop?.currency_id || '')]
             || CURRENCY_NAME_SWITCH[String(food.currency || '')];
-        if (switchKey && automation[switchKey] === true) return food;
+        if (switchKey && automation[switchKey] === true) return { ...food, tripFoodCount: targetCount };
     }
     return null;
 }
 
-/** 玩具只从有库存的里挑，优先稀有度高的；全没库存就返回 null（不带玩具出发）。 */
-export function pickTravelToy(state: any): any | null {
-    return (state?.toys || [])
+/**
+ * 玩具只从有库存的里挑，优先稀有度高的；全没库存、或用户配置不带玩具（0 份）时返回 null。
+ * 实际携带份数不超过食物份数（服务端规则）与玩具库存；优先选择库存足够目标份数的最高稀有度玩具，
+ * 都不够时选库存最多的玩具（同库存按稀有度降序），尽量带满目标份数。
+ */
+export function pickTravelToy(state: any, automation: any = null, foodCount?: number): any | null {
+    const want = normalizeTravelToyCount(automation?.travel_auto_toy_count);
+    if (want <= 0) return null;
+    const eligible = (state?.toys || [])
         .filter((toy: any) => toy && number(toy.count) > 0)
         .slice()
-        .sort((a: any, b: any) => number(b.rarity) - number(a.rarity) || number(b.id) - number(a.id))[0] || null;
+        .sort((a: any, b: any) => number(b.rarity) - number(a.rarity) || number(b.id) - number(a.id));
+    if (!eligible.length) return null;
+    const maxByFood = Math.max(1, number(foodCount) || normalizeTravelFoodCount(automation?.travel_auto_food_count));
+    const target = Math.min(want, maxByFood);
+    const enough = eligible.find((toy: any) => number(toy.count) >= target);
+    const chosen = enough || eligible.slice().sort((a: any, b: any) =>
+        number(b.count) - number(a.count) || number(b.rarity) - number(a.rarity) || number(b.id) - number(a.id))[0];
+    const tripToyCount = Math.min(target, number(chosen.count));
+    return tripToyCount > 0 ? { ...chosen, tripToyCount } : null;
 }
 
 /** 一轮自动化；依赖全部注入，便于单测且不直接绑定 worker。 */
@@ -232,7 +328,6 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
         collectCheckState,
         getTravelInvites,
         sendTravelInvite,
-        acceptTravelInvite,
         getServerTimeSec,
         log,
         // 初始道具幂等且无「待领」状态字段，用一个跨轮持有的标记只在进程内成功领一次，
@@ -243,6 +338,8 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
 
     const todayKey = () => new Date((number(getServerTimeSec?.()) + 8 * 3600) * 1000).toISOString().slice(0, 10);
     const skipLogged = new Map<string, string>();
+    // 自己的 gid：白名单里若残留自己（历史勾选 / 别的账号的配置），邀请与接受都一律忽略。
+    const selfGid = resolveSelfGid(deps);
     const tlog = (message: string, result: string, meta: any = {}) => {
         log('活动', message, { module: 'activity', event: '宠物旅行自动', result, ...meta });
     };
@@ -293,7 +390,7 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
      * 还没出发（没有窗口）的号不预读，避免每轮白 send 两个 RPC。
      */
     const inviteAllowedUids = automation.travel_auto_invite === true && getTravelInvites && sendTravelInvite
-        ? travelWhiteList(automation.travel_auto_invite_uids)
+        ? travelWhiteList(automation.travel_auto_invite_uids, selfGid)
         : [];
     const readInvitesWithQuiet = async (label: string) => {
         await pause(INVITE_READ_QUIET_MS);
@@ -513,48 +610,58 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
         }
     }
 
-    // 5) 自动接受同游邀请：只接受白名单里的好友。接受后直接进入对方的行程，
-    //    所以必须排在「自己出发」之前，否则本轮会先自己出发、把邀请晾着。
-    let joinedCompanion = false;
-    if (automation.travel_auto_accept_invite === true && acceptTravelInvite) {
-        const allow = travelWhiteList(automation.travel_auto_accept_uids);
+    // 5) 自动接受同游邀请：只接受白名单里的好友。
+    //    游戏没有独立的「接受」接口（TravelService.AcceptInvite 回 1020002 服务或方法不存在）：
+    //    2026-12-11 抓包实证，接受方点接受后真正让同游成立的是 PlaceItem 携带
+    //    {companion_uid, companion_flag=1, invite_code} 出发。所以这里只负责挑选邀请、
+    //    把 uid + 邀请码交给出发步骤；真正「接受成功」以带同游参数的 PlaceItem 被受理为准。
+    let companionInvite: { uid: string; inviteCode: string; nickname: string; companionTripNumber: number } | null = null;
+    if (automation.travel_auto_accept_invite === true) {
+        const allow = travelWhiteList(automation.travel_auto_accept_uids, selfGid);
         if (!allow.length) {
             skip('accept-no-list', '已开启自动接受同游邀请，但白名单为空（不会接受任何人）');
         } else if (isTraveling(state)) {
             skip('accept-traveling', '已有宠物犬在旅行中，不接受同游邀请');
         } else {
-            const received = state?.invites?.received || [];
-            const hit = received.find((row: any) => allow.includes(String(row?.uid || '')));
+            const received = Array.isArray(state?.invites?.received) ? state.invites.received : [];
+            const hit = pickCompanionInvite(received, allow, selfGid);
             if (!hit) {
-                skip('accept-no-hit', '收到的邀请里没有白名单好友');
-            } else {
-                const result = await run(`接受「${hit.nickname || hit.uid}」的同游邀请`, 'accept-invite', () => acceptTravelInvite(hit.uid));
-                if (result) {
-                    joinedCompanion = true;
-                    summary.accepted++;
-                    tlog(`已接受「${hit.nickname || hit.uid}」的同游邀请，本轮不再自己出发`, 'success', {
-                        action: 'accept-invite', uid: String(hit.uid || ''),
-                    });
-                    await pause(STEP_SPACER_MS);
-                    try { await refresh(); }
-                    catch (error: any) {
-                        summary.errors++;
-                        tlog(`接受邀请后刷新状态失败: ${error?.message || error}`, 'error', { action: 'refresh' });
-                    }
+                const mine = received.filter((row: any) => allow.includes(String(row?.uid ?? '').trim()));
+                const noCode = mine.find((row: any) => number(row?.state) > 0 && !String(row?.inviteCode ?? '').trim());
+                if (!mine.length) {
+                    skip('accept-no-hit', '收到的邀请里没有白名单好友');
+                } else if (noCode) {
+                    skip('accept-no-code', `「${noCode.nickname || noCode.uid}」的同游邀请缺少邀请码，无法结伴出发`);
+                } else {
+                    skip('accept-invalid', '白名单好友的同游邀请状态异常（无有效行程序号 / 无有效时长），本轮不接受');
                 }
+            } else {
+                companionInvite = {
+                    uid: hit.uid,
+                    inviteCode: hit.inviteCode,
+                    nickname: hit.nickname,
+                    companionTripNumber: hit.companionTripNumber,
+                };
+                tlog(`收到「${companionInvite.nickname}」的同游邀请，出发时携带邀请码结伴同行`, 'info', {
+                    action: 'accept-invite', uid: companionInvite.uid, companionTripNumber: companionInvite.companionTripNumber,
+                });
             }
         }
     }
 
-    // 6) 自动出游：由总开关统一控制；「已在旅行中就跳过」是这里固有的业务逻辑，不再单独设开关。
+    // 6) 自动出游：总开关控制整条流程是否排程；travel_auto_start_trip 控制是否「自己带行囊出发」（默认开）。
+    //    关闭后不主动自己出游，只保留第 5 步选中的白名单同游邀请——companionInvite 存在时仍由
+    //    startTrip 的同游分支带着邀请码出发；没有邀请就跳过（不选狗、不收回守护狗、不买食物）。
+    //    「已在旅行中就跳过」是这里固有的业务逻辑。
     const traveling = isTraveling(state);
+    const autoStartEnabled = automation.travel_auto_start_trip !== false;
     if (traveling) {
         const left = number(state?.trip?.remainingSec);
         skip('traveling', `已有宠物犬在旅行中${left > 0 ? `（剩余 ${Math.ceil(left / 60)} 分钟）` : ''}，跳过本次出发`);
-    } else if (joinedCompanion) {
-        skip('joined-companion', '本轮刚接受好友的同游邀请，跳过自己出发');
     } else if (!settleClearedThisTick && (state?.settlePending === true || state?.trip?.settlePending === true)) {
         skip('settle-pending', '游历结算待领取，先结算再出发');
+    } else if (!autoStartEnabled && !companionInvite) {
+        skip('auto-start-off', '已关闭自动出发，只接受白名单同游邀请（本轮没有可接受的邀请）');
     } else {
         // 出发前不再单独 refresh：本轮开始已读过 state，中间的战令/赠卡/邀请检查都是只读，
         // 不会改变旅行状态；真正会改状态的写操作（领信/结算/接受邀请）后面各自刷新过了。
@@ -567,7 +674,7 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
             await startTrip(automation, deps, state, { summary, tlog, skip, run, pause, refresh: async () => {
                 state = await refresh();
                 return state;
-            }, getState: () => state });
+            }, getState: () => state, companionInvite });
         }
     }
 
@@ -579,9 +686,9 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
             skip('invite-no-list', '已开启自动邀请同游，但白名单为空（不会邀请任何人）');
         } else if (!isTraveling(state)) {
             skip('invite-not-traveling', '当前没有宠物犬在旅行，暂无同游邀请窗口');
-        } else if (joinedCompanion || number(state?.invites?.companionCount) > 0) {
+        } else if (companionInvite || number(state?.invites?.companionCount) > 0) {
             // 已有同行者：本轮刚接受别人的邀请，或本趟行程服务端已下发 companionCount > 0。
-            // 只看 joinedCompanion 不够——那是本轮临时变量，上一轮接受的人这轮会漏判，
+            // 只看本轮临时变量不够——上一轮结伴出发的人这轮会漏判，
             // 于是继续去读名单、撞网关限流，白报一条「本轮不邀请」。以服务端下发为准。
             skip('invite-joined', '本趟行程已有同行者，不再邀请其他人');
         } else if (state?.invites?.inviteOpen !== true) {
@@ -629,9 +736,17 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
  * 任何一步读不到确认状态就停，不拿旧快照继续发写请求。
  */
 async function startTrip(automation: any, deps: any, initialState: any, ctx: any): Promise<void> {
-    const { summary, tlog, skip, run, pause, refresh, getState } = ctx;
+    const { summary, tlog, skip, run, pause, refresh, getState, companionInvite } = ctx;
+    // 「自动出发」（自己带行囊出游）由 travel_auto_start_trip 控制（默认开，只有显式 false 才关闭）。
+    // 关闭后只保留对白名单同游邀请的接受：companionInvite 存在时照常走下面的同游分支；
+    // 没有邀请就直接返回——不选狗、不收回守护狗、不买食物、不补看护。
+    if (!companionInvite && automation?.travel_auto_start_trip === false) {
+        skip('auto-start-off', '已关闭自动出发，只接受白名单同游邀请（本轮没有可接受的邀请）');
+        return;
+    }
     let state = initialState;
     const allowGuardSwap = automation.travel_auto_guard_swap === true;
+    const dogPriority = normalizeTravelDogPriority(automation.travel_auto_dog_priority);
     /** WithdrawDog 回包已确认收回、但状态快照仍带着守护标记的狗 id。 */
     let clearedGuardId = '';
     const effectiveDogs = (s: any): any[] => {
@@ -659,7 +774,7 @@ async function startTrip(automation: any, deps: any, initialState: any, ctx: any
         return `${name} 状态 ${number(row?.state)}`;
     };
 
-    let pick = pickTripDog(effectiveDogs(state), allowGuardSwap);
+    let pick = pickTripDog(effectiveDogs(state), allowGuardSwap, dogPriority);
     if (pick?.needWithdraw) {
         const target = pick.dog;
         const result = await run('收回守护中的宠物犬', 'withdraw-guard', () => deps.withdrawTravelDog());
@@ -678,7 +793,7 @@ async function startTrip(automation: any, deps: any, initialState: any, ctx: any
         withdrawnDogId = withdrawnId;
         if (guardDogIdOf(state) === withdrawnId) clearedGuardId = withdrawnId;
         // 收回只解除守护占用，不动休息倒计时：必须用收回后的新快照整轮重扫。
-        pick = pickTripDog(effectiveDogs(state), false);
+        pick = pickTripDog(effectiveDogs(state), false, dogPriority);
     }
     if (!pick) {
         // 收回过守护狗却没能出发：不能因为这次换岗就把农场的看守位弄空。
@@ -702,21 +817,91 @@ async function startTrip(automation: any, deps: any, initialState: any, ctx: any
     }
     const dog = pick.dog;
 
-    // 食物：已解锁的高等级优先；选中那份库存为 0 时按允许货币买 1 份，买完重读确认。
+    /** 出发成功后只要守护位空着就补看护：不再要求「本轮召回过」，也不重复覆盖已有守护狗。 */
+    const deployGuardAfterTrip = async () => {
+        if (!allowGuardSwap) return;
+        await pause(STEP_SPACER_MS);
+        try { state = await refresh(); }
+        catch (error: any) {
+            summary.errors++;
+            tlog(`出发后刷新状态失败: ${error?.message || error}，本轮不换岗`, 'error', { action: 'refresh' });
+            return;
+        }
+        const after = getState() || state;
+        if (guardPresent(after)) {
+            skip('guard-exists', '出发后已有宠物犬在看护，无需换岗');
+            return;
+        }
+        const guard = rankTravelDogs(effectiveDogs(after), dogPriority)
+            .find((row: any) => canGuard(row, dog.id));
+        if (!guard) {
+            skip('no-guard', '出发后没有可看护的宠物犬（其它狗都在旅行或疲劳中，或只有这一只）');
+            return;
+        }
+        const deployed = await run('启用另一条宠物犬看护', 'deploy-guard', () => deps.deployTravelDog(guard.id));
+        if (!deployed) return;
+        summary.guard++;
+        tlog(`已让「${guard.name || guard.id}」接替看护`, 'success', { action: 'deploy-guard', dogId: guard.id });
+    };
+
+    // 同游邀请的「接受」就是带着邀请人 uid + 行程序号 + 邀请码出发（PlaceItem field 4/5/6）。
+    // field 5 必须是收到的邀请里的 state（邀请方行程序号，如实测 106），不是固定 1；单人恒 0。
+    // 被邀请方不需要选食物和玩具：行囊由邀请方提供，只选狗；请求里也不发 food/toy。
+    const companionUid = companionInvite?.uid || '';
+    const inviteCode = companionInvite?.inviteCode || '';
+    if (companionUid) {
+        const placeAction = 'accept-invite';
+        const trip = await run(`接受「${companionInvite.nickname}」的同游邀请并出发`, placeAction, () => deps.placeTravelItem({
+            foodId: '',
+            toyId: '',
+            dogId: dog.id,
+            foodCount: 0,
+            toyCount: 0,
+            companionUid,
+            inviteCode,
+            companionTripNumber: companionInvite.companionTripNumber,
+        }));
+        if (!trip) return;
+        summary.trip++;
+        // 只有回包 companions 里确实出现邀请人 uid 才算「接受并结伴成功」；
+        // 宠物已出发但回包没确认同行（companionConfirmed !== true）时只记出发，不计 accepted。
+        const companionConfirmed = trip.companionConfirmed === true;
+        if (companionConfirmed) summary.accepted++;
+        // autoSettled：出发撞 1049003 时服务层已自动补领上一趟结算并重发成功。
+        if (trip.autoSettled)
+            tlog('出发前发现上一趟游历结算未领，已自动领取并重新出发', 'success', { action: 'auto-settle', dogId: dog.id });
+        const carry = `「${dog.name || dog.id}」（不带行囊，食物与玩具由「${companionInvite.nickname}」提供）`;
+        if (companionConfirmed) {
+            tlog(`已接受「${companionInvite.nickname}」的同游邀请并结伴出发：${carry}`, 'success', {
+                action: 'accept-invite', uid: companionInvite.uid, dogId: dog.id,
+            });
+        } else {
+            tlog(`宠物已出发，但服务端回包未确认与「${companionInvite.nickname}」同行，本次不计为接受成功：${carry}`, 'skip', {
+                action: 'accept-invite', uid: companionInvite.uid, dogId: dog.id,
+            });
+        }
+        await deployGuardAfterTrip();
+        return;
+    }
+
+    // 食物：已解锁的高等级优先；份数取用户配置（默认 1 份，不超过该食物 placeMax）。
+    // 库存不足目标份数时按允许货币补足差额，买完重读确认到账。
     let food = pickTravelFood(state, automation);
     if (!food) {
         skip('no-food', '没有已解锁且可购买（货币开关允许）的行囊食物，跳过出发');
         return;
     }
-    if (number(food.owned) <= 0) {
+    const foodCount = number(food.tripFoodCount) || travelFoodCountFor(food, automation);
+    if (number(food.owned) < foodCount) {
         if (automation.travel_auto_buy_food !== true || !food.shop?.goodsId) {
-            skip('no-food', '高等级食物库存为 0 且不允许自动购买，跳过出发');
+            skip('no-food', '高等级食物库存不足目标份数且不允许自动购买，跳过出发');
             return;
         }
-        const bought = await run(`购买「${food.name || food.id}」`, 'buy-food', () => deps.buyTravelFood(food.shop.goodsId, 1));
+        const missing = foodCount - number(food.owned);
+        const bought = await run(`购买「${food.name || food.id}」`, 'buy-food', () => deps.buyTravelFood(food.shop.goodsId, missing));
         if (!bought) return;
         summary.bought++;
-        tlog(`已购买「${food.name || food.id}」×1（${food.currency || food.shop?.currency_id || ''} ${number(food.price)}）`, 'success', { action: 'buy-food', goodsId: food.shop.goodsId });
+        tlog(`已购买「${food.name || food.id}」×${missing}（${food.currency || food.shop?.currency_id || ''} ${number(food.price) * missing}）`, 'success', { action: 'buy-food', goodsId: food.shop.goodsId, count: missing });
         await pause(STEP_SPACER_MS);
         try { state = await refresh(); }
         catch (error: any) {
@@ -725,61 +910,41 @@ async function startTrip(automation: any, deps: any, initialState: any, ctx: any
             return;
         }
         const fresh = (state?.foods || []).find((row: any) => String(row.id) === String(food.id));
-        if (!fresh || number(fresh.owned) <= 0) {
+        if (!fresh || number(fresh.owned) < foodCount) {
             summary.errors++;
-            tlog(`购买后「${food.name || food.id}」库存仍为 0，本轮不出发`, 'error', { action: 'buy-food' });
+            tlog(`购买后「${food.name || food.id}」库存未达到 ${foodCount} 份，本轮不出发`, 'error', { action: 'buy-food' });
             return;
         }
         food = fresh;
         // 买完可能同时改了狗/玩具状态（服务端回包是全量状态），重新按加点确认出游狗。
-        if (!rankTravelDogs(effectiveDogs(state)).some((row: any) => String(row.id) === String(dog.id) && canTravel(row))) {
+        if (!rankTravelDogs(effectiveDogs(state), dogPriority).some((row: any) => String(row.id) === String(dog.id) && canTravel(row))) {
             skip('dog-state-changed', '购买后宠物犬状态变化，本轮不出发，下一轮重新选狗');
             return;
         }
     }
 
-    const toy = pickTravelToy(state);
-    const trip = await run('自动出发', 'place-item', () => deps.placeTravelItem({
+    // 玩具：用户配置份数（默认 1 份，0 表示不带），实际不超过食物份数与库存。
+    const toy = pickTravelToy(state, automation, foodCount);
+    const toyCount = toy ? number(toy.tripToyCount) || 1 : 0;
+    const placeAction = 'place-item';
+    const trip = await run('自动出发', placeAction, () => deps.placeTravelItem({
         foodId: food.id,
         // 玩具没库存就不带：服务层会把空 toyId 变成省略的 toy 子消息。
         toyId: toy ? toy.id : '',
         dogId: dog.id,
-        foodCount: 1,
-        toyCount: 1,
+        foodCount,
+        toyCount,
     }));
     if (!trip) return;
     summary.trip++;
     // autoSettled：出发撞 1049003 时服务层已自动补领上一趟结算并重发成功。
     if (trip.autoSettled)
         tlog('出发前发现上一趟游历结算未领，已自动领取并重新出发', 'success', { action: 'auto-settle', dogId: dog.id });
-    tlog(`已出发：「${dog.name || dog.id}」带「${food.name || food.id}」×1${toy ? ` + 「${toy.name || toy.id}」×1` : '（无玩具库存，不带玩具）'}`, 'success', {
-        action: 'place-item', dogId: dog.id, foodId: food.id, toyId: toy ? toy.id : '',
+    const toyNote = toy ? ` + 「${toy.name || toy.id}」×${toyCount}` : '（不带玩具）';
+    tlog(`已出发：「${dog.name || dog.id}」带「${food.name || food.id}」×${foodCount}${toyNote}`, 'success', {
+        action: 'place-item', dogId: dog.id, foodId: food.id, toyId: toy ? toy.id : '', foodCount, toyCount,
     });
-
-    // 出发成功后只要守护位空着就补看护：不再要求「本轮召回过」，也不重复覆盖已有守护狗。
-    if (!allowGuardSwap) return;
-    await pause(STEP_SPACER_MS);
-    try { state = await refresh(); }
-    catch (error: any) {
-        summary.errors++;
-        tlog(`出发后刷新状态失败: ${error?.message || error}，本轮不换岗`, 'error', { action: 'refresh' });
-        return;
-    }
-    const after = getState() || state;
-    if (guardPresent(after)) {
-        skip('guard-exists', '出发后已有宠物犬在看护，无需换岗');
-        return;
-    }
-    const guard = rankTravelDogs(effectiveDogs(after))
-        .find((row: any) => canGuard(row, dog.id));
-    if (!guard) {
-        skip('no-guard', '出发后没有可看护的宠物犬（其它狗都在旅行或疲劳中，或只有这一只）');
-        return;
-    }
-    const deployed = await run('启用另一条宠物犬看护', 'deploy-guard', () => deps.deployTravelDog(guard.id));
-    if (!deployed) return;
-    summary.guard++;
-    tlog(`已让「${guard.name || guard.id}」接替看护`, 'success', { action: 'deploy-guard', dogId: guard.id });
+    await deployGuardAfterTrip();
 }
 
 let travelAutomation: any = null;
@@ -845,7 +1010,8 @@ async function runTravelTick(scheduler: any, isReady: () => boolean): Promise<vo
             collectCheckState,
             getTravelInvites: () => service.getTravelInvites(),
             sendTravelInvite: (uid: unknown) => service.sendTravelInvite(undefined, uid),
-            acceptTravelInvite: (uid: unknown) => service.acceptTravelInvite(undefined, uid),
+            // 自己的 gid：白名单里残留自己时（历史配置）要能剔掉，不能邀请/接受自己。
+            getSelfGid: () => require('../utils/network').getUserState().gid,
             getServerTimeSec,
             log,
         });
@@ -894,8 +1060,10 @@ module.exports = {
     pickTripDog,
     guardDogIdOf,
     travelWhiteList,
+    pickCompanionInvite,
     pickTravelFood,
     pickTravelToy,
+    travelFoodCountFor,
     isTraveling,
     TRAVEL_AUTOMATION_KEYS,
     TRAVEL_CHECK_INTERVAL_MS,

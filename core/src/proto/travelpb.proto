@@ -311,7 +311,10 @@ message ListSentInvitesReply {
 // 收到的邀请是扁平结构，与 ListSentInvites 的 {friend + state} 完全不同
 // （2026-12-11 15:04 实测 147B，此前的抓包里该接口一直返回空，所以没暴露）。
 message TravelReceivedInvite {
-    int64 state = 1;          // 实测 1 = 待处理
+    // 邀请方行程序号（= 邀请方 TravelData.status），不是「1=待处理」枚举：
+    // 2026-12-27 实网收到 state=106，与邀请方 trip.status=106 一致。
+    // PlaceItem 必须把它原样回填到 field 5（companion_flag），固定发 1 会回 1049018「当前邀请已失效」。
+    int64 state = 1;
     int64 uid = 2;            // 邀请人 uid
     string nickname = 3;
     string avatar = 4;
@@ -341,6 +344,15 @@ message PlaceItemRequest {
 }
 
 message PlaceItemReply {
+    TravelData data = 1;
+}
+
+// 行囊食物购买（TravelService.BuyGoods）的回包。
+// 2026-12-24 实网抓包（core/tests/fixtures/travel-buygoods-reply.json，978 字节）：
+// 顶层是 {1: TravelData} 全量旅行状态，与 GetTravelInfo / PlaceItem 同构，而不是
+// shoppb.BuyGoodsReply（goods/get_items/cost_items）。此前按 shoppb 类型解码会在
+// TravelData.basic 之后的行程/结算字段上遇到非法 wire type 并触发宽松解析告警。
+message BuyGoodsReply {
     TravelData data = 1;
 }
 

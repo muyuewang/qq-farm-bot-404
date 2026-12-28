@@ -20,8 +20,10 @@ export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: A
     app.post('/api/activity-center/travel/pass/claim', withAccount((accountId: string) => (
         ctx.provider.claimTravelPass(accountId)
     )));
-    // 出发：foodId / toyId / dogId 缺省用配置默认值，foodCount 可多份（每份叠加时长）。
-    // 同游出发时再带 companionUid + inviteCode（抓包 field 4/5/6）。
+    // 出发：foodId / toyId / dogId 缺省用配置默认值；foodCount 可多份（每份叠加时长），
+    // toyCount 可多份但不能超过 foodCount。被邀请方同游（带 companionUid）不用选食物和玩具，
+    // 行囊由邀请方提供；同游时再带 inviteCode + companionTripNumber（= 邀请里的 state，PlaceItem field 4/5/6）。
+    // 手工入口不受自动化开关 travel_auto_start_trip 影响。
     app.post('/api/activity-center/travel/place', withAccount((accountId: string, req: Request) => (
         ctx.provider.placeTravelItem(accountId, {
             foodId: req.body?.foodId,
@@ -31,17 +33,15 @@ export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: A
             dogId: req.body?.dogId,
             companionUid: req.body?.companionUid,
             inviteCode: req.body?.inviteCode,
+            companionTripNumber: req.body?.companionTripNumber,
         })
     )));
     // 邀请好友同游：uid 必填（好友 uid 数字串）。
     app.post('/api/activity-center/travel/invite/send', withAccount((accountId: string, req: Request) => (
         ctx.provider.sendTravelInvite(accountId, req.body?.uid)
     )));
-    // 接受同游邀请：方法名尚未经抓包证实，失败时错误信息会带服务端原文。
-    // 游戏收到邀请只有「不点」或「接受」，没有拒绝动作。
-    app.post('/api/activity-center/travel/invite/accept', withAccount((accountId: string, req: Request) => (
-        ctx.provider.acceptTravelInvite(accountId, req.body?.uid)
-    )));
+    // 没有独立的「接受同游邀请」接口：TravelService.AcceptInvite 不存在（1020002）。
+    // 接受 = 带着邀请人 uid + 邀请码走 /travel/place（PlaceItem field 4/5/6），由出发接口完成。
     app.post('/api/activity-center/travel/initial/claim', withAccount((accountId: string) => (
         ctx.provider.claimTravelInitialItem(accountId)
     )));
