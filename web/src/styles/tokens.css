@@ -80,6 +80,9 @@
   /* 壳层尺寸：顶栏与内容区共用同一组水平内边距，左右边缘严格对齐 */
   --shell-gutter: 1rem;
   --topbar-h: 4rem;
+  /* 顶栏实际高度。根容器已用 visualViewport 对齐可视视口（状态栏下方），
+     这里不再叠加固定安全区，否则会在状态栏与顶栏之间留出一大块空白。 */
+  --topbar-safe: var(--topbar-h);
   --sidebar-w: 15rem;
   --content-max: 92.5rem;
 

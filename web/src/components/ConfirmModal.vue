@@ -134,13 +134,17 @@ function confirm() {
 <style scoped>
 .confirm-modal-overlay {
   position: fixed;
-  inset: 0;
+  top: var(--vv-top, 0px);
+  left: var(--vv-left, 0px);
+  width: var(--vv-width, 100vw);
+  height: var(--vv-height, 100vh);
   z-index: 10050;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
   background: rgba(15, 23, 42, 0.42);
+  -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
 
@@ -247,6 +251,7 @@ function confirm() {
 @media (max-width: 480px) {
   .confirm-modal-overlay {
     align-items: flex-end;
+    padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
   }
 
   .confirm-modal {

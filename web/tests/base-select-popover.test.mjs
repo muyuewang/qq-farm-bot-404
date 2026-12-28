@@ -14,10 +14,10 @@ const select = read('web/src/components/ui/BaseSelect.vue')
 
 test('下拉层 Teleport 到 body，不再被弹窗的 overflow-hidden 裁掉', () => {
     assert.match(select, /<Teleport to="body">/)
-    assert.match(select, /class="glass-panel fixed z-\[\d+\][^"]*"/)
+    assert.match(select, /class="select-listbox glass-panel fixed z-\[\d+\][^"]*"/)
     // 扫码渠道下拉开在账号弹窗内部，层级必须高于弹窗遮罩；只写死某个数值会在
     // 弹窗层级调整后失去意义，所以直接和弹窗的 z-index 比大小。
-    const dropdownZ = Number(select.match(/class="glass-panel fixed z-\[(\d+)\]/)?.[1] || 0)
+    const dropdownZ = Number(select.match(/class="select-listbox glass-panel fixed z-\[(\d+)\]/)?.[1] || 0)
     const modalZ = Number(read('web/src/components/AccountModal.vue')
       .match(/class="fixed inset-0 z-\[(\d+)\]/)?.[1] || 0)
     assert.ok(dropdownZ > modalZ, `下拉层 z-index(${dropdownZ}) 必须高于账号弹窗(${modalZ})`)
@@ -26,11 +26,24 @@ test('下拉层 Teleport 到 body，不再被弹窗的 overflow-hidden 裁掉', 
 
 test('尺寸与方向按视口剩余空间现算，不再写死 240px', () => {
     assert.match(select, /const PREFERRED_HEIGHT = 320/)
-    assert.match(select, /const spaceBelow = viewportHeight - rect\.bottom - TRIGGER_GAP - VIEWPORT_MARGIN/)
-    assert.match(select, /const spaceAbove = rect\.top - TRIGGER_GAP - VIEWPORT_MARGIN/)
+    // iOS Safari 上 fixed 用布局视口，必须先把触发器换算成布局视口坐标再算剩余空间。
+    assert.match(select, /const layoutRect = toLayoutRect\(rect\)/)
+    assert.match(select, /const spaceBelow = viewportHeight - \(layoutRect\.bottom - m\.top\) - TRIGGER_GAP - VIEWPORT_MARGIN/)
+    assert.match(select, /const spaceAbove = layoutRect\.top - m\.top - TRIGGER_GAP - VIEWPORT_MARGIN/)
     // 向上展开用 bottom 锚定，内容比 maxHeight 短时才不会和触发器之间留空档。
-    assert.match(select, /bottom: `\$\{Math\.round\(viewportHeight - rect\.top \+ TRIGGER_GAP\)\}px`/)
+    assert.match(select, /bottom: `\$\{Math\.round\(m\.bottom - layoutRect\.top \+ TRIGGER_GAP\)\}px`/)
     assert.doesNotMatch(select, /dropdownMaxHeight\)px`/)
+})
+
+test('iOS 触控下拉：focusout 容忍空 relatedTarget，列表允许纵向滑动', () => {
+    // iOS Safari 点击选项不会让选项获焦，blur 时 relatedTarget 为 null；
+    // 若在此时关闭，列表会在 click 派发前被移除，表现为点选无反应。
+    assert.match(select, /const next = event\.relatedTarget as Node \| null[\s\S]*?if \(!next\)\s*\n\s*return/)
+    assert.doesNotMatch(select, /@pointerdown\.prevent/)
+    assert.match(select, /\.select-listbox\s*\{[^}]*touch-action:\s*pan-y/)
+    // scrollIntoView 在 iOS 上可能连带滚动可视视口，改为手动设置 scrollTop。
+    assert.doesNotMatch(select, /\.scrollIntoView\(/)
+    assert.match(select, /listbox\.scrollTop = /)
 })
 
 test('滚轮在浮层内自己算 scrollTop，滚到头再放行给页面', () => {

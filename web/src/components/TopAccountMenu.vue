@@ -8,6 +8,7 @@ import AccountModal from '@/components/AccountModal.vue'
 import RemarkModal from '@/components/RemarkModal.vue'
 import { getPlatformClass, getPlatformLabel, useAccountStore } from '@/stores/account'
 import { useStatusStore } from '@/stores/status'
+import { getViewportMetrics, toLayoutRect, watchViewport } from '@/utils/visual-viewport'
 
 const accountStore = useAccountStore()
 const statusStore = useStatusStore()
@@ -41,14 +42,16 @@ function onResize() {
   }
 }
 
+let stopViewportWatch: (() => void) | null = null
+
 onMounted(() => {
+  stopViewportWatch = watchViewport(onResize)
   window.addEventListener('scroll', onScroll, true)
-  window.addEventListener('resize', onResize)
 })
 
 onBeforeUnmount(() => {
+  stopViewportWatch?.()
   window.removeEventListener('scroll', onScroll, true)
-  window.removeEventListener('resize', onResize)
 })
 
 const platform = computed(() => getPlatformLabel(currentAccount.value?.platform))
@@ -202,21 +205,33 @@ function updateDropdownPos() {
   if (!el)
     return
 
-  const rect = el.getBoundingClientRect()
+  const rect = toLayoutRect(el.getBoundingClientRect())
+  const m = getViewportMetrics()
   const viewportGap = 8
-  const width = Math.min(320, window.innerWidth - viewportGap * 2)
+  const width = Math.min(320, m.width - viewportGap * 2)
   const left = Math.min(
-    Math.max(viewportGap, rect.right - width),
-    window.innerWidth - width - viewportGap,
+    Math.max(m.left + viewportGap, rect.right - width),
+    m.right - width - viewportGap,
   )
 
-  const top = Math.min(rect.bottom + viewportGap, Math.max(viewportGap, window.innerHeight - 160))
+  const top = Math.min(rect.bottom + viewportGap, Math.max(m.top + viewportGap, m.bottom - 160))
   dropdownPos.value = {
     top,
-    maxHeight: Math.max(0, window.innerHeight - top - viewportGap),
+    maxHeight: Math.max(0, m.bottom - top - viewportGap),
     left,
     width,
   }
+}
+
+function onMenuFocusout(event: FocusEvent) {
+  const next = event.relatedTarget as Node | null
+  // iOS Safari 点击按钮不会让按钮获焦，blur 时 relatedTarget 为 null；
+  // 此时若直接关闭，菜单会在 click 派发前被移除，表现为「下拉收起但无动作」。
+  // 菜单外的点击由遮罩层关闭，这里只在焦点确实移到菜单外时关闭。
+  if (!next)
+    return
+  if (!menuSurface.value?.contains(next) && !triggerRef.value?.contains(next))
+    showAccountDropdown.value = false
 }
 
 function selectAccount(acc: any) {
@@ -292,7 +307,8 @@ async function handleAccountSaved() {
     <Teleport to="body">
       <div
         v-if="showAccountDropdown"
-        class="fixed inset-0 z-[9998] bg-transparent"
+        class="fixed z-[9998] bg-transparent"
+        style="top: var(--vv-top, 0px); left: var(--vv-left, 0px); width: var(--vv-width, 100vw); height: var(--vv-height, 100vh)"
         @click="closeDropdown"
       />
 
@@ -305,6 +321,7 @@ async function handleAccountSaved() {
         class="account-menu-surface fixed z-[9999] overflow-y-auto border border-[var(--surface-border-strong)] rounded-xl bg-[var(--surface-1)] py-1 shadow-[var(--shadow-3)]"
         :style="{ top: `${dropdownPos.top}px`, left: `${dropdownPos.left}px`, width: `${dropdownPos.width}px`, maxHeight: `${dropdownPos.maxHeight}px` }"
         @keydown.escape.stop.prevent="closeDropdown"
+        @focusout="onMenuFocusout"
       >
         <div class="custom-scrollbar max-h-72 overflow-y-auto">
           <template v-if="accounts.length > 0">
