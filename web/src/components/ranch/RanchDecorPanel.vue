@@ -1,7 +1,26 @@
 <script setup lang="ts">
+import type { DecorComboEvaluation, DecorOptimizerEntry } from '@/utils/decor-optimizer'
 import type { RanchDecorEntry, RanchRequest, RanchState } from '@/utils/ranch'
+import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
+import ConfirmModal from '@/components/ConfirmModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useAccountStore } from '@/stores/account'
+import { useRanchStore } from '@/stores/ranch'
+import { useToastStore } from '@/stores/toast'
+import {
+  comboSignature,
+  currentDecorRank,
+  DECOR_AURA_COLORS,
+  DECOR_WEIGHT_PRESETS,
+  decorAuraColor,
+  decorEntryLabel,
+  entryKey,
+  formatDecorPct,
+  formatDecorScore,
+  planDecorReplacement,
+  rankDecorCombos,
+} from '@/utils/decor-optimizer'
 import { formatDateTime } from '@/utils/ranch'
 
 const props = defineProps<{ state: RanchState | null }>()
@@ -70,6 +89,185 @@ function toggle(entry: RanchDecorEntry) {
     return
   expandedUid.value = expandedUid.value === entry.uid ? null : entry.uid
 }
+
+// ==================== 光环搭配建议 ====================
+// 候选池 = 已放置 + 可放置，按估算分排序后给出 Top 5；一键替换走 quote → execute，
+// 先收回再放置，任何一步失败立即停止，最终加成以服务端回包为准。
+const accountStore = useAccountStore()
+const ranchStore = useRanchStore()
+const toast = useToastStore()
+const { currentAccountId } = storeToRefs(accountStore)
+
+const optimizerOpen = ref(false)
+const presetName = ref(DECOR_WEIGHT_PRESETS[0]!.name)
+const flatMode = ref(false)
+const replacing = ref(false)
+const pendingReplace = ref<{
+  target: DecorComboEvaluation
+  toRecall: DecorOptimizerEntry[]
+  toPlace: DecorOptimizerEntry[]
+} | null>(null)
+
+function toOptimizerEntry(entry: RanchDecorEntry, isPlaced: boolean): DecorOptimizerEntry {
+  return {
+    uid: entry.uid,
+    itemId: entry.itemId,
+    slot: isPlaced ? entry.slot : null,
+    name: entry.name,
+    colorId: entry.colorId,
+    tierName: entry.tierName,
+    score: entry.score,
+    placed: isPlaced,
+    canPlace: true,
+    pendingGifts: entry.pendingGifts,
+  }
+}
+
+const optimizerPlaced = computed<DecorOptimizerEntry[]>(() => placed.value.map(entry => toOptimizerEntry(entry, true)))
+const optimizerPool = computed<DecorOptimizerEntry[]>(() => {
+  const current = decor.value
+  if (!current)
+    return []
+  return [
+    ...current.placed.map(entry => toOptimizerEntry(entry, true)),
+    ...current.available.map(entry => toOptimizerEntry(entry, false)),
+  ]
+})
+
+const activeWeights = computed(() => {
+  return DECOR_WEIGHT_PRESETS.find(preset => preset.name === presetName.value)?.weights ?? DECOR_WEIGHT_PRESETS[0]!.weights
+})
+
+const topCombos = computed(() => rankDecorCombos(optimizerPool.value, activeWeights.value, {
+  flatMode: flatMode.value,
+  slots: decor.value?.limit || 3,
+  topN: 5,
+}))
+
+const currentRankInfo = computed(() => currentDecorRank(optimizerPlaced.value, optimizerPool.value, activeWeights.value, {
+  flatMode: flatMode.value,
+  slots: decor.value?.limit || 3,
+}))
+
+const currentSig = computed(() => comboSignature(optimizerPlaced.value))
+
+function comboPctList(row: DecorComboEvaluation) {
+  return DECOR_AURA_COLORS
+    .filter(color => (row.pct[color.key] || 0) > 0)
+    .map(color => ({ key: color.key, colorId: color.colorId, name: color.name, attr: color.attr, pct: row.pct[color.key] || 0 }))
+}
+
+/** 颜色标签沿用页面已有的色系色块，不引入额外动态类名。 */
+const auraPillClass = (colorId: number) => {
+  switch (colorId) {
+    case 1: return 'bg-amber-400 text-amber-950'
+    case 2: return 'bg-purple-500 text-white'
+    case 3: return 'bg-sky-500 text-white'
+    case 4: return 'bg-gray-300 text-gray-800'
+    case 5: return 'bg-gray-800 text-white'
+    default: return 'bg-gray-400 text-white'
+  }
+}
+
+function requestReplace(row: DecorComboEvaluation) {
+  if (!currentAccountId.value) {
+    toast.warning('请先选择账号')
+    return
+  }
+  const plan = planDecorReplacement(optimizerPlaced.value, row.combo)
+  if (plan.blockedByGifts.length > 0) {
+    toast.warning(`请先领取「${plan.blockedByGifts.map(decorEntryLabel).join('、')}」的待领礼包后再替换`)
+    return
+  }
+  if (plan.toRecall.length === 0 && plan.toPlace.length === 0) {
+    toast.info('当前已使用该方案')
+    return
+  }
+  pendingReplace.value = { target: row, toRecall: plan.toRecall, toPlace: plan.toPlace }
+}
+
+const replaceMessage = computed(() => {
+  const plan = pendingReplace.value
+  if (!plan)
+    return ''
+  const parts: string[] = []
+  if (plan.toRecall.length)
+    parts.push(`将先收回：${plan.toRecall.map(decorEntryLabel).join('、')}`)
+  if (plan.toPlace.length)
+    parts.push(`随后放置：${plan.toPlace.map(decorEntryLabel).join('、')}`)
+  parts.push('将逐个走报价后再执行，最终光环加成以服务端回包为准，确认一键替换？')
+  return parts.join('\n')
+})
+
+function cancelReplace() {
+  if (replacing.value)
+    return
+  pendingReplace.value = null
+}
+
+async function confirmReplace() {
+  const plan = pendingReplace.value
+  if (!plan || replacing.value)
+    return
+  const accountId = String(currentAccountId.value || '')
+  if (!accountId) {
+    toast.error('请先选择账号')
+    return
+  }
+  replacing.value = true
+  try {
+    for (const item of plan.toRecall) {
+      if (!item.slot)
+        continue
+      const handle = await ranchStore.quote(accountId, 'recallDecor', { slot: item.slot })
+      if (!handle) {
+        toast.error(ranchStore.error || `收回「${item.name}」的报价失败，已停止替换`)
+        return
+      }
+      if (handle.skipped) {
+        toast.warning(handle.summary || `收回「${item.name}」无需执行，已停止替换`)
+        return
+      }
+      const result = await ranchStore.execute(accountId, handle)
+      if (!result.ok) {
+        toast.error(result.error || `收回「${item.name}」失败，已停止替换`)
+        return
+      }
+      if (result.status === 'unknown') {
+        toast.error(result.message || `收回「${item.name}」结果未确认，已停止替换，请刷新核对后再操作`)
+        return
+      }
+    }
+    for (const item of plan.toPlace) {
+      if (!item.uid)
+        continue
+      const handle = await ranchStore.quote(accountId, 'placeDecor', { uid: item.uid })
+      if (!handle) {
+        toast.error(ranchStore.error || `放置「${item.name}」的报价失败，已停止替换`)
+        return
+      }
+      if (handle.skipped) {
+        toast.warning(handle.summary || `放置「${item.name}」无需执行，已停止替换`)
+        return
+      }
+      const result = await ranchStore.execute(accountId, handle)
+      if (!result.ok) {
+        toast.error(result.error || `放置「${item.name}」失败，已停止替换`)
+        return
+      }
+      if (result.status === 'unknown') {
+        toast.error(result.message || `放置「${item.name}」结果未确认，已停止替换，请刷新核对后再操作`)
+        return
+      }
+    }
+    pendingReplace.value = null
+    toast.success('已按推荐方案替换闪耀动物')
+    emit('refresh')
+  }
+  finally {
+    replacing.value = false
+  }
+}
 </script>
 
 <template>
@@ -88,9 +286,20 @@ function toggle(entry: RanchDecorEntry) {
           </div>
         </div>
       </div>
-      <BaseButton variant="secondary" size="sm" @click="$emit('refresh')">
-        刷新
-      </BaseButton>
+      <div class="flex items-center gap-1.5">
+        <BaseButton
+          v-if="optimizerPool.length > 1"
+          variant="secondary"
+          size="sm"
+          :aria-expanded="optimizerOpen"
+          @click="optimizerOpen = !optimizerOpen"
+        >
+          {{ optimizerOpen ? '收起搭配建议' : '搭配建议' }}
+        </BaseButton>
+        <BaseButton variant="secondary" size="sm" @click="$emit('refresh')">
+          刷新
+        </BaseButton>
+      </div>
     </div>
 
     <div v-if="!decor" class="border border-gray-200 rounded-lg border-dashed px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700">
@@ -158,6 +367,96 @@ function toggle(entry: RanchDecorEntry) {
             </p>
           </article>
         </div>
+      </section>
+
+      <section v-if="optimizerOpen && optimizerPool.length > 1" class="space-y-3 rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="光环搭配侧重预设">
+            <button
+              v-for="preset in DECOR_WEIGHT_PRESETS"
+              :key="preset.name"
+              type="button"
+              class="rounded-md border px-2.5 py-1 text-xs font-medium transition-colors"
+              :class="presetName === preset.name
+                ? 'border-amber-400 bg-amber-50 text-amber-700 dark:border-amber-600 dark:bg-amber-900/30 dark:text-amber-300'
+                : 'border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700'"
+              @click="presetName = preset.name"
+            >
+              {{ preset.name }}
+            </button>
+          </div>
+          <label class="inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
+            <input v-model="flatMode" type="checkbox" class="h-3.5 w-3.5">
+            <span>只数模式（按同色只数均权，不按成色加权）</span>
+          </label>
+        </div>
+
+        <div v-if="currentRankInfo.rank" class="text-xs text-gray-600 dark:text-gray-300">
+          当前装扮排第 <strong class="text-gray-900 dark:text-gray-100">{{ currentRankInfo.rank }}</strong> / {{ currentRankInfo.total }} 名（综合估算分 {{ formatDecorScore(currentRankInfo.current?.score || 0) }}）
+        </div>
+
+        <ul class="space-y-2">
+          <li
+            v-for="(row, idx) in topCombos"
+            :key="comboSignature(row.combo)"
+            class="rounded-lg border p-3"
+            :class="comboSignature(row.combo) === currentSig
+              ? 'border-emerald-300 bg-emerald-50/50 dark:border-emerald-700 dark:bg-emerald-900/20'
+              : 'border-gray-200 dark:border-gray-700'"
+          >
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0 flex-1 space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  <span class="rounded bg-gray-100 px-1.5 py-0.5 font-semibold text-gray-700 dark:bg-gray-700 dark:text-gray-200">#{{ idx + 1 }}</span>
+                  <span class="text-gray-600 tabular-nums dark:text-gray-300">估算分 {{ formatDecorScore(row.score) }}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span
+                    v-for="entry in row.combo"
+                    :key="entryKey(entry)"
+                    class="inline-flex items-center gap-1 rounded bg-gray-50 px-1.5 py-0.5 text-xs text-gray-600 dark:bg-gray-700/60 dark:text-gray-300"
+                  >
+                    <b class="rounded px-1 py-0.5 text-[11px] font-medium" :class="auraPillClass(entry.colorId)">
+                      {{ decorAuraColor(entry.colorId)?.name || '未知' }}
+                    </b>
+                    <span>{{ entry.name }}<template v-if="entry.tierName">·{{ entry.tierName }}</template>({{ entry.score }})</span>
+                  </span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span
+                    v-for="item in comboPctList(row)"
+                    :key="item.key"
+                    class="inline-flex items-center gap-1 rounded bg-gray-50 px-1.5 py-0.5 text-xs text-gray-600 dark:bg-gray-700/60 dark:text-gray-300"
+                  >
+                    <b class="rounded px-1 py-0.5 text-[11px] font-medium" :class="auraPillClass(item.colorId)">{{ item.name }}</b>
+                    <span>{{ item.attr }} {{ formatDecorPct(item.pct) }}</span>
+                  </span>
+                </div>
+              </div>
+              <div class="shrink-0">
+                <span
+                  v-if="comboSignature(row.combo) === currentSig"
+                  class="inline-flex items-center rounded bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
+                >
+                  当前方案
+                </span>
+                <BaseButton
+                  v-else
+                  variant="primary"
+                  size="sm"
+                  :disabled="replacing"
+                  :loading="replacing && pendingReplace?.target === row"
+                  @click="requestReplace(row)"
+                >
+                  一键替换
+                </BaseButton>
+              </div>
+            </div>
+          </li>
+        </ul>
+        <p class="text-xs text-gray-500 dark:text-gray-400">
+          搭配估算仅用于挑选方向，最终光环加成以放置后服务端回包为准。
+        </p>
       </section>
 
       <section class="space-y-3">
@@ -291,5 +590,17 @@ function toggle(entry: RanchDecorEntry) {
         装扮位已满（{{ decor.limit }} 只）。可以收回已放置的闪耀动物后再放置新的闪耀成体。
       </p>
     </template>
+
+    <ConfirmModal
+      :show="!!pendingReplace"
+      title="一键替换闪耀装扮"
+      :message="replaceMessage"
+      confirm-text="确认替换"
+      :loading="replacing"
+      type="primary"
+      @confirm="confirmReplace"
+      @cancel="cancelReplace"
+      @close="cancelReplace"
+    />
   </div>
 </template>
