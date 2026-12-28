@@ -84,6 +84,8 @@ const defaultAutomation = {
   pet_diary_charm_equip: false,
   pet_diary_battle: false,
   golden_bug_clear: true,
+  farm_auto_clean_interaction_items: false,
+  farm_auto_ignite_fireworks: false,
   fertilizer_gift: false,
   open_companion_gift: true,
   fertilizer_buy_organic: false,

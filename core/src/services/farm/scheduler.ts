@@ -8,6 +8,7 @@ const { getPlantById, getItemById, getFruitName, getPlantByFruitId } = require('
 const { isAutomationOn, getAutomation, getFertilizerBuyOrganicCount, getFertilizerBuyOrganicThresholdHours, getFertilizerBuyNormalCount, getFertilizerBuyNormalThresholdHours, getFertilizerBuyCheckIntervalMinutes } = require('../../models/store');
 const { getUserState, networkEvents } = require('../../utils/network');
 const { toNum, log, logWarn, randomDelay } = require('../../utils/utils');
+const { runWithRequestClass } = require('../../utils/request-context');
 const { createScheduler } = require('../scheduler');
 const { runExclusiveAutomationTask } = require('../automation-lock');
 const { recordOperation } = require('../stats');
@@ -59,6 +60,97 @@ let farmLoopGeneration = 0;
 let automaticPlantPacing: any = { lastPlantAt: null, defer: true };
 const farmScheduler = createScheduler('farm');
 let lastPushTime: number = 0;
+
+// ============ 自动清理自家农场互动道具 / 点燃烟花 ============
+/** 独立自动清理互动道具的巡检间隔：即使关闭「自动种植收获」也可按周期检查。 */
+const AUTO_CLEAN_INTERACTION_ITEMS_INTERVAL_MS = 10 * 60_000;
+
+function isAutoCleanInteractionItemsEnabled(): boolean {
+    return isAutomationOn('farm_auto_clean_interaction_items');
+}
+
+function isAutoIgniteFireworksEnabled(): boolean {
+    return isAutomationOn('farm_auto_ignite_fireworks');
+}
+
+function isAnyAutoPlacementCleanupEnabled(): boolean {
+    return isAutoCleanInteractionItemsEnabled() || isAutoIgniteFireworksEnabled();
+}
+
+function scheduleAutoCleanInteractionItems(delayMs: number): void {
+    if (!farmLoopRunning || !isAnyAutoPlacementCleanupEnabled()) return;
+    farmScheduler.setTimeoutTask('farm_auto_clean_interaction_items', Math.max(0, delayMs), async () => {
+        if (!farmLoopRunning || !isAnyAutoPlacementCleanupEnabled()) return;
+        await runExclusiveAutomationTask('farm_auto_clean_interaction_items', async () => {
+            await runWithRequestClass('farm', checkAutoCleanInteractionItemsOnce);
+        }, { detached: true });
+    });
+}
+
+function syncAutoCleanInteractionItemsTimer(): void {
+    if (!farmLoopRunning || !isAnyAutoPlacementCleanupEnabled()) {
+        farmScheduler.clear('farm_auto_clean_interaction_items_interval');
+        farmScheduler.clear('farm_auto_clean_interaction_items');
+        return;
+    }
+    if (farmScheduler.has('farm_auto_clean_interaction_items_interval')) return;
+    farmScheduler.setIntervalTask('farm_auto_clean_interaction_items_interval', AUTO_CLEAN_INTERACTION_ITEMS_INTERVAL_MS, () => {
+        scheduleAutoCleanInteractionItems(0);
+    });
+    scheduleAutoCleanInteractionItems(20_000);
+}
+
+/**
+ * 独立清理自家农场场上生效中的互动道具与烟花（不消耗背包库存）：
+ * - farm_auto_clean_interaction_items：青蛙/小兔子/发疯大葱 + 地块互动道具（黄金虫/足球/乌云）；
+ * - farm_auto_ignite_fireworks：仅点燃场上生效中的烟花（6001/6002）。
+ */
+async function checkAutoCleanInteractionItemsOnce(): Promise<boolean> {
+    if (!isAnyAutoPlacementCleanupEnabled() || inFarmQuietHours()) return false;
+    const gid = toNum(getUserState().gid);
+    if (gid <= 0) return false;
+    let landsReply: any;
+    try {
+        landsReply = await getAllLands();
+    } catch (e: any) {
+        logWarn('农场', `自动清理互动道具读取土地失败: ${e.message}`, {
+            module: 'farm', event: '自动清理互动道具', result: 'error',
+        });
+        return false;
+    }
+    const lands = Array.isArray(landsReply?.lands) ? landsReply.lands : [];
+    if (lands.length === 0) return false;
+    const status = analyzeLands(lands, false, gid);
+    const cleanItems = isAutoCleanInteractionItemsEnabled();
+    const igniteFireworks = isAutoIgniteFireworksEnabled();
+    const normalSocialIds: number[] = cleanItems ? getCleanableFarmSocialEventItemIds(landsReply, { includeFireworks: false }) : [];
+    const fireworkIds: number[] = igniteFireworks ? getCleanableFarmSocialEventItemIds(landsReply, { onlyFireworks: true }) : [];
+    const socialEventItemIds = [...new Set([...normalSocialIds, ...fireworkIds])];
+    let farmingLandIds: number[] = cleanItems ? [...new Set<number>(status.needInteractionCleanup)] : [];
+    if (socialEventItemIds.length === 0 && farmingLandIds.length === 0) return false;
+    if (farmingLandIds.length === 0 && socialEventItemIds.length > 0) {
+        const fallbackLandId = status.growing[0] || status.harvestable[0] || status.dead[0] || 0;
+        if (fallbackLandId > 0) farmingLandIds = [fallbackLandId];
+        else return false;
+    }
+    try {
+        await farming(farmingLandIds, socialEventItemIds);
+        const parts: string[] = [];
+        if (cleanItems && status.needInteractionCleanup.length) parts.push(`地块道具${status.needInteractionCleanup.length}`);
+        if (normalSocialIds.length) parts.push(`互动道具${normalSocialIds.length}`);
+        if (fireworkIds.length) parts.push(`点燃烟花${fireworkIds.length}`);
+        log('农场', `自动清理场上道具完成：${parts.join('/') || '已处理'}`, {
+            module: 'farm', event: '自动清理互动道具', result: 'ok', socialEventItemIds, landIds: farmingLandIds,
+        });
+        recordOperation('farming', farmingLandIds.length);
+        return true;
+    } catch (e: any) {
+        logWarn('农场', `自动清理互动道具失败: ${e.message}`, {
+            module: 'farm', event: '自动清理互动道具', result: 'error',
+        });
+        return false;
+    }
+}
 
 // ============ 农场循环 ============
 
@@ -224,11 +316,19 @@ async function runFarmOperation(
 
     const state = getUserState();
     const status = analyzeLands(lands, isFirstFarmCheck, state.gid);
-    // 自动巡田的「一键务农」默认会连带清理农场里已放置的互动道具（烟花 / 小兔子 / 大葱），
-    // 于是刚放上去的烟花下一轮就被清掉，农场页也看不到待清理项。
-    // 打开 skip_auto_social_cleanup 后自动模式不再清理，留给农场主手动点燃；手动「一键务农」不受影响。
+    // 普通互动道具（青蛙 / 小兔子 / 发疯大葱）与烟花（6001/6002）分开控制：
+    // 自动巡田只清理已开启对应开关的类别；手动「一键务农」不受限制。
+    // 兼容旧开关 skip_auto_social_cleanup：打开后自动模式跳过全部社交事件清理。
+    const allowAutoItems = opType !== 'all' || isAutoCleanInteractionItemsEnabled();
+    const allowAutoFireworks = opType !== 'all' || isAutoIgniteFireworksEnabled();
     const skipAutoSocialCleanup = opType === 'all' && isAutomationOn('skip_auto_social_cleanup');
-    const socialEventItemIds: number[] = skipAutoSocialCleanup ? [] : getCleanableFarmSocialEventItemIds(landsReply);
+    const normalSocialIds: number[] = allowAutoItems && !skipAutoSocialCleanup
+        ? getCleanableFarmSocialEventItemIds(landsReply, { includeFireworks: false })
+        : [];
+    const fireworkSocialIds: number[] = allowAutoFireworks && !skipAutoSocialCleanup
+        ? getCleanableFarmSocialEventItemIds(landsReply, { onlyFireworks: true })
+        : [];
+    const socialEventItemIds: number[] = [...new Set([...normalSocialIds, ...fireworkSocialIds])];
     const hasTargetLandId = targetLandIdInput !== null
         && targetLandIdInput !== undefined
         && String(targetLandIdInput).trim() !== '';
@@ -264,9 +364,9 @@ async function runFarmOperation(
         // 检查是否跳过一键务农（仅自动模式生效，手动clear不受影响）
         const skipOwnWeedBug = opType === 'all' && isAutomationOn('skip_own_weed_bug');
         let farmingLandIds = [...new Set([
-            ...status.needWeed,
-            ...status.needBug,
-            ...status.needWater,
+            ...(skipOwnWeedBug ? [] : status.needWeed),
+            ...(skipOwnWeedBug ? [] : status.needBug),
+            ...(skipOwnWeedBug ? [] : status.needWater),
             ...interactionCleanupLandIds,
         ])];
 
@@ -282,21 +382,22 @@ async function runFarmOperation(
             const targetNeedsFarming = farmingLandIds.includes(targetLandId);
             farmingLandIds = targetNeedsFarming || socialEventItemIds.length > 0 ? [targetLandId] : [];
         } else if (socialEventItemIds.length > 0 && farmingLandIds.length === 0) {
-            // 青蛙属于农场级事件，但 Farming 仍需携带一块有效作物地；官方单点抓包也是该结构。
+            // 青蛙/小兔子/大葱/烟花属于农场级事件，但 Farming 仍需携带一块有效作物地；官方单点抓包也是该结构。
             const fallbackLandId = status.growing[0] || status.harvestable[0] || status.dead[0] || 0;
             if (fallbackLandId > 0) farmingLandIds = [fallbackLandId];
         }
 
-        if (!skipOwnWeedBug && farmingLandIds.length > 0) {
+        if (farmingLandIds.length > 0) {
             fertilizerSnapshot = undefined;
             try {
                 await farming(farmingLandIds, socialEventItemIds);
                 const parts: string[] = [];
-                if (status.needWeed.length) parts.push(`草${status.needWeed.length}`);
-                if (status.needBug.length) parts.push(`虫${status.needBug.length}`);
-                if (status.needWater.length) parts.push(`水${status.needWater.length}`);
+                if (!skipOwnWeedBug && status.needWeed.length) parts.push(`草${status.needWeed.length}`);
+                if (!skipOwnWeedBug && status.needBug.length) parts.push(`虫${status.needBug.length}`);
+                if (!skipOwnWeedBug && status.needWater.length) parts.push(`水${status.needWater.length}`);
                 if (interactionCleanupLandIds.length) parts.push(`道具${interactionCleanupLandIds.length}`);
-                if (socialEventItemIds.length) parts.push(`青蛙${socialEventItemIds.length}`);
+                if (normalSocialIds.length) parts.push(`互动${normalSocialIds.length}`);
+                if (fireworkSocialIds.length) parts.push(`烟花${fireworkSocialIds.length}`);
                 actions.push(hasTargetLandId
                     ? `单点务农#${targetLandId}${parts.length ? `(${parts.join('/')})` : ''}`
                     : `一键务农${parts.join('/')}`);
@@ -537,6 +638,8 @@ function startFarmCheckLoop(options: { externalScheduler?: boolean } = {}): void
     }
     // 启动化肥自动购买检测定时器
     startFertilizerBuyCheckTimer();
+    // 启动互动道具独立清理定时器（与自动巡田解耦）
+    syncAutoCleanInteractionItemsTimer();
 }
 
 function onLandsChangedPush(lands: any[]): void {
@@ -556,7 +659,12 @@ function onLandsChangedPush(lands: any[]): void {
 }
 
 function onFarmSocialEventsChangedPush(events: any[]): void {
-    if (!isAutomationOn('farm_push')) return;
+    if (!isAutomationOn('farm_push')) {
+        if (isAnyAutoPlacementCleanupEnabled() && Array.isArray(events) && events.length > 0) {
+            scheduleAutoCleanInteractionItems(500);
+        }
+        return;
+    }
     if (isCheckingFarm) return;
     const now: number = Date.now();
     if (now - lastPushTime < 500) return;
@@ -589,6 +697,7 @@ function refreshFarmCheckLoop(delayMs: number = 200): void {
         schedulePlantContinuation(farmLoopGeneration, automaticPlantPacing, delayMs);
     }
     scheduleNextFarmCheck(delayMs);
+    syncAutoCleanInteractionItemsTimer();
 }
 
 // ============ 化肥自动购买定时检测 ============
@@ -663,4 +772,8 @@ module.exports = {
     startFertilizerBuyCheckTimer,
     stopFertilizerBuyCheckTimer,
     checkFertilizerBuyOnce,
+    checkAutoCleanInteractionItemsOnce,
+    isAutoCleanInteractionItemsEnabled,
+    isAutoIgniteFireworksEnabled,
+    syncAutoCleanInteractionItemsTimer,
 };

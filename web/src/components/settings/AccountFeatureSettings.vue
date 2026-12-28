@@ -695,10 +695,15 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
                   <BaseSwitch v-model="strategy.prioritize2x2Crops" label="优先种植 2×2 作物" />
                   <BaseSwitch v-model="automation.automation.sell" label="卖果实" />
                   <BaseSwitch v-model="automation.automation.golden_bug_clear" label="祛除黄金虫" />
+                  <BaseSwitch v-model="automation.automation.farm_auto_clean_interaction_items" label="自动清理自家农场互动道具" />
+                  <BaseSwitch v-model="automation.automation.farm_auto_ignite_fireworks" label="自动点燃自家农场烟花" />
                   <BaseSwitch v-model="automation.automation.farm_push" label="推送触发巡田" />
                   <BaseSwitch v-model="automation.automation.farm_illustrated" label="图鉴自动领奖（普通/超变）" />
                   <BaseSwitch v-model="automation.automation.skip_own_weed_bug" label="保留自己农场的草虫" />
                 </div>
+                <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                  自动清理与自动点燃烟花各自独立控制，按约 10 分钟周期巡检自家农场；静默时段不运行，不消耗背包库存。烟花（6001/6002）仅受「自动点燃自家农场烟花」控制。
+                </p>
               </section>
 
               <section class="border border-gray-100 rounded-lg p-4 dark:border-gray-700">

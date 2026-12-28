@@ -78,6 +78,9 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         skip_own_weed_bug: true,
         // 默认跟随一键务农清掉黄金虫/足球/乌云：这三类只有农场主自己能清，留着会一直占着地块。
         golden_bug_clear: true,
+        // 独立 10 分钟巡检自动清理自家互动道具与点燃烟花：默认关，由用户主动开启。
+        farm_auto_clean_interaction_items: false,
+        farm_auto_ignite_fireworks: false,
         // 放黄金虫会消耗背包道具，默认关，由用户主动开启并自行设定保留数量。
         friend_golden_bug: false,
         // 节令奖励是纯收益，但会让每次刷新多一次查询，默认仍交给用户开启。

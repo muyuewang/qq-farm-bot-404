@@ -77,6 +77,16 @@ export interface AutomationConfig extends RanchAutomationConfig {
    */
   golden_bug_clear: boolean;
   /**
+   * 独立定时巡检自家农场场上生效中的普通互动道具（青蛙/小兔子/发疯大葱）与地块级道具（黄金虫/足球/乌云）。
+   * 不消耗背包库存，每 10 分钟检查一次，静默时段不运行；默认关闭，由用户主动开启。
+   */
+  farm_auto_clean_interaction_items: boolean;
+  /**
+   * 独立定时巡检自家农场场上生效中的烟花（6001/6002）并点燃。
+   * 与普通互动道具清理分别控制；默认关闭，由用户主动开启。
+   */
+  farm_auto_ignite_fireworks: boolean;
+  /**
    * 好友捣乱时优先用背包里的黄金虫（301101）代替普通虫。
    * 受 goldenBugKeepCount（背包保留数量）与 goldenBugRoundLimit（单轮上限）约束，
    * 且只在「好友捣乱」主开关开启时才会用——不会因为开了这个细分开关就额外去放虫。

@@ -116,6 +116,13 @@ function getPlantCollectionMutations(plant: any, currentPhase: any): any[] {
 // 乌云必须以 interaction_uses / interaction_targets 的实时记录为准；field_40={8,1} 只是清理后仍保留的历史。
 const OWNER_CLEANABLE_INTERACTION_ITEM_IDS = new Set(['301101', '301102', '5006']);
 
+// 烟花桶（6001/6002）与普通互动道具分开控制：自动点燃烟花与自动清理互动道具可独立开关。
+const FARM_FIREWORK_ITEM_IDS = new Set(['6001', '6002']);
+
+function isFarmFireworkItemId(itemId: any): boolean {
+    return FARM_FIREWORK_ITEM_IDS.has(normalizePositiveId(itemId));
+}
+
 // 农场级事件（青蛙、烟花桶、小兔子、发疯大葱等）不绑定某一块土地；
 // 它们出现在 AllLandsReply.social_events 里，清理时通过 FarmingRequest.field 5 发送。
 // 2026-12-05 抓包证实：小兔子 6011 同样走这条通道（social_events.item_id=6011，
@@ -161,13 +168,23 @@ function getInteractionItemMetadata(itemId: string): { name: string; activityId:
     };
 }
 
-function getCleanableFarmSocialEventItemIds(eventsOrReply: any): number[] {
+function getCleanableFarmSocialEventItemIds(
+    eventsOrReply: any,
+    options: { includeFireworks?: boolean; onlyFireworks?: boolean } = {},
+): number[] {
     const events: any[] = Array.isArray(eventsOrReply)
         ? eventsOrReply
         : (Array.isArray(eventsOrReply?.social_events) ? eventsOrReply.social_events : []);
+    const onlyFireworks = options.onlyFireworks === true;
+    const includeFireworks = options.includeFireworks !== false;
     return [...new Set(events
         .map((event: any) => normalizePositiveId(event?.item_id))
-        .filter((itemId: string) => isOwnerCleanableFarmSocialItem(itemId))
+        .filter((itemId: string) => {
+            const isFirework = isFarmFireworkItemId(itemId);
+            if (onlyFireworks) return isFirework && isOwnerCleanableFarmSocialItem(itemId);
+            if (!includeFireworks && isFirework) return false;
+            return isOwnerCleanableFarmSocialItem(itemId);
+        })
         .map((itemId: string) => Number(itemId)))];
 }
 
@@ -1153,6 +1170,7 @@ module.exports = {
     hasOwnerCleanableInteraction,
     getCleanableFarmSocialEventItemIds,
     isOwnerCleanableFarmSocialItem,
+    isFarmFireworkItemId,
     buildFarmSocialEventDetails,
     buildLandDetail,
     getOrganicFertilizerTargetsFromLands,

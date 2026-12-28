@@ -145,6 +145,10 @@ export interface AutomationConfig {
   golden_bug_clear?: boolean
   skip_own_weed_bug?: boolean
   skip_auto_social_cleanup?: boolean
+  /** 独立定时清理自家农场普通互动道具（不含烟花）。 */
+  farm_auto_clean_interaction_items?: boolean
+  /** 独立定时点燃自家农场烟花（6001/6002）。 */
+  farm_auto_ignite_fireworks?: boolean
 }
 
 export interface IntervalsConfig {
