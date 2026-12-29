@@ -545,6 +545,7 @@ async function runStartupSequence(canContinue: () => boolean = () => session.log
         startCloseFriendTimer();
         startSolarTermClaimTimer();
         startQingMeiTimer();
+        startRestaurantTimer();
         startTravelTimer(workerScheduler, () => session.loginReady);
         startPetCareTimer(workerScheduler, () => session.loginReady);
     } catch (e: any) {
@@ -762,6 +763,10 @@ function startQingMeiTimer(): void {
     }, { phaseMs: QINGMEI_CHECK_PHASE_MS });
 }
 
+function startRestaurantTimer(): void {
+    require('../services/restaurant-automation').startRestaurantTimer(workerScheduler, () => session.loginReady);
+}
+
 // 好友互动自动化首跑延后 2.5 分钟：登录后先让农场主循环跑完一轮，
 // 再进好友农场放道具，避免一上来就多个场景切换互相打断。
 const CLOSE_FRIEND_FIRST_RUN_DELAY_MS = 150 * 1000;
@@ -866,6 +871,19 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
             startCloseFriendTimer();
             startSolarTermClaimTimer();
             startQingMeiTimer();
+            startRestaurantTimer();
+            if (prevAuto?.restaurant_auto_enabled !== nextAuto.restaurant_auto_enabled && nextAuto.restaurant_auto_enabled === true) {
+                workerScheduler.setTimeoutTask('restaurant_after_save', 2000, () => {
+                    require('../services/restaurant-automation').runRestaurantTick(workerScheduler, () => session.loginReady).catch(() => null);
+                });
+            }
+            else {
+                const restaurantAutoChanged = Object.keys(nextAuto).some((key: string) => key.startsWith('restaurant_auto_')
+                    && JSON.stringify(nextAuto[key]) !== JSON.stringify((prevAuto as any)?.[key]));
+                if (restaurantAutoChanged && nextAuto.restaurant_auto_enabled === true) {
+                    require('../services/restaurant-automation').scheduleRestaurantClaimPass(1000);
+                }
+            }
             if (!!prevAuto?.star_solar_claim !== !!nextAuto?.star_solar_claim) {
                 // 刚打开就查一次：节令窗口只有几天，不该为了等一个半小时的间隔错过可领的。
                 workerScheduler.setTimeoutTask('solar_term_claim_after_save', 800, () => {

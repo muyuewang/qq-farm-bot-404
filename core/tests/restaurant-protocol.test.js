@@ -255,3 +255,53 @@ test('餐厅开业大吉与爆单计划活动协议', async () => {
     assert.equal(Number(fund.growth_fund.groups[0].tiers[0].tier_id), 4);
     assert.equal(Number(fund.growth_fund.tiers[0].free_reward[0].id), 1036);
 });
+
+test('餐厅仓库同时解析实体道具与虚拟货币', () => {
+    const model = require('../dist/services/restaurant/model');
+    const bag = model.mapBag({
+        physical_items: [{ id: 80041, count: 2, tab_id: 1 }],
+        virtual_items: [
+            { id: 1034, count: 23960 },
+            { id: 1036, count: 476 },
+            { id: 1004, count: 12 },
+            { id: 1035, count: 3600 },
+        ],
+        max_grid_num: 210,
+        curr_grid_num: 1,
+        global_scene_id: 3,
+    });
+    assert.equal(bag.items.length, 1);
+    assert.equal(bag.items[0].itemId, 80041);
+    assert.equal(bag.capacity, 210);
+    assert.equal(bag.usedSlots, 1);
+    assert.equal(bag.virtualItems.length, 4);
+    assert.equal(bag.allItems.find(item => item.itemId === 1034).count, 23960);
+    assert.equal(bag.allItems.find(item => item.itemId === 1036).count, 476);
+    assert.equal(bag.allItems.find(item => item.itemId === 1004).icon, '/restaurant-assets/items/1004.png');
+    assert.equal(bag.allItems.find(item => item.itemId === 1035).count, 3600);
+});
+
+test('餐厅菜谱状态区分配餐可上架与主菜未掌握', () => {
+    const model = require('../dist/services/restaurant/model');
+    const side = model.mapRecipeProgress({ dish_id: 1900403, recipe_state: 0, proficiency: 0 });
+    assert.equal(side.isSide, true);
+    assert.equal(side.mastered, true);
+    assert.equal(side.statusName, '可上架');
+    assert.equal(side.canResearch, false);
+    assert.equal(side.proficiencyMax, 0);
+    const main = model.mapRecipeProgress({ dish_id: 1901004, recipe_state: 0, proficiency: 3 });
+    assert.equal(main.isSide, false);
+    assert.equal(main.mastered, false);
+    assert.equal(main.notMastered, true);
+    assert.equal(main.proficiencyMax, 4);
+    const masteredMain = model.mapRecipeProgress({ dish_id: 1902004, recipe_state: 2 });
+    assert.equal(masteredMain.mastered, true);
+});
+
+test('餐厅活动只在新开的开业大吉与爆单计划页签读取', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const stateSource = fs.readFileSync(path.join(__dirname, '../src/services/restaurant/state.ts'), 'utf8');
+    assert.match(stateSource, /const needActivities = view === 'activity' \|\| view === 'opening' \|\| view === 'battlePass'/);
+    assert.match(stateSource, /virtualItems: \[\], allItems: \[\]/);
+});

@@ -77,4 +77,9 @@ api.interceptors.response.use((response) => {
   return Promise.reject(error)
 })
 
+export function getApiErrorMessage(cause: any, fallback: string): string {
+  const data = cause?.response?.data
+  return String(data?.errorMessage || data?.error || cause?.message || fallback)
+}
+
 export default api

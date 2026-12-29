@@ -145,7 +145,8 @@ function normalizeTaskInfo(taskInfo: any): NormalizedTaskInfo {
 
     const append = (task: any, target: any[]): void => {
         if (!task || typeof task !== 'object') return;
-        if ([4, 5].includes(toNum(task.task_type))) return;
+        // 4/5/6 为家园任务，7/8/9 为餐厅任务，均由各自空间独立处理，农场自动做任务不代领。
+        if ([4, 5, 6, 7, 8, 9].includes(toNum(task.task_type))) return;
         const id: number = toNum(task.id);
         if (id > 0) {
             if (seenIds.has(id)) return;
@@ -156,7 +157,7 @@ function normalizeTaskInfo(taskInfo: any): NormalizedTaskInfo {
 
     for (const task of (Array.isArray(source.tasks) ? source.tasks : [])) {
         const taskType: number = toNum(task && task.task_type);
-        if (taskType === 4 || taskType === 5) continue;
+        if ([4, 5, 6, 7, 8, 9].includes(taskType)) continue;
         if (taskType === 1) append(task, growthTasks);
         else if (taskType === 2) append(task, dailyTasks);
         else append(task, otherTasks);
@@ -375,6 +376,8 @@ function onTaskInfoNotify(taskInfo: any, context?: { globalSceneId?: number }): 
         }
         return;
     }
+    // 餐厅任务由 restaurant-automation 的餐厅场景通知与定时轮次处理，农场通知不代领。
+    if (context?.globalSceneId === 3) return;
     if (!isAutomationOn('task')) return;
 
     const normalized: NormalizedTaskInfo = normalizeTaskInfo(taskInfo);
@@ -427,7 +430,6 @@ module.exports = {
     doClaim, // 供手动领取使用
     normalizeTaskInfo,
     getTaskInfo, // 供种植模块读取成长任务进度
-
     getTaskClaimDailyState: () => ({
         key: 'task_claim',
         doneToday: taskClaimDoneDateKey === getSystemDateKey(),
