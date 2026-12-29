@@ -26,7 +26,44 @@ message InteractRecord {
 message InteractRecordsRequest {}
 
 message InteractRecordsReply {
-    repeated InteractRecord records = 1;
+    repeated InteractRecord records = 1; // 旧版每条记录自带访客资料
+
+    // 1.19.0.2 的事件和访客资料分开发送。按 entry 读取，避免 int64 map 键被转换为二进制哈希。
+    repeated Event events = 2;
+    repeated VisitorEntry visitors = 3;
+
+    message Event {
+        int64 server_time = 1;
+        int32 action_type = 2;
+        int64 visitor_gid = 3;
+        Detail detail = 4;
+    }
+
+    message Detail {
+        Count interaction = 1;
+        Harvest harvest = 2;
+    }
+
+    message Count {
+        int32 times = 1;
+    }
+
+    message Harvest {
+        int32 fruit_id = 1;
+        int64 amount = 2;
+    }
+
+    message VisitorEntry {
+        int64 gid = 1;
+        Profile profile = 2;
+    }
+
+    message Profile {
+        int64 gid = 1;
+        string nick = 2;
+        string avatar_url = 3;
+        int32 level = 4;
+    }
 }
 
 // --- 获取互动信息 ---
