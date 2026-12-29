@@ -4,6 +4,7 @@ export {};
 
 const { sendMsgAsync } = require('../../utils/network');
 const { types } = require('../../utils/proto');
+const { buildLedgerAttribution } = require('../../utils/ledger-attribution');
 const { getBag, getBagItems } = require('../warehouse');
 const { getServerTimeSec } = require('../../utils/utils');
 const { getResourcePath } = require('../../config/runtime-paths');
@@ -376,7 +377,18 @@ async function drawWinterWish(countInput: any) {
             wish_do: { count },
         });
         const body = Buffer.from(types.AutumnOperateRequest.encode(request).finish());
-        const { body: replyBody } = await sendMsgAsync('gamepb.activitypb.ActivityService', 'Operate', body);
+        // 显式归因：祈愿消耗祈愿券（1056），若奖励/成本里恰好含金币等四币，账本也要能识别是「雪乡围炉 祈愿」。
+        const { body: replyBody } = await sendMsgAsync('gamepb.activitypb.ActivityService', 'Operate', body, {
+            ledgerAttribution: buildLedgerAttribution({
+                domain: 'winter_wish',
+                defaultSource: '雪乡围炉',
+                action: 'draw',
+                detail: `祈愿 ${count} 次（消耗祈愿券 ${ticketCost}）`,
+                summaryAction: '祈愿',
+                method: 'ActivityService.Operate',
+                // 祈愿主要消耗祈愿券（非四币）；若奖励里含四币则可能入账，不限定方向
+            }),
+        });
         const reply = types.ActivityOperateReply.decode(replyBody);
         if (s(reply.activity_id) !== String(WISH_ACTIVITY_ID) || Number(s(reply.operate_type)) !== WISH_DO_OPERATE) {
             fail('WISH_RESPONSE_INVALID', '祈愿返回了不匹配的活动或操作类型');
@@ -438,7 +450,24 @@ async function exchangeWinterWishGoods(goodsIdInput: any, countInput: any = 1) {
             exchange_shop_operate: { goods_id: goodsId, count },
         });
         const body = Buffer.from(types.ExchangeShopRequest.encode(request).finish());
-        const { body: replyBody } = await sendMsgAsync('gamepb.activitypb.ActivityService', 'Operate', body);
+        // 显式归因：兑换会扣活动货币；带商品名与数量，汇总按商品分行。
+        const costText = costEntries.map((cost: any) => {
+            const costId = s(cost.item_id ?? cost.id);
+            const unit = Number(cost.count) || 0;
+            return `${getItemById(Number(costId))?.name || `物品#${costId}`} ${unit * count}`;
+        }).join(' + ');
+        const { body: replyBody } = await sendMsgAsync('gamepb.activitypb.ActivityService', 'Operate', body, {
+            ledgerAttribution: buildLedgerAttribution({
+                domain: 'winter_wish',
+                defaultSource: '雪乡围炉',
+                action: 'exchange',
+                goodsId,
+                detail: `兑换「${normalizedGoods.name}」×${count}${costText ? `（${costText}）` : ''}`,
+                summaryAction: `兑换「${normalizedGoods.name}」`,
+                method: 'ActivityService.Operate',
+                // 兑换消耗的是活动货币（非四币），奖励可能含四币 → 不限定方向
+            }),
+        });
         const reply = types.ActivityOperateReply.decode(replyBody);
         if (s(reply.activity_id) !== String(SHOP_ACTIVITY_ID) || Number(s(reply.operate_type)) !== EXCHANGE_SHOP_OPERATE) {
             fail('SHOP_RESPONSE_INVALID', '兑换返回了不匹配的活动或操作类型');

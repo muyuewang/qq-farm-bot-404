@@ -681,7 +681,6 @@ module.exports = {
     claimTravelPass: travelService.claimTravelPass,
     placeTravelItem: travelService.placeTravelItem,
     sendTravelInvite: travelService.sendTravelInvite,
-    acceptTravelInvite: travelService.acceptTravelInvite,
     claimTravelInitialItem: travelService.claimTravelInitialItem,
     claimTravelLetter: travelService.claimTravelLetter,
     claimTravelSettle: travelService.claimTravelSettle,

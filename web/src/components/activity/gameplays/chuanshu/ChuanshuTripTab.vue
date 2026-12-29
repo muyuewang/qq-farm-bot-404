@@ -8,8 +8,8 @@ import { travelAsset } from './assets'
 const props = defineProps<{
   activity: TravelActivityDto | null
   pending?: Record<string, boolean>
-  /** 接受邀请后待出发的同游伙伴，出发时原样带给服务端 */
-  companion?: { uid: string, inviteCode: string, nickname: string } | null
+  /** 接受邀请后待出发的同游伙伴，出发时原样带给服务端（companionTripNumber = 邀请里的 state，即邀请方行程序号） */
+  companion?: { uid: string, inviteCode: string, nickname: string, companionTripNumber?: number } | null
   /** 当前账号头像/昵称：旅行中要与同行好友一起展示，区分单人和结伴 */
   selfAvatar?: string
   selfName?: string
@@ -19,9 +19,9 @@ const props = defineProps<{
   section?: 'main' | 'coop'
 }>()
 const emit = defineEmits<{
-  'place': [{ foodId: string, foodCount: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }]
+  'place': [{ foodId: string, foodCount: number, toyId: string, toyCount?: number, dogId: string, companionUid?: string, inviteCode?: string, companionTripNumber?: number }]
   /** 先收回看家的狗再出发（守护与旅行互斥） */
-  'recall-place': [{ foodId: string, foodCount: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }]
+  'recall-place': [{ foodId: string, foodCount: number, toyId: string, toyCount?: number, dogId: string, companionUid?: string, inviteCode?: string, companionTripNumber?: number }]
   'withdraw-dog': []
   'deploy-dog': [string]
   'claim-letter': []
@@ -30,9 +30,8 @@ const emit = defineEmits<{
   /** 行囊食物库存为 0 时，点卡片打开购买弹层，确认后带 goods_id + 份数购买 */
   'buy-food': [{ goodsId: string, count: number }]
   'invite': [uid: string]
-  'accept': [uid: string]
   'initial': []
-  'join': [{ uid: string, inviteCode: string, nickname: string }]
+  'join': [{ uid: string, inviteCode: string, nickname: string, companionTripNumber?: number }]
   'unjoin': []
 }>()
 
@@ -43,6 +42,8 @@ const foodId = ref('')
 /** 食物份数：每份按 travelMinutes 叠加（实测 2 份宠物香肠 = 8 小时） */
 const foodCount = ref(1)
 const toyId = ref('')
+/** 玩具份数：可选，不能超过食物份数（2026-12-27 游戏更新后的规则） */
+const toyCount = ref(1)
 const dogId = ref('')
 const inviteUid = ref('')
 const nowTick = ref(Date.now())
@@ -170,7 +171,13 @@ const heroSubtitle = computed(() => {
 let toyTouched = false
 function toggleToy(id: string) {
   toyTouched = true
-  toyId.value = toyId.value === id ? '' : id
+  if (toyId.value === id) {
+    toyId.value = ''
+    toyCount.value = 1
+  } else {
+    toyId.value = id
+    toyCount.value = 1
+  }
 }
 
 watch(() => props.activity, (value) => {
@@ -310,10 +317,24 @@ const maxPortion = computed(() => {
   return Math.max(1, Math.min(Number(food.placeMax) || 1, Number(food.owned) || 0))
 })
 const totalMinutes = computed(() => (selectedFood.value?.travelMinutes || 0) * foodCount.value)
+/** 玩具份数上限：库存与食物份数取小（玩具不能多于食物）。 */
+const maxToyCount = computed(() => {
+  const toy = selectedToy.value
+  if (!toy)
+    return 1
+  return Math.max(1, Math.min(Number(toy.count) || 0, foodCount.value))
+})
+/** 被邀请方同游：行囊由邀请方提供，不需要选食物和玩具，只选狗。 */
+const isGuest = computed(() => !!props.companion)
 
 watch(selectedFood, () => {
   if (foodCount.value > maxPortion.value)
     foodCount.value = maxPortion.value
+})
+// 食物份数减少或换玩具后，玩具份数不能超过食物份数 / 玩具库存
+watch([foodCount, maxToyCount, toyId], () => {
+  if (toyCount.value > maxToyCount.value)
+    toyCount.value = maxToyCount.value
 })
 
 /**
@@ -386,6 +407,9 @@ function selectFood(food: TravelFoodDto) {
 
 function setCount(next: number) {
   foodCount.value = Math.max(1, Math.min(maxPortion.value, Math.floor(next) || 1))
+}
+function setToyCount(next: number) {
+  toyCount.value = Math.max(1, Math.min(maxToyCount.value, Math.floor(next) || 1))
 }
 
 /** 分钟 → 「4时」/「4时30分」，用于「单份时长」。 */
@@ -534,18 +558,21 @@ const recallAsk = ref(false)
 
 function placePayload() {
   return {
-    foodId: foodId.value,
-    foodCount: foodCount.value,
-    toyId: toyId.value,
+    // 被邀请方同游不用选食物和玩具：行囊由邀请方提供，只带狗 + 邀请参数
+    foodId: isGuest.value ? '' : foodId.value,
+    foodCount: isGuest.value ? 0 : foodCount.value,
+    toyId: isGuest.value ? '' : toyId.value,
+    toyCount: isGuest.value ? 0 : (toyId.value ? toyCount.value : 0),
     dogId: dogId.value,
     companionUid: props.companion?.uid,
     inviteCode: props.companion?.inviteCode,
+    companionTripNumber: props.companion?.companionTripNumber,
   }
 }
 
 function submitPlace() {
-  // 玩具是可选行囊位：没库存时允许不带玩具出发（与自动化的选法一致）
-  if (!foodId.value || !dogId.value || running.value || settlePending.value)
+  // 单人出发必须有食物；被邀请方同游不用选食物和玩具（行囊由邀请方提供）
+  if ((!isGuest.value && !foodId.value) || !dogId.value || running.value || settlePending.value)
     return
   // 守护与旅行只对**同一只狗**互斥：选了别的空闲狗就直接出发，
   // 不必因为农场有任意一只守护狗就打断用户问「是否收回」。
@@ -743,14 +770,14 @@ function submitInvite() {
 
       <div v-if="companion" class="coop">
         <span class="coop__dot" />
-        <span class="coop__text">与 <b>{{ companion.nickname }}</b> 结伴出发（须在邀请窗口内）</span>
+        <span class="coop__text">与 <b>{{ companion.nickname }}</b> 结伴出发（须在邀请窗口内）· 行囊由对方提供，不用选食物和玩具</span>
         <button type="button" class="coop__off" @click="emit('unjoin')">
           取消同游
         </button>
       </div>
 
-      <div class="picker__grid">
-      <div class="field">
+      <div class="picker__grid" :class="{ 'picker__grid--guest': isGuest }">
+      <div v-if="!isGuest" class="field">
         <div class="field__head">
           <span class="field__title">食物<em>必选</em></span>
           <span class="field__hint">可带多份，时长按份数叠加</span>
@@ -819,10 +846,10 @@ function submitInvite() {
         </div>
       </div>
 
-      <div class="field">
+      <div v-if="!isGuest" class="field">
         <div class="field__head">
           <span class="field__title">玩具<em>可选</em></span>
-          <span class="field__hint">只带 1 个，影响事件概率</span>
+          <span class="field__hint">可带多份，数量不能超过食物份数</span>
         </div>
         <div class="picks picks--toy">
           <button
@@ -846,12 +873,27 @@ function submitInvite() {
             </span>
           </button>
         </div>
+        <div v-if="selectedToy" class="portion">
+        <div class="portion__label">
+          <b>{{ selectedToy.name }}</b>
+          <small>库存 {{ selectedToy.count }} · 最多 {{ maxToyCount }} 份（不超过食物 {{ foodCount }} 份）</small>
+        </div>
+        <div class="stepper">
+          <button type="button" :disabled="toyCount <= 1" @click="setToyCount(toyCount - 1)">
+            −
+          </button>
+          <b>{{ toyCount }}</b>
+          <button type="button" :disabled="toyCount >= maxToyCount" @click="setToyCount(toyCount + 1)">
+            ＋
+          </button>
+        </div>
+        </div>
       </div>
 
       <div class="field">
         <div class="field__head">
           <span class="field__title">宠物犬<em>必选</em></span>
-          <span class="field__hint">能出游的狗带「加快」加成；休息中的狗也能点「看护」，守护中的要先收回才能出游</span>
+          <span class="field__hint">{{ isGuest ? '选一只空闲的狗即可，不用选食物和玩具' : '能出游的狗带「加快」加成；休息中的狗也能点「看护」，守护中的要先收回才能出游' }}</span>
         </div>
 
         <div v-if="guardDog" class="guardbar">
@@ -944,24 +986,29 @@ function submitInvite() {
 
       <div class="picker__foot">
         <div class="picker__summary">
-          <template v-if="selectedFood && selectedDogName !== '—'">
+          <template v-if="selectedDogName !== '—' && (isGuest || selectedFood)">
             <span class="picker__summary-title">本次行囊</span>
-            <em class="picker__chip">{{ selectedFood.name }} ×{{ foodCount }}</em>
-            <em v-if="selectedToy" class="picker__chip">{{ selectedToy.name }}</em>
-            <em v-else class="picker__chip picker__chip--muted">不带玩具</em>
+            <template v-if="isGuest">
+              <em class="picker__chip picker__chip--muted">行囊由对方提供</em>
+            </template>
+            <template v-else>
+              <em v-if="selectedFood" class="picker__chip">{{ selectedFood.name }} ×{{ foodCount }}</em>
+              <em v-if="selectedToy" class="picker__chip">{{ selectedToy.name }} ×{{ toyCount }}</em>
+              <em v-else class="picker__chip picker__chip--muted">不带玩具</em>
+            </template>
             <em class="picker__chip">{{ selectedDogName }}</em>
-            <em class="picker__chip picker__chip--time">{{ durationText(totalMinutes * 60) }}</em>
+            <em v-if="!isGuest" class="picker__chip picker__chip--time">{{ durationText(totalMinutes * 60) }}</em>
           </template>
           <span v-else class="picker__summary-empty">选好食物和狗狗就能出发</span>
         </div>
         <button
           type="button"
           class="picker__go"
-          :disabled="running || settlePending || busy.place || !foodId || !dogId"
+          :disabled="running || settlePending || busy.place || !dogId || (!isGuest && !foodId)"
           @click="submitPlace"
         >
           <span class="i-carbon-send text-base" aria-hidden="true" />
-          {{ running ? `${runningDogName}旅途中，等待归家` : settlePending ? '先领取游历结算' : busy.place ? '出发中…' : '确认出发' }}
+          {{ running ? `${runningDogName}旅途中，等待归家` : settlePending ? '先领取游历结算' : busy.place ? '出发中…' : isGuest ? '接受邀请并出发' : '确认出发' }}
         </button>
       </div>
     </section>
@@ -1004,8 +1051,8 @@ function submitInvite() {
                 <button
                   type="button"
                   class="mini mini--primary"
-                  :disabled="busy.accept || running"
-                  @click="emit('join', { uid: String(row.uid), inviteCode: row.inviteCode, nickname: row.nickname || String(row.uid) }); emit('accept', String(row.uid))"
+                  :disabled="running"
+                  @click="emit('join', { uid: String(row.uid), inviteCode: row.inviteCode, nickname: row.nickname || String(row.uid), companionTripNumber: Number(row.state) || undefined })"
                 >
                   {{ running ? '行程中' : '去准备' }}
                 </button>
@@ -1832,6 +1879,10 @@ function submitInvite() {
   gap: 14px;
   align-items: start;
   margin-bottom: 12px;
+}
+/* 被邀请方同游：食物与玩具两栏都隐藏，只留宠物犬一栏 */
+.picker__grid--guest {
+  grid-template-columns: minmax(0, 1fr);
 }
 .picker__grid .field {
   margin-bottom: 0;

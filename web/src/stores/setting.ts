@@ -69,6 +69,14 @@ export interface AutomationConfig {
   travel_auto_activate_collection?: boolean
   /** 藏品评分达标后自动领取档位奖励（一次打包领所有达标档） */
   travel_auto_claim_collection_score?: boolean
+  /** 宠物旅行自动出行宠物犬优先顺序（dog_id 数组；空数组=按旅行加点降序） */
+  travel_auto_dog_priority?: string[]
+  /** 自动出发（自己带行囊出游）；关闭后只接受白名单同游邀请 */
+  travel_auto_start_trip?: boolean
+  /** 自动出发每次携带的食物份数（1~9，默认 1） */
+  travel_auto_food_count?: number
+  /** 自动出发每次携带的玩具份数（0~9，默认 1；0 表示不带玩具） */
+  travel_auto_toy_count?: number
   pet_auto_feed?: boolean
   /** 目标看护天数（1~30） */
   pet_auto_feed_target_days?: number
@@ -137,6 +145,10 @@ export interface AutomationConfig {
   golden_bug_clear?: boolean
   skip_own_weed_bug?: boolean
   skip_auto_social_cleanup?: boolean
+  /** 独立定时清理自家农场普通互动道具（不含烟花）。 */
+  farm_auto_clean_interaction_items?: boolean
+  /** 独立定时点燃自家农场烟花（6001/6002）。 */
+  farm_auto_ignite_fireworks?: boolean
 }
 
 export interface IntervalsConfig {

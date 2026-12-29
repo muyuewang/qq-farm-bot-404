@@ -19,6 +19,7 @@ const { sendMsgAsync } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { getItemById, getItemImageById, getShopGoodsById, getItemsByType } = require('../config/gameConfig');
 const { toLong, toNum } = require('../utils/utils');
+const { buildLedgerAttribution } = require('../utils/ledger-attribution');
 
 const SHOP_SERVICE = 'gamepb.shoppb.ShopService';
 const SKIN_SERVICE = 'gamepb.skinpb.SkinService';
@@ -382,9 +383,23 @@ async function buyShopGoods(shopIdInput: unknown, goodsIdInput: unknown, expecte
     const limit = num(goods.limit_count);
     const bought = num(goods.bought_num);
     if (limit > 0 && bought + count > limit) throw new Error('超过限购数量');
+    // 流水显式归因：装扮商店（宠物装扮/道具店装扮）带商品名、币种与金额；币种同样由 Goods.price_id 决定。
+    const itemId = num(goods.item_id);
+    const itemName = getItemById(itemId)?.name || `商品 #${goodsId}`;
+    const currencyName = currencyDto(priceIdOf(goodsId)).name || '货币';
+    const attribution = buildLedgerAttribution({
+        domain: 'skin_shop',
+        defaultSource: '装扮商店',
+        action: 'buy',
+        goodsId: itemId || goodsId,
+        detail: `已购买「${itemName}」×${count}（${currencyName} ${currentPrice * count}）`,
+        summaryAction: `购买「${itemName}」`,
+        method: 'ShopService.BuyGoods',
+        direction: 'out',
+    });
     const buyReply = decode('BuyGoodsReply', (await sendMsgAsync(SHOP_SERVICE, 'BuyGoods', encode('BuyGoodsRequest', {
         goods_id: toLong(goodsId), num: toLong(count), price: toLong(currentPrice), auto_add: true,
-    }))).body);
+    }), { ledgerAttribution: attribution })).body);
     return {
         goodsId,
         count,

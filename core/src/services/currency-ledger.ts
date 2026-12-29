@@ -2,6 +2,7 @@ export {};
 const path = require('node:path');
 const { readJsonFile, writeJsonFileAtomic } = require('./json-db');
 const ledgerStore = require('./ledger-store');
+const { CONFIG } = require('../config/config');
 
 /**
  * 货币流水：金币、点券、钻石、金豆的逐笔变化。
@@ -23,6 +24,11 @@ export interface LedgerAttribution {
     summary?: string;
     method?: string;
     candidates?: string[];
+    /**
+     * 这笔动作能产生的余额变化方向：`out` 只会扣款、`in` 只会入账、`none` 不产生四币变动（纯经验/物品）。
+     * 缺省表示两者都可能（沿用旧的「显式归因优先」行为）。
+     */
+    direction?: 'in' | 'out' | 'none';
 }
 
 export interface LedgerEntry {
@@ -45,7 +51,7 @@ export interface RequestTrace {
     methodName: string;
     at: number;
     /** 业务动作显式声明的归因，优先级高于按方法名推断。 */
-    ledgerAttribution?: LedgerAttribution;
+    ledgerAttribution?: LedgerAttribution | { key: string; label: string; summary?: string; method?: string; direction?: 'in' | 'out' | 'none' };
 }
 
 const CURRENCIES: LedgerCurrency[] = ['gold', 'coupon', 'diamond', 'goldBean'];
@@ -64,6 +70,36 @@ const MAX_QUERY_LIMIT = 500;
  */
 const READ_ONLY_METHOD = /^(Get|All|Query|List|Fetch|Load|Check|Heartbeat|Sync|Ping|Bag|ShopInfo|TaskInfo|CareerInfoGet|AntiData|Mark|Set|Clear|Report|ClientReport|Request)/;
 const NON_MONETARY_REFRESH_METHODS = new Set(['RefreshShopInfo', 'RefreshVipInfo']);
+
+/**
+ * 只在场景之间切换的请求：进入/离开好友农场、加载主场景。
+ * 它们不是业务写操作，却在巡查好友时高频在途，一旦被当成「候选写请求」，
+ * 几乎每条流水都会挂上 VisitService.Enter / Leave，既误导悬停说明又浪费存储。
+ * 只用于归因筛选，不改变 describeMethod 对这些方法的静态中文名（旧条目仍可读）。
+ */
+const SCENE_ONLY_METHODS = new Set([
+    'VisitService.Enter', 'VisitService.Leave', 'VisitService.EnterHomestead', 'VisitService.LeaveHomestead',
+    'GlobalSceneService.PlayerSceneLogin', 'GlobalSceneService.LeaveScene', 'GlobalSceneService.EnterScene',
+]);
+
+function isSceneOnlyMethod(serviceName: unknown, methodName: unknown): boolean {
+    const svc = serviceShortName(serviceName);
+    const method = String(methodName || '');
+    if (!method) return false;
+    if (svc === 'GlobalSceneService') return true;
+    return SCENE_ONLY_METHODS.has(`${svc}.${method}`);
+}
+
+/** 不能作为货币变动原因的请求：只读/心跳/上报，或纯场景切换。 */
+function isNonAttributableMethod(serviceName: unknown, methodName: unknown): boolean {
+    return isNonMonetaryMethod(String(methodName || ''), String(serviceName || '')) || isSceneOnlyMethod(serviceName, methodName);
+}
+
+/** `login_sync` / `server_push` / `balance_refresh` 不是经营收支，单独归入未归因，不参与经营净收益。 */
+const UNATTRIBUTED_REASON_KEYS = new Set(['login_sync', 'server_push', 'balance_refresh']);
+function isUnattributedReason(reasonKey: unknown): boolean {
+    return UNATTRIBUTED_REASON_KEYS.has(String(reasonKey || ''));
+}
 
 const ATTRIBUTION_LOGIN_SYNC: LedgerAttribution = { key: 'login_sync', label: '登录校准（离线期间的变化）' };
 const ATTRIBUTION_BALANCE_REFRESH: LedgerAttribution = { key: 'balance_refresh', label: '余额刷新（未收到推送的变化）' };
@@ -92,6 +128,9 @@ const SERVICE_LABELS: Record<string, string> = {
     AnimalService: '牧场动物',
     HomesteadService: '牧场建筑',
     FeedMachineService: '牧场饲料机',
+    RanchLabService: '牧场培育',
+    // 节令：V2 服务（GetSolarTermsV2 / AnswerSolarTerms / ClaimSolarTermsV2 / ClaimSolarSeason）
+    SolarTermsV2Service: '节令',
     IllustratedService: '图鉴',
     CollectionService: '藏品',
     CloseFriendService: '密友',
@@ -158,6 +197,11 @@ const METHOD_LABELS: Record<string, string> = {
     'RanchService.CleanAllRanch': '清理牧场',
     'RanchService.StrokeAnimal': '抚摸动物',
     'RanchService.PutHazard': '放置蚊虫',
+    // 牧场培育所 / 节令 V2：写操作同样会消耗金币、点券、金豆等
+    'RanchLabService.ResearchAnimal': '培育闪耀动物',
+    'SolarTermsV2Service.AnswerSolarTerms': '节气答题',
+    'SolarTermsV2Service.ClaimSolarTermsV2': '领取节气奖励',
+    'SolarTermsV2Service.ClaimSolarSeason': '领取季度奖励',
     // 图鉴与藏品
     'IllustratedService.ClaimAllRewardsV2': '图鉴奖励',
     'IllustratedService.ClaimRanchWeightScoreRewardV2': '牧场重量奖励',
@@ -246,6 +290,9 @@ function describeMethod(serviceName: string, methodName: string): LedgerAttribut
 function explicitAttributionOf(trace: RequestTrace): LedgerAttribution | null {
     const hint = trace?.ledgerAttribution;
     if (!hint) return null;
+    // 声明「不产生四币变动」的动作（收获、帮收、免费礼包）不是余额变化的原因，
+    // 不能作为显式归因压过其它请求；仍按普通写请求参与下面的写请求推断。
+    if (hint.direction === 'none') return null;
     const key = String(hint.key || '').trim();
     const label = String(hint.label || '').trim();
     if (!key || !label) return null;
@@ -254,7 +301,20 @@ function explicitAttributionOf(trace: RequestTrace): LedgerAttribution | null {
     const out: LedgerAttribution = { key, label };
     if (hint.summary) out.summary = String(hint.summary);
     if (method) out.method = method;
+    if (hint.direction === 'in' || hint.direction === 'out') out.direction = hint.direction;
     return out;
+}
+
+/** 余额变化方向与显式归因声明的方向是否相容：未声明方向的旧归因一律相容。 */
+function directionCompatible(attribution: LedgerAttribution, direction?: 'in' | 'out'): boolean {
+    if (!direction) return true;
+    if (!attribution.direction) return true;
+    return attribution.direction === direction;
+}
+
+/** 声明「不产生四币变动」的动作（direction:'none'）：不进入候选，也不参与写请求推断。 */
+function isNonCausalTrace(trace: RequestTrace): boolean {
+    return trace?.ledgerAttribution?.direction === 'none';
 }
 
 function newestFirst(a: RequestTrace, b: RequestTrace): number {
@@ -264,9 +324,11 @@ function newestFirst(a: RequestTrace, b: RequestTrace): number {
 function withCandidates(primary: LedgerAttribution, chosen: RequestTrace, all: RequestTrace[]): LedgerAttribution {
     const candidates = all
         .filter(item => item !== chosen)
-        .filter(item => explicitAttributionOf(item) || !isNonMonetaryMethod(item.methodName, item.serviceName || ''))
+        .filter(item => !isNonCausalTrace(item))
+        .filter(item => explicitAttributionOf(item) || !isNonAttributableMethod(item.serviceName || '', item.methodName))
         .map(item => explicitAttributionOf(item)?.method || describeMethod(item.serviceName, item.methodName).method)
         .filter(Boolean)
+        .filter((method, index, list) => list.indexOf(method) === index)
         .slice(0, 3);
     return candidates.length > 0 ? { ...primary, candidates } : primary;
 }
@@ -280,29 +342,34 @@ function withCandidates(primary: LedgerAttribution, chosen: RequestTrace, all: R
  * 后台巡检（AllLands / AllCells / GetIllustratedListV2 / AntiData）与心跳仍被排除，
  * 避免刚完成的收获、出售、领奖被误记成「查询土地」。
  */
-function pickAttribution(pending: RequestTrace[], recent: RequestTrace[], now: number): LedgerAttribution {
+function pickAttribution(pending: RequestTrace[], recent: RequestTrace[], now: number, direction?: 'in' | 'out'): LedgerAttribution {
     const pendingTraces = (Array.isArray(pending) ? pending : []).filter(item => item && item.methodName);
     const recentTraces = (Array.isArray(recent) ? recent : [])
         .filter(item => item && item.methodName && now - (Number(item.at) || 0) <= RECENT_WINDOW_MS);
 
-    const pendingExplicit = pendingTraces.filter(item => explicitAttributionOf(item)).sort(newestFirst);
+    const explicitForDirection = (item: RequestTrace) => {
+        const explicit = explicitAttributionOf(item);
+        return explicit && directionCompatible(explicit, direction) ? explicit : null;
+    };
+    const pendingExplicit = pendingTraces.filter(item => explicitForDirection(item)).sort(newestFirst);
     if (pendingExplicit.length > 0) {
-        return withCandidates(explicitAttributionOf(pendingExplicit[0])!, pendingExplicit[0], pendingTraces);
+        return withCandidates(explicitForDirection(pendingExplicit[0])!, pendingExplicit[0], pendingTraces);
     }
-    const recentExplicit = recentTraces.filter(item => explicitAttributionOf(item)).sort(newestFirst);
+    const recentExplicit = recentTraces.filter(item => explicitForDirection(item)).sort(newestFirst);
     if (recentExplicit.length > 0) {
-        return withCandidates(explicitAttributionOf(recentExplicit[0])!, recentExplicit[0], recentTraces);
+        return withCandidates(explicitForDirection(recentExplicit[0])!, recentExplicit[0], recentTraces);
     }
 
     const rank = (list: RequestTrace[]) => list
         .slice()
         .sort((a, b) => {
-            const readA = isNonMonetaryMethod(a.methodName, a.serviceName || '') ? 1 : 0;
-            const readB = isNonMonetaryMethod(b.methodName, b.serviceName || '') ? 1 : 0;
+            const readA = isNonAttributableMethod(a.serviceName || '', a.methodName) ? 1 : 0;
+            const readB = isNonAttributableMethod(b.serviceName || '', b.methodName) ? 1 : 0;
             return readA - readB || b.at - a.at;
         });
     const writesOf = (list: RequestTrace[]) => rank(list)
-        .filter(item => !isNonMonetaryMethod(item.methodName, item.serviceName || ''));
+        .filter(item => !isNonCausalTrace(item))
+        .filter(item => !isNonAttributableMethod(item.serviceName || '', item.methodName));
     const pendingWrites = writesOf(pendingTraces);
     const recentWrites = writesOf(recentTraces);
     const chosen = pendingWrites.length > 0 ? pendingWrites : recentWrites;
@@ -414,6 +481,10 @@ export interface LedgerQuery {
     limit?: number;
     before?: string;
     now?: number;
+    /** 只看某个归因分组（reasonKey）；空串或缺省表示全部 */
+    reason?: string;
+    /** 对原因文案 / 汇总组名 / 方法名做不区分大小写的包含匹配；空串或缺省表示不过滤 */
+    keyword?: string;
 }
 
 interface ReasonSummary {
@@ -425,6 +496,19 @@ interface ReasonSummary {
 }
 
 interface CurrencySummary {
+    /** 全部条目（含未归因），保持旧字段语义不变 */
+    income: number;
+    expense: number;
+    net: number;
+    count: number;
+    reasons: ReasonSummary[];
+    /** 经营口径：排除登录校准 / 服务端推送 / 余额刷新这些未归因项 */
+    operating: MetricBucket;
+    /** 未归因项：登录校准（离线期间的变化）、服务端推送、余额刷新 */
+    unattributed: MetricBucket;
+}
+
+interface MetricBucket {
     income: number;
     expense: number;
     net: number;
@@ -432,46 +516,101 @@ interface CurrencySummary {
     reasons: ReasonSummary[];
 }
 
+function emptyBucket(): MetricBucket {
+    return { income: 0, expense: 0, net: 0, count: 0, reasons: [] };
+}
+
+function accumulate(bucket: MetricBucket, reasonMaps: Map<string, ReasonSummary>, entry: LedgerEntry): void {
+    const reason = reasonMaps.get(entry.reasonKey) || {
+        reasonKey: entry.reasonKey,
+        reason: entry.summaryLabel || entry.reason,
+        income: 0,
+        expense: 0,
+        count: 0,
+    };
+    if (entry.delta > 0) {
+        bucket.income += entry.delta;
+        reason.income += entry.delta;
+    } else {
+        bucket.expense += -entry.delta;
+        reason.expense += -entry.delta;
+    }
+    bucket.count += 1;
+    reason.count += 1;
+    reasonMaps.set(entry.reasonKey, reason);
+}
+
+function finishBucket(bucket: MetricBucket, reasonMaps: Map<string, ReasonSummary>): void {
+    bucket.net = bucket.income - bucket.expense;
+    bucket.reasons = Array.from(reasonMaps.values())
+        .sort((a, b) => (b.expense + b.income) - (a.expense + a.income));
+}
+
 function summarize(entries: LedgerEntry[]): Record<string, CurrencySummary> {
-    const summary: Record<string, CurrencySummary> = {};
+    const summary: Record<string, any> = {};
     const reasonMaps: Record<string, Map<string, ReasonSummary>> = {};
+    const operatingMaps: Record<string, Map<string, ReasonSummary>> = {};
+    const unattributedMaps: Record<string, Map<string, ReasonSummary>> = {};
     for (const entry of entries) {
-        const bucket = summary[entry.currency] || (summary[entry.currency] = { income: 0, expense: 0, net: 0, count: 0, reasons: [] });
+        const bucket = summary[entry.currency] || (summary[entry.currency] = {
+            income: 0, expense: 0, net: 0, count: 0, reasons: [],
+            operating: emptyBucket(), unattributed: emptyBucket(),
+        });
         const reasons = reasonMaps[entry.currency] || (reasonMaps[entry.currency] = new Map());
-        const reason = reasons.get(entry.reasonKey) || {
-            reasonKey: entry.reasonKey,
-            reason: entry.summaryLabel || entry.reason,
-            income: 0,
-            expense: 0,
-            count: 0,
-        };
-        if (entry.delta > 0) {
-            bucket.income += entry.delta;
-            reason.income += entry.delta;
-        } else {
-            bucket.expense += -entry.delta;
-            reason.expense += -entry.delta;
-        }
-        bucket.count += 1;
-        reason.count += 1;
-        reasons.set(entry.reasonKey, reason);
+        accumulate(bucket, reasons, entry);
+        const target = isUnattributedReason(entry.reasonKey) ? 'unattributed' : 'operating';
+        const maps = target === 'unattributed' ? unattributedMaps : operatingMaps;
+        const map = maps[entry.currency] || (maps[entry.currency] = new Map());
+        accumulate(bucket[target], map, entry);
     }
     for (const currency of Object.keys(summary)) {
-        summary[currency].net = summary[currency].income - summary[currency].expense;
-        summary[currency].reasons = Array.from(reasonMaps[currency].values())
-            .sort((a, b) => (b.expense + b.income) - (a.expense + a.income));
+        finishBucket(summary[currency], reasonMaps[currency]);
+        finishBucket(summary[currency].operating, operatingMaps[currency] || new Map());
+        finishBucket(summary[currency].unattributed, unattributedMaps[currency] || new Map());
     }
     return summary;
 }
 
 /**
- * 历史流水兼容：
+ * 历史流水兼容（只改变读取时的展示字段，不改磁盘上的原始条目）：
  * - 旧兜底逻辑可能直接写裸英文方法名（label = method），读取时按当前映射重新解析；
- * - 旧版本把 TravelService 写操作记成「其他变动（未匹配到对应请求）」，只对这类
- *   带 `TravelService.*` 方法的条目按新映射重解析为通用中文文案；没有商品/价格信息，
- *   不做更细的猜测，也不动其他服务的旧兜底条目。
+ * - 旧版本把写操作记成「其他变动（未匹配到对应请求）」：方法名已登记为具体写操作时按新映射重解析，
+ *   依然查不到文案的（未知服务 / 只读兜底）保持原样，不做猜测；
+ * - 偷取好友作物走的是 PlantService.Harvest，被护主犬看护扣金币时旧账记成了「收获」（且只可能是负数）；
+ *   读取时把金币负数的那部分重解析为偷取扣款，正数/其它币种/其它情况保持「收获」；
+ * - 买种子的扣款曾因 ShopService.BuyGoods 与 PlantService.Plant 紧邻被记成「种植」：金币负数交给调用方
+ *   提供的 `legacySeedPurchase` 查询（按时间与金额匹配农场流水的 buy_seed）确认后才改名为购买种子，
+ *   匹配不上就不动。
  */
-function friendlyReason(entry: LedgerEntry): LedgerEntry {
+export interface FriendlyReasonContext {
+    /** 返回匹配到的历史买种子记录；没有匹配返回 null */
+    legacySeedPurchase?: (entry: LedgerEntry) => { seedId?: number; seedName?: string; count?: number; totalCost?: number } | null;
+    /** 返回该笔正数金币/金豆是否其实来自紧随收获/偷取之后的出售入账 */
+    saleProceeds?: (entry: LedgerEntry) => boolean;
+}
+
+const ATTRIBUTION_STEAL_HARVEST: LedgerAttribution = { key: 'steal.harvest', label: '偷取好友作物（被护主犬看护扣款）', summary: '偷取好友作物' };
+const ATTRIBUTION_FARM_BUY_SEED_PREFIX = '农场 购买种子';
+/** 2026-12-28 版新写入的显式收获/偷取归因键（自动/手工两种）。 */
+const HARVEST_EXPLICIT_KEY = /^(farm|steal)\.(auto|manual)\.harvest$/;
+
+/**
+ * 读取时把自动/手工两种来源的键合并到同一业务分组，方便按「偷取好友作物」/「购买种子「X」」整体汇总与筛选：
+ * - `steal.auto.harvest` / `steal.manual.harvest` → `steal.harvest`
+ * - `help.auto.harvest` / `help.manual.harvest` → `help.harvest`
+ * - `farm.auto.buy_seed:20100` / `farm.manual.buy_seed:20100` → `farm.buy_seed:20100`
+ * 只改展示用的 reasonKey（及沿用已有 summaryLabel），不改原始条目、不合并别的域。
+ */
+function normalizeReasonGroup(entry: LedgerEntry): LedgerEntry {
+    const key = String(entry.reasonKey || '');
+    let folded = key;
+    if (/^steal\.(auto|manual)\.harvest$/.test(key)) folded = 'steal.harvest';
+    else if (/^help\.(auto|manual)\.harvest$/.test(key)) folded = 'help.harvest';
+    else if (/^farm\.(auto|manual)\.buy_seed:/.test(key)) folded = key.replace(/^farm\.(auto|manual)\./, 'farm.');
+    return folded === key ? entry : { ...entry, reasonKey: folded };
+}
+
+function friendlyReason(entry: LedgerEntry, context?: FriendlyReasonContext): LedgerEntry {
     const label = String(entry.reason || '');
     if (!label) return entry;
     if (!/[\u4e00-\u9fa5]/.test(label)) {
@@ -481,16 +620,145 @@ function friendlyReason(entry: LedgerEntry): LedgerEntry {
         if (resolved.label === label) return entry;
         return { ...entry, reasonKey: resolved.key, reason: resolved.label };
     }
-    if (label === ATTRIBUTION_READ_ONLY_FALLBACK.label) {
-        const method = /^TravelService\.([A-Za-z0-9_]+)$/.exec(String(entry.method || ''));
-        if (method) {
-            const resolved = describeMethod('TravelService', method[1]);
-            if (resolved.label !== label || resolved.key !== entry.reasonKey) {
-                return { ...entry, reasonKey: resolved.key, reason: resolved.label };
+    if (label === ATTRIBUTION_READ_ONLY_FALLBACK.label || label === ATTRIBUTION_UNKNOWN_METHOD.label) {
+        const method = /^([A-Za-z0-9]+Service)\.([A-Za-z0-9_]+)$/.exec(String(entry.method || ''));
+        if (!method) return entry;
+        const resolved = describeMethod(method[1], method[2]);
+        // 仍解析不出具体业务文案（未知服务、只读兜底、或解析结果与原标签相同）就不改写，保持旧兜底
+        if (resolved.label === label || resolved.label === ATTRIBUTION_READ_ONLY_FALLBACK.label || resolved.label === ATTRIBUTION_UNKNOWN_METHOD.label) return entry;
+        return { ...entry, reasonKey: resolved.key, reason: resolved.label };
+    }
+    // 旧账：偷取好友作物被护主犬看护扣除的金币被记成了「收获」（只可能是金币负数）
+    if (entry.reasonKey === 'PlantService.Harvest' && entry.currency === 'gold' && Number(entry.delta) < 0) {
+        return {
+            ...entry,
+            reasonKey: ATTRIBUTION_STEAL_HARVEST.key,
+            reason: ATTRIBUTION_STEAL_HARVEST.label,
+            summaryLabel: ATTRIBUTION_STEAL_HARVEST.summary,
+            method: entry.method || 'PlantService.Harvest',
+        };
+    }
+    // 2026-12-28 凌晨版写入的显式收获/偷取归因：显式归因压过了正在进行的出售请求，
+    // 把紧随其后的出售入账记成了「收获/偷取」。收获本身不产生金币/金豆：凡带显式收获/偷取键的正数金币/金豆，
+    // 只要同账号农场流水里有「几乎同时、金额吻合」的出售记录，就改回出售；匹配不上保持原样（绝不误伤）。
+    if (HARVEST_EXPLICIT_KEY.test(String(entry.reasonKey || '')) && Number(entry.delta) > 0
+        && (entry.currency === 'gold' || entry.currency === 'goldBean') && context?.saleProceeds?.(entry)) {
+        return {
+            ...entry,
+            reasonKey: 'ItemService.Sell',
+            reason: '出售',
+            summaryLabel: undefined,
+            method: 'ItemService.Sell',
+            candidates: undefined,
+        };
+    }
+    // 旧账：买种子扣款被记成「种植」——必须能从农场流水匹配到同额同刻的 buy_seed 才改名
+    if (entry.reasonKey === 'PlantService.Plant' && entry.currency === 'gold' && Number(entry.delta) < 0 && context?.legacySeedPurchase) {
+        const matched = context.legacySeedPurchase(entry);
+        if (matched) {
+            const seedName = String(matched.seedName || '');
+            if (seedName) {
+                const amount = Math.abs(Number(entry.delta));
+                const count = Number(matched.count) || 0;
+                return {
+                    ...entry,
+                    reasonKey: `farm.buy_seed:${Number(matched.seedId) || 0}`,
+                    reason: `${ATTRIBUTION_FARM_BUY_SEED_PREFIX}「${seedName}」×${count}（金币 ${amount}）`,
+                    summaryLabel: `${ATTRIBUTION_FARM_BUY_SEED_PREFIX}「${seedName}」`,
+                    method: 'ShopService.BuyGoods',
+                };
             }
         }
     }
     return entry;
+}
+
+/** 历史「种植」扣款 → 农场流水里买种子记录的匹配器（同账号、金额一致、时间相差 20 秒内取最近一条）。 */
+function buildLegacySeedPurchaseMatcher(accountId: string, startKey: string, entries: LedgerEntry[]): FriendlyReasonContext['legacySeedPurchase'] {
+    const need = entries.some(entry => entry.reasonKey === 'PlantService.Plant' && entry.currency === 'gold' && Number(entry.delta) < 0);
+    if (!need) return undefined;
+    let farmEntries: any[] = [];
+    try {
+        farmEntries = ledgerStore.readEntries('farm-ledger', accountId, startKey, (entry: any) => entry && entry.op === 'buy_seed');
+    } catch {
+        return undefined;
+    }
+    if (!farmEntries.length) return undefined;
+    const buySeeds = farmEntries
+        .map((row: any) => ({ ts: Number(row.ts) || 0, seedId: Number(row.seedId) || 0, seedName: String(row.seedName || ''), count: Number(row.count) || 0, totalCost: Number(row.totalCost) || 0 }))
+        .filter(row => row.ts > 0 && row.totalCost > 0 && row.seedName);
+    if (!buySeeds.length) return undefined;
+    return (entry: LedgerEntry) => {
+        const amount = Math.abs(Number(entry.delta));
+        let best: typeof buySeeds[number] | null = null;
+        let bestGap = Infinity;
+        for (const row of buySeeds) {
+            if (Math.abs(row.totalCost - amount) > Math.max(1, Math.round(row.totalCost * 0.02))) continue;
+            const gap = Math.abs(row.ts - Number(entry.ts));
+            if (gap <= 20000 && gap < bestGap) { best = row; bestGap = gap; }
+        }
+        return best;
+    };
+}
+
+/**
+ * 2026-12-28 凌晨版错账的匹配器：带显式收获/偷取键的正数金币/金豆其实是紧随其后的出售入账。
+ * 证据（满足任一才算，绝不凭「harvest 出正数」就改）：
+ * - 该条的候选里有 `ItemService.Sell`（当时出售请求在途或刚完成，被显式收获归因抢走）；
+ * - 或同账号农场流水在 ±1.5 秒内有 `sell` 记录，金币金额与扣掉 3168 这类种子价差后吻合（±2% 或 ±5000 内）。
+ * 金豆行金额很小、是出售同时附带的入账，只要 ±1.5 秒内有 sell 或候选含 Sell 就归出售。
+ */
+function buildSaleProceedsMatcher(accountId: string, startKey: string, entries: LedgerEntry[]): FriendlyReasonContext['saleProceeds'] {
+    const suspects = entries.filter(entry => HARVEST_EXPLICIT_KEY.test(String(entry.reasonKey || '')) && Number(entry.delta) > 0
+        && (entry.currency === 'gold' || entry.currency === 'goldBean'));
+    if (!suspects.length) return undefined;
+    let sells: Array<{ ts: number; gold: number }> = [];
+    try {
+        sells = ledgerStore.readEntries('farm-ledger', accountId, startKey, (entry: any) => entry && entry.op === 'sell')
+            .map((row: any) => ({ ts: Number(row.ts) || 0, gold: Number(row.goldEarned) || 0 }))
+            .filter(row => row.ts > 0);
+    } catch {
+        sells = [];
+    }
+    return (entry: LedgerEntry) => {
+        const candidates = Array.isArray(entry.candidates) ? entry.candidates : [];
+        if (candidates.includes('ItemService.Sell')) return true;
+        if (!sells.length) return false;
+        const amount = Number(entry.delta);
+        const near = sells.filter(sell => Math.abs(sell.ts - Number(entry.ts)) <= 1500);
+        if (!near.length) return false;
+        if (entry.currency === 'goldBean') return true;
+        return near.some((sell) => {
+            const diff = Math.abs(sell.gold - amount);
+            // 余额通知可能比回包早到几十到几百毫秒，金额偶尔会差一笔种子价（净额推送），用 2% 或 5000 的较小容差兜住
+            return diff <= Math.max(1, Math.min(Math.round(sell.gold * 0.02), 5000));
+        });
+    };
+}
+
+function matchesKeyword(entry: LedgerEntry, keyword: string): boolean {
+    if (!keyword) return true;
+    const needle = keyword.toLowerCase();
+    const hay = [entry.reason, entry.summaryLabel, entry.method, entry.reasonKey]
+        .filter(Boolean).join('\n').toLowerCase();
+    return hay.includes(needle);
+}
+
+/**
+ * reason 筛选匹配。除精确 reasonKey 外支持两种分组写法：
+ * - `prefix:<reasonKey>`：按 reasonKey 前缀（例如历史「收获」的旧分组覆盖正数收获 + 已重解析为偷取的负数）；
+ * - `<业务键>:*`：按冒号前的业务前缀（例如 `farm.buy_seed:*` 合并所有种子的重解析记录）。
+ */
+function matchesReasonFilter(reasonKey: string, filter: string): boolean {
+    const key = String(reasonKey || '');
+    if (filter.startsWith('prefix:')) {
+        const prefix = filter.slice('prefix:'.length);
+        if (key.startsWith(prefix)) return true;
+        // 旧账「收获」金币负数读取时已重解析为偷取扣款：合并筛选也要把它带上
+        return prefix === 'PlantService.Harvest' && key === 'steal.harvest';
+    }
+    if (filter.endsWith(':*')) return key.startsWith(`${filter.slice(0, -1)}`);
+    return key === filter;
 }
 
 function readLedger(accountId: string, query: LedgerQuery = {}) {
@@ -498,25 +766,56 @@ function readLedger(accountId: string, query: LedgerQuery = {}) {
     const days = ledgerStore.clampInt(query.days, 1, RETENTION_DAYS, 1);
     const limit = ledgerStore.clampInt(query.limit, 1, MAX_QUERY_LIMIT, 100);
     const currency = isCurrency(query.currency) ? query.currency : '';
+    const reasonFilter = String(query.reason || '').trim();
+    const keyword = String(query.keyword || '').trim().slice(0, 80);
     const startKey = dateKeyOf(now - (days - 1) * ledgerStore.DAY_MS);
 
     let entries: LedgerEntry[] = ledgerStore.readEntries(NAMESPACE, accountId, startKey, (entry: any) => isCurrency(entry.currency));
     if (currency) entries = entries.filter(entry => entry.currency === currency);
-    entries = entries.map(friendlyReason);
+    const legacySeedPurchase = buildLegacySeedPurchaseMatcher(accountId, startKey, entries);
+    const saleProceeds = buildSaleProceedsMatcher(accountId, startKey, entries);
+    entries = entries.map(entry => normalizeReasonGroup(friendlyReason(entry, { legacySeedPurchase, saleProceeds })));
     entries.sort((a, b) => (b.ts - a.ts) || (b.id < a.id ? -1 : b.id > a.id ? 1 : 0));
+    // 汇总覆盖整个时间范围（币种筛选之内），不随原因/关键字收窄——筛选标签上的笔数不能跟着变
+    const summary = summarize(entries);
+    const reasonOptions = Object.entries(summary).flatMap(([cur, bucket]) =>
+        bucket.reasons.map(reason => ({ currency: cur, reasonKey: reason.reasonKey, reason: reason.reason, count: reason.count, unattributed: isUnattributedReason(reason.reasonKey) })));
+    // 历史兼容选项：旧账里被记成「收获」的偷取扣款读取时已重解析为 steal.harvest；
+    // 想一次筛出「历史上被记成收获的全部金币行」（正数收获 + 全部偷取扣款，含新写入的显式归因）用该前缀选项。
+    const goldReasons = summary.gold?.reasons || [];
+    const legacyHarvestCount = goldReasons.find((r: any) => r.reasonKey === 'PlantService.Harvest')?.count || 0;
+    const stealReason = goldReasons.find((r: any) => r.reasonKey === 'steal.harvest');
+    if (stealReason) {
+        reasonOptions.push({
+            currency: 'gold', reasonKey: `prefix:PlantService.Harvest`, reason: '收获（正数收获 + 历史误记为收获的偷取扣款）',
+            count: legacyHarvestCount + stealReason.count, unattributed: false,
+        });
+    }
+    let filtered = entries;
+    if (reasonFilter) filtered = filtered.filter(entry => matchesReasonFilter(entry.reasonKey, reasonFilter));
+    if (keyword) filtered = filtered.filter(entry => matchesKeyword(entry, keyword));
 
     // 游标失效（超出保留期被清理、筛选范围变化等）时返回空页并标记 cursorInvalid，
     // 调用方据此重新从首页拉取，而不是把它当成「确实没有更多数据」。
-    const page = ledgerStore.paginate(entries, limit, query.before);
+    const page = ledgerStore.paginate(filtered, limit, query.before);
+    const timeZone = String(CONFIG.timeZone || '');
+    // 每条明细附带服务器时区的所属日期，前端按天分组时与服务端切天口径一致
+    const pageEntries = page.entries.map(entry => ({ ...entry, day: dateKeyOf(entry.ts) }));
     return {
         days,
         startDate: startKey,
+        today: dateKeyOf(now),
         currency,
-        entries: page.entries,
+        reason: reasonFilter,
+        keyword,
+        matched: filtered.length,
+        timeZone,
+        entries: pageEntries,
         hasMore: page.hasMore,
         cursorInvalid: page.cursorInvalid,
         nextCursor: page.nextCursor,
-        summary: summarize(entries),
+        summary,
+        reasonOptions,
     };
 }
 
@@ -531,9 +830,12 @@ module.exports = {
     describeMethod,
     friendlyReason,
     isNonMonetaryMethod,
+    isSceneOnlyMethod,
+    isUnattributedReason,
     observeBalance,
     observeDelta,
     pickAttribution,
     readLedger,
     resetLedgerWritersForTest,
+    UNATTRIBUTED_REASON_KEYS,
 };

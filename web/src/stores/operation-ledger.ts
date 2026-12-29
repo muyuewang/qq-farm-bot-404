@@ -67,11 +67,13 @@ export interface OperationSummary {
   standardItemIds: number[]
   total: EntryMetrics & { times: number }
   actions: ActionSummary[]
+  /** 牧场：经验/金券以外的物品汇总（2.2）；农场没有该字段 */
+  otherItems?: { consumed: OperationItem[], gained: OperationItem[] }
 }
 
 export type OperationEntry = FarmEntry | RanchEntry
 
-const PAGE_SIZE = 100
+const PAGE_SIZE = 200
 
 export const useOperationLedgerStore = defineStore('operationLedger', () => {
   const accountStore = useAccountStore()
@@ -82,6 +84,9 @@ export const useOperationLedgerStore = defineStore('operationLedger', () => {
   // 服务器时区的今天与逐日条数（按当前筛选统计全部记录，不受分页影响）
   const today = ref('')
   const dayCounts = ref<Record<string, number>>({})
+  /** 服务端时区（IANA），明细时间按同一时区显示，避免跨时区错位 */
+  const timeZone = ref('')
+  const exporting = ref(false)
   const hasMore = ref(false)
   const nextCursor = ref('')
   const loading = ref(false)
@@ -133,6 +138,7 @@ export const useOperationLedgerStore = defineStore('operationLedger', () => {
       summary.value = data.data.summary || null
       today.value = data.data.today || ''
       dayCounts.value = data.data.dayCounts || {}
+      timeZone.value = data.data.timeZone || ''
       hasMore.value = !!data.data.hasMore
       nextCursor.value = data.data.nextCursor || ''
     }
@@ -203,12 +209,50 @@ export const useOperationLedgerStore = defineStore('operationLedger', () => {
     fetch()
   }
 
+  /** 导出当前场景与筛选条件下的全部明细为 CSV。 */
+  async function exportCsv() {
+    const accountId = accountStore.currentAccountId
+    if (!accountId || exporting.value)
+      return false
+    exporting.value = true
+    try {
+      const params: Record<string, string | number> = { scene: scene.value, days: days.value }
+      if (op.value)
+        params.op = op.value
+      const res = await api.get('/api/operation-ledger/export', {
+        headers: { 'x-account-id': accountId },
+        params,
+        responseType: 'blob',
+        timeout: 60000,
+      } as any)
+      const blob = res.data instanceof Blob ? res.data : new Blob([res.data], { type: 'text/csv;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${scene.value === 'ranch' ? '牧场流水' : '农作物流水'}-${accountId}-${days.value}天.csv`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      return true
+    }
+    catch (e: any) {
+      loadMoreError.value = e?.response?.data?.error || e?.message || '导出失败'
+      return false
+    }
+    finally {
+      exporting.value = false
+    }
+  }
+
   return {
     scene,
     entries,
     summary,
     today,
     dayCounts,
+    timeZone,
+    exporting,
     hasMore,
     loading,
     loadingMore,
@@ -222,5 +266,6 @@ export const useOperationLedgerStore = defineStore('operationLedger', () => {
     open,
     setDays,
     setOp,
+    exportCsv,
   }
 })

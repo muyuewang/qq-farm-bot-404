@@ -67,6 +67,8 @@ interface LedgerAttributionHint {
     label: string;
     summary?: string;
     method?: string;
+    /** 该动作能产生的余额变化方向：`out` 只会扣款、`in` 只会入账；缺省表示两者可能。 */
+    direction?: 'in' | 'out';
 }
 
 interface SendMsgOptions {
@@ -654,29 +656,41 @@ function rememberNoReplyRequest(request: QueuedRequest): void {
     });
 }
 
-function currentLedgerAttribution(): any {
+function currentLedgerAttribution(direction?: 'in' | 'out'): any {
     const pending = Array.from(pendingCallbacks.values()).map(item => ({
         serviceName: item.serviceName || '',
         methodName: item.methodName || '',
         at: item.startedMono ?? 0,
         ledgerAttribution: item.ledgerAttribution,
     }));
+    if (direction === 'in' || direction === 'out') {
+        return currencyLedger.pickAttribution(pending, recentCompletedRequests, performance.now(), direction);
+    }
     return currencyLedger.pickAttribution(pending, recentCompletedRequests, performance.now());
 }
 
 /** 推送里拿到的是权威余额（BasicNotify 金币、RechargeInfoNotify 钻石）。 */
-function recordLedgerBalance(currency: string, balance: number): void {
+function recordLedgerBalance(currency: string, balance: number, direction?: 'in' | 'out'): void {
     const accountId = process.env.FARM_ACCOUNT_ID || '';
     if (!accountId) return;
-    currencyLedger.observeBalance(accountId, currency, balance, currentLedgerAttribution());
+    currencyLedger.observeBalance(accountId, currency, balance, currentLedgerAttribution(direction));
 }
 
-/** ItemNotify：count > 0 时是变化后的总量，否则只有增量，交给账本按已知余额换算。 */
-function recordLedgerItemChange(currency: string, count: number, delta: number): void {
+/**
+ * ItemNotify：count > 0 时是变化后的总量，否则只有增量，交给账本按已知余额换算。
+ * `previousBalance` 是更新 userState 之前的旧显示值，仅用来判断 count 型推送的变化方向（入账/扣款），
+ * 让归因能排除「只会扣款」的显式归因去解释一笔入账（反之亦然）。
+ */
+function recordLedgerItemChange(currency: string, count: number, delta: number, previousBalance?: number): void {
     const accountId = process.env.FARM_ACCOUNT_ID || '';
     if (!accountId) return;
-    if (count > 0) currencyLedger.observeBalance(accountId, currency, count, currentLedgerAttribution());
-    else if (delta !== 0) currencyLedger.observeDelta(accountId, currency, delta, currentLedgerAttribution());
+    let direction: 'in' | 'out' | undefined = delta > 0 ? 'in' : delta < 0 ? 'out' : undefined;
+    if (!direction && count > 0 && typeof previousBalance === 'number' && Number.isFinite(previousBalance)) {
+        if (count > previousBalance) direction = 'in';
+        else if (count < previousBalance) direction = 'out';
+    }
+    if (count > 0) currencyLedger.observeBalance(accountId, currency, count, currentLedgerAttribution(direction));
+    else if (delta !== 0) currencyLedger.observeDelta(accountId, currency, delta, currentLedgerAttribution(direction));
 }
 
 // ============ 消息处理 ============
@@ -861,30 +875,33 @@ function handleNotify(msg: any): void {
                         else if (delta !== 0) userState.exp = Math.max(0, Number(userState.exp || 0) + delta);
                         updateStatusLevel(userState.level, userState.exp);
                     } else if (id === 1 || id === 1001) {
+                        const previousGold = Number(userState.gold || 0);
                         if (count > 0) {
                             userState.gold = count;
                         } else if (delta !== 0) {
                             userState.gold = Math.max(0, Number(userState.gold || 0) + delta);
                         }
                         updateStatusGold(userState.gold);
-                        recordLedgerItemChange('gold', count, delta);
+                        recordLedgerItemChange('gold', count, delta, previousGold);
                     } else if (id === 1002) {
+                        const previousCoupon = Number(userState.coupon || 0);
                         if (count > 0) {
                             userState.coupon = count;
                         } else if (delta !== 0) {
                             userState.coupon = Math.max(0, Number(userState.coupon || 0) + delta);
                         }
-                        recordLedgerItemChange('coupon', count, delta);
+                        recordLedgerItemChange('coupon', count, delta, previousCoupon);
                     } else if ((id === 7002 || id === 1008) && delta > 0) {
                         // 集市货币（便便 7002 / 松果 1008）到账即唤醒牧场例程，按最新余额和报价兑换。
                         networkEvents.emit('ranchMarketStockReady', { id, count, delta });
                     } else if (id === 1005) {
+                        const previousGoldBean = Number(userState.goldBean || 0);
                         if (count > 0) {
                             userState.goldBean = count;
                         } else if (delta !== 0) {
                             userState.goldBean = Math.max(0, Number(userState.goldBean || 0) + delta);
                         }
-                        recordLedgerItemChange('goldBean', count, delta);
+                        recordLedgerItemChange('goldBean', count, delta, previousGoldBean);
                     }
                 }
             } catch {}
@@ -906,9 +923,11 @@ function handleNotify(msg: any): void {
                     if (hasOwn(notify.basic, 'gold')) {
                         const nextGold = toNum(notify.basic.gold);
                         if (Number.isFinite(nextGold) && nextGold >= 0) {
+                            const previousGold = Number(userState.gold || 0);
                             userState.gold = nextGold;
                             shouldUpdateGoldView = true;
-                            recordLedgerBalance('gold', nextGold);
+                            // BasicNotify 只给变动后总量：相对于更新前的金币判断方向，供归因按方向匹配
+                            recordLedgerBalance('gold', nextGold, nextGold > previousGold ? 'in' : nextGold < previousGold ? 'out' : undefined);
                         }
                     }
                     if (hasOwn(notify.basic, 'exp')) {

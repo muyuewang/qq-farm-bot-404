@@ -161,6 +161,7 @@ test('稀有商店购买带显式流水归因：自动化前缀、商品名、�
             label: '稀有商店自动 已购买「紫薇种子」×3（金币 120000）',
             summary: '稀有商店自动 购买「紫薇种子」',
             method: 'ShopService.RefreshShopBuy',
+            direction: 'out',
         });
 
         captured.length = 0;
@@ -171,6 +172,7 @@ test('稀有商店购买带显式流水归因：自动化前缀、商品名、�
             label: '稀有商店 已购买「勿忘我种子」×1（金币 20000）',
             summary: '稀有商店 购买「勿忘我种子」',
             method: 'ShopService.RefreshShopBuy',
+            direction: 'out',
         });
     } finally {
         forcedInfoReply = null;

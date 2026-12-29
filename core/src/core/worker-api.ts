@@ -564,9 +564,6 @@ export class WorkerApiDispatcher {
                 case 'sendTravelInvite':
                     result = await require('../services/activity-center').sendTravelInvite(undefined, args[0]);
                     break;
-                case 'acceptTravelInvite':
-                    result = await require('../services/activity-center').acceptTravelInvite(undefined, args[0]);
-                    break;
                 case 'claimTravelInitialItem':
                     result = await require('../services/activity-center').claimTravelInitialItem();
                     break;

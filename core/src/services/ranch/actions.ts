@@ -8,6 +8,22 @@ const { animalMap, cubMap, canMap, facilityMap, itemMap, taskMap, error, positiv
 const reservations = require('./operation-state');
 const { recordOperation } = require('../stats');
 const { getServerTimeSec } = require('../../utils/utils');
+const { buildLedgerAttribution } = require('../../utils/ledger-attribution');
+
+/** 牧场写操作的显式归因（来源前缀由 automation 的 runWithLedgerSource 决定，手工默认「牧场」）。 */
+function buildLedgerAttributionForRanch(input: { domain: string; action: string; goodsId?: unknown; detail: string; summaryAction: string }) {
+    return buildLedgerAttribution({
+        domain: input.domain,
+        defaultSource: '牧场',
+        action: input.action,
+        goodsId: input.goodsId,
+        detail: input.detail,
+        summaryAction: input.summaryAction,
+        method: 'RanchLabService.ResearchAnimal',
+        // 培育只会消耗（松果/金券/点券），不会带来四币入账
+        direction: 'out',
+    });
+}
 // 生产确认与货架上架是两个时点，直投后要原地等一小段再读格子。
 const { setTimeout: wait } = require('node:timers/promises');
 
@@ -363,6 +379,7 @@ async function planAction(action: string, input: any, raw: any, produceTargets?:
         plan.route = 'research';
         plan.payload = prepared.payload;
         plan.label = prepared.label;
+        plan.animalName = prepared.animalName;
         plan.costItems = prepared.costItems;
         plan.expectedRewards = prepared.expectedRewards;
         plan.marker = prepared.marker;
@@ -516,7 +533,18 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
                 completed = claimed.completed;
                 reply = {};
             } else if (action === 'research') {
-                reply = await rpc(plan.route, plan.payload, true);
+                // 显式归因：培育消耗松果/点券等，带动物名与花费；汇总按「培育「动物名」」分行。
+                // 来源前缀由自动化入口的 runWithLedgerSource 决定（牧场自动 / 手工默认「牧场」）。
+                const researchCostText = (plan.costItems || [])
+                    .map((item: any) => `${item.name || `物品#${item.id}`} ${item.count}`)
+                    .join(' + ');
+                reply = await rpc(plan.route, plan.payload, true, buildLedgerAttributionForRanch({
+                    domain: 'ranch_lab',
+                    action: 'research',
+                    goodsId: plan.marker?.animalId || plan.payload?.animal_id,
+                    detail: `培育「${plan.animalName || '闪耀动物'}」${researchCostText ? `（${researchCostText}）` : ''}`,
+                    summaryAction: `培育「${plan.animalName || '闪耀动物'}」`,
+                }));
                 rewards = Array.isArray(reply.items) ? reply.items : [];
                 const afterInfo = require('./lab').parseLabInfo(reply.info);
                 if (!rewards.length || rewards.some((item: any) => BigInt(quantity(item.id)) <= 0n || BigInt(quantity(item.count)) <= 0n)

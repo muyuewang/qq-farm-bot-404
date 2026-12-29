@@ -16,8 +16,10 @@ export {};
  *   SendInvite  邀请好友（uid 用 varint 字节塞进 bytes 字段）
  *   ClaimInitialItem 领初始道具（幂等）
  *
- * 同游的「接受 / 拒绝」抓包里没有出现过（当时没人邀请），方法名与参数
- * 未证实，集中放在 INVITE_ACTIONS 里，等一次真机抓包再改这一处即可。
+ * 同游没有独立的「接受」方法：2026-12-24 实网验证 TravelService.AcceptInvite 回 1020002
+ * （服务或方法不存在）。抓包实证接受方点「接受」后真正让同游成立的是 PlaceItem 68B 帧
+ * 带 {4: companion_uid, 5: 1, 6: invite_code}，所以「接受邀请」= 带着邀请码出发，
+ * 由 placeItem 的 companionUid / inviteCode 参数完成。
  */
 
 
@@ -39,15 +41,6 @@ const ACTIVITY_END = 1799510399;
 const DEFAULT_DOG_ID = '90031';
 const DEFAULT_FOOD_ID = '8010011';
 const DEFAULT_TOY_ID = '70110003';
-
-/**
- * 同游接受的方法名未经抓包证实（游戏客户端里接受同游的真实动作是 PlaceItem
- * 带 companion_uid + invite_code，抓包从未出现独立 AcceptInvite 帧）。
- * 服务端若不存在该方法会返回非 0 error_code，错误信息会带上方法名便于定位。
- *
- * 游戏收到邀请只有「不点」或「接受」，没有拒绝动作，所以这里只保留 accept。
- */
-const ACCEPT_INVITE_METHOD = 'AcceptInvite';
 
 /**
  * 好友状态位（ListSentInvites 的 entry.field 5）。
@@ -119,6 +112,15 @@ function createTravelService(deps: any) {
     const fail = (message: string, code = 'TRAVEL_UNAVAILABLE') => {
         throw businessError(code, message);
     };
+
+    /**
+     * 已被服务端判定失效的同游邀请：邀请人 uid → 邀请码。
+     *
+     * PlaceItem 带同游参数回 1049018 时记下；readInvites 过滤掉同一份邀请码的行，
+     * 免得自动化每轮都拿同一份过期邀请反复发 PlaceItem。好友重新邀请会换新的
+     * invite_code，届时自然恢复可见。
+     */
+    const expiredInvites = new Map<string, string>();
 
     /**
      * 货币流水显式归因：后台自动化入口设置来源（如「宠物旅行自动」），
@@ -877,35 +879,19 @@ function createTravelService(deps: any) {
          * 隔两秒手工刷新又全回来 —— 网关对同一账号紧邻请求限流。
          * 更糟的是旧实现用 Promise.allSettled 把失败静默当成空数组，界面就成了「好友消失」。
          */
-        const request = async (method: string, type: string) => {
-            let lastError: any = null;
-            // 测试可注入 delays=[0,0,0,0] 免等待；生产走 800 / 1600 / 3200ms 退避。
-            const delays = Array.isArray(deps?.invitesRetryDelays) ? deps.invitesRetryDelays : INVITES_RETRY_DELAYS;
-            for (let attempt = 0; attempt < delays.length; attempt++) {
-                const delay = delays[attempt];
-                if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
-                try {
-                    return await rpc(method, type, type, {}, false, true);
-                } catch (error: any) {
-                    lastError = error;
-                    // 503 / 网络繁忙这类限流才值得重试，参数类错误重试也不会变。
-                    if (!/1000032|网络繁忙|busy|timeout|超时/i.test(String(error?.message || '')))
-                        throw error;
-                }
-            }
-            throw lastError;
-        };
         let degraded = false;
         let sentReply: any = null;
         let receivedReply: any = null;
         // 串行发：网关对同一账号的并发读取很敏感，两个列表一起发会互相挤掉。
-        try { sentReply = await request('ListSentInvites', 'TravelListSentInvitesReply'); }
+        try { sentReply = await requestInviteList('ListSentInvites', 'TravelListSentInvitesReply'); }
         catch { degraded = true; }
-        try { receivedReply = await request('ListReceivedInvites', 'TravelListReceivedInvitesReply'); }
+        try { receivedReply = await requestInviteList('ListReceivedInvites', 'TravelListReceivedInvitesReply'); }
         catch { degraded = true; }
         // 注意两份回包结构不同：sent 是 {friend, state, begin, end}，received 是扁平字段。
         const sentList = (sentReply?.invites || []).map(inviteDto);
-        const receivedList = (receivedReply?.invites || []).map(receivedDto);
+        const receivedList = (receivedReply?.invites || [])
+            .map(receivedDto)
+            .filter((row: any) => expiredInvites.get(row.uid) !== row.inviteCode.trim());
         // 顺手把昵称记进缓存：明信片选人面板只有 uid，全靠这里补名字。
         for (const row of sentList) rememberFriendName(row.uid, row.nickname);
         for (const row of receivedList) rememberFriendName(row.uid, row.nickname);
@@ -929,6 +915,30 @@ function createTravelService(deps: any) {
             }
         }
         return { sent: sentList, received: receivedList, degraded };
+    }
+
+    /**
+     * 串行读同游名单（ListSentInvites / ListReceivedInvites）并带退避重试：
+     * 刚发完 SendInvite 紧接着读，网关常回 1000032（网络繁忙）；这里按 800 / 1600 / 3200ms 退避，
+     * 并把 1000032 记为预期错误码，避免每次尝试都刷一条 warn。最终失败由调用方决定降级策略。
+     */
+    async function requestInviteList(method: string, type: string) {
+        let lastError: any = null;
+        // 测试可注入 delays=[0,0,0,0] 免等待；生产走 800 / 1600 / 3200ms 退避。
+        const delays = Array.isArray(deps?.invitesRetryDelays) ? deps.invitesRetryDelays : INVITES_RETRY_DELAYS;
+        for (let attempt = 0; attempt < delays.length; attempt++) {
+            const delay = delays[attempt];
+            if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+            try {
+                return await rpc(method, type, type, {}, false, true);
+            } catch (error: any) {
+                lastError = error;
+                // 503 / 网络繁忙这类限流才值得重试，参数类错误重试也不会变。
+                if (!/1000032|网络繁忙|busy|timeout|超时/i.test(String(error?.message || '')))
+                    throw error;
+            }
+        }
+        throw lastError;
     }
 
     /** 面板分区刷新：trip 只读行程相关数据，memory 只读明信片/日记相关数据。 */
@@ -1218,57 +1228,96 @@ function createTravelService(deps: any) {
                 place: true,
                 claimInitial: true,
                 invite: true,
+                // 没有独立的 AcceptInvite RPC：接受邀请 = PlaceItem 携带 companionUid + inviteCode 出发。
                 acceptInvite: true,
             },
         };
     }
 
     /**
-     * 出发：食物 + 玩具（可不带）+ 狗。数量固定按 1 投入，服务端回包给出实际剩余。
+     * 出发行囊校验。
      *
-     * 玩具是可选行囊位：自动化在「玩具库存全为 0」时不带玩具出发，
-     * 所以这里允许 toyId 为空串 / 0 / null，空值时请求里直接省略 toy 子消息。
+     * - 单人：食物 + 玩具（可不带）+ 狗；食物份数 1..配置 place_max（实测 9），
+     *   玩具份数可选、默认 1，且**不能超过食物份数**（2026-12-27 游戏更新后的规则）。
+     *   玩具库存全为 0 时允许 toyId 为空串 / 0 / null，请求里直接省略 toy 子消息。
+     * - 被邀请方同游（guest=true）：行囊由邀请方提供，**不需要选食物和玩具**，
+     *   只校验出游狗；请求里 food / toy 两个子消息都不发（参考 Xb-Fishing 的 withInvitation）。
      */
-    function normalizePlaceInput(input: any) {
+    function normalizePlaceInput(input: any, guest = false) {
+        const dogId = str(input?.dogId) || DEFAULT_DOG_ID;
+        if (!dogById.has(dogId)) fail('宠物犬不存在', 'TRAVEL_INPUT_INVALID');
+        if (guest) return { foodId: '', toyId: '', dogId, foodCount: 0, toyCount: 0 };
         const foodId = str(input?.foodId) || DEFAULT_FOOD_ID;
         const rawToy = input?.toyId == null ? '' : str(input.toyId);
         const toyId = rawToy === '0' ? '' : rawToy;
-        const dogId = str(input?.dogId) || DEFAULT_DOG_ID;
         if (!foodById.has(foodId)) fail('食物不存在', 'TRAVEL_INPUT_INVALID');
         if (toyId && !toyById.has(toyId)) fail('玩具不存在', 'TRAVEL_INPUT_INVALID');
-        if (!dogById.has(dogId)) fail('宠物犬不存在', 'TRAVEL_INPUT_INVALID');
-        return {
-            foodId,
-            toyId,
-            dogId,
-            foodCount: Math.max(1, num(input?.foodCount) || 1),
-            toyCount: toyId ? Math.max(1, num(input?.toyCount) || 1) : 0,
-        };
+        const toCount = (raw: any) => (
+            typeof raw === 'number' || (typeof raw === 'string' && raw.trim() !== '') ? Number(raw) : NaN
+        );
+        // 食物份数：缺省 1；显式非法值（0 / 负数 / 小数 / 超上限）直接拒绝，不悄悄改回 1。
+        const maxFoodCount = Math.max(1, Number(foodById.get(foodId)?.place_max) || 9);
+        const rawFoodCount = input?.foodCount;
+        const foodCount = rawFoodCount == null || rawFoodCount === '' ? 1 : toCount(rawFoodCount);
+        if (!Number.isSafeInteger(foodCount) || foodCount < 1 || foodCount > maxFoodCount)
+            fail(`食物份数无效，必须是 1~${maxFoodCount} 的整数`, 'TRAVEL_INPUT_INVALID');
+        // 玩具份数：没选玩具恒 0；选了玩具缺省 1，必须是正整数且不超过食物份数。
+        const rawToyCount = input?.toyCount;
+        const toyCount = !toyId
+            ? 0
+            : rawToyCount == null || rawToyCount === '' ? 1 : toCount(rawToyCount);
+        if (toyId && (!Number.isSafeInteger(toyCount) || toyCount < 1))
+            fail('玩具份数无效，必须是正整数', 'TRAVEL_INPUT_INVALID');
+        if (toyId && toyCount > foodCount)
+            fail('玩具数量不能超过食物数量', 'TRAVEL_INPUT_INVALID');
+        return { foodId, toyId, dogId, foodCount, toyCount };
     }
 
     async function placeItem(input: any) {
-        const picking = normalizePlaceInput(input);
         // 守护中的狗不能出游：界面会先调 WithdrawDog 收回（DogService），
         // 这里不再额外读一次 DogInfo，避免每次出发多一发 RPC。
-        // 同游出发：field 4/5/6 分别是邀请人 uid、标志位 1、邀请码（2026-12-11 实测 68B 报文）。
+        // 同游出发：field 4/5/6 分别是邀请人 uid、同游行程序号、邀请码。
+        // field 5 不是固定 1：它是收到的邀请里的 state（邀请方 TravelData.status，如实测 106）。
+        // 固定发 1 只对第 1 趟行程的邀请碰巧成立，其它行程会被回 1049018「当前邀请已失效」。
         // 注意 str(undefined) 会给出 '0'，这里必须显式判空，否则单人出发会被当成 uid 非法。
         const rawCompanion = input?.companionUid == null ? '' : String(input.companionUid).trim();
         const companionUid = rawCompanion === '0' ? '' : rawCompanion;
-        const inviteCode = companionUid ? String(input?.inviteCode || '') : '';
+        const inviteCode = companionUid ? String(input?.inviteCode || '').trim() : '';
         if (companionUid && !/^[1-9]\d{4,19}$/.test(companionUid))
             fail('同游好友 uid 无效', 'TRAVEL_INPUT_INVALID');
         if (companionUid && !inviteCode)
             fail('同游出发缺少邀请码', 'TRAVEL_INPUT_INVALID');
+        // 同游行程序号（field 5）：按 companionTripNumber 透传，默认 1（兼容旧调用方/首趟邀请）；单人恒 0。
+        const rawTripNumber = input?.companionTripNumber ?? input?.companionFlag ?? 1;
+        const companionTripNumber = companionUid ? Number(rawTripNumber) : 0;
+        if (companionUid && (!Number.isSafeInteger(companionTripNumber) || companionTripNumber < 1))
+            fail('同游行程序号无效，请重新选择邀请', 'TRAVEL_INPUT_INVALID');
+        const picking = normalizePlaceInput(input, Boolean(companionUid));
         // 出发请求体：1049003 兜底时要用同一份行囊原样重发，所以单独抽出来。
-        const sendPlace = () => rpc('PlaceItem', 'TravelPlaceItemRequest', 'TravelPlaceItemReply', {
-            food: { id: picking.foodId, count: picking.foodCount },
-            // 没玩具就不发这个子消息：proto3 会省略 undefined，服务端按空行囊位处理。
-            toy: picking.toyId ? { id: picking.toyId, count: picking.toyCount } : undefined,
-            dog_id: picking.dogId,
-            companion_uid: companionUid || 0,
-            companion_flag: companionUid ? 1 : 0,
-            invite_code: companionUid ? inviteCode : '',
-        }, false, false, travelLedgerAttribution('place_item', '已出行', '宠物出行', 'TravelService.PlaceItem'));
+        const sendPlace = async () => {
+            try {
+                return await rpc('PlaceItem', 'TravelPlaceItemRequest', 'TravelPlaceItemReply', {
+                    // 被邀请方同游：行囊由邀请方提供，food / toy 都不发（新协议只带狗 + field 4/5/6）。
+                    food: companionUid ? undefined : { id: picking.foodId, count: picking.foodCount },
+                    // 没玩具就不发这个子消息：proto3 会省略 undefined，服务端按空行囊位处理。
+                    toy: !companionUid && picking.toyId ? { id: picking.toyId, count: picking.toyCount } : undefined,
+                    dog_id: picking.dogId,
+                    companion_uid: companionUid || 0,
+                    companion_flag: companionTripNumber,
+                    invite_code: companionUid ? inviteCode : '',
+                }, false, false, travelLedgerAttribution('place_item', '已出行', '宠物出行', 'TravelService.PlaceItem'));
+            } catch (error: any) {
+                // 1049018：邀请已失效。最常见的原因是 field 5（companion_flag）没带对：
+                // 它必须是邀请里的 state（邀请方行程序号），不是固定 1。只有带对了仍被拒才说明邀请真失效。
+                // 记下这封邀请码，邀请列表随即把它过滤掉，避免自动化每轮重试同一份死邀请；
+                // 好友重新邀请会换新的 invite_code，届时自然恢复可见。
+                if (companionUid && /\b1049018\b/.test(String(error?.message || ''))) {
+                    expiredInvites.set(companionUid, inviteCode);
+                    fail('当前同游邀请已失效，请等待好友重新邀请（code=1049018）', 'TRAVEL_INVITE_EXPIRED');
+                }
+                throw error;
+            }
+        };
         return serializeMutation(async () => {
             let reply: any;
             let autoSettled = false;
@@ -1307,19 +1356,35 @@ function createTravelService(deps: any) {
                     && trip.dog_states.some((slot: any) => num(slot?.state) === 2));
             if (!departed) fail('出发未被服务端接受，请刷新后重试', 'TRAVEL_REJECTED');
             const dto = tripDto(data);
+            // companionConfirmed：仅同游出发时附带；回包 companions 里出现邀请人 uid 才算服务端确认同行。
+            const companionConfirmed = companionUid
+                ? (Array.isArray(data?.companions) ? data.companions : [])
+                    .some((row: any) => str(row?.uid) === companionUid)
+                : undefined;
             // autoSettled：本次出发途中自动补领了上一趟结算，前端/自动化据此换一句提示。
-            return autoSettled ? { ...dto, autoSettled: true } : dto;
+            return {
+                ...dto,
+                ...(autoSettled ? { autoSettled: true } : {}),
+                ...(companionUid ? { companionConfirmed } : {}),
+            };
         });
     }
 
-    /** 回读已发邀请列表里某 uid 的行（SendInvite 异常回包时核实邀请是否实际已建立）。 */
-    async function findSentInvite(target: string): Promise<{ state: number, pending: boolean } | null> {
+    /**
+     * 回读已发邀请列表里某 uid 的行（核实 SendInvite 是否实际建立了邀请）。
+     * 走与面板相同的退避重试：紧跟在 SendInvite 之后读名单实测必撞 1000032 限流
+     * （2026-12-27 日志里 57 次「邀请失败」前 100% 伴随一条 ListSentInvites 1000032 warn）。
+     * readable=false 表示名单没读到、无法下结论，不能当成「好友不可邀请」。
+     */
+    async function findSentInvite(target: string): Promise<{ readable: boolean; state?: number; pending?: boolean }> {
         try {
-            const reply = await rpc('ListSentInvites', 'TravelListSentInvitesReply', 'TravelListSentInvitesReply');
+            const reply = await requestInviteList('ListSentInvites', 'TravelListSentInvitesReply');
             const row = (reply?.invites || []).find((item: any) => str(item?.friend?.uid) === target);
-            return row ? { state: num(row.state) || 0, pending: num(row.pending) === 1 } : null;
+            return row
+                ? { readable: true, state: num(row.state) || 0, pending: num(row.pending) === 1 }
+                : { readable: true };
         } catch {
-            return null;
+            return { readable: false };
         }
     }
 
@@ -1331,51 +1396,28 @@ function createTravelService(deps: any) {
                 uid: encodeUidVarint(target),
             }, false, false, travelLedgerAttribution('send_invite', '已发出同游邀请', '邀请同游', 'TravelService.SendInvite'));
             const status = num(reply?.status);
-            // status=1 是唯一抓包确认的成功样本（{1:1, 2:30, 3:uuid}）。
-            // status=3/4 的语义没有实证，按 PlaceItem 的教训不能凭单一字段判死：
-            // 回读邀请列表，用「待响应标记 pending」或「已同行 state=6」核实邀请是否实际已建立。
+            const expireMinutes = num(reply?.expire_minutes) || 0;
+            const inviteCode = String(reply?.invite_code || '');
+            // status 不是「1=成功」的成败枚举：除了首趟抓包的 status=1，运行日志里成功邀请还实测过 status=67、
+            // 以及大量 19..108 的逐日递增序号（与 TravelData.status 行程序号、收到的邀请 state 同量级）。
+            // 同一量级的序号后续还要原样回填到 PlaceItem.companion_flag，所以非 1 不能直接判死：
+            // 回读已发邀请列表，用「待响应 marker pending」或「已同行 state=6」核实。
             if (status !== 1) {
                 const row = await findSentInvite(target);
-                if (row && row.pending) {
-                    return {
-                        status,
-                        expireMinutes: num(reply?.expire_minutes) || 0,
-                        inviteCode: String(reply?.invite_code || ''),
-                        note: '邀请已发出，等待好友响应',
-                    };
+                if (row.readable && row.pending) {
+                    return { status, expireMinutes, inviteCode, note: '邀请已发出，等待好友响应' };
                 }
-                if (row && row.state === FRIEND_STATE.COMPANION) {
-                    return {
-                        status,
-                        expireMinutes: num(reply?.expire_minutes) || 0,
-                        inviteCode: String(reply?.invite_code || ''),
-                        note: '该好友已是你的结伴好友，本活动内无需重复邀请',
-                    };
+                if (row.readable && row.state === FRIEND_STATE.COMPANION) {
+                    return { status, expireMinutes, inviteCode, note: '该好友已是你的结伴好友，本活动内无需重复邀请' };
                 }
-                fail(`邀请未被服务端接受（status=${status}${row ? `，好友当前状态 ${row.state}` : ''}）`, 'TRAVEL_REJECTED');
+                if (!row.readable) {
+                    // SendInvite 本身已被网关受理（error_code=0、带 status/invite_code），只是紧接着的名单核实被限流。
+                    // 不能把限流误报成「服务端拒绝邀请」：按未核实成功返回，下一轮名单的 pending 自会给出结论。
+                    return { status, expireMinutes, inviteCode, unverified: true, note: '邀请已发出，名单核实被网关限流，待下轮名单确认' };
+                }
+                fail(`邀请未被服务端接受（status=${status}${row.state !== undefined ? `，好友当前状态 ${row.state}` : ''}）`, 'TRAVEL_REJECTED');
             }
-            return {
-                status,
-                expireMinutes: num(reply?.expire_minutes) || 0,
-                inviteCode: String(reply?.invite_code || ''),
-            };
-        });
-    }
-
-    /**
-     * 接受同游邀请。方法名未经抓包证实（见 ACCEPT_INVITE_METHOD 注释），
-     * 这里按 SendInvite 的同构假设发送 {uid: varint}，失败时把服务端错误原样抛出。
-     * 游戏没有「拒绝」动作，收到邀请要么不点、要么接受，所以不提供 refuse。
-     */
-    async function acceptInvite(uid: any) {
-        const target = str(uid);
-        if (!/^[1-9]\d{4,19}$/.test(target)) fail('邀请 uid 无效', 'TRAVEL_INPUT_INVALID');
-        return serializeMutation(async () => {
-            const typeName = 'TravelSendInviteRequest';
-            const replyName = 'TravelSendInviteReply';
-            const reply = await rpc(ACCEPT_INVITE_METHOD, typeName, replyName, { uid: encodeUidVarint(target) }, false, false,
-                travelLedgerAttribution('accept_invite', '已接受同游邀请', '接受同游邀请', `TravelService.${ACCEPT_INVITE_METHOD}`));
-            return { method: ACCEPT_INVITE_METHOD, status: num(reply?.status) || 0, inviteCode: String(reply?.invite_code || '') };
+            return { status, expireMinutes, inviteCode };
         });
     }
 
@@ -1982,14 +2024,16 @@ function createTravelService(deps: any) {
      * 行囊食物购买（TravelService.BuyGoods）。
      *
      * 2026-12-11「购买行囊食物2.har」：请求解密后 `08 b1 ea 01 10 01`
-     * = {goods_id: 30001, num: 1}；回包 goods 里仍是同一商品，get_items /
-     * cost_items 分别给出获得的食物与消耗的货币。goods_id 取 Goods.id，
-     * 与 TravelFoodEntry.entry_id 一致；单次上限来自 Goods.one_buy_count。
+     * = {goods_id: 30001, num: 1}；goods_id 取 Goods.id，与 TravelFoodEntry.entry_id 一致；
+     * 单次上限来自 Goods.one_buy_count。
      *
-     * 2026-12-13：线上出现 error_code=0 但回包按 shoppb.BuyGoodsReply 解码抛
-     * `index out of range: 777 + 10 > 777`，刷新后食物确实到账。说明服务端回包
-     * 结构与本地 schema 不一致，不能再把解码异常当购买失败（否则自动化会中断）。
-     * 这里以网关错误码为准，回包解不开就只返回 decodeFailed，由前端刷新后的库存兜底。
+     * 2026-12-24 实网抓包（core/tests/fixtures/travel-buygoods-reply.json）：回包是 `{1: TravelData}`
+     * 全量旅行状态（remaining/foods/basic/trip/…），与 GetTravelInfo、PlaceItem 同构，
+     * **不是** shoppb.BuyGoodsReply。12-13 捕获的 `420a` 两字节残帧按 shoppb 解才会越界，
+     * 12-24 的 978B 回包按 shoppb 解在行程字段上报 invalid wire type —— 都是本地 schema 用错。
+     * 回包里没有单独的「本次获得 / 消耗」清单：这两项由已受理的请求 + 配置表给出，
+     * 最新行囊库存直接取回包 remaining（inventory）。
+     * 仍然以网关错误码为准：error_code=0 就是已落账，回包解不开只少一份库存快照，不当购买失败。
      */
     async function buyTravelFood(goodsIdInput: unknown, countInput: unknown) {
         const goodsId = str(goodsIdInput);
@@ -2010,18 +2054,27 @@ function createTravelService(deps: any) {
                 'TravelService.BuyGoods',
                 food.food_id,
             );
-            const reply = await rpc('BuyGoods', 'BuyGoodsRequest', 'BuyGoodsReply', {
+            const reply = await rpc('BuyGoods', 'BuyGoodsRequest', 'TravelBuyGoodsReply', {
                 goods_id: Number(goodsId),
                 num: count,
             }, true, false, attribution);
             const decodeFailed = reply?.__decodeFailed === true;
+            const data: any = decodeFailed ? null : plainReply(reply);
+            // 残帧 `420a` 经宽松解析得到的是空对象（没有解出任何 TravelData 字段），不能当作已同步。
+            const synced = !!data && Object.keys(data).length > 0;
+            const itemCount = Math.max(1, Number(food.shop?.item_count) || 1);
+            const currencyId = String(food.shop?.currency_id || '');
             return {
                 ok: true,
                 goodsId,
                 count,
                 decodeFailed,
-                gained: decodeFailed ? [] : (reply?.get_items || []).map((item: any) => itemDto(item)),
-                cost: decodeFailed ? [] : (reply?.cost_items || []).map((item: any) => itemDto(item)),
+                synced,
+                // 服务端已受理：获得 = 份数 × 每份数量，消耗 = 份数 × 单价；与购买前库存无关。
+                gained: synced ? [itemDto({ id: food.food_id, count: itemCount * count })] : [],
+                cost: synced && currencyId ? [itemDto({ id: currencyId, count: unitPrice * count })] : [],
+                /** 回包 remaining 的最新行囊库存，供核对到账；残帧 / 解不开时为空数组。 */
+                inventory: synced && Array.isArray(data.remaining) ? data.remaining.map((item: any) => itemDto(item)) : [],
             };
         });
     }
@@ -2157,7 +2210,6 @@ function createTravelService(deps: any) {
         getTravelInvites: () => readInvites(),
         placeTravelItem: (_accountId: any, input: any) => placeItem(input),
         sendTravelInvite: (_accountId: any, uid: any) => sendInvite(uid),
-        acceptTravelInvite: (_accountId: any, uid: any) => acceptInvite(uid),
         claimTravelInitialItem: () => claimInitialItem(),
         claimTravelLetter: (_accountId: any) => claimTravelLetter(),
         /** 领取游历结算 / 游历日记奖励（TravelService.ClaimSettle，空请求） */

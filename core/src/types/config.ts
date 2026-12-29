@@ -77,6 +77,16 @@ export interface AutomationConfig extends RanchAutomationConfig {
    */
   golden_bug_clear: boolean;
   /**
+   * 独立定时巡检自家农场场上生效中的普通互动道具（青蛙/小兔子/发疯大葱）与地块级道具（黄金虫/足球/乌云）。
+   * 不消耗背包库存，每 10 分钟检查一次，静默时段不运行；默认关闭，由用户主动开启。
+   */
+  farm_auto_clean_interaction_items: boolean;
+  /**
+   * 独立定时巡检自家农场场上生效中的烟花（6001/6002）并点燃。
+   * 与普通互动道具清理分别控制；默认关闭，由用户主动开启。
+   */
+  farm_auto_ignite_fireworks: boolean;
+  /**
    * 好友捣乱时优先用背包里的黄金虫（301101）代替普通虫。
    * 受 goldenBugKeepCount（背包保留数量）与 goldenBugRoundLimit（单轮上限）约束，
    * 且只在「好友捣乱」主开关开启时才会用——不会因为开了这个细分开关就额外去放虫。
@@ -94,7 +104,11 @@ export interface AutomationConfig extends RanchAutomationConfig {
   travel_auto_claim_pass: boolean;
   /** 出行初始道具（见面礼）：空请求、服务端幂等，重复调用不会重复发奖。 */
   travel_auto_claim_initial: boolean;
-  /** @deprecated 旧的自动出游开关，已合并进 travel_auto_enabled；保留字段只为兼容旧配置。 */
+  /**
+   * 自动出发（自己带行囊出游，单人 PlaceItem）。默认开；显式关闭后不主动自己出发，
+   * 只保留对白名单同游邀请的接受（需同时开启 travel_auto_accept_invite 并勾选好友）。
+   * 总开关 travel_auto_enabled 仍决定整条旅行自动化是否排程。
+   */
   travel_auto_start_trip: boolean;
   travel_auto_buy_food: boolean;
   /** 库存为 0 时允许用来买食物的货币：默认只开金币。 */
@@ -102,6 +116,12 @@ export interface AutomationConfig extends RanchAutomationConfig {
   travel_auto_buy_allow_coupon: boolean;
   travel_auto_buy_allow_diamond: boolean;
   travel_auto_guard_swap: boolean;
+  /** 自动出行宠物犬优先顺序（狗 id 数组；空数组=按旅行加点降序，同分按 id 降序）。 */
+  travel_auto_dog_priority: string[];
+  /** 自动出发时每次携带的食物份数（1~9，默认 1；实际不超过所选食物的 placeMax 与可买/库存上限）。 */
+  travel_auto_food_count: number;
+  /** 自动出发时每次携带的玩具份数（0~9，默认 1；0 表示不带玩具，实际不超过食物份数与库存）。 */
+  travel_auto_toy_count: number;
   /** 自动收取好友赠来的明信片（重复卡会由服务端折成碎片，一并收下） */
   travel_auto_claim_card: boolean;
   /** 自动领取四川图鉴（卡册）进度达标但还没领的档位奖励 */

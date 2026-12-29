@@ -163,6 +163,7 @@ test('神秘商人购买带显式流水归因：自动与手工来源前缀区�
                 label: '神秘商人自动 已购买「紫薇种子」×2（金币 10000）',
                 summary: '神秘商人自动 购买「紫薇种子」',
                 method: 'MysteryShopService.Buy',
+                direction: 'out',
             },
         },
         {
@@ -172,6 +173,7 @@ test('神秘商人购买带显式流水归因：自动与手工来源前缀区�
                 label: '神秘商人 已购买「紫薇种子」×2（金币 10000）',
                 summary: '神秘商人 购买「紫薇种子」',
                 method: 'MysteryShopService.Buy',
+                direction: 'out',
             },
         },
     ]) {

@@ -277,6 +277,8 @@ function getStats(statusData: any, userState: any, connected: boolean, limits: a
         connection: { connected },
         status: {
             name: userObj.name || statusObj.name,
+            // 登录后的自身 gid（数字）：面板用它识别「白名单里误填的自己」，也便于对照好友列表。
+            gid: Number(userObj.gid ?? statusObj.gid) || 0,
             level: statusObj.level || userObj.level || 0,
             gold: currentGold,
             coupon: Number.isFinite(Number(userObj.coupon)) ? Number(userObj.coupon) : 0,

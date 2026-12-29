@@ -134,7 +134,7 @@ WS 帧 payload.buffer (base64)
 回包 42 字节：
 
 ```
-1: 1                          // 结果码（1 = 成功）
+1: 1                          // 不是「1=成功」的成败枚举：成功邀请还实测过 67、递增行程序号（见 reference B10）
 2: 30                         // 邀请有效期，疑似 30 分钟
 3: "cc29ddc1-1aa5-4d6e-976c-7222cd9c790d"   // 邀请码，随后出现在 TravelInfo.12
 ```
@@ -296,9 +296,25 @@ GetDiaries / GetCardBook` 六个只读接口，再串行读两份邀请列表。
 **同游邀请 / 接受**（`travel_auto_invite`、`travel_auto_accept_invite`，默认**关**）。共用两份白名单 `travel_auto_invite_uids` / `travel_auto_accept_uids`（好友 uid，服务端归一时只保留 `^[1-9]\d{4,19}$`）：
 
 - **空列表 = 谁都不处理**。绝不能实现成「空就发全部好友」——那是不可撤回的群发。
+- **白名单是持久化的 uid 数组，不随好友列表变化自动清理**：历史配置里可能残留自己（自己的 gid 永远不可能邀请/接受自己）或早已不在好友列表的 uid。处理方式（2026-12-27）：
+  - 后端 `travelWhiteList(value, selfGid)` / `pickCompanionInvite(received, allow, selfGid)` 剔除自己的 gid（`selfGid` 由 worker 注入的登录态 `getUserState().gid`，读不到时不做剔除）；剔除后为空仍按「谁都不处理」。
+  - 设置页只渲染「当前账号的好友列表」（`friendStore.friendsAccountId` 必须等于当前账号，避免全局单例 store 拿别的账号的列表来勾选/审计），计数只报**当前好友且不是自己**的条目；其余条目在表头下方单独提示「白名单里另有 N 条不会生效：自己的 ID … / 已不在当前好友列表的 uid …」，并提供「清理无效条目」按钮（好友列表没读到时只剔自己、不按非好友清理）。审计逻辑在 `web/src/utils/travel-whitelist.mjs`。
+  - 自己的 gid 来自登录态：`getStats` 的 `status.gid` → `data-provider.getAccounts` 把 `a.gid` 挂到账号列表 → 前端 `accountStore.currentAccount.gid`。
 - 邀请：只在 `invites.inviteOpen === true`（出发后 `TravelBase.invite_minutes=60` 窗口内）时执行，读 `ListSentInvites` 后只挑 `state=1（可邀请）` 且 `pending !== true（没在等响应）` 的白名单好友，一轮最多 3 个（`MAX_INVITES_PER_TICK`）。名单读取失败或 `degraded=true`（网关 `1000032`）时**一律不发**，否则看不到 pending 就会重复邀请。
-- 接受：读 `ListReceivedInvites`（扁平结构），只接受白名单命中的人；自己已有狗在旅行时不接受（`AcceptInvite` 会直接进入对方行程）。接受成功后本轮跳过「自己出发」。
+- 接受：读 `ListReceivedInvites`（扁平结构），只挑白名单命中、且邀请仍可接受的人；自己已有狗在旅行时不接受。游戏**没有**独立的 `AcceptInvite` 方法（2026-12-24 实网回 `1020002 服务或方法不存在`），接受 = 把那封邀请的 `uid + inviteCode + companionTripNumber(= state)` 交给出发步骤，走 `PlaceItem` 带 `{3: dog_id, 4: companion_uid, 5: companion_flag, 6: invite_code}` 结伴出发；**被邀请方不用选食物和玩具**（行囊由邀请方提供），请求里不发 `food` / `toy` 子消息，自动化也不为被邀请方购买或校验行囊库存。
+- 单人出发：食物与玩具都可带多份（`foodCount` 1..`place_max`，实测 9；`toyCount` 可选，默认 1），**玩具数量不能超过食物数量**（`toyCount <= foodCount`，2026-12-27 游戏更新后的规则）。服务层 `normalizePlaceInput` 做校验，非法份数直接拒绝；前端 `ChuanshuTripTab.vue` 的玩具步进器上限 = `min(玩具库存, 食物份数)`。
+  - 可接受的邀请须同时满足：`state` 为有效行程序号（`> 0` 的安全整数）、`inviteCode` 非空、`durationSec > 0 || durationMin > 0`。**`state` 不是「1=待处理」枚举，而是邀请方行程序号**（= 邀请方 `TravelData.status`，2026-12-27 实网收到 `state=106`，邀请方 `trip.status=106`）。`PlaceItem` 的 `companion_flag`（field 5）必须原样回填 `state`（`companionTripNumber`）：固定发 1 只对第 1 趟行程的邀请成立，其它行程服务端回 `1049018 当前邀请已失效`，邀请本身并没有过期。参考 `Phantom-MacArthur/qq-farm-bot-sl`（筛选 `number(row.state) > 0`、透传 `companionTripNumber: number(companion.state)`）。缺 `inviteCode` 时跳过接受、回退为普通出发；行程序号无效或时长为 0 的邀请直接忽略，不带同游参数硬发。手动入口（`ChuanshuTripTab.vue` 的「去准备」→ `join` → `PetTravelPanel.vue` → `stores/travel.ts` 的 `place`）同样透传 `companionTripNumber`。
+  - `PlaceItem` 回 `1049018`（邀请已失效）时服务层转为 `TRAVEL_INVITE_EXPIRED` 并记下「邀请人 uid → 这份邀请码」，`readInvites` 随即把这封过期邀请从 `received` 里过滤掉，自动化不会每轮重试同一份死邀请；好友重新邀请会换新的 `invite_code`，届时自然恢复可见。单人不带同游参数时回 `1049018` 不当作邀请过期，原样抛出。
+  - **接受是否成功以服务端回包为准**：`PlaceItem` 回包的 `companions` 里出现邀请人 uid 时，服务层在返回值里附带 `companionConfirmed: true`，自动化才 `summary.accepted++` 并写「已接受…并结伴出发」日志；回包没有该 uid（`companionConfirmed: false`）时只计 `summary.trip++`，日志明确写「宠物已出发，但服务端回包未确认与…同行」，前端 toast 也改成未确认提示。单人出发不带 `companionConfirmed` 字段。
+  - 结伴出发后本轮不再发同游邀请。
 - 顺序上「接受」必须排在「出发」之前、「邀请」排在「出发」之后：否则本轮刚自己出发，就把收到的邀请晾着、也拿不到刚开启的邀请窗口。
+
+**自动出发开关 `travel_auto_start_trip`（默认开）**：总开关 `travel_auto_enabled` 只管整条流程是否排程；是否「自己带行囊出发」（单人 `PlaceItem`）由 `travel_auto_start_trip` 单独控制，设置页「自动出发（自己带行囊出游）」即此键。
+
+- `false`（仅接受白名单同游邀请）：第 6 步不再自己出游——没有 `companionInvite` 时记 `auto-start-off` 跳过，`startTrip` 直接返回：不选狗、不收回守护狗、不买食物、不补看护位，`travel_auto_buy_food` / `travel_auto_guard_swap` / `travel_auto_dog_priority` 都不生效；领取类动作（初始道具、领信、结算、战令、赠卡、图鉴/藏品）照常执行。若第 5 步选中了白名单好友的邀请（`travel_auto_accept_invite=true` 且白名单非空、命中、自己不在旅行中），仍走同游分支带邀请码出发。
+- `true` 或缺省（旧账号配置里没有该字段）：行为与之前一致，自动出发并在缺货时按货币开关买食物、出发后补看护位。
+- 它不影响「接受邀请」的判定；但自己没出发就没有 60 分钟邀请窗口，`travel_auto_invite` 在本轮会因「当前没有宠物犬在旅行」跳过。
+- 活动结束后由 `normalizeTravelSwitches` 一并归一化为 `false`，与其它旅行开关一致。
 
 ## 7. 复现命令
 
@@ -342,12 +358,14 @@ GET  /api/activity-center/travel/diaries
 GET  /api/activity-center/travel/pass         # 战令 40 档（growth_fund）
 POST /api/activity-center/travel/place        # {foodId, toyId, dogId, foodCount?, toyCount?}
 POST /api/activity-center/travel/invite/send  # {uid}
-POST /api/activity-center/travel/invite/accept   # {uid}（游戏无「拒绝」，收到邀请只有不点或接受）
+# 没有 /invite/accept：接受同游邀请 = POST /place 带 companionUid + inviteCode
+# （游戏无「拒绝」，收到邀请只有不点或带着邀请码出发）
 POST /api/activity-center/travel/pass/claim   # operate_type 76
 POST /api/activity-center/travel/initial/claim
 ```
 
-**同游接受方法仍未抓到**：`AcceptInvite` 与参数 `{uid: varint}` 是按 `SendInvite` 同构假设写的，集中在 `travel.ts` 的 `ACCEPT_INVITE_METHOD` 常量。但 2026-12-11 抓包已证实，接受方真正让同游成立的动作是 `PlaceItem` 带 `{4:companion_uid, 5:1, 6:invite_code}`（68B），并没有独立的 AcceptInvite 帧。游戏收到邀请只有「不点」或「接受」，**没有拒绝动作**，所以项目已删除 `RefuseInvite` 的前后端分支。失败时后端会把服务端 `code` 与 `error_message` 原样抛给前端，便于定位。
+**同游接受已确认没有独立 RPC**：早先按 `SendInvite` 同构假设写的 `AcceptInvite({uid})` 在 2026-12-24 实网调用直接回 `code=1020002 网络繁忙，请稍候再试`（该码即「服务或方法不存在」，见 `core/src/services/debug-proto.ts` 顶部说明；真正的限流是 `1000032`）。2026-12-11 抓包早已证实，接受方真正让同游成立的动作是 `PlaceItem` 带 `{4:companion_uid, 5:1, 6:invite_code}`（68B）。因此已删除 `ACCEPT_INVITE_METHOD`、`acceptInvite()`、`POST /api/activity-center/travel/invite/accept` 以及 `acceptTravelInvite` 的 provider/worker 转发：自动化与手工页都改为「选中收到的邀请（uid + 邀请码）→ 走已有的出发接口 `/travel/place`（`companionUid` / `inviteCode`）」。游戏收到邀请只有「不点」或「接受」，**没有拒绝动作**，所以也不提供 `RefuseInvite`。
+
+**行囊购买回包（2026-12-24）**：`TravelService.BuyGoods` 的回包实网是 `{1: TravelData}`（978B，与 `GetTravelInfo` 同构），不是 `shoppb.BuyGoodsReply`；已新增 `travelpb.BuyGoodsReply` 并在 `travel.ts` 切换，详见 `docs/travel-protocol-reference.md` 的 `BuyGoods` 小节。
 
 明信片的「已收录」没有独立接口，服务用背包（`ItemService.Bag`）里 `type=37` 的道具判定；卡片星级取 `ItemInfo.rarity`。
-

@@ -7,6 +7,7 @@ const protobuf = require('protobufjs');
 const { performance } = require('node:perf_hooks');
 const { getPlantingStrategyLabel, sortBagSeedsForPlanting, resolveSeedLandTypes } = require('./planting-strategy');
 const { getPlantNameBySeedId, formatGrowTime, getPlantGrowTime, getAllSeeds, getPlantBySeedId } = require('../../config/gameConfig');
+const { buildLedgerAttribution } = require('../../utils/ledger-attribution');
 const { getPreferredSeed, getAutomation, getPlantingStrategy, getPrioritize2x2Crops, getPrioritizeGrowthTasks, getBagSeedPriority, getBagSeedMultiLandReservationEnabled, getBagSeedLandTypes, getBagSeedFallbackStrategy, getPlantDelaySeconds } = require('../../models/store');
 const { getUserState, getWsErrorState, sendMsgAsync } = require('../../utils/network');
 const { toNum, getServerTimeSec, log, logWarn, sleep } = require('../../utils/utils');
@@ -717,7 +718,17 @@ async function purchaseSeed(goodsIdInput: unknown, countInput: unknown): Promise
     if (count > remaining) throw new Error('购买数量超过剩余限购数量');
     const price = plantingDeps.toNum(goods.price);
     if (price <= 0 || plantingDeps.toNum(state.gold) < price * count) throw new Error('金币不足或商品价格无效');
-    const reply = await plantingDeps.buyGoods(goodsId, count, price);
+    const seedName = getPlantNameBySeedId(plantingDeps.toNum(goods.item_id));
+    const reply = await plantingDeps.buyGoods(goodsId, count, price, buildLedgerAttribution({
+        domain: 'farm',
+        defaultSource: '自家农场',
+        action: 'buy_seed',
+        goodsId: plantingDeps.toNum(goods.item_id),
+        detail: `已购买「${seedName}」种子 ×${count}（金币 ${price * count}）`,
+        summaryAction: `购买种子「${seedName}」`,
+        method: 'ShopService.BuyGoods',
+        direction: 'out',
+    }));
     let paidGold = 0;
     for (const item of reply.cost_items || []) {
         if (plantingDeps.toNum(item.id) === 1001) {
@@ -989,7 +1000,17 @@ async function autoPlantEmptyLands(deadLandIds: number[], emptyLandIds: number[]
                     const shopAvailable = limit > 0 ? Math.max(0, limit - plantingDeps.toNum(goods.bought_num)) : count;
                     const buyCount = Math.min(count, shopAvailable, Math.max(0, Math.floor(plantingDeps.toNum(state.gold) / price)));
                     if (!buyCount) return 0;
-                    await plantingDeps.buyGoods(plantingDeps.toNum(goods.id), buyCount, price);
+                    const taskSeedName = getPlantNameBySeedId(seedId);
+                    await plantingDeps.buyGoods(plantingDeps.toNum(goods.id), buyCount, price, buildLedgerAttribution({
+                        domain: 'farm',
+                        defaultSource: '自家农场',
+                        action: 'buy_seed',
+                        goodsId: seedId,
+                        detail: `已购买「${taskSeedName}」种子 ×${buyCount}（金币 ${price * buyCount}）`,
+                        summaryAction: `购买种子「${taskSeedName}」`,
+                        method: 'ShopService.BuyGoods',
+                        direction: 'out',
+                    }));
                     state.gold = Math.max(0, plantingDeps.toNum(state.gold) - buyCount * price);
                     // 以背包实际入库数量为准，不假设购买必然全部到账。
                     const bag = await plantingDeps.getBagSeeds();
@@ -1223,7 +1244,16 @@ async function plantFromShop(landsToPlant: number[], state: any, overrideStrateg
         let actualSeedId = candidate.seedId;
         let receivedSeedCount = purchaseUnits * unitItemCount;
         try {
-            const buyReply = await plantingDeps.buyGoods(candidate.goodsId, purchaseUnits, candidate.price);
+            const buyReply = await plantingDeps.buyGoods(candidate.goodsId, purchaseUnits, candidate.price, buildLedgerAttribution({
+                domain: 'farm',
+                defaultSource: '自家农场',
+                action: 'buy_seed',
+                goodsId: candidate.seedId,
+                detail: `已购买「${seedName}」种子 ×${receivedSeedCount}（金币 ${candidate.price * purchaseUnits}）`,
+                summaryAction: `购买种子「${seedName}」`,
+                method: 'ShopService.BuyGoods',
+                direction: 'out',
+            }));
             if (buyReply.get_items && buyReply.get_items.length > 0) {
                 const gotItem = buyReply.get_items[0];
                 const gotId = plantingDeps.toNum(gotItem && gotItem.id);

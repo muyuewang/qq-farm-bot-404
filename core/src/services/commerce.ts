@@ -198,7 +198,19 @@ async function purchaseMallProduct(goodsIdInput: unknown, countInput: unknown, s
             throw businessError('INSUFFICIENT_BALANCE', 'Insufficient currency balance');
         }
 
-        const reply = await mallService.purchaseMallGoods(goodsId, count);
+        // 流水显式归因：来源前缀由自动化入口（如「神秘商人自动」一类）设置，手工为「商城」；带商品名与金额。
+        const mallReward = Array.isArray(goods.rewards) && goods.rewards[0] ? goods.rewards[0] : { name: `商品 #${goodsId}` };
+        const mallPrice = goods.price || { name: '货币', count: 0 };
+        const reply = await mallService.purchaseMallGoods(goodsId, count, {
+            domain: 'mall',
+            defaultSource: '商城',
+            action: 'purchase',
+            goodsId,
+            detail: `已购买「${mallReward.name}」×${count}（${mallPrice.name} ${toNum(mallPrice.count) * count}）`,
+            summaryAction: `购买「${mallReward.name}」`,
+            method: 'MallService.Purchase',
+            direction: 'out',
+        });
         let catalog = null;
         try { catalog = await getMallCatalog(slotType, 0); } catch {}
         return {
@@ -298,7 +310,15 @@ async function purchaseProps(goodsIdInput: unknown, countInput: unknown, expecte
             }
             if (goods.price.balance === null || available < amount) throw businessError('INSUFFICIENT_BALANCE', `${goods.price.name}可用余额不足`);
         }
-        const reply = await require('./farm/api').buyGoods(goodsId, count, goods.price.count);
+        // 流水显式归因：带道具名、数量与实付金额；道具商店有折扣，金额按本次报价 goods.price.count。
+        const propName = goods.rewards[0]?.name || `道具 #${goodsId}`;
+        const reply = await require('./farm/api').buyGoods(goodsId, count, goods.price.count, {
+            key: `farm.props.buy:${goodsId}`,
+            label: `道具商店 已购买「${propName}」×${rewardAmount}（${goods.price.name || '货币'} ${amount}）`,
+            summary: `道具商店 购买「${propName}」`,
+            method: 'ShopService.BuyGoods',
+            direction: 'out',
+        });
         const rewards = (reply.get_items || []).map((item: any) => itemDto(item));
         const costs = (reply.cost_items || []).map((item: any) => itemDto(item)).filter((item: any) => item.count > 0);
         if (rewards.length !== 1 || rewards[0].id !== goods.rewards[0].id || rewards[0].count !== rewardAmount
@@ -393,6 +413,7 @@ async function purchaseRareShop(indexInput: unknown, countInput: unknown, expect
             label: `${prefix} 已购买「${rewardName}」×${count}（${priceName} ${amount}）`,
             summary: `${prefix} 购买「${rewardName}」`,
             method: 'ShopService.RefreshShopBuy',
+            direction: 'out',
         };
         const reply = await rareShopService.buySlot(index, count, expected || {
             itemId: slot.reward.id,
@@ -525,6 +546,7 @@ async function purchaseMysteryOffer(npcIdInput: unknown, options: { autoPolicy?:
             label: `${prefix} 已购买「${rewardName}」×${offer.reward.count}（${priceName} ${offer.price.count}）`,
             summary: `${prefix} 购买「${rewardName}」`,
             method: 'MysteryShopService.Buy',
+            direction: 'out',
         });
         // 下单后必须绕过缓存读真实状态，否则会拿到下单前的快照误判「未确认」。
         const shop = await getMysteryShop(true);
