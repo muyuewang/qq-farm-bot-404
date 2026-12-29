@@ -133,11 +133,11 @@ onUnmounted(() => {
   position: relative;
   z-index: 30;
   display: flex;
-  height: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
+  height: var(--topbar-safe);
   flex: none;
   align-items: center;
   gap: 0.75rem;
-  padding: env(safe-area-inset-top, 0px) max(var(--shell-gutter), env(safe-area-inset-right, 0px)) 0 max(var(--shell-gutter), env(safe-area-inset-left, 0px));
+  padding: max(0px, calc(var(--topbar-safe) - var(--topbar-h))) max(var(--shell-gutter), env(safe-area-inset-right, 0px)) 0 max(var(--shell-gutter), env(safe-area-inset-left, 0px));
   border-bottom: 1px solid var(--surface-border);
   background: color-mix(in srgb, var(--surface-1) 86%, transparent);
   backdrop-filter: blur(14px);
@@ -187,7 +187,8 @@ onUnmounted(() => {
   /* overflow-y:auto 会让浏览器把 overflow-x 也算成 auto；内容一旦超宽就能横向拖动。
      显式关掉横向滚动，避免手机上误触左右滑。内部需要横滑的 tab 栏自己带 overflow-x:auto，不受影响。 */
   overflow-x: hidden;
-  overscroll-behavior: contain;
+  /* 禁止滚动链和橡皮筋，避免内部滚到底后把整个 document 拖走 */
+  overscroll-behavior: none;
   -webkit-overflow-scrolling: touch;
 }
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
+import { getViewportMetrics, toLayoutRect, watchViewport as watchVisualViewport } from '@/utils/visual-viewport'
 
 /**
  * 下拉选择。
@@ -53,29 +54,34 @@ function updateDropdownPlacement() {
     return
 
   const rect = trigger.getBoundingClientRect()
-  const viewportHeight = window.innerHeight || document.documentElement.clientHeight
-  const viewportWidth = window.innerWidth || document.documentElement.clientWidth
-  const spaceBelow = viewportHeight - rect.bottom - TRIGGER_GAP - VIEWPORT_MARGIN
-  const spaceAbove = rect.top - TRIGGER_GAP - VIEWPORT_MARGIN
+  const layoutRect = toLayoutRect(rect)
+  const m = getViewportMetrics()
+  const viewportHeight = m.height
+  const viewportWidth = m.width
+  const spaceBelow = viewportHeight - (layoutRect.bottom - m.top) - TRIGGER_GAP - VIEWPORT_MARGIN
+  const spaceAbove = layoutRect.top - m.top - TRIGGER_GAP - VIEWPORT_MARGIN
   // 下方空间不足以放下「一屏能读的 6 行」且上方更宽裕时才向上展开，避免频繁上下跳。
   const shouldOpenUp = spaceBelow < 240 && spaceAbove > spaceBelow
   const availableHeight = shouldOpenUp ? spaceAbove : spaceBelow
   const maxHeight = Math.max(120, Math.min(PREFERRED_HEIGHT, Math.floor(availableHeight)))
   const width = Math.min(Math.max(rect.width, MIN_LISTBOX_WIDTH), viewportWidth - VIEWPORT_MARGIN * 2)
-  const left = Math.min(Math.max(rect.left, VIEWPORT_MARGIN), viewportWidth - width - VIEWPORT_MARGIN)
+  const left = Math.min(
+    Math.max(m.left + VIEWPORT_MARGIN, layoutRect.left),
+    m.right - width - VIEWPORT_MARGIN,
+  )
 
   dropdownDirection.value = shouldOpenUp ? 'up' : 'down'
   // 向上展开用 bottom 锚定：内容比 maxHeight 短时仍紧贴触发器，不会留一条空档。
   dropdownStyle.value = shouldOpenUp
     ? {
         left: `${Math.round(left)}px`,
-        bottom: `${Math.round(viewportHeight - rect.top + TRIGGER_GAP)}px`,
+        bottom: `${Math.round(m.bottom - layoutRect.top + TRIGGER_GAP)}px`,
         width: `${Math.round(width)}px`,
         maxHeight: `${maxHeight}px`,
       }
     : {
         left: `${Math.round(left)}px`,
-        top: `${Math.round(rect.bottom + TRIGGER_GAP)}px`,
+        top: `${Math.round(layoutRect.bottom + TRIGGER_GAP)}px`,
         width: `${Math.round(width)}px`,
         maxHeight: `${maxHeight}px`,
       }
@@ -85,7 +91,16 @@ function scrollActiveIntoView() {
   const listbox = listboxRef.value
   if (!listbox || activeIndex.value < 0)
     return
-  listbox.querySelector<HTMLElement>(`[data-index="${activeIndex.value}"]`)?.scrollIntoView({ block: 'nearest' })
+  // 不用 scrollIntoView：iOS 上它可能连带滚动可视视口，让整页跳动。
+  const option = listbox.querySelector<HTMLElement>(`[data-index="${activeIndex.value}"]`)
+  if (!option)
+    return
+  const top = option.offsetTop
+  const bottom = top + option.offsetHeight
+  if (top < listbox.scrollTop)
+    listbox.scrollTop = top
+  else if (bottom > listbox.scrollTop + listbox.clientHeight)
+    listbox.scrollTop = bottom - listbox.clientHeight
 }
 
 async function toggleDropdown() {
@@ -187,7 +202,12 @@ watch(() => props.disabled, (disabled) => {
 })
 
 function onFocusout(event: FocusEvent) {
-  if (!containerRef.value?.contains(event.relatedTarget as Node | null))
+  const next = event.relatedTarget as Node | null
+  // iOS Safari 点击选项不会获焦（relatedTarget 为 null），直接关会在 click 前撤掉列表；
+  // 外部点击由 document 的 closeDropdown 关闭，Tab 已在 onKeydown 中单独处理。
+  if (!next)
+    return
+  if (!containerRef.value?.contains(next) && !listboxRef.value?.contains(next))
     isOpen.value = false
 }
 
@@ -209,16 +229,20 @@ function handleViewportChange(event?: Event) {
   updateDropdownPlacement()
 }
 
+let stopVisualViewportWatch: (() => void) | null = null
+
 onMounted(() => {
   document.addEventListener('click', closeDropdown)
   document.addEventListener('scroll', handleViewportChange, true)
   window.addEventListener('resize', handleViewportChange)
+  stopVisualViewportWatch = watchVisualViewport(() => handleViewportChange())
 })
 
 onUnmounted(() => {
   document.removeEventListener('click', closeDropdown)
   document.removeEventListener('scroll', handleViewportChange, true)
   window.removeEventListener('resize', handleViewportChange)
+  stopVisualViewportWatch?.()
 })
 </script>
 
@@ -262,7 +286,7 @@ onUnmounted(() => {
             ref="listboxRef"
             role="listbox"
             :aria-label="label || placeholder || '请选择'"
-            class="glass-panel fixed z-[10100] overflow-y-auto overscroll-contain rounded-lg py-1"
+            class="select-listbox glass-panel fixed z-[10100] overflow-y-auto overscroll-contain rounded-lg py-1"
             :style="[dropdownStyle, { transformOrigin: dropdownDirection === 'up' ? 'bottom center' : 'top center' }]"
             @wheel="onWheel"
           >
@@ -282,7 +306,6 @@ onUnmounted(() => {
                   'text-gray-400 cursor-not-allowed hover:bg-transparent dark:text-gray-500': opt.disabled,
                   'text-gray-700 dark:text-gray-200': model !== opt.value && !opt.disabled,
                 }"
-                @pointerdown.prevent
                 @mouseenter="!opt.disabled && (activeIndex = index)"
                 @click="!opt.disabled && selectOption(opt.value)"
               >
@@ -302,6 +325,12 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.select-listbox {
+  /* 触屏上允许原生纵向滑动选项列表，pointerdown 不再 preventDefault 阻断手势 */
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
 .select-popover-enter-active,
 .select-popover-leave-active {
   transition:

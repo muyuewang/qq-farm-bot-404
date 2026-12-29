@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import OfficialBichonMutation from './OfficialBichonMutation.vue'
 import OfficialCrystalMutation from './OfficialCrystalMutation.vue'
+import { getViewportMetrics, toLayoutRect, watchViewport } from '@/utils/visual-viewport'
 
 const props = withDefaults(defineProps<{
   land: any
@@ -43,17 +44,19 @@ async function updateFloatingBubblePosition() {
   const bubble = bubbleElement.value
   if (!card || !bubble)
     return
-  const cardRect = card.getBoundingClientRect()
+  const visualRect = card.getBoundingClientRect()
+  const cardRect = toLayoutRect(visualRect)
+  const m = getViewportMetrics()
   const width = bubble.offsetWidth
   const height = bubble.offsetHeight
   const gap = 10
   const margin = 8
-  const spaceAbove = cardRect.top - margin - gap
-  const spaceBelow = window.innerHeight - cardRect.bottom - margin - gap
+  const spaceAbove = cardRect.top - m.top - margin - gap
+  const spaceBelow = m.bottom - cardRect.bottom - margin - gap
   const below = spaceAbove < height && spaceBelow > spaceAbove
   const idealTop = below ? cardRect.bottom + gap : cardRect.top - height - gap
-  const left = Math.min(window.innerWidth - width - margin, Math.max(margin, cardRect.left + cardRect.width / 2 - width / 2))
-  const top = Math.min(window.innerHeight - height - margin, Math.max(margin, idealTop))
+  const left = Math.min(m.right - width - margin, Math.max(m.left + margin, cardRect.left + cardRect.width / 2 - width / 2))
+  const top = Math.min(m.bottom - height - margin, Math.max(m.top + margin, idealTop))
   floatingBubbleBelow.value = below
   floatingBubbleStyle.value = {
     '--bubble-arrow-left': `${Math.min(width - 18, Math.max(18, cardRect.left + cardRect.width / 2 - left))}px`,
@@ -66,12 +69,15 @@ function handleBubbleAction() {
   emit('fertilize', land.value)
 }
 
+let stopViewportWatch: (() => void) | null = null
+
 onMounted(() => {
   timer = setInterval(() => {
     now.value = Date.now()
   }, 1000)
   window.addEventListener('resize', updateFloatingBubblePosition)
   window.addEventListener('scroll', updateFloatingBubblePosition, true)
+  stopViewportWatch = watchViewport(updateFloatingBubblePosition)
 })
 
 onUnmounted(() => {
@@ -79,6 +85,7 @@ onUnmounted(() => {
     clearInterval(timer)
   window.removeEventListener('resize', updateFloatingBubblePosition)
   window.removeEventListener('scroll', updateFloatingBubblePosition, true)
+  stopViewportWatch?.()
 })
 
 const isFertilizable = computed(() =>

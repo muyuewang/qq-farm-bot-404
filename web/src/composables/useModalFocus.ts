@@ -57,15 +57,15 @@ export function useModalFocus(show: () => boolean, surface: Ref<HTMLElement | nu
       const last = items[items.length - 1]
       if (!first) {
         event.preventDefault()
-        surface.value?.focus()
+        surface.value?.focus({ preventScroll: true })
       }
       else if (event.shiftKey && (document.activeElement === first || !surface.value?.contains(document.activeElement))) {
         event.preventDefault()
-        last?.focus()
+        last?.focus({ preventScroll: true })
       }
       else if (!event.shiftKey && (document.activeElement === last || !surface.value?.contains(document.activeElement))) {
         event.preventDefault()
-        first.focus()
+        first.focus({ preventScroll: true })
       }
     }
   }
@@ -80,7 +80,7 @@ export function useModalFocus(show: () => boolean, surface: Ref<HTMLElement | nu
       registered = null
       syncBackground()
       if (previousFocus?.isConnected && !previousFocus.closest('[inert]'))
-        previousFocus.focus()
+        previousFocus.focus({ preventScroll: true })
     }
     previousFocus = null
   }
@@ -98,7 +98,7 @@ export function useModalFocus(show: () => boolean, surface: Ref<HTMLElement | nu
     modalStack.push(registered)
     syncBackground()
     document.addEventListener('keydown', onKeydown)
-    ;(candidates()[0] || registered).focus()
+    ;(candidates()[0] || registered).focus({ preventScroll: true })
   }, { immediate: true })
 
   onBeforeUnmount(release)

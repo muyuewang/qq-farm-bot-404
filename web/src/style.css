@@ -32,8 +32,8 @@
 /* Base styles to reset some defaults if needed, though UnoCSS reset handles most */
 html,
 body {
-  height: 100%;
   width: 100%;
+  height: 100%;
   margin: 0;
   padding: 0;
   overflow: hidden; /* App handles scrolling */
@@ -43,7 +43,11 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* iOS Safari 仍允许对静态文档做整页拖动，固定视口根节点才能彻底挡住左右/纵向空白。 */
+/*
+ * iOS Safari 不总是尊重 html/body 的 overflow:hidden，只要有一点点溢出，
+ * 用户就能把整个 document 拖走（右侧/底部出现滚动条）。
+ * 把 body 固定为视口大小，document 里没有可滚动内容，只剩 .app-scroll 滚动。
+ */
 body {
   position: fixed;
   inset: 0;

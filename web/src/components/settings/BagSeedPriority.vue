@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import api from '@/api'
+import { toLayoutPoint } from '@/utils/visual-viewport'
 
 const props = defineProps<{ accountId: string | number }>()
 const priority = defineModel<number[]>({ required: true })
@@ -161,7 +162,8 @@ function start(event: PointerEvent, id: number) {
     return
   cancelDrag()
   const element = event.currentTarget as HTMLElement
-  const bounds = element.getBoundingClientRect()
+  const card = element.closest<HTMLElement>('[data-seed-card]') || element
+  const bounds = card.getBoundingClientRect()
   pending = { id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, element }
   pointer.value = { x: event.clientX, y: event.clientY, offsetX: event.clientX - bounds.left, offsetY: event.clientY - bounds.top, width: bounds.width, height: bounds.height }
   element.setPointerCapture(event.pointerId)
@@ -229,15 +231,23 @@ watch(expanded, cancelDrag)
           </p>
           <div class="seed-priority-grid">
             <div
-              v-for="{ seed, rank } in visibleSeeds" :key="seed.seedId" :data-seed-id="seed.seedId" tabindex="0" :aria-label="`${seed.name}，第${rank}名，可拖动或使用方向键调整顺序`" class="relative min-w-0 cursor-grab touch-none select-none border rounded-lg bg-gray-50 p-2 active:cursor-grabbing dark:bg-gray-800" :class="{
+              v-for="{ seed, rank } in visibleSeeds" :key="seed.seedId" :data-seed-id="seed.seedId" data-seed-card tabindex="0" :aria-label="`${seed.name}，第${rank}名，可拖动或使用方向键调整顺序`" class="relative min-w-0 cursor-grab touch-pan-y select-none border rounded-lg bg-gray-50 p-2 active:cursor-grabbing dark:bg-gray-800" :class="{
                 'seed-drag-placeholder': dragging === seed.seedId,
                 'seed-drop-before': dropTarget === seed.seedId && dropSide === 'before',
                 'seed-drop-after': dropTarget === seed.seedId && dropSide === 'after',
                 'border-gray-200 dark:border-gray-700': dragging !== seed.seedId,
-              }" @pointerdown="start($event, seed.seedId)" @pointermove="drag" @pointerup="finishDrag" @pointercancel="cancelDrag" @lostpointercapture="cancelDrag" @keydown="moveByKeyboard($event, seed.seedId, rank)"
+              }" @keydown="moveByKeyboard($event, seed.seedId, rank)"
             >
               <div class="flex items-center justify-between gap-1">
-                <span class="text-xs text-gray-500 tabular-nums">#{{ rank }}</span>
+                <span
+                  class="min-h-8 min-w-8 touch-none flex cursor-grab items-center justify-center rounded text-xs text-gray-500 tabular-nums active:cursor-grabbing"
+                  title="按住拖动调整顺序"
+                  @pointerdown="start($event, seed.seedId)"
+                  @pointermove="drag"
+                  @pointerup="finishDrag"
+                  @pointercancel="cancelDrag"
+                  @lostpointercapture="cancelDrag"
+                >#{{ rank }}</span>
                 <button type="button" class="grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded text-[var(--theme-primary)] disabled:cursor-default hover:bg-gray-200 disabled:text-gray-400 disabled:opacity-40 dark:hover:bg-gray-700" :disabled="rank === 1" :aria-label="`置顶${seed.name}`" :title="rank === 1 ? '已置顶' : '置顶'" @pointerdown.stop @keydown.stop @click.stop="move(seed.seedId, ordered[0]!.seedId)">
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
                     <path d="M5 4h14M12 20V8m-5 5 5-5 5 5" />
@@ -260,7 +270,7 @@ watch(expanded, cancelDrag)
       </template>
     </div>
     <Teleport to="body">
-      <div v-if="draggedSeed" aria-hidden="true" class="seed-drag-preview fixed border rounded-lg bg-gray-50 p-2 text-gray-900 dark:bg-gray-800 dark:text-gray-100" :style="{ left: `${pointer.x - pointer.offsetX}px`, top: `${pointer.y - pointer.offsetY}px`, width: `${pointer.width}px`, height: `${pointer.height}px` }">
+      <div v-if="draggedSeed" aria-hidden="true" class="seed-drag-preview fixed border rounded-lg bg-gray-50 p-2 text-gray-900 dark:bg-gray-800 dark:text-gray-100" :style="{ left: `${toLayoutPoint(pointer.x - pointer.offsetX, pointer.y - pointer.offsetY).x}px`, top: `${toLayoutPoint(pointer.x - pointer.offsetX, pointer.y - pointer.offsetY).y}px`, width: `${pointer.width}px`, height: `${pointer.height}px` }">
         <div class="h-7 text-xs text-gray-500">
           #{{ ordered.findIndex(seed => seed.seedId === draggedSeed?.seedId) + 1 }}
         </div>

@@ -25,7 +25,7 @@ function getToneClass(type: string) {
 </script>
 
 <template>
-  <div class="pointer-events-none fixed right-3 top-[4.75rem] z-[9997] max-w-[calc(100vw-1.5rem)] flex flex-col gap-2 md:right-6 md:top-[5rem]">
+  <div class="toast-host pointer-events-none fixed right-3 z-[9997] flex flex-col gap-2 md:right-6">
     <TransitionGroup name="toast">
       <div
         v-for="toast in toasts"
@@ -51,6 +51,11 @@ function getToneClass(type: string) {
 </template>
 
 <style scoped>
+.toast-host {
+  top: calc(var(--vv-top, 0px) + var(--topbar-safe, var(--topbar-h)) + 0.5rem);
+  max-width: calc(var(--vv-width, 100vw) - 1.5rem);
+}
+
 .toast-surface {
   border: 1px solid var(--surface-border);
   border-radius: var(--r-md);

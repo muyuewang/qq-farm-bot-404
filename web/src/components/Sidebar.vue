@@ -405,10 +405,14 @@ async function handleLogout() {
 <style scoped>
 .app-sidebar {
   position: fixed;
-  inset: 0 auto 0 0;
+  top: var(--vv-top, 0px);
+  left: var(--vv-left, 0px);
+  bottom: auto;
+  right: auto;
   z-index: 50;
   display: flex;
-  height: 100%;
+  height: var(--vv-height, 100vh);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   width: min(17rem, calc(100% - 3rem));
   flex-direction: column;
   padding-top: env(safe-area-inset-top, 0px);
