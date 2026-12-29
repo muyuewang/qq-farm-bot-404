@@ -302,3 +302,114 @@ test('core/src/services/restaurant-automation.ts 放置互动道具遇到 100002
     assert.equal(placeCalls, 1, '参数错误不会因换好友或下一轮而好转');
     assert.equal(placeInputs[0].item.uid, '7788', '直接用快照里的背包 uid，不再让动作层重读背包');
 });
+
+test('core/src/services/restaurant/auto-social.ts 偷师遇到 1054101（等级不足）或 EnterScene 1000020（如 NPC 小果）时按跳过处理且不补发 LeaveScene', async (t) => {
+    const friends = [
+        { gid: '10001', name: '小果' },
+        { gid: '1002', name: '乔' },
+        { gid: '1003', name: '乙' },
+    ];
+    const entered = [];
+    const left = [];
+    const studied = [];
+    const cleaned = [];
+    const { runWithSendContext, getAmbientSendContext } = require('../dist/services/ranch/context');
+    const run = mockRestaurantAutomation(t, {
+        exists: true,
+        friends,
+        recipes: STUDY_RECIPES,
+        studyDispatches: [],
+    }, async (method, input) => {
+        if (method === 'enterFriend') {
+            entered.push(input.host_gid);
+            // 模拟真实 transport.rpc 的 onSent 在发包前即把 leave 置为 true
+            getAmbientSendContext()?.onSent('gamepb.visitpb.VisitService', 'EnterScene');
+            if (input.host_gid === '10001') {
+                throw Object.assign(new Error('gamepb.visitpb.VisitService.EnterScene 错误: code=1000020 请求参数错误'), { code: 1000020 });
+            }
+            return { global_scene_id: 3 };
+        }
+        if (method === 'leaveFriend') {
+            left.push(input.host_gid);
+            return { ok: true };
+        }
+        if (method === 'visitorView') {
+            return { restaurant: { social: { can_clean_trash: true, trashes: [{ trash_id: 1 }] } } };
+        }
+        if (method === 'cleanTrash') {
+            cleaned.push(input.host_gid);
+            return { cleaned_count: 1 };
+        }
+        if (method === 'studyCandidates') {
+            studied.push(input.host_gid);
+            if (input.host_gid === '1002') {
+                throw Object.assign(new Error('gamepb.restaurantpb.RestaurantStudyService.GetStudyCandidates 错误: code=1054101 偷师未开放（餐厅等级不足）'), { code: 1054101 });
+            }
+            return { candidates: [] };
+        }
+        return {};
+    });
+    const auto = {
+        restaurant_auto_enabled: true,
+        restaurant_auto_patrol: true,
+        restaurant_auto_mooch: true,
+        restaurant_auto_study: true,
+        restaurant_friend_gids: ['10001', '1002', '1003'],
+        restaurant_auto_mall_free: false,
+        restaurant_auto_mall_daily_welfare: false,
+        restaurant_auto_mall_opening_share: false,
+    };
+    const res = await runWithSendContext({ check: () => null, onSent: () => {} }, () => run.automation.runRestaurantAutomation(auto));
+    assert.equal(res.ok, true, '1054101 与 EnterScene 1000020 不应导致整轮失败或退避');
+    assert.deepEqual(run.errors, [], '不应写入错误日志');
+    assert.deepEqual(cleaned, ['1002', '1003'], '跳过 10001 后仍应继续巡查并清理其余好友');
+    assert.deepEqual(studied, ['1002', '1003'], '10001 进场被拒跳过，1002 偷师未开放跳过，继续检查 1003');
+    assert.equal(left.includes('10001'), false, 'EnterScene 明确返回 1000020 未入场，不能补发 LeaveScene');
+    assert.deepEqual(entered.filter(g => g === '10001').length, 2, '巡查与偷师均跳过 10001 而不中断');
+});
+
+test('core/src/services/restaurant/auto-social.ts EnterScene 明确返回未知服务端错误时不补发 LeaveScene，超时仍保守退场', async (t) => {
+    const { runWithSendContext, getAmbientSendContext } = require('../dist/services/ranch/context');
+    const friends = [{ gid: '1002', name: '乔' }];
+    const baseAuto = {
+        restaurant_auto_enabled: true,
+        restaurant_auto_patrol: true,
+        restaurant_friend_gids: ['1002'],
+        restaurant_auto_mall_free: false,
+        restaurant_auto_mall_daily_welfare: false,
+        restaurant_auto_mall_opening_share: false,
+    };
+
+    const serverErrLeft = [];
+    const serverErrRun = mockRestaurantAutomation(t, { exists: true, friends }, async (method, input) => {
+        if (method === 'enterFriend') {
+            getAmbientSendContext()?.onSent('gamepb.visitpb.VisitService', 'EnterScene');
+            throw Object.assign(new Error('gamepb.visitpb.VisitService.EnterScene 错误: code=1099999 服务异常'), { code: 1099999 });
+        }
+        if (method === 'leaveFriend') {
+            serverErrLeft.push(input.host_gid);
+            throw Object.assign(new Error('gamepb.visitpb.VisitService.LeaveScene 错误: code=1000020 请求参数错误'), { code: 1000020 });
+        }
+        return {};
+    });
+    const res1 = await runWithSendContext({ check: () => null, onSent: () => {} }, () => serverErrRun.automation.runRestaurantAutomation(baseAuto));
+    assert.equal(res1.ok, false);
+    assert.deepEqual(serverErrLeft, [], '明确业务错误码拒绝入场时不补发 LeaveScene');
+    assert.ok(serverErrRun.errors.some(e => e.includes('1099999')), '应保留原始服务端错误而不是被离场未确认掩盖');
+
+    const timeoutLeft = [];
+    const timeoutRun = mockRestaurantAutomation(t, { exists: true, friends }, async (method, input) => {
+        if (method === 'enterFriend') {
+            getAmbientSendContext()?.onSent('gamepb.visitpb.VisitService', 'EnterScene');
+            throw new Error('请求超时');
+        }
+        if (method === 'leaveFriend') {
+            timeoutLeft.push(input.host_gid);
+            return { ok: true };
+        }
+        return {};
+    });
+    const res2 = await runWithSendContext({ check: () => null, onSent: () => {} }, () => timeoutRun.automation.runRestaurantAutomation(baseAuto));
+    assert.equal(res2.ok, false);
+    assert.deepEqual(timeoutLeft, ['1002'], '无错误码超时场景入场状态不明，仍须保守补发 LeaveScene');
+});
