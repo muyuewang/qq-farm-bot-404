@@ -57,11 +57,20 @@ function mountFarmRoutes(app: Application, ctx: AdminContext): void {
         }
 
         try {
-            let lastData = null;
-            for (const [k, v] of Object.entries(req.body)) {
-                lastData = await ctx.provider.setAutomation(id, k, v);
+            const automation = req.body;
+            if (!automation || typeof automation !== 'object' || Array.isArray(automation)) {
+                return res.status(400).json({ ok: false, error: '自动化配置格式无效' });
             }
-            res.json({ ok: true, data: lastData || {} });
+            if (!Object.keys(automation).length) return res.json({ ok: true, data: {} });
+            // 兼容旧面板的单项和整表提交，沿用统一保存的校验、持久化和单次 Worker 确认。
+            const saved = await ctx.provider.saveSettings(id, { automation });
+            const unconfirmed = saved.status === 'unconfirmed';
+            res.status(unconfirmed ? 202 : 200).json({
+                ok: !unconfirmed,
+                unconfirmed,
+                error: saved.confirmationError?.message,
+                data: { automation: saved.automation, configRevision: saved.configRevision },
+            });
         } catch (e: any) {
             handleApiError(res, e);
         }

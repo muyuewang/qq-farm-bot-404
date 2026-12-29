@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import api from '@/api'
+import { useAccountStore } from '@/stores/account'
 
 function getApiErrorMessage(cause: any, fallback: string): string {
   const data = cause?.response?.data
@@ -25,6 +26,7 @@ export interface RestaurantOperationResult {
 }
 
 export const useRestaurantStore = defineStore('restaurant', () => {
+  const accounts = useAccountStore()
   const state = ref<any>(null)
   const loading = ref(false)
   const busy = ref(false)
@@ -37,9 +39,12 @@ export const useRestaurantStore = defineStore('restaurant', () => {
   let generation = 0
   let lastView: RestaurantSection = 'overview'
 
-  function current(id: string, version: number) {
+  function ownsRequest(id: string, version: number) {
     return id === owner && version === generation
-      && String(localStorage.getItem('current_account_id') || '') === id
+  }
+
+  function current(id: string, version: number) {
+    return ownsRequest(id, version) && String(accounts.currentAccountId || '') === id
   }
 
   function reset(accountId = '') {
@@ -47,6 +52,7 @@ export const useRestaurantStore = defineStore('restaurant', () => {
     owner = accountId
     lastView = 'overview'
     state.value = null
+    receivedAt.value = 0
     loading.value = false
     busy.value = false
     error.value = ''
@@ -56,10 +62,12 @@ export const useRestaurantStore = defineStore('restaurant', () => {
   }
 
   async function load(accountId: string, view: RestaurantSection = 'overview') {
-    if (!accountId)
+    if (!accountId || String(accounts.currentAccountId || '') !== accountId)
       return
     if (owner !== accountId)
       reset(accountId)
+    if (busy.value || (loading.value && lastView === view))
+      return
     const version = ++generation
     lastView = view
     loading.value = true
@@ -68,10 +76,11 @@ export const useRestaurantStore = defineStore('restaurant', () => {
       const response = await api.get('/api/restaurant', {
         params: { view },
         headers: { 'x-account-id': accountId },
-        timeout: 45000,
+        // 等待 Worker 的 45 秒超时响应，保留代理和网络传输余量。
+        timeout: 50000,
         skipErrorToast: true,
       } as any)
-      if (!response.data?.ok)
+      if (!response.data?.ok || !response.data.data)
         throw new Error(response.data?.error || '餐厅数据读取失败')
       if (current(accountId, version)) {
         state.value = response.data.data
@@ -81,12 +90,12 @@ export const useRestaurantStore = defineStore('restaurant', () => {
           visit.value = null
       }
     }
-    catch (cause) {
+    catch (cause: any) {
       if (current(accountId, version))
-        error.value = getApiErrorMessage(cause, '餐厅数据读取失败')
+        error.value = cause?.code === 'ECONNABORTED' ? '餐厅数据读取超时，请稍后重试' : getApiErrorMessage(cause, '餐厅数据读取失败')
     }
     finally {
-      if (current(accountId, version))
+      if (ownsRequest(accountId, version))
         loading.value = false
     }
   }
@@ -96,7 +105,7 @@ export const useRestaurantStore = defineStore('restaurant', () => {
   }
 
   async function operate(accountId: string, action: string, input: Record<string, unknown> = {}): Promise<RestaurantOperationResult | null> {
-    if (!accountId || busy.value || loading.value || owner !== accountId)
+    if (!accountId || busy.value || loading.value || !current(accountId, generation))
       return null
     const version = generation
     busy.value = true
@@ -131,7 +140,7 @@ export const useRestaurantStore = defineStore('restaurant', () => {
       return null
     }
     finally {
-      if (current(accountId, version))
+      if (ownsRequest(accountId, version))
         busy.value = false
     }
   }

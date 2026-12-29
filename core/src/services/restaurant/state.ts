@@ -173,8 +173,8 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     return state;
 }
 
-async function getState(view: string = 'overview'): Promise<any> {
-    return inScene(() => readSnapshot(view));
+async function getState(view: string = 'overview', deadline = Date.now() + 30000): Promise<any> {
+    return inScene(() => readSnapshot(view), { deadline });
 }
 
 /** 个人页餐厅生涯：直接调用官方 CareerInfoGet(scene=3) 实时接口。 */

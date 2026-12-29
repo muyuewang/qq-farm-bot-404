@@ -228,5 +228,6 @@ test('后端配置与 worker 接线覆盖密友自动化开关', () => {
     assert.match(worker, /startCloseFriendTimer\(\);/);
     assert.match(worker, /close_friend_interval/);
     assert.match(worker, /closeFriendAutoConfigChanged/);
-    assert.match(worker, /runExclusiveAutomationTask\('close_friend'/);
+    assert.match(worker, /queuePeriodicCheck\('close_friend', runCloseFriendTick\)/);
+    assert.match(worker, /runExclusiveAutomationTask\(name, check, \{ detached: true, coalesce: true \}\)/);
 });

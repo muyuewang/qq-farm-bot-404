@@ -426,8 +426,10 @@ const filteredRecipes = computed(() => completedRecipes.value.filter((recipe: an
 watch(
   () => [currentAccountId.value, section.value] as const,
   ([accountId, view]) => {
-    if (!accountId)
+    if (!accountId) {
+      restaurant.reset()
       return
+    }
     void restaurant.load(String(accountId), view)
     if (view === 'personal')
       void loadLiveCareer()
