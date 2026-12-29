@@ -2,6 +2,8 @@ export {};
 
 const { rpc, inScene } = require('./transport');
 const model = require('./model');
+const { getRestaurantCareerInfo } = require('../career');
+const { getUserState } = require('../../utils/network');
 const { logWarn } = require('../../utils/utils');
 
 async function optional(label: string, run: () => Promise<any>): Promise<{ ok: boolean, data?: any, error?: string }> {
@@ -35,10 +37,10 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const needEmploy = view === 'work';
     const needTasks = view === 'overview' || view === 'personal';
     const needStudy = view === 'overview' || view === 'recipes';
-    const needBag = view === 'overview' || view === 'recipes' || view === 'personal' || view === 'mall' || view === 'warehouse';
-    const needBuild = view === 'personal';
+    const needBag = view === 'overview' || view === 'recipes' || view === 'personal' || view === 'decor' || view === 'mall' || view === 'warehouse';
+    const needBuild = view === 'personal' || view === 'decor';
     const needMall = view === 'mall';
-    const needActivities = view === 'overview';
+    const needActivities = view === 'activity' || view === 'opening' || view === 'battlePass';
 
     const recipeResult = needRecipes ? await optional('菜谱进度', () => rpc('recipeAll')) : { ok: true, data: null };
     const employResult = needEmploy ? await optional('员工概览', () => rpc('employOverview')) : { ok: true, data: null };
@@ -47,9 +49,20 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const taskResult = needTasks ? await optional('餐厅任务', () => rpc('tasks')) : { ok: true, data: null };
     const studyResult = needStudy ? await optional('偷师进度', () => rpc('studyDispatches')) : { ok: true, data: null };
     const bagResult = needBag ? await optional('餐厅仓库', () => rpc('bag', { global_scene_id: 3 })) : { ok: true, data: null };
+    const bag = bagResult.ok ? model.mapBag(bagResult.data, 3) : { capacity: 0, usedSlots: 0, items: [], virtualItems: [], allItems: [] };
+    const mallBalances = new Map<number, number>();
+    if (needMall) {
+        for (const item of bag.allItems || []) {
+            const itemId = model.num(item?.itemId ?? item?.id);
+            if (itemId > 0) mallBalances.set(itemId, model.num(item?.count));
+        }
+    }
     const buildResult = needBuild ? await optional('装修仓库', () => rpc('buildInventory')) : { ok: true, data: null };
     const limitResult = needBuild ? await optional('装修上限', () => rpc('furnitureLimits')) : { ok: true, data: null };
     const learnersResult = view === 'personal' ? await optional('偷师收益', () => rpc('hostLearners')) : { ok: true, data: null };
+    const careerResult = view === 'personal'
+        ? await optional('餐厅生涯', () => getRestaurantCareerInfo(getUserState().gid))
+        : { ok: true, data: null };
     const activityResult = needActivities ? await optional('餐厅活动', () => rpc('activityList', { game_scene_id: 3 })) : { ok: true, data: null };
     const activities = activityResult.ok ? model.mapRestaurantActivities(activityResult.data) : { opening: null, battlePass: null };
     const mallResult: any = needMall ? await optional('餐厅商城', async () => {
@@ -67,7 +80,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
                     is_manual_open: true,
                     global_scene_id: 3,
                 });
-                const list = model.mapMallList(reply, profile.slotType);
+                const list = model.mapMallList(reply, profile.slotType, mallBalances);
                 tab.products = list.products;
                 tab.refreshSec = list.refreshSec;
                 tab.refreshAtMs = list.refreshAtMs;
@@ -138,7 +151,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
         taskError: taskResult.ok ? '' : taskResult.error,
         studyDispatches: dispatches,
         studyError: studyResult.ok ? '' : studyResult.error,
-        bag: bagResult.ok ? model.mapBag(bagResult.data, 3) : { capacity: 0, usedSlots: 0, items: [] },
+        bag,
         bagError: bagResult.ok ? '' : bagResult.error,
         mall: mallResult.ok && mallResult.data
             ? { profiles: mallResult.data.profiles || [], tabs: mallResult.data.tabs || [], error: '' }
@@ -152,6 +165,8 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
         hostLearners,
         hostTuition: learnersResult.ok ? model.mapHostTuition(learnersResult.data) : { earned: null, cap: null },
         hostLearnerError: learnersResult.ok ? '' : learnersResult.error,
+        career: careerResult.ok ? careerResult.data : null,
+        careerError: careerResult.ok ? '' : careerResult.error,
         friends,
         refreshRequired: false,
     };
@@ -162,4 +177,103 @@ async function getState(view: string = 'overview', deadline = Date.now() + 30000
     return inScene(() => readSnapshot(view), { deadline });
 }
 
-module.exports = { getState, readSnapshot };
+/** 个人页餐厅生涯：直接调用官方 CareerInfoGet(scene=3) 实时接口。 */
+async function getRestaurantCareerLive(): Promise<any> {
+    return inScene(async () => {
+        const gid = getUserState().gid;
+        if (!gid) throw new Error('缺少角色 GID，无法读取餐厅生涯');
+        return getRestaurantCareerInfo(gid);
+    });
+}
+
+/** 餐厅仓库实时数量：合并 ItemService.GetBag(scene=3) 与全量 ItemService.Bag。 */
+async function getRestaurantBagLive(): Promise<any> {
+    return inScene(async () => {
+        const bagReply = await rpc('bag', { global_scene_id: 3 });
+        const amounts = new Map<number, number>();
+        try {
+            const full = await rpc('fullBag', {});
+            const items = [
+                ...(full?.item_bag?.items || []),
+                ...(full?.physical_items || []),
+                ...(full?.virtual_items || []),
+            ];
+            for (const item of items) {
+                const id = model.num(item?.id ?? item?.item_id);
+                const count = model.num(item?.count);
+                if (id > 0 && count > 0) amounts.set(id, (amounts.get(id) || 0) + count);
+            }
+        } catch { /* 全量背包失败时退回餐厅仓库自身数量 */ }
+        const mapped = model.mapBag(bagReply, 3, amounts);
+        for (const item of mapped.allItems || []) {
+            if (amounts.has(item.itemId)) item.realCount = amounts.get(item.itemId);
+        }
+        return {
+            ...mapped,
+            fetchedAt: Date.now(),
+        };
+    });
+}
+
+/** 餐厅每日任务 / 成长任务 / 活跃度礼包：官方 TaskService.TaskInfo(scene=3)。 */
+async function getRestaurantTasksLive(): Promise<any> {
+    return inScene(async () => {
+        const reply = await rpc('tasks', { global_scene_id: 3 });
+        const info = reply?.task_info || reply;
+        const mapTask = (entry: any) => {
+            const id = model.num(entry?.id ?? entry?.task_id);
+            const desc = model.str(entry?.desc);
+            const progress = model.num(entry?.progress);
+            const target = model.num(entry?.total_progress ?? entry?.target);
+            const isClaimed = !!entry?.is_claimed;
+            const isUnlocked = !!entry?.is_unlocked;
+            return {
+                id,
+                desc,
+                progress,
+                totalProgress: target,
+                isClaimed,
+                isUnlocked,
+                canClaim: isUnlocked && !isClaimed && target > 0 && progress >= target,
+                rewards: model.mapItemChanges(entry?.rewards || []),
+                activityRewards: model.mapItemChanges(entry?.activity_rewards || []),
+            };
+        };
+        const allTasks = [
+            ...(info?.growth_tasks || []),
+            ...(info?.daily_tasks || []),
+            ...(info?.tasks || []),
+        ].map(mapTask).filter((t: any) => t.id > 0);
+        const seen = new Set<number>();
+        const uniqueTasks = allTasks.filter((t: any) => {
+            if (seen.has(t.id)) return false;
+            seen.add(t.id);
+            return true;
+        });
+        // 官方 TaskInfo.tasks 同时包含每日(6xxxxx)与成长(5xxxxx)任务，按 ID 前缀归类。
+        const growthTasks = uniqueTasks.filter((t: any) => String(t.id).startsWith('5'));
+        const dailyTasks = uniqueTasks.filter((t: any) => String(t.id).startsWith('6'));
+        const otherTasks = uniqueTasks.filter((t: any) => !String(t.id).startsWith('5') && !String(t.id).startsWith('6'));
+        const actives = (info?.actives || []).map((a: any) => ({
+            type: model.num(a?.type),
+            progress: model.num(a?.progress),
+            rewards: (a?.rewards || []).map((r: any) => ({
+                pointId: model.num(r?.point_id),
+                needProgress: model.num(r?.need_progress),
+                status: model.num(r?.status),
+                rewards: model.mapItemChanges(r?.rewards || []),
+            })),
+        }));
+        return {
+            fetchedAt: Date.now(),
+            dailyTasks,
+            growthTasks,
+            otherTasks,
+            actives,
+            claimableCount: uniqueTasks.filter((t: any) => t.canClaim).length
+                + actives.reduce((sum: number, a: any) => sum + a.rewards.filter((r: any) => Number(r.status) === 2).length, 0),
+        };
+    });
+}
+
+module.exports = { getState, readSnapshot, getRestaurantCareerLive, getRestaurantBagLive, getRestaurantTasksLive };

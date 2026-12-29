@@ -2,43 +2,71 @@ syntax = "proto3";
 
 package gamepb.careerpb;
 
+import "corepb.proto";
+import "restaurantpb.proto";
+
+// 对齐小程序 careerpb（版本 100）：餐厅生涯通过 global_scene_id=3 查询。
 service CareerService {
     rpc CareerInfoGet(CareerInfoGetRequest) returns (CareerInfoGetReply);
 }
 
 message CareerInfoGetRequest {
     int64 gid = 1;
+    int32 global_scene_id = 2;
+    int32 host_type = 3;
 }
 
-message CareerHarvestItem {
-    int64 fruit_id = 1;
-    int64 harvest_count = 2;
-}
-
-message RanchCareerHarvestItem {
-    int64 item_id = 1;
-    int64 harvest_count = 2;
+message FarmCareerInfo {
+    repeated corepb.Item harvested_items = 1;
+    int64 total_harvested = 2;
+    int64 total_stolen = 3;
 }
 
 message RanchCareerInfo {
-    repeated RanchCareerHarvestItem harvest_items = 1;
-    int64 total_harvest_count = 2;
-    int64 total_mature_count = 3;
-    int64 total_steal_count = 4;
+    repeated corepb.Item harvested_items = 1;
+    int64 total_produced = 2;
+    int64 total_harvested = 3;
+    int64 total_stolen = 4;
     int64 level = 5;
     int64 exp = 6;
 }
 
+// 官方 RestaurantCareerInfo（careerpb 字段 18）用于餐厅个人页「餐厅生涯」。
+message RestaurantCareerInfo {
+    string name = 1;
+    int64 level = 2;
+    int64 exp = 3;
+    int64 cuisine_id = 4;
+    int64 decor_level = 5;
+    int64 decor_score = 6;
+    int64 next_decor_level_score = 7;
+    int64 total_sold = 8;
+    int64 total_main_sold = 9;
+    int64 total_side_sold = 10;
+    int64 freeload_count = 11;
+    repeated corepb.Item sold_dishes = 12;
+    repeated corepb.Item main_sold_dishes = 13;
+    repeated corepb.Item side_sold_dishes = 14;
+    int64 received_flower_count = 15;
+    repeated gamepb.restaurantpb.DecorBuff decor_buffs = 16;
+}
+
 message CareerInfoGetReply {
-    repeated CareerHarvestItem harvest_items = 1;
-    int64 total_harvest_count = 2;
-    int64 total_steal_count = 3;
+    repeated corepb.Item harvested_items = 1;
+    int64 total_harvested = 2;
+    int64 total_stolen = 3;
     string name = 4;
     string avatar_url = 5;
+    string remark = 6;
+    string signature = 7;
+    int32 gender = 8;
     int64 level = 9;
     int64 exp = 10;
     int64 gid = 11;
-    int32 platform = 13;
+    // 12: equip_avatar_frames (avatarframepb.AvatarFrame), 14: month_cards 由服务端下发，按需跳过
+    int32 authorized_status = 13;
     string open_id = 15;
     RanchCareerInfo ranch = 16;
+    FarmCareerInfo farm = 17;
+    RestaurantCareerInfo restaurant = 18;
 }

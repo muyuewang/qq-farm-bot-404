@@ -278,6 +278,65 @@
   color: var(--ui-danger);
 }
 
+/* 餐厅货币总览 */
+.currency-list {
+  display: grid;
+  gap: 8px;
+}
+
+.currency-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(214, 177, 123, 0.28);
+  border-radius: 12px;
+  background: rgba(255, 250, 240, 0.86);
+}
+
+.currency-row__icon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  object-fit: contain;
+}
+
+.currency-row__emoji {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.currency-row__body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.currency-row__label {
+  color: var(--ui-muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.currency-row__value {
+  overflow: hidden;
+  color: var(--ui-ink);
+  font-size: 17px;
+  font-weight: var(--fw-700);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (max-width: 520px) {
   .ov-card {
     padding: 16px;

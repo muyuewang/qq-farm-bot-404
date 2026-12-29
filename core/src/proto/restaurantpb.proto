@@ -362,6 +362,103 @@ message HireStaffResponse {
     corepb.Item total_cost = 2;
 }
 
+message PreviewDismissStaffRequest {
+    int64 employment_id = 1;
+}
+
+message PreviewDismissStaffResponse {
+    int64 employment_id = 1;
+    int64 refund = 2;
+}
+
+message DismissStaffRequest {
+    int64 employment_id = 1;
+}
+
+message DismissStaffResponse {
+    int64 employment_id = 1;
+    corepb.Item refund = 2;
+}
+
+message PreviewResignEmploymentRequest {
+    int64 employment_id = 1;
+}
+
+message PreviewResignEmploymentResponse {
+    int64 employment_id = 1;
+    int64 lost_wage = 2;
+}
+
+message ResignEmploymentRequest {
+    int64 employment_id = 1;
+}
+
+message ResignEmploymentResponse {
+    corepb.Item wage = 1;
+}
+
+message ClaimWageRequest {
+    repeated int64 employment_ids = 1;
+}
+
+message ClaimWageResponse {
+    repeated int64 employment_ids = 1;
+    corepb.Item wage = 2;
+}
+
+message TrustCheckResult {
+    int64 sender_win = 1;
+    int64 sender_lose = 2;
+    int64 receiver_win = 3;
+    int64 receiver_lose = 4;
+}
+
+message TrustCheckOutcome {
+    int32 sender_option = 1;
+    int32 receiver_option = 2;
+    TrustCheckResult result = 3;
+}
+
+message TrustCheck {
+    int64 check_id = 1;
+    int64 started_at = 2;
+    int64 deadline_at = 3;
+    int32 sender_option = 4;
+    int32 receiver_option = 5;
+    bool by_timeout = 6;
+    int32 next_action = 7;
+    bool has_unread_result = 8;
+    TrustCheckResult result = 9;
+    repeated TrustCheckOutcome outcomes = 10;
+    corepb.Item cost_item = 11;
+}
+
+message TrustCheckStartRequest {
+    int64 employment_id = 1;
+    int32 option = 2;
+}
+
+message TrustCheckStartReply {
+    TrustCheck trust_check = 1;
+}
+
+message TrustCheckDecideRequest {
+    int64 employment_id = 1;
+    int64 check_id = 2;
+    int32 option = 3;
+}
+
+message TrustCheckDecideReply {
+    TrustCheck trust_check = 1;
+}
+
+message TrustCheckMarkViewedRequest {
+    int64 employment_id = 1;
+    int64 check_id = 2;
+}
+
+message TrustCheckMarkViewedReply {}
+
 // ==== 餐厅本体与访客 ====
 message Restaurant {
     RestaurantProfile profile = 1;
@@ -392,6 +489,14 @@ message CreateRestaurantRequest {
 
 message CreateRestaurantReply {
     Restaurant restaurant = 1;
+}
+
+message RenameRestaurantRequest {
+    string name = 1;
+}
+
+message RenameRestaurantReply {
+    RestaurantProfile profile = 1;
 }
 
 message GetRestaurantVisitorViewRequest {
@@ -766,6 +871,15 @@ message CleanTrashReply {
     repeated corepb.Item rewards = 2;
     int64 cleaned_count = 3;
     map<int64, TrashCleanResult> clean_results = 4;
+}
+
+message CleanSocialItemsRequest {
+    repeated int64 instance_ids = 1;
+}
+
+message CleanSocialItemsReply {
+    repeated SocialItem social_items = 1;
+    int64 cleaned_count = 2;
 }
 
 // ==== 场景进出（visitpb.VisitService）====

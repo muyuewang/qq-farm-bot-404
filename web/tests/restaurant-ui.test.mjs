@@ -9,16 +9,25 @@ const read = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8')
 const exists = relative => fs.existsSync(path.join(ROOT, relative))
 const ASSET_ROOT = 'web/public/restaurant-assets/'
 const CHANGED_SOURCES = [
+  'core/src/config/account-config-rules.ts',
   'core/src/controllers/admin/commerce-routes.ts',
   'core/src/core/worker-api.ts',
+  'core/src/core/worker.ts',
   'core/src/proto/activitypb.proto',
+  'core/src/proto/careerpb.proto',
   'core/src/proto/corepb.proto',
   'core/src/proto/globalscenepb.proto',
   'core/src/proto/mallpb.proto',
   'core/src/proto/milk-tea.proto',
   'core/src/proto/restaurantpb.proto',
+  'core/src/proto/taskpb.proto',
+  'core/src/proto/visitpb.proto',
   'core/src/runtime/data-provider.ts',
   'core/src/runtime/worker-manager.ts',
+  'core/src/services/career.ts',
+  'core/src/services/task.ts',
+  'core/src/services/restaurant-automation.ts',
+  'core/src/types/config.ts',
   'core/src/utils/network.ts',
   'core/src/utils/proto.ts',
   'core/src/services/restaurant/actions.ts',
@@ -27,6 +36,10 @@ const CHANGED_SOURCES = [
   'core/src/services/restaurant/model.ts',
   'core/src/services/restaurant/state.ts',
   'core/src/services/restaurant/transport.ts',
+  'web/src/api/index.ts',
+  'web/src/components/RestaurantTaskPanel.vue',
+  'web/src/components/settings/RestaurantStrategyPanel.vue',
+  'web/src/components/settings/SettingsSection.vue',
   'web/src/components/Sidebar.vue',
   'web/src/components/SidebarSceneSwitch.vue',
   'web/src/components/ui/SceneSwitch.vue',
@@ -82,8 +95,31 @@ test('餐厅页面沿用本地组件与分区页签，不引入 Naive UI 或农�
   assert.match(view, /section\.value = next/)
   assert.doesNotMatch(view, /naive-ui/)
   assert.doesNotMatch(view, /PageTabs|RunLogCard|<NButton|<NTab/)
-  for (const section of ['overview', 'personal', 'recipes', 'warehouse', 'mall', 'work', 'friends'])
+  for (const section of ['overview', 'personal', 'decor', 'recipes', 'warehouse', 'mall', 'work', 'friends', 'myTasks', 'opening', 'battlePass', 'settings'])
     assert.match(view, new RegExp(`key: '${section}'`))
+  assert.match(view, /import RestaurantTaskPanel from '@\/components\/RestaurantTaskPanel\.vue'/)
+  assert.match(view, /import RestaurantStrategyPanel from '@\/components\/settings\/RestaurantStrategyPanel\.vue'/)
+  assert.match(view, /template v-else-if="section === 'decor'"/)
+  assert.match(view, /template v-else-if="section === 'myTasks'"/)
+  assert.match(view, /template v-else-if="section === 'settings'"/)
+  assert.match(view, /decorTab === 'skin'/)
+  assert.match(view, /loadLiveCareer/)
+  assert.match(view, /loadLiveBag/)
+  assert.match(view, /openRenameDialog/)
+  assert.match(view, /useWarehouseItem/)
+  assert.match(view, /previewResign/)
+  assert.match(view, /trustCheckStart|startTrustCheck/)
+  assert.match(view, /api\.get\('\/api\/restaurant\/career'/)
+  assert.match(view, /api\.get\('\/api\/restaurant\/bag'/)
+  const overviewBlock = view.slice(view.indexOf('<!-- 概览 -->'), view.indexOf('<!-- 开业大吉 -->'))
+  assert.match(overviewBlock, /偷师进行中/)
+  assert.doesNotMatch(overviewBlock, /claimOpeningAll|claimBattlePassAll/, '开业大吉与爆单计划不应再堆在概览里')
+  assert.match(view, /template v-else-if="section === 'opening'"/)
+  assert.match(view, /template v-else-if="section === 'battlePass'"/)
+  assert.match(view, /class="slot-groups"/)
+  assert.match(view, /class="currency-list"/)
+  assert.match(view, /resolveRecipeSlotState/)
+  assert.match(view, /recipe\.cardState\.kind === 'proficiency'/)
   assert.match(view, /\/restaurant-assets\/dishes\//)
   assert.match(view, /restaurant\.reset\(String\(currentAccountId\.value \|\| ''\)\)/)
 })
@@ -103,19 +139,53 @@ test('餐厅后端协议、场景登录、只读接口白名单和路由接线�
   const commerceRoutes = read('core/src/controllers/admin/commerce-routes.ts')
   assert.match(commerceRoutes, /app\.get\('\/api\/restaurant'/)
   assert.match(commerceRoutes, /app\.post\('\/api\/restaurant\/:action'/)
+  assert.match(commerceRoutes, /app\.get\('\/api\/restaurant\/career'/)
+  assert.match(commerceRoutes, /app\.get\('\/api\/restaurant\/bag'/)
+  assert.match(commerceRoutes, /app\.get\('\/api\/restaurant\/tasks'/)
+  assert.match(commerceRoutes, /app\.post\('\/api\/restaurant\/run-automation'/)
 
   const workerApi = read('core/src/core/worker-api.ts')
   assert.match(workerApi, /'getRestaurantState'/)
   assert.match(workerApi, /case 'getRestaurantState'/)
   assert.match(workerApi, /case 'operateRestaurant'/)
+  assert.match(workerApi, /getRestaurantCareer/)
+  assert.match(workerApi, /getRestaurantBag/)
+  assert.match(workerApi, /getRestaurantTasks/)
+  assert.match(workerApi, /runRestaurantAutomation/)
 
   const provider = read('core/src/runtime/data-provider.ts')
   assert.match(provider, /getRestaurantState:/)
   assert.match(provider, /operateRestaurant:/)
+  assert.match(provider, /getRestaurantCareer:/)
+  assert.match(provider, /getRestaurantBag:/)
+  assert.match(provider, /getRestaurantTasks:/)
+  assert.match(provider, /runRestaurantAutomation:/)
 
   const workerManager = read('core/src/runtime/worker-manager.ts')
   assert.match(workerManager, /getRestaurantState: 45000/)
   assert.match(workerManager, /operateRestaurant: 45000/)
+  assert.match(workerManager, /getRestaurantCareer: 45000/)
+  assert.match(workerManager, /getRestaurantBag: 45000/)
+  assert.match(workerManager, /getRestaurantTasks: 45000/)
+  assert.match(workerManager, /runRestaurantAutomation: 120000/)
+
+  const automation = read('core/src/services/restaurant-automation.ts')
+  assert.match(automation, /startRestaurantTimer/)
+  assert.match(automation, /runRestaurantClaimPass/)
+  assert.match(automation, /scheduleRestaurantClaimPass/)
+
+  const rules = read('core/src/config/account-config-rules.ts')
+  assert.match(rules, /restaurant_auto_enabled: false/)
+  assert.match(rules, /restaurant_auto_buy_takeout_voucher/)
+  assert.match(rules, /restaurant_auto_buy_takeout_diamond/)
+
+  const taskPanel = read('web/src/components/RestaurantTaskPanel.vue')
+  assert.match(taskPanel, /\/api\/restaurant\/tasks/)
+  assert.match(taskPanel, /claimDailyReward/)
+  const strategyPanel = read('web/src/components/settings/RestaurantStrategyPanel.vue')
+  assert.match(strategyPanel, /run-automation/)
+  assert.match(strategyPanel, /restaurant_auto_study/)
+  assert.match(strategyPanel, /restaurant_auto_mall_opening_share/)
 
   const network = read('core/src/utils/network.ts')
   assert.match(network, /globalSceneId === 3 \? scene\.restaurant_scene_ext_data/)
@@ -126,7 +196,7 @@ test('餐厅后端协议、场景登录、只读接口白名单和路由接线�
   assert.match(protoTs, /GetMallProfilesRequest/)
   assert.match(protoTs, /RestaurantActivityOperateRequest/)
 
-  for (const proto of ['restaurantpb.proto', 'corepb.proto', 'globalscenepb.proto', 'mallpb.proto', 'milk-tea.proto', 'activitypb.proto'])
+  for (const proto of ['restaurantpb.proto', 'corepb.proto', 'globalscenepb.proto', 'mallpb.proto', 'milk-tea.proto', 'activitypb.proto', 'careerpb.proto', 'taskpb.proto', 'visitpb.proto'])
     assert.ok(exists(`core/src/proto/${proto}`), `缺少协议文件 ${proto}`)
   assert.match(read('core/src/proto/restaurantpb.proto'), /message Restaurant \{/)
   assert.match(read('core/src/proto/restaurantpb.proto'), /message CreateRestaurantRequest/)
@@ -157,6 +227,12 @@ test('餐厅静态目录、样式和素材目录已随前端交付', () => {
   assert.match(tokens, /--glass-highlight: rgba\(255, 255, 255, 0\.65\)/)
 
   assert.ok(exists(ASSET_ROOT), '缺少餐厅素材目录')
+  assert.ok(exists('web/public/restaurant-assets/items/1004.png'), '缺少钻石货币图标')
+  assert.ok(exists('web/public/restaurant-assets/items/390001.png'))
+  assert.ok(exists('web/public/restaurant-assets/items/390004.png'))
+  for (const n of [1, 2, 3, 4, 5, 6])
+    assert.ok(exists(`web/public/restaurant-assets/avatars/npc-${n}.png`))
+  assert.ok(exists('web/public/restaurant-assets/avatars/'))
   assert.ok(fs.readdirSync(path.join(ROOT, ASSET_ROOT, 'dishes')).length > 0)
   assert.ok(exists(`${ASSET_ROOT}meta.json`))
 })

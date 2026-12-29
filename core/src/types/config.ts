@@ -118,6 +118,32 @@ export interface AutomationConfig extends RanchAutomationConfig {
   travel_auto_invite_uids: string[];
   /** 自动接受白名单（好友 uid；空列表=一个都不接受） */
   travel_auto_accept_uids: string[];
+  /** QQ 餐厅日常自动化：总开关默认关闭 */
+  restaurant_auto_enabled: boolean;
+  restaurant_auto_task: boolean;
+  restaurant_auto_activity_claim: boolean;
+  restaurant_auto_mall_free: boolean;
+  restaurant_auto_mall_daily_welfare: boolean;
+  restaurant_auto_mall_opening_share: boolean;
+  restaurant_auto_clean_trash: boolean;
+  restaurant_auto_clean_social_items: boolean;
+  restaurant_auto_use_items: boolean;
+  restaurant_auto_buy_takeout: boolean;
+  restaurant_auto_buy_takeout_count: number;
+  restaurant_auto_buy_takeout_voucher: boolean;
+  restaurant_auto_buy_takeout_voucher_count: number;
+  restaurant_auto_buy_takeout_diamond: boolean;
+  restaurant_auto_buy_takeout_diamond_count: number;
+  restaurant_auto_study: boolean;
+  restaurant_auto_recall_study: boolean;
+  restaurant_auto_research_recipe: boolean;
+  restaurant_auto_select_dish: boolean;
+  restaurant_auto_hire: boolean;
+  restaurant_auto_restock: boolean;
+  restaurant_auto_claim_reward: boolean;
+  restaurant_auto_patrol: boolean;
+  restaurant_auto_mooch: boolean;
+  restaurant_auto_place_items: boolean;
   /**
    * 巡田自动务农时跳过清理农场里已放置的互动道具（烟花 / 小兔子 / 大葱 / 青蛙）。
    * 关掉自动清理后，这些道具会留在场上等农场主手动点燃，方便和朋友互动；

@@ -85,6 +85,7 @@ test('无关配置同步不重置商店定时器，变更只启动对应商店�
         '../services/qingmei-auto': { isQingMeiAutomationEnabled: () => false },
         '../services/travel-auto': { startTravelTimer: noop },
         '../services/pet-care-auto': { startPetCareTimer: noop },
+        '../services/restaurant-automation': { startRestaurantTimer: noop },
         '../services/farm': { refreshFarmCheckLoop: noop },
         '../services/friend': { refreshFriendCheckLoop: noop },
         '../utils/utils': { setLogHook: noop },

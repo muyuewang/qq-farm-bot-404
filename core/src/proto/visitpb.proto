@@ -10,6 +10,8 @@ import "weatherpb.proto";
 service VisitService {
     rpc Enter(EnterRequest) returns (EnterReply);
     rpc Leave(LeaveRequest) returns (LeaveReply);
+    rpc EnterScene(EnterSceneRequest) returns (EnterSceneReply);
+    rpc LeaveScene(LeaveSceneRequest) returns (LeaveSceneReply);
 }
 
 // ============ 进入原因枚举 ============
@@ -44,5 +46,29 @@ message LeaveRequest {
 }
 
 message LeaveReply {
+    // 空消息
+}
+
+// ============ 按场景进入/离开好友空间（餐厅 global_scene_id=3） ============
+message EnterSceneRequest {
+    int64 host_gid = 1;
+    int32 global_scene_id = 2;
+    int32 reason = 3;
+    int32 host_type = 5;
+}
+
+message EnterSceneReply {
+    int32 global_scene_id = 1;
+    bytes host_general_data = 2;
+    bytes host_special_data = 3;
+}
+
+message LeaveSceneRequest {
+    int64 host_gid = 1;
+    int32 global_scene_id = 2;
+    int32 host_type = 3;
+}
+
+message LeaveSceneReply {
     // 空消息
 }
