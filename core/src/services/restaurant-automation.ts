@@ -8,6 +8,7 @@
 export {};
 
 const { normalizeRestaurantCheckMinutes, normalizeRestaurantNumber, RESTAURANT_DEFAULTS } = require('../config/restaurant-automation');
+const { currentRound } = require('./restaurant/round');
 const INITIAL_DELAY_MS = 30_000;
 let revision = 0;
 let queued = false;
@@ -80,6 +81,16 @@ function errorSignature(cause: any): string {
     const text = String(cause?.message || cause || '执行失败');
     const code = text.match(/code=(\d+)/);
     return code ? `code=${code[1]}` : text.slice(0, 80);
+}
+
+/** 网关明确表示请求尚未发出时，整轮让路，不把连接压力计为业务失败。 */
+function stopOnGatewayYield(cause: any): boolean {
+    if (cause?.code === 'RESTAURANT_STOP' && currentRound()?.reason) return true;
+    const { isGatewayYieldError } = require('../utils/low-priority-gate');
+    if (!isGatewayYieldError(cause)) return false;
+    const round = currentRound();
+    if (round && !round.reason) round.reason = '网关繁忙，餐厅自动化已让路';
+    return true;
 }
 
 /** 领取每日任务 / 成长任务 / 活跃度每日礼包（官方 TaskService.TaskInfo 的 actives 也在此列）。 */
@@ -497,7 +508,7 @@ async function runRestaurantClaimPass(): Promise<any> {
         const details: string[] = [];
         let claimed = 0;
         const execute = async (label: string, event: string, enabled: boolean, fn: () => Promise<{ detail: string, count: number }>) => {
-            if (!enabled || !unchanged()) return;
+            if (!enabled || !unchanged() || currentRound()?.reason) return;
             try {
                 const result = await require('./ranch/context').runWithSendContext({
                     check: () => unchanged() ? null : Error('餐厅领取设置已变更'),
@@ -508,6 +519,7 @@ async function runRestaurantClaimPass(): Promise<any> {
                     details.push(result.detail);
                 }
             } catch (cause: any) {
+                if (stopOnGatewayYield(cause)) return;
                 logErrorOnce(`claim:${errorSignature(cause)}`, event, `餐厅自动领取「${label}」失败：${cause?.message || cause}`);
             }
         };
@@ -647,6 +659,7 @@ async function runRestaurantAutomationInner(automation?: any, options: { manual?
                 }
             } catch (cause: any) {
                 if (cause?.code === 'RESTAURANT_FRIEND_LEAVE_UNCONFIRMED') halted = true;
+                if (stopOnGatewayYield(cause)) return;
                 failedSteps += 1;
                 const detail = String(cause?.message || cause || '执行失败');
                 problems.push(label + '：' + detail);

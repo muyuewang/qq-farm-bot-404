@@ -707,36 +707,49 @@ async function operate(action: string, input: any = {}): Promise<any> {
             } catch (err) {
                 lastError = err;
             }
+            let remainingClaimable: any[] = before;
             if (claimed <= 0) {
-                const timesByTier = new Map<number, number>();
-                for (const tier of before) timesByTier.set(tier.tierId, (timesByTier.get(tier.tierId) || 0) + 1);
-                const calls: number[] = [];
-                for (const [tierId, times] of timesByTier) {
-                    for (let i = 0; i < times; i += 1) calls.push(tierId);
+                // 整组领取回包没有可确认奖励时，先回读活动状态。若服务端已清掉可领标记，
+                // 不再对旧快照中的档位逐个重试，避免过期/锁定档位空领并耗尽本轮动作额度。
+                try {
+                    const fresh = model.mapBattlePassActivity(await rpc('activityList', { game_scene_id: 3 }));
+                    remainingClaimable = fresh && fresh.activityId === battlePass.activityId
+                        ? (fresh.tiers || []).filter((tier: any) => tier.canClaim)
+                        : [];
+                } catch (err) {
+                    lastError = err;
+                    remainingClaimable = [];
                 }
-                for (const tierId of calls) {
-                    try {
-                        const reply = await rpc('activityOperate', {
-                            activity_id: battlePass.activityId,
-                            operate_type: 76,
-                            growth_fund_claim: { tier_id: tierId },
-                        }, true);
-                        const confirmed = countClaimed(reply);
-                        if (confirmed) claimed += Math.max(1, confirmed);
-                    } catch (err) {
-                        lastError = err;
+                if (remainingClaimable.length) {
+                    const timesByTier = new Map<number, number>();
+                    for (const tier of remainingClaimable) timesByTier.set(tier.tierId, (timesByTier.get(tier.tierId) || 0) + 1);
+                    const calls: number[] = [];
+                    for (const [tierId, times] of timesByTier) {
+                        for (let i = 0; i < times; i += 1) calls.push(tierId);
+                    }
+                    for (const tierId of calls) {
+                        try {
+                            const reply = await rpc('activityOperate', {
+                                activity_id: battlePass.activityId,
+                                operate_type: 76,
+                                growth_fund_claim: { tier_id: tierId },
+                            }, true);
+                            const confirmed = countClaimed(reply);
+                            if (confirmed) claimed += Math.max(1, confirmed);
+                        } catch (err) {
+                            lastError = err;
+                        }
                     }
                 }
             }
-            if (!claimed && lastError) throw lastError;
             // 判为可领却一档都没领到时，下一轮同样的档位仍会被判可领、再空领一遍；记下服务端原始标记以便核对可领判定。
-            if (!claimed) {
+            if (!claimed && remainingClaimable.length) {
                 const groupUnlocked = new Map((battlePass.groups || []).map((g: any) => [g.groupId, g.unlocked]));
-                logWarn('餐厅', `爆单计划 ${before.length} 档判为可领但领取回包没有奖励`, {
+                logWarn('餐厅', `爆单计划 ${remainingClaimable.length} 档判为可领但领取回包没有奖励`, {
                     module: 'restaurant',
                     event: 'restaurant_battle_pass_empty_claim',
                     fundUnlocked: battlePass.unlocked,
-                    tiers: before.map((t: any) => ({
+                    tiers: remainingClaimable.map((t: any) => ({
                         tierId: t.tierId,
                         groupId: t.groupId,
                         state: t.state,
@@ -748,6 +761,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
                     })),
                 });
             }
+            if (!claimed && lastError) throw lastError;
             rewards = mergeRewards(rewards);
             notice = claimed
                 ? `已领取爆单计划奖励 ${claimed} 档${rewards.length ? `，获得 ${rewards.map((r: any) => `${r.name} ×${r.amount}`).join('、')}` : ''}`
