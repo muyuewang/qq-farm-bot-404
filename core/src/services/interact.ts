@@ -1,4 +1,4 @@
-export {};
+import { unpackInteractRecords } from './interact-records';
 const { getFruitName, getPlantByFruitId, getPlantById, getPlantName } = require('../config/gameConfig');
 const { sendMsgAsync, GatewayError } = require('../utils/network');
 const { types } = require('../utils/proto');
@@ -135,7 +135,7 @@ function normalizeInteractRecord(record: any, index: number): any {
 
 async function fetchInteractRecords(priority: 'low' | 'normal'): Promise<any[]> {
     const reply: any = await fetchInteractReply(priority);
-    const records: any[] = Array.isArray(reply && reply.records) ? reply.records : [];
+    const records: any[] = unpackInteractRecords(reply);
     return records
         .map((record: any, index: number) => normalizeInteractRecord(record, index))
         .sort((a: any, b: any) => (b.serverTimeSec - a.serverTimeSec) || (b.visitorGid - a.visitorGid) || (b.actionType - a.actionType));
