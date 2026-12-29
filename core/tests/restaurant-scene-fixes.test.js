@@ -567,3 +567,58 @@ test('core/src/services/restaurant/auto-social.ts EnterScene 明确返回未知�
     assert.equal(res2.ok, false);
     assert.deepEqual(timeoutLeft, ['1002'], '无错误码超时场景入场状态不明，仍须保守补发 LeaveScene');
 });
+
+test('core/src/services/restaurant/actions.ts 手动派遣偷师先进入好友餐厅，结束后务必离场', async (t) => {
+    const seq = [];
+    const { operate } = mockRestaurantActions(t, async (method, input) => {
+        seq.push([method, input]);
+        if (method === 'dispatchStudy') {
+            return {
+                dispatch_id: '91',
+                preview: { plan_study_sec: 1800, max_tuition: { id: 1034, count: 1500 } },
+            };
+        }
+        return {};
+    });
+    await operate('dispatchStudy', { gid: '1035529339', recipeId: 1903014 });
+    assert.deepEqual(seq, [
+        ['enterFriend', { host_gid: '1035529339', global_scene_id: 3, reason: 2 }],
+        ['dispatchStudy', { host_gid: '1035529339', dish_id: 1903014 }],
+        ['leaveFriend', { host_gid: '1035529339', global_scene_id: 3 }],
+    ]);
+});
+
+test('core/src/services/restaurant/auto-social.ts 自身 recipes 全已掌握时仍可偷师其他菜系未收录菜谱', async (t) => {
+    const dispatched = [];
+    const run = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 29 },
+        friends: [{ gid: '1001', name: '阿伟' }],
+        // 自身 recipeAll 里只有已掌握菜谱，不包含外菜系未学过的 1903014
+        recipes: [{ recipeId: 1905007, notMastered: false, mastered: true, levelLocked: false }],
+        studyDispatches: [],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, studyRpc((method, input) => {
+        if (method === 'studyCandidates') {
+            return {
+                candidates: [
+                    // 已掌握的不应被选中
+                    { dish_id: 1905007, total_proficiency: 3, proficiency_cap: 4, preview: { plan_study_sec: 1200, expected_proficiency: 1, max_tuition: { id: 1034, count: 300 } } },
+                    // 未收录的外菜系新菜应被选中
+                    { dish_id: 1903014, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1800, expected_proficiency: 5, max_tuition: { id: 1034, count: 1500 } } },
+                ],
+            };
+        }
+        if (method === 'dispatchStudy') {
+            dispatched.push(input);
+            return { dispatch_id: '92', preview: { max_tuition: { id: 1034, count: 1500 } } };
+        }
+        return {};
+    }));
+    await run.automation.runRestaurantAutomation({
+        ...ONLY_STUDY,
+        restaurant_friend_gids: ['1001'],
+        restaurant_study_limit: 2000,
+    });
+    assert.deepEqual(dispatched, [{ host_gid: '1001', dish_id: 1903014 }]);
+});

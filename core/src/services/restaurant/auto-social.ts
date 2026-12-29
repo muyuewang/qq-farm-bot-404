@@ -187,9 +187,14 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
     if (active.length > 0) return skipped('已有偷师进行中，等待结束');
     const lastHost = snapshot.studyDispatches.slice()
         .sort((a: any, b: any) => Number(b.startMs || 0) - Number(a.startMs || 0))[0]?.hostGid;
-    const eligible = new Set(snapshot.recipes.filter((r: any) => r.notMastered && !r.mastered && !r.levelLocked &&
-        !active.some((d: any) => d.recipeId === r.recipeId)).map((r: any) => Number(r.recipeId)));
-    if (!eligible.size) return skipped('暂无未掌握且可学习的菜品');
+    // 未学过的其他菜系菜谱不会出现在自己的 recipeAll 列表里，不能因为 recipes 里没有 notMastered 就跳过偷师。
+    const recipeById = new Map<number, any>(snapshot.recipes.map((r: any) => [Number(r.recipeId), r]));
+    const isStudyable = (recipeId: number): boolean => {
+        if (active.some((d: any) => Number(d.recipeId) === recipeId)) return false;
+        const existing = recipeById.get(recipeId);
+        if (!existing) return true;
+        return existing.notMastered === true && !existing.mastered && !existing.levelLocked;
+    };
     const limit = positive(auto.restaurant_study_limit) ? auto.restaurant_study_limit : 0;
     const ids = hosts(snapshot, auto, 'study')
         .filter((gid: string) => !lastHost || gid !== validId(lastHost));
@@ -233,7 +238,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                 }
                 const choices = candidates.map((c: any) => ({
                     ...model.mapStudyCandidate(c), fee: tuition(c.preview?.max_tuition),
-                })).filter((c: any) => eligible.has(c.recipeId) && positive(c.level) && c.level <= Number(snapshot.info?.level) &&
+                })).filter((c: any) => isStudyable(c.recipeId) && positive(c.level) && c.level <= Number(snapshot.info?.level) &&
                     positive(c.proficiencyCap) && c.totalProficiency >= 0 && c.totalProficiency < c.proficiencyCap &&
                     positive(c.expectedProficiency) && positive(c.durationSec) && c.fee !== undefined &&
                     (c.fee === 0 || (c.fee <= limit && c.fee <= coins)));

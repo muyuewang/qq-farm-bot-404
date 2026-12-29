@@ -492,8 +492,19 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const recipeId = intValue(payload.recipeId ?? payload.recipe_id ?? payload.dishId ?? payload.dish_id, '菜谱', 1);
             const request: any = { host_gid: gid, dish_id: recipeId };
             const hostType = Number(payload.hostType ?? payload.host_type ?? 0);
-            if (Number.isSafeInteger(hostType) && hostType > 0) request.host_type = hostType;
-            const reply = await rpc('dispatchStudy', request, true);
+            const sceneHost: any = { host_gid: gid, global_scene_id: 3 };
+            if (Number.isSafeInteger(hostType) && hostType > 0) {
+                request.host_type = hostType;
+                sceneHost.host_type = hostType;
+            }
+            // 服务端要求必须身处对方餐厅场景内才能发起偷师，否则返回「不在对方餐厅内，需先进入好友餐厅」。
+            await rpc('enterFriend', { ...sceneHost, reason: 2 }, true);
+            let reply: any;
+            try {
+                reply = await rpc('dispatchStudy', request, true);
+            } finally {
+                try { await rpc('leaveFriend', sceneHost, true); } catch { /* 场景恢复失败不影响已确认的派遣结果 */ }
+            }
             const cost = reply.preview?.max_tuition ? model.mapItemChanges([reply.preview.max_tuition])[0] : null;
             if (cost) costs = [cost];
             const sec = model.num(reply.preview?.plan_study_sec);
