@@ -3,7 +3,7 @@ export {};
 const { rpc, inScene, error } = require('./transport');
 const { readSnapshot } = require('./state');
 const model = require('./model');
-const { log } = require('../../utils/utils');
+const { log, logWarn } = require('../../utils/utils');
 
 const LABELS: Record<string, string> = {
     create: '餐厅开张',
@@ -619,6 +619,25 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 }
             }
             if (!claimed && lastError) throw lastError;
+            // 判为可领却一档都没领到时，下一轮同样的档位仍会被判可领、再空领一遍；记下服务端原始标记以便核对可领判定。
+            if (!claimed) {
+                const groupUnlocked = new Map((battlePass.groups || []).map((g: any) => [g.groupId, g.unlocked]));
+                logWarn('餐厅', `爆单计划 ${before.length} 档判为可领但领取回包没有奖励`, {
+                    module: 'restaurant',
+                    event: 'restaurant_battle_pass_empty_claim',
+                    fundUnlocked: battlePass.unlocked,
+                    tiers: before.map((t: any) => ({
+                        tierId: t.tierId,
+                        groupId: t.groupId,
+                        state: t.state,
+                        claimable: t.serverClaimable,
+                        reached: t.serverReached,
+                        freeClaimed: t.freeClaimed,
+                        paidClaimed: t.paidClaimed,
+                        groupUnlocked: groupUnlocked.has(t.groupId) ? groupUnlocked.get(t.groupId) : null,
+                    })),
+                });
+            }
             rewards = mergeRewards(rewards);
             notice = claimed
                 ? `已领取爆单计划奖励 ${claimed} 档${rewards.length ? `，获得 ${rewards.map((r: any) => `${r.name} ×${r.amount}`).join('、')}` : ''}`
@@ -656,13 +675,14 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const explicitUid = payload.uid ?? payload.itemUid;
             if (explicitUid !== undefined && explicitUid !== null && /^\d{1,20}$/.test(String(explicitUid).trim())) {
                 useInput.item.uid = String(explicitUid).trim();
-            } else if (itemId === 80041 || itemId === 80042 || itemId === 80043) {
-                // 官方 ItemService.Use 对餐厅外卖道具需要携带背包条目 uid，否则报 1000020 请求参数错误。
-                const bagReply = await rpc('bag', { global_scene_id: 3 });
-                const stack = [...(bagReply?.physical_items || []), ...(bagReply?.virtual_items || [])]
-                    .find((x: any) => model.num(x.id ?? x.item_id) === itemId);
-                if (stack?.uid !== undefined && stack?.uid !== null && String(stack.uid).trim())
-                    useInput.item.uid = String(stack.uid).trim();
+            } else {
+                // 官方 ItemService.Use 需要携带背包条目 uid，否则报 1000020 请求参数错误
+                // （餐厅外卖道具与农场放置类道具的抓包都带 uid）；餐厅垃圾等放置道具同理。
+                // 背包读不到时仍按原样尝试使用，由服务端回包决定成败，不因补 uid 失败而拦截。
+                // 只有调用方没带 uid（页面手工使用）时才走到这里；自动化直接传快照里的 uid。
+                const bagReply = await rpc('bag', { global_scene_id: 3 }).catch(() => null);
+                const uid = bagReply ? model.mapBag(bagReply).allItems.find((x: any) => x.itemId === itemId)?.uid : '';
+                if (uid) useInput.item.uid = uid;
             }
             if (Object.keys(target).length) useInput.target = target;
             let reply: any = null;

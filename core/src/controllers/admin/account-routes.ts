@@ -277,6 +277,7 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                 isWarn: req.query.isWarn,
                 timeFrom: req.query.timeFrom || '',
                 timeTo: req.query.timeTo || '',
+                scene: req.query.scene || '',
             };
 
             for (const accId of accountIds) {
@@ -303,6 +304,7 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             isWarn: req.query.isWarn,
             timeFrom: req.query.timeFrom || '',
             timeTo: req.query.timeTo || '',
+            scene: req.query.scene || '',
         };
         const list = ctx.provider.getLogs(id, options);
         res.json({ ok: true, data: list });

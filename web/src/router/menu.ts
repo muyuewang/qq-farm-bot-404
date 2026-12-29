@@ -1,3 +1,4 @@
+import type { RestaurantPage } from '@/stores/restaurant'
 import type { GameScene } from '@/stores/scene'
 
 export type MenuGroup = 'farm' | 'asset' | 'data' | 'system'
@@ -12,18 +13,36 @@ export interface MenuItem {
   component: () => Promise<any>
   adminOnly?: boolean
   showInNav?: boolean
-  /** 该页面属于哪些浏览场景；不填表示两个场景都显示（概览、设置这类与场景无关的页面）。 */
-  scenes?: GameScene[]
+  /** 该页面属于哪些浏览场景；必须显式登记，新增场景时不会被隐式默认值意外带上或漏掉。 */
+  scenes: GameScene[]
   /** 侧栏分组；不填表示放在最上方的主入口区。 */
   group?: MenuGroup
+  /** 同一路径在指定场景改渲染另一页面；路由只加载当前场景用得到的页面代码。 */
+  sceneViews?: Partial<Record<GameScene, SceneView>>
 }
 
-export const MENU_GROUPS: Array<{ key: MenuGroup, label: string }> = [
-  { key: 'farm', label: '农事' },
+export interface SceneView {
+  component: () => Promise<any>
+  props?: Record<string, unknown>
+  /** 覆盖顶栏说明；不填沿用菜单项的 description。 */
+  description?: string
+}
+
+export const MENU_GROUPS: Array<{ key: MenuGroup, label: string, sceneLabels?: Partial<Record<GameScene, string>> }> = [
+  { key: 'farm', label: '农事', sceneLabels: { restaurant: '经营' } },
   { key: 'asset', label: '资产' },
   { key: 'data', label: '数据' },
   { key: 'system', label: '系统' },
 ]
+
+const loadRestaurantPage = () => import('@/views/Restaurant.vue')
+
+function restaurantView(page: RestaurantPage, description?: string): SceneView {
+  return { component: loadRestaurantPage, props: { page }, description }
+}
+
+/** 概览、设置等与场景无关的页面，以及餐厅按分区复用的同名入口。 */
+export const ALL_SCENES: GameScene[] = ['farm', 'ranch', 'restaurant']
 
 /**
  * 农场和牧场是同一个账号下的两个游戏场景，背包、商店、图鉴、好友在两边各有一套协议。
@@ -35,9 +54,11 @@ export const menuRoutes: MenuItem[] = [
     path: '',
     name: 'dashboard',
     label: '概览',
+    scenes: ALL_SCENES,
     description: '账号运行状态、资产与实时日志',
     icon: 'i-carbon-chart-pie',
     component: () => import('@/views/Dashboard.vue'),
+    sceneViews: { restaurant: restaurantView('overview', '餐厅经营状态、货币与日志') },
   },
   {
     path: 'personal',
@@ -45,8 +66,10 @@ export const menuRoutes: MenuItem[] = [
     label: '个人',
     description: '地块、背包与任务',
     icon: 'i-carbon-user',
+    scenes: ALL_SCENES,
     component: () => import('@/views/Personal.vue'),
     group: 'farm',
+    sceneViews: { restaurant: restaurantView('personal', '餐厅经营、装修、仓库、员工与任务') },
   },
   {
     path: 'friends',
@@ -54,8 +77,10 @@ export const menuRoutes: MenuItem[] = [
     label: '好友',
     description: '好友农场、互动记录与黑名单',
     icon: 'i-carbon-user-multiple',
+    scenes: ALL_SCENES,
     component: () => import('@/views/Friends.vue'),
     group: 'farm',
+    sceneViews: { restaurant: restaurantView('friends', '好友餐厅、垃圾清理与偷师') },
   },
   {
     path: 'pet',
@@ -73,8 +98,10 @@ export const menuRoutes: MenuItem[] = [
     label: '活动',
     description: '限时活动、进度与奖励',
     icon: 'i-carbon-gift',
+    scenes: ALL_SCENES,
     component: () => import('@/views/Activity.vue'),
     group: 'farm',
+    sceneViews: { restaurant: restaurantView('activity', '开业大吉与爆单计划') },
   },
   {
     path: 'shop',
@@ -82,8 +109,10 @@ export const menuRoutes: MenuItem[] = [
     label: '商城',
     description: '种子、道具与装扮',
     icon: 'i-carbon-shopping-cart',
+    scenes: ALL_SCENES,
     component: () => import('@/views/Shop.vue'),
     group: 'asset',
+    sceneViews: { restaurant: restaurantView('mall', '餐厅商城与限购') },
   },
   {
     path: 'illustrated',
@@ -91,8 +120,10 @@ export const menuRoutes: MenuItem[] = [
     label: '图鉴',
     description: '收录进度与藏品',
     icon: 'i-carbon-book',
+    scenes: ALL_SCENES,
     component: () => import('@/views/Illustrated.vue'),
     group: 'asset',
+    sceneViews: { restaurant: restaurantView('recipes', '菜谱收录、菜品槽位、研发与偷师') },
   },
   {
     path: 'analytics',
@@ -108,6 +139,7 @@ export const menuRoutes: MenuItem[] = [
     path: 'currency-ledger',
     name: 'currencyLedger',
     label: '流水',
+    scenes: ['farm', 'ranch'],
     description: '货币收支与产出记录',
     icon: 'i-carbon-receipt',
     component: () => import('@/views/CurrencyLedger.vue'),
@@ -119,16 +151,13 @@ export const menuRoutes: MenuItem[] = [
     label: '设置',
     description: '账号、自动化与系统配置',
     icon: 'i-carbon-settings',
+    // 账号设置（含餐厅自动化卡片）与系统配置三个场景都要能进。
+    scenes: ALL_SCENES,
     component: () => import('@/views/Settings.vue'),
     group: 'system',
   },
-  {
-    path: 'restaurant',
-    name: 'restaurant',
-    label: '餐厅',
-    scenes: ['restaurant'],
-    description: '餐厅经营、菜谱、仓库、员工与好友',
-    icon: 'i-carbon-restaurant',
-    component: () => import('@/views/Restaurant.vue'),
-  },
 ]
+
+export function getSceneMenuItems(scene: GameScene) {
+  return menuRoutes.filter(item => item.scenes.includes(scene))
+}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RestaurantPage, RestaurantSection } from '@/stores/restaurant'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import api, { getApiErrorMessage } from '@/api'
@@ -6,29 +7,43 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
 import RestaurantTaskPanel from '@/components/RestaurantTaskPanel.vue'
-import RestaurantStrategyPanel from '@/components/settings/RestaurantStrategyPanel.vue'
+import { useDiamondBalance } from '@/composables/useDiamondBalance'
+import { useSceneLogs } from '@/composables/useSceneLogs'
 import catalogData from '@/data/restaurantCatalog.json'
 import { getPlatformLabel, useAccountStore } from '@/stores/account'
-import { useRestaurantStore, type RestaurantSection } from '@/stores/restaurant'
+import { useRestaurantStore } from '@/stores/restaurant'
+import { useSceneStore } from '@/stores/scene'
 import { useStatusStore } from '@/stores/status'
 import { useToastStore } from '@/stores/toast'
+import { resolveRestaurantCurrencyCounts } from '@/utils/restaurant-currency'
+import { formatRuntimeLogClock, runtimeLogRowClass } from '@/utils/runtime-log'
 
-interface SectionTab { key: RestaurantSection, label: string, icon: string, path: string }
+const props = defineProps<{ page: RestaurantPage }>()
+
+interface SectionTab { key: RestaurantSection, label: string, icon: string }
 
 const TABS: SectionTab[] = [
-  { key: 'overview', label: '概览', icon: 'i-carbon-dashboard', path: '/restaurant' },
-  { key: 'personal', label: '个人', icon: 'i-carbon-sprout', path: '/restaurant/personal' },
-  { key: 'decor', label: '装修', icon: 'i-carbon-home', path: '/restaurant/decor' },
-  { key: 'recipes', label: '菜谱', icon: 'i-carbon-book', path: '/restaurant/recipes' },
-  { key: 'warehouse', label: '仓库', icon: 'i-carbon-cube', path: '/restaurant/warehouse' },
-  { key: 'mall', label: '商城', icon: 'i-carbon-shopping-cart', path: '/restaurant/mall' },
-  { key: 'work', label: '工作', icon: 'i-carbon-user-multiple', path: '/restaurant/work' },
-  { key: 'friends', label: '好友', icon: 'i-carbon-user-avatar', path: '/restaurant/friends' },
-  { key: 'myTasks', label: '我的任务', icon: 'i-carbon-task', path: '/restaurant/myTasks' },
-  { key: 'opening', label: '开业大吉', icon: 'i-carbon-gift', path: '/restaurant/opening' },
-  { key: 'battlePass', label: '爆单计划', icon: 'i-carbon-growth', path: '/restaurant/battlepass' },
-  { key: 'settings', label: '策略设置', icon: 'i-carbon-settings-adjust', path: '/restaurant/settings' },
+  { key: 'overview', label: '概览', icon: 'i-carbon-dashboard' },
+  { key: 'personal', label: '个人', icon: 'i-carbon-sprout' },
+  { key: 'decor', label: '装修', icon: 'i-carbon-home' },
+  { key: 'recipes', label: '菜谱', icon: 'i-carbon-book' },
+  { key: 'warehouse', label: '仓库', icon: 'i-carbon-cube' },
+  { key: 'mall', label: '商城', icon: 'i-carbon-shopping-cart' },
+  { key: 'work', label: '工作', icon: 'i-carbon-user-multiple' },
+  { key: 'friends', label: '好友', icon: 'i-carbon-user-avatar' },
+  { key: 'myTasks', label: '我的任务', icon: 'i-carbon-task' },
+  { key: 'opening', label: '开业大吉', icon: 'i-carbon-gift' },
+  { key: 'battlePass', label: '爆单计划', icon: 'i-carbon-growth' },
 ]
+// 侧栏入口（page）到页内分区的归属；第一个是进入该页时的默认分区。
+const PAGE_SECTIONS: Record<RestaurantPage, RestaurantSection[]> = {
+  overview: ['overview'],
+  personal: ['personal', 'decor', 'warehouse', 'work', 'myTasks'],
+  friends: ['friends'],
+  activity: ['opening', 'battlePass'],
+  mall: ['mall'],
+  recipes: ['recipes'],
+}
 
 const CATALOG: any = catalogData
 const CUISINES = Object.entries(CATALOG.cuisines || {}).map(([id, name]) => ({ id: Number(id), name: String(name) }))
@@ -50,11 +65,13 @@ const { state, loading, busy, error, notice, visit, layoutPreview } = storeToRef
 const accountStore = useAccountStore()
 const { currentAccountId, currentAccount } = storeToRefs(accountStore)
 const statusStore = useStatusStore()
-const { status, currentStatusReady } = storeToRefs(statusStore)
+const sceneStore = useSceneStore()
+const { status, currentStatusReady, realtimeConnected } = storeToRefs(statusStore)
 const failedAvatar = ref('')
 
-const section = ref<RestaurantSection>('overview')
-const sectionOptions = TABS.map(tab => ({ value: tab.key, label: tab.label, icon: tab.icon }))
+const subTabs = computed(() => TABS.filter(tab => PAGE_SECTIONS[props.page].includes(tab.key)))
+const section = ref<RestaurantSection>(PAGE_SECTIONS[props.page][0]!)
+const sectionOptions = computed(() => subTabs.value.map(tab => ({ value: tab.key, label: tab.label, icon: tab.icon })))
 const sectionModel = computed<string | number>({
   get: () => section.value,
   set: value => selectSection(String(value)),
@@ -106,16 +123,20 @@ const CURRENCY_DEFS = [
   { id: 1004, name: '钻石', icon: '/restaurant-assets/items/1004.png', emoji: '💎', duration: false },
   { id: 1035, name: '时钟', icon: '/restaurant-assets/items/1035.png', emoji: '⏱️', duration: true },
 ]
-const assetTiles = computed(() => CURRENCY_DEFS.map((item) => {
-  const bagItems = state.value?.bag?.allItems || state.value?.bag?.virtualItems || state.value?.bag?.items || []
-  const found = bagItems.find((entry: any) => Number(entry.itemId ?? entry.id) === item.id)
-  const count = Number(found?.count || 0)
-  return {
-    ...item,
-    count,
-    display: item.duration ? formatDurationSec(count) : fmt(count),
-  }
-}))
+const { diamond, refresh: refreshDiamond } = useDiamondBalance()
+const assetTiles = computed(() => resolveRestaurantCurrencyCounts(CURRENCY_DEFS, state.value?.bagError ? null : state.value?.bag ?? null, diamond.value).map(item => ({
+  ...item,
+  display: item.count === null ? '—' : item.duration ? formatDurationSec(item.count) : fmt(item.count),
+})))
+const RESTAURANT_LOG_LIMIT = 30
+const { entries: restaurantLogs, loading: logsLoading, refresh: loadRestaurantLogs, bindContainer: bindLogContainer, onScroll: onLogScroll } = useSceneLogs('restaurant', RESTAURANT_LOG_LIMIT, { enabled: props.page === 'overview' })
+// 快照刷新时顺带刷新钻石（接口自带 30s 节流），余额与页面数据同步变化。
+// 新日志平时靠实时推送合并；推送断开时随快照补拉一次，避免面板停在旧记录上（仅概览页有日志面板）。
+watch(() => state.value?.fetchedAt, () => {
+  void refreshDiamond()
+  if (!realtimeConnected.value && section.value === 'overview')
+    void loadRestaurantLogs()
+})
 const mallBalances = computed(() => assetTiles.value.filter(item => item.id !== 1035))
 const opening = computed(() => state.value?.opening || null)
 const battlePass = computed(() => state.value?.battlePass || null)
@@ -291,7 +312,8 @@ const overviewStats = computed(() => [
 const overviewTodo = computed(() => [
   { label: '待补货', value: lowStockSlots.value.length, icon: 'i-carbon-inventory-management text-amber-500' },
   { label: '待领任务', value: claimableTasks.value, icon: 'i-carbon-task text-primary' },
-  { label: '偷师进行中', value: activeDispatches.value.length, icon: 'i-carbon-education text-sky-500' },
+  // 偷师只是状态，不需要处理：服务端一次只允许一处，有偷师时显示 1 但保持置灰。
+  { label: '偷师进行中', value: activeDispatches.value.length, icon: 'i-carbon-education text-sky-500', muted: true },
   { label: '可清理垃圾', value: state.value?.social?.trashes?.length || 0, icon: 'i-carbon-clean text-violet-400' },
 ])
 const mallTabs = computed<any[]>(() => state.value?.mall?.tabs || [])
@@ -307,8 +329,6 @@ const slotGroups = computed(() => {
   ].filter(group => group.slots.length)
 })
 const activeDispatches = computed(() => (state.value?.studyDispatches || []).filter((d: any) => d.status === 1))
-const tasksGrowth = computed(() => (state.value?.tasks || []).filter((t: any) => t.groupName === '成长任务').sort((a: any, b: any) => a.taskId - b.taskId))
-const tasksDaily = computed(() => (state.value?.tasks || []).filter((t: any) => t.groupName === '每日任务').sort((a: any, b: any) => a.taskId - b.taskId))
 const decorCatalogItems = computed(() => (state.value?.build?.items || []).filter((item: any) => decorTab.value === 'skin' ? !!item.isSkin : !item.isSkin))
 const buildItems = computed(() => decorCatalogItems.value.filter((item: any) => buildCategory.value === '全部' || item.category === buildCategory.value))
 const decorPercent = computed(() => {
@@ -459,12 +479,14 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (ticker)
     clearInterval(ticker)
-  restaurant.reset(String(currentAccountId.value || ''))
+  // 侧栏在餐厅各页间切换时保留快照，新页加载期间不必退回空白；离开餐厅场景才清空。
+  if (sceneStore.scene !== 'restaurant')
+    restaurant.reset(String(currentAccountId.value || ''))
 })
 
 function selectSection(key: string) {
   const next = key as RestaurantSection
-  if (next === section.value || busy.value || !TABS.some(item => item.key === next))
+  if (next === section.value || busy.value || !subTabs.value.some(item => item.key === next))
     return
   section.value = next
 }
@@ -646,11 +668,6 @@ function research(recipe: any) {
   if (!recipe?.canResearch)
     return
   void act('research', { recipeId: recipe.recipeId })
-}
-function claimTask(task: any) {
-  if (!task?.canClaim)
-    return
-  void act('claimTask', { taskId: task.taskId })
 }
 function claimOpeningTask(task: any) {
   if (!task?.canClaim)
@@ -875,7 +892,7 @@ function markImageFailed(key: string) {
 
 <template>
   <div class="page-stack restaurant-page">
-    <SegmentedTabs v-model="sectionModel" :options="sectionOptions" aria-label="餐厅分区" />
+    <SegmentedTabs v-if="subTabs.length > 1" v-model="sectionModel" :options="sectionOptions" aria-label="餐厅分区" />
 
     <EmptyState v-if="!currentAccountId" title="请先选择账号" description="在左侧选择账号后查看餐厅" icon="i-carbon-user-avatar" />
 
@@ -996,30 +1013,61 @@ function markImageFailed(key: string) {
             </div>
           </div>
 
-          <!-- 偷师进行中 -->
-          <section v-if="activeDispatches.length" class="rest-card study-banner">
-            <div v-for="d in activeDispatches" :key="d.dispatchId" class="study-banner__item">
-              <img class="dish-icon dish-icon--sm" :src="d.dish.icon" :alt="d.dish.name" @error="markImageFailed(`study-${d.recipeId}`)">
-              <div class="study-banner__body">
-                <b>在 {{ d.hostName }} 的餐厅偷师「{{ d.dish.name }}」</b>
-                <div class="rest-muted-text">剩余 {{ fmtRemaining(dispatchRemaining(d)) }} · 已获得熟练度 {{ d.gainedMastery }}/{{ d.targetMastery }}</div>
-                <div class="decor-progress__bar"><div :style="{ width: `${dispatchProgress(d)}%` }" /></div>
+          <div class="overview-ops">
+            <!-- 餐厅日志：与牧场概览同一套数据源与样式；宽屏时高度跟随右列 -->
+            <section class="rest-card overview-ops__log">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="rest-card__title">
+                  餐厅日志 <small>{{ restaurantLogs.length }} 条</small>
+                </h3>
+                <BaseButton variant="secondary" size="sm" :loading="logsLoading" :disabled="logsLoading" @click="loadRestaurantLogs">
+                  刷新
+                </BaseButton>
               </div>
-              <div class="study-banner__actions">
-                <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="recallStudy(d)">召回</BaseButton>
-                <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" @click="detailDish = d.dish">查看</BaseButton>
+              <div :ref="bindLogContainer" class="overview-ops__log-body ui-subtle-panel relative max-h-[360px] min-h-[120px] overflow-x-hidden overflow-y-auto rounded-lg p-1.5 text-sm sm:p-2" @scroll="onLogScroll">
+                <div v-if="!restaurantLogs.length" class="rest-empty">
+                  暂无餐厅日志
+                </div>
+                <div
+                  v-for="entry in restaurantLogs"
+                  :key="entry.log.id"
+                  class="grid grid-cols-1 mb-0.5 gap-x-2 gap-y-1 border rounded-md px-2.5 py-1.5 transition-colors sm:grid-cols-[auto_1fr] sm:gap-y-0"
+                  :class="runtimeLogRowClass(entry.log)"
+                >
+                  <span class="select-none whitespace-nowrap pt-0.5 text-xs text-gray-400 font-mono">{{ formatRuntimeLogClock(entry.log.time) }}</span>
+                  <div class="min-w-0 flex flex-wrap items-start gap-1">
+                    <span v-if="entry.badge" class="shrink-0 rounded px-1.5 py-0.5 text-xs font-bold" :class="entry.badge.class">
+                      {{ entry.badge.text }}
+                    </span>
+                    <span class="min-w-0 break-words leading-5" :class="entry.log.level === 'error' ? 'text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-300'">
+                      {{ entry.log.msg }}
+                    </span>
+                  </div>
+                </div>
               </div>
-            </div>
-          </section>
-
-          <div class="min-w-0 flex flex-col gap-6">
-            <div class="min-w-0 flex flex-col gap-6">
+            </section>
+            <div class="overview-ops__side">
+              <!-- 偷师进行中 -->
+              <section v-if="activeDispatches.length" class="rest-card study-banner">
+                <div v-for="d in activeDispatches" :key="d.dispatchId" class="study-banner__item">
+                  <img class="dish-icon dish-icon--sm" :src="d.dish.icon" :alt="d.dish.name" @error="markImageFailed(`study-${d.recipeId}`)">
+                  <div class="study-banner__body">
+                    <b>在 {{ d.hostName }} 的餐厅偷师「{{ d.dish.name }}」</b>
+                    <div class="rest-muted-text">剩余 {{ fmtRemaining(dispatchRemaining(d)) }} · 已获得熟练度 {{ d.gainedMastery }}/{{ d.targetMastery }}</div>
+                    <div class="decor-progress__bar"><div :style="{ width: `${dispatchProgress(d)}%` }" /></div>
+                  </div>
+                  <div class="study-banner__actions">
+                    <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="recallStudy(d)">召回</BaseButton>
+                    <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" @click="detailDish = d.dish">查看</BaseButton>
+                  </div>
+                </div>
+              </section>
               <section class="farm-card rounded-2xl p-5">
                 <h3 class="mb-3 flex items-center gap-2 text-lg font-display font-medium">
                   <span class="i-carbon-task" aria-hidden="true" /> <span>待处理</span>
                 </h3>
                 <div class="grid grid-cols-2 gap-2">
-                  <div v-for="item in overviewTodo" :key="item.label" class="rest-todo" :class="{ 'rest-todo--zero': !item.value }">
+                  <div v-for="item in overviewTodo" :key="item.label" class="rest-todo" :class="{ 'rest-todo--zero': item.muted || !item.value }">
                     <div class="rest-todo__head">
                       <span class="rest-todo__icon" :class="item.icon" />
                       <span class="rest-muted-text">{{ item.label }}</span>
@@ -1064,53 +1112,6 @@ function markImageFailed(key: string) {
               </section>
             </div>
           </div>
-
-          <!-- 餐厅任务 -->
-          <section class="rest-card">
-            <h3 class="rest-card__title">成长任务 <small>{{ tasksGrowth.length }} 项</small></h3>
-            <div v-if="state.taskError" class="rest-inline-error">任务读取失败：{{ state.taskError }}</div>
-            <div v-else-if="!tasksGrowth.length" class="rest-empty">暂无成长任务</div>
-            <div v-else class="task-list">
-              <div v-for="task in tasksGrowth" :key="task.taskId" class="task-row">
-                <div class="task-row__main">
-                  <b>{{ task.desc }}</b>
-                  <div class="task-row__progress">
-                    <div class="decor-progress__bar"><div :style="{ width: `${Math.min(100, task.target ? task.progress / task.target * 100 : 0)}%` }" /></div>
-                    <span>{{ task.progress }}/{{ task.target }}</span>
-                  </div>
-                </div>
-                <div class="task-row__rewards">
-                  <span v-for="r in task.rewards" :key="r.itemId" class="reward-chip">
-                    <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
-                    {{ r.name }}×{{ r.amount }}
-                  </span>
-                </div>
-                <BaseButton variant="primary" size="sm" v-if="task.canClaim" :loading="busy" @click="claimTask(task)">领取</BaseButton>
-                <span v-else-if="task.isClaimed" class="rest-tag rest-tag--muted">已领取</span>
-                <span v-else class="rest-tag rest-tag--muted">{{ task.completed ? '待领取' : '进行中' }}</span>
-              </div>
-            </div>
-            <template v-if="tasksDaily.length">
-              <h3 class="rest-card__title rest-card__title--sub">每日任务</h3>
-              <div class="task-list">
-                <div v-for="task in tasksDaily" :key="task.taskId" class="task-row">
-                  <div class="task-row__main">
-                    <b>{{ task.desc }}</b>
-                    <div class="task-row__progress">
-                      <div class="decor-progress__bar"><div :style="{ width: `${Math.min(100, task.target ? task.progress / task.target * 100 : 0)}%` }" /></div>
-                      <span>{{ task.progress }}/{{ task.target }}</span>
-                    </div>
-                  </div>
-                  <div class="task-row__rewards">
-                    <span v-for="r in task.rewards" :key="r.itemId" class="reward-chip">{{ r.name }}×{{ r.amount }}</span>
-                  </div>
-                  <BaseButton variant="primary" size="sm" v-if="task.canClaim" :loading="busy" @click="claimTask(task)">领取</BaseButton>
-                  <span v-else-if="task.isClaimed" class="rest-tag rest-tag--muted">已领取</span>
-                  <span v-else class="rest-tag rest-tag--muted">{{ task.completed ? '待领取' : '进行中' }}</span>
-                </div>
-              </div>
-            </template>
-          </section>
         </template>
 
         <!-- 开业大吉 -->
@@ -1350,8 +1351,8 @@ function markImageFailed(key: string) {
                 <div class="career-dish-grid">
                   <div v-for="d in career.soldDishes" :key="`sold-${d.id}`" class="career-dish">
                     <img :src="careerDishIcon(d.id)" :alt="careerDishName(d.id)" loading="lazy" @error="failedImages[`career-dish-${d.id}`] = true">
-                    <span class="career-dish__name">{{ careerDishName(d.id) }}</span>
-                    <b>{{ fmt(d.count) }}</b>
+                    <span class="career-dish__name" :title="careerDishName(d.id)">{{ careerDishName(d.id) }}</span>
+                    <b>售出 {{ fmt(d.count) }}</b>
                   </div>
                 </div>
               </div>
@@ -1823,11 +1824,6 @@ function markImageFailed(key: string) {
           <RestaurantTaskPanel @changed="reload" />
         </template>
 
-        <!-- 策略设置 -->
-        <template v-else-if="section === 'settings'">
-          <RestaurantStrategyPanel />
-        </template>
-
         <!-- 好友 -->
         <template v-else-if="section === 'friends'">
           <section class="rest-card friend-hero">
@@ -2047,7 +2043,6 @@ function markImageFailed(key: string) {
 .rest-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .rest-card__title { margin: 0; font-size: 16px; font-weight: 700; }
 .rest-card__title small { margin-left: 6px; color: var(--rest-muted); font-size: 12px; font-weight: 400; }
-.rest-card__title--sub { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--rest-line); }
 .rest-subtitle { margin: 4px 0 0; font-size: 14px; }
 .rest-actions, .slot-card__restock, .slot-card__replace, .candidate-card__hire { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rest-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid rgba(119, 82, 45, 0.08); }
@@ -2089,6 +2084,29 @@ function markImageFailed(key: string) {
 .task-row__progress { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--rest-muted); }
 .task-row__progress .decor-progress__bar { flex: 1 1 120px; }
 .task-row__rewards { display: flex; flex-wrap: wrap; gap: 6px; }
+.overview-ops {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.overview-ops__side { display: flex; min-width: 0; flex-direction: column; gap: 14px; }
+@media (min-width: 1024px) {
+  .overview-ops { grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); }
+  /* 日志不参与撑高：行高由右列三张卡片决定，日志在这个高度内滚动。 */
+  .overview-ops__log-body { max-height: none; flex: 1 1 0; }
+}
+.career-section { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.career-section__title { margin: 0; font-size: 13px; font-weight: 700; color: var(--rest-muted); }
+/* 热销菜品：小图 + 名称 + 售出数的紧凑卡片，按容器宽度自动多列。 */
+.career-dish-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.career-dish {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: auto auto; align-items: center;
+  column-gap: 8px; padding: 6px 8px; border: 1px solid var(--rest-line); border-radius: 10px; background: var(--rest-card);
+}
+.career-dish img { width: 40px; height: 40px; grid-row: 1 / 3; object-fit: contain; }
+.career-dish__name { overflow: hidden; font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
+.career-dish b { font-size: 12px; color: var(--rest-orange); }
 .reward-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; background: #fff; color: var(--rest-muted); font-size: 12px; }
 .reward-chip img { width: 18px; height: 18px; object-fit: contain; }
 

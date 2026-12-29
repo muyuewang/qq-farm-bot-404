@@ -6,7 +6,7 @@ import MysteryMerchantBanner from '@/components/shop/MysteryMerchantBanner.vue'
 import Sidebar from '@/components/Sidebar.vue'
 import TopAccountMenu from '@/components/TopAccountMenu.vue'
 import SceneSwitch from '@/components/ui/SceneSwitch.vue'
-import { menuRoutes } from '@/router/menu'
+import { getSceneMenuItems, menuRoutes } from '@/router/menu'
 import { useAppStore } from '@/stores/app'
 import { useSceneStore } from '@/stores/scene'
 
@@ -22,25 +22,27 @@ const currentMenuItem = computed(() => {
   return menuRoutes.find(item => item.path === path)
 })
 const pageTitle = computed(() => currentMenuItem.value?.label || '概览')
-const pageDescription = computed(() => currentMenuItem.value?.description || '')
+const pageDescription = computed(() => currentMenuItem.value?.sceneViews?.[scene.value]?.description
+  ?? currentMenuItem.value?.description ?? '')
 
-// 宠物和分析只有农场有，切到牧场场景后停在原路由会看到与场景对不上的页面，
-// 所以跟着菜单一起回到两个场景都有的个人页。
+// 宠物、分析等只属于部分场景，切场景后停在原路由会看到与场景对不上的页面：
+// 保留可用的当前路径，否则恢复该场景上次的页面，再回到共用概览。
 const availablePaths = computed(() => new Set(
-  menuRoutes
-    .filter(item => (scene.value === 'restaurant'
-      ? item.scenes?.includes('restaurant')
-      : (!item.scenes || item.scenes.includes(scene.value))))
-    .map(item => item.path ? `/${item.path}` : '/'),
+  getSceneMenuItems(scene.value).map(item => `/${item.path}`),
 ))
 
-watch([() => router.currentRoute.value.path, scene] as const, ([path]) => {
-  if (!availablePaths.value.has(path)) {
-    if (scene.value === 'restaurant')
-      router.replace('/restaurant')
-    else
-      router.replace('/personal')
+// 只在 watcher 内读写、不参与渲染，不需要响应式。
+const lastPathByScene: Record<string, string> = {}
+
+watch([() => router.currentRoute.value.path, scene] as const, ([path, currentScene]) => {
+  if (availablePaths.value.has(path)) {
+    lastPathByScene[currentScene] = path
+    return
   }
+  const remembered = lastPathByScene[currentScene]
+  const target = remembered && availablePaths.value.has(remembered) ? remembered : '/'
+  if (target !== path)
+    router.replace(target)
 }, { immediate: true })
 
 onUnmounted(() => {
@@ -100,7 +102,8 @@ onUnmounted(() => {
         <main class="app-content">
           <MysteryMerchantBanner v-if="scene !== 'restaurant'" class="mb-4" />
           <RouterView v-slot="{ Component, route }">
-            <component :is="Component" :key="route.path" />
+            <!-- 切场景后的重定向完成前不渲染与场景不符的页面，避免它先发一轮请求。 -->
+            <component :is="Component" v-if="availablePaths.has(route.path)" :key="route.path" />
           </RouterView>
         </main>
       </div>

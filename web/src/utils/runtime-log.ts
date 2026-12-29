@@ -184,3 +184,68 @@ export function compactRuntimeLogs(logs: RuntimeLogEntry[], windowMs = 2 * 60 * 
   }
   return result
 }
+
+/**
+ * 场景面板（牧场、餐厅）的日志判据：后台巡检写 module=<scene>，
+ * 任务/手工动作只带 event=<scene>_* 前缀（例如牧场 daily.ts 写的是 module: 'task'），只按 module 过滤会漏，因此两者取并集。
+ * 从末尾倒扫、凑够 limit 条即停；实时缓冲里场景日志很少、通常凑不满，
+ * 所以先按原始字段（与 normalizeRuntimeLog 推导 module/event 的规则一致）粗筛，不为每条农场日志做归一化。
+ */
+export function recentSceneLogs(raw: any[], scene: string, limit: number, accept?: (entry: any) => boolean): RuntimeLogEntry[] {
+  const picked: RuntimeLogEntry[] = []
+  const prefix = `${scene}_`
+  for (let i = (raw?.length || 0) - 1; i >= 0 && picked.length < limit; i--) {
+    const entry = raw[i]
+    const meta = entry?.meta && typeof entry.meta === 'object' ? entry.meta : {}
+    const moduleName = String(meta.module || LOG_TAG_MODULE[String(entry?.tag || '')] || '')
+    const event = String(meta.event || entry?.action || '')
+    if ((moduleName !== scene && !event.startsWith(prefix)) || (accept && !accept(entry)))
+      continue
+    // 页面读取餐厅的成功计时只用于排查，不占面板；与 core/src/runtime/scene-log-store.ts 一致。
+    if (event === 'restaurant_read' && meta.result === 'success')
+      continue
+    picked.push(normalizeRuntimeLog(entry))
+  }
+  return picked.reverse()
+}
+
+/**
+ * 合并服务端按场景留存的历史与实时推送（各自已由 recentSceneLogs 截过）：
+ * 同一条日志两边都有时按 id 去重，按时间升序取最近 limit 条。
+ */
+export function mergeSceneLogs(lists: RuntimeLogEntry[][], limit: number): RuntimeLogEntry[] {
+  const byId = new Map<string, RuntimeLogEntry>()
+  for (const list of lists) {
+    for (const entry of list)
+      byId.set(entry.id, entry)
+  }
+  return [...byId.values()].sort((a, b) => a.ts - b.ts).slice(-limit)
+}
+
+/** 自动化日志带 result 位，折成徽标；没有 result 的普通日志不显示徽标。 */
+export function runtimeLogBadge(log: RuntimeLogEntry): { text: string, class: string } | null {
+  const result = String(log.meta?.result || '')
+  if (result === 'ok')
+    return { text: '完成', class: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' }
+  if (result === 'skipped')
+    return { text: '跳过', class: 'bg-gray-100 text-gray-600 dark:bg-gray-700/60 dark:text-gray-300' }
+  if (result === 'error')
+    return { text: '失败', class: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' }
+  return null
+}
+
+export function runtimeLogRowClass(log: RuntimeLogEntry): string {
+  if (log.level === 'error')
+    return 'border-red-200 bg-red-50/70 dark:border-red-900/60 dark:bg-red-950/20'
+  if (log.level === 'warn')
+    return 'border-amber-200 bg-amber-50/60 dark:border-amber-900/60 dark:bg-amber-950/20'
+  return 'border-transparent hover:bg-white/55 dark:hover:bg-gray-800/45'
+}
+
+/** 「YYYY-MM-DD HH:mm:ss」只留时分秒；格式不符时原样返回。 */
+export function formatRuntimeLogClock(time: string): string {
+  if (!time)
+    return ''
+  const parts = time.split(' ')
+  return parts.length > 1 ? parts[1]! : time
+}

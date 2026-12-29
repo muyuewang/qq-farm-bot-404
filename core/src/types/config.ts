@@ -154,6 +154,7 @@ export interface AutomationConfig extends RanchAutomationConfig {
   restaurant_auto_buy_takeout_voucher_count: number;
   restaurant_auto_buy_takeout_diamond: boolean;
   restaurant_auto_buy_takeout_diamond_count: number;
+  restaurant_check_minutes: number;
   restaurant_auto_study: boolean;
   restaurant_auto_recall_study: boolean;
   restaurant_auto_research_recipe: boolean;

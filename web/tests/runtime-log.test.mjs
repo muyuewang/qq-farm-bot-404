@@ -4,7 +4,9 @@ import test from 'node:test'
 import {
   matchesRuntimeLog,
   matchesRuntimeSubmodule,
+  mergeSceneLogs,
   normalizeRuntimeLog,
+  recentSceneLogs,
   runtimeLogModule,
 } from '../src/utils/runtime-log.ts'
 
@@ -46,4 +48,42 @@ test('子模块筛选：农场下的好友/仓库/土地与牧场下的好友/�
 
   const ranchSteal = normalizeRuntimeLog({ ts: 1, meta: { event: 'ranch_steal' }, tag: '牧场', msg: '' })
   assert.equal(matchesRuntimeSubmodule(ranchSteal, 'ranch', 'friend'), true)
+})
+
+test('场景日志合并服务端历史与实时推送：去重、只取本场景、按时间升序保留最近 N 条', () => {
+  const entry = (ts, msg, meta) => ({ ts, time: '', tag: '系统', msg, accountId: '1', meta })
+  const history = [
+    entry(1, '巡检 1', { module: 'restaurant', event: 'restaurant_auto' }),
+    entry(2, '补货', { module: 'system', event: 'restaurant_restock' }),
+    entry(3, '巡检 3', { module: 'restaurant', event: 'restaurant_auto' }),
+  ]
+  // 实时推送里既有与历史重复的那条，也有农场日志和更新的餐厅日志。
+  const live = [
+    entry(3, '巡检 3', { module: 'restaurant', event: 'restaurant_auto' }),
+    entry(4, '农场循环', { module: 'farm' }),
+    entry(5, '巡检 5', { module: 'restaurant', event: 'restaurant_auto' }),
+  ]
+  const merge = (scene, limit) => mergeSceneLogs([recentSceneLogs(history, scene, limit), recentSceneLogs(live, scene, limit)], limit)
+  assert.deepEqual(merge('restaurant', 10).map(item => item.msg), ['巡检 1', '补货', '巡检 3', '巡检 5'])
+  assert.deepEqual(merge('restaurant', 2).map(item => item.msg), ['巡检 3', '巡检 5'])
+  assert.deepEqual(merge('ranch', 10), [])
+})
+
+test('场景日志倒扫：按 tag 推出的模块也算本场景，可按原始条目过滤账号', () => {
+  const raw = [
+    { ts: 1, tag: '牧场', msg: '牧场喂食', accountId: '1' },
+    { ts: 2, tag: '牧场', msg: '别的账号', accountId: '2' },
+    { ts: 3, tag: '农场', msg: '农场', accountId: '1' },
+  ]
+  assert.deepEqual(recentSceneLogs(raw, 'ranch', 10, entry => entry.accountId === '1').map(item => item.msg), ['牧场喂食'])
+  assert.deepEqual(recentSceneLogs(raw, 'ranch', 10).map(item => item.msg), ['牧场喂食', '别的账号'])
+})
+
+test('场景面板不显示页面读取餐厅的成功计时，失败的照常显示', () => {
+  const raw = [
+    { ts: 1, msg: '读取餐厅 success', accountId: '1', meta: { module: 'restaurant', event: 'restaurant_read', result: 'success' } },
+    { ts: 2, msg: '读取餐厅 queue_timeout', accountId: '1', meta: { module: 'restaurant', event: 'restaurant_read', result: 'queue_timeout' } },
+    { ts: 3, msg: '巡检', accountId: '1', meta: { module: 'restaurant', event: 'restaurant_auto' } },
+  ]
+  assert.deepEqual(recentSceneLogs(raw, 'restaurant', 10).map(item => item.msg), ['读取餐厅 queue_timeout', '巡检'])
 })

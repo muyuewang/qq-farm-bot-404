@@ -5,6 +5,7 @@ const { normalizeTravelSwitches } = require('./travel-activity-window');
 const { normalizeTravelDogPriority } = require('./travel-dog-priority');
 const { normalizeTravelFoodCount, normalizeTravelToyCount } = require('./travel-carry');
 const { normalizeQingMeiSwitches } = require('./qingmei-activity-window');
+const { RESTAURANT_CHECK_MINUTES_DEFAULT, normalizeRestaurantCheckMinutes } = require('./restaurant-automation');
 const {
     MYSTERY_SHOP_BUY_TYPES,
     MYSTERY_SHOP_SEED_TIERS,
@@ -134,6 +135,7 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_auto_buy_takeout_voucher_count: 1,
         restaurant_auto_buy_takeout_diamond: false,
         restaurant_auto_buy_takeout_diamond_count: 1,
+        restaurant_check_minutes: RESTAURANT_CHECK_MINUTES_DEFAULT,
         restaurant_auto_study: false,
         restaurant_auto_recall_study: false,
         restaurant_auto_research_recipe: false,
@@ -559,6 +561,8 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
                 || k === 'restaurant_auto_buy_takeout_voucher_count'
                 || k === 'restaurant_auto_buy_takeout_diamond_count') {
                 (cfg.automation as any)[k] = Math.max(1, Math.min(20, Math.floor(Number(v)) || 1));
+            } else if (k === 'restaurant_check_minutes') {
+                cfg.automation.restaurant_check_minutes = normalizeRestaurantCheckMinutes(v);
             } else {
                 (cfg.automation as any)[k] = !!v;
             }
