@@ -91,7 +91,7 @@ test('core/src/services/restaurant-automation.ts 自家垃圾在服务端不允�
     assert.deepEqual(allowed.operations, [['cleanTrash', { gid: '' }]]);
 });
 
-test('core/src/services/restaurant/actions.ts 爆单计划逐档都空领时记录服务端原始标记，便于核对可领判定', async (t) => {
+test('core/src/services/restaurant/model.ts 未解锁付费爆单轨道不误判可领，且可领档空领时保留诊断标记', async (t) => {
     const ids = ['transport', 'state', 'actions'].map(name => require.resolve(`../dist/services/restaurant/${name}`));
     const saved = ids.map(id => require.cache[id]);
     const utils = require('../dist/utils/utils');
@@ -104,32 +104,76 @@ test('core/src/services/restaurant/actions.ts 爆单计划逐档都空领时记�
             else delete require.cache[id];
         });
     });
-    const list = { activities: [{
+    let currentList = { activities: [{
         activity: { activity_id: 12, begin_time: 1, end_time: 2 },
         growth_fund: {
             unlocked: false,
             level: 8,
             groups: [{ group_id: 2, unlocked: false, tiers: [] }],
-            tiers: [{ tier_id: 3, group_id: 2, state: 2, reached: true, free_claimed: true, paid_claimed: false, claimable: false }],
+            tiers: [{ tier_id: 3, group_id: 2, state: 2, reached: true, free_claimed: false, paid_claimed: false, claimable: false }],
         },
     }] };
+    const operateCalls = [];
     const mock = (id, exports) => { require.cache[id] = { id, filename: id, loaded: true, exports }; };
     mock(ids[0], {
         inScene: async run => run(),
         error: (code, message) => Object.assign(new Error(message), { code }),
-        rpc: async (method) => (method === 'activityList' ? list : {}),
+        rpc: async (method) => {
+            if (method === 'activityList') return currentList;
+            operateCalls.push(method);
+            return {};
+        },
     });
     mock(ids[1], { readSnapshot: async view => ({ view }) });
     delete require.cache[ids[2]];
     const { operate } = require(ids[2]);
 
+    await assert.rejects(() => operate('claimBattlePassAll', {}), { code: 'RESTAURANT_NOTHING_TO_CLAIM' });
+    assert.deepEqual(operateCalls, [], '未解锁付费轨道不应发出无效领取请求');
+
+    // 当服务端明确标记 claimable=true 却返回空奖励时，仍记录诊断日志。
+    currentList = { activities: [{
+        activity: { activity_id: 12, begin_time: 1, end_time: 2 },
+        growth_fund: {
+            unlocked: false,
+            level: 8,
+            groups: [{ group_id: 1, unlocked: true, tiers: [] }],
+            tiers: [{ tier_id: 3, group_id: 1, state: 2, reached: true, free_claimed: false, paid_claimed: false, claimable: true }],
+        },
+    }] };
     const result = await operate('claimBattlePassAll', {});
     assert.equal(result.completed, 0);
     const empty = warnings.filter(w => w.meta.event === 'restaurant_battle_pass_empty_claim');
     assert.equal(empty.length, 1);
     assert.equal(empty[0].meta.module, 'restaurant');
     assert.equal(empty[0].meta.fundUnlocked, false);
-    assert.deepEqual(empty[0].meta.tiers, [{ tierId: 3, groupId: 2, state: 2, claimable: false, reached: true, freeClaimed: true, paidClaimed: false, groupUnlocked: false }]);
+    assert.deepEqual(empty[0].meta.tiers, [{ tierId: 3, groupId: 1, state: 2, claimable: true, reached: true, freeClaimed: false, paidClaimed: false, groupUnlocked: true }]);
+});
+
+test('core/src/services/restaurant/state.ts getState 透传交互 deadline 给 inScene，后台无 deadline 时不误标为交互查询', async (t) => {
+    const queries = [];
+    const transportId = require.resolve('../dist/services/restaurant/transport');
+    const stateId = require.resolve('../dist/services/restaurant/state');
+    const saved = [transportId, stateId].map(id => require.cache[id]);
+    t.after(() => [transportId, stateId].forEach((id, index) => {
+        if (saved[index]) require.cache[id] = saved[index];
+        else delete require.cache[id];
+    }));
+    require.cache[transportId] = {
+        id: transportId,
+        filename: transportId,
+        loaded: true,
+        exports: {
+            inScene: async (read, query) => { queries.push(query); return read(); },
+            rpc: async (method) => (method === 'get' ? { restaurant: { profile: { name: '泉畔食坊' } } } : {}),
+            error: (code, message) => Object.assign(new Error(message), { code }),
+        },
+    };
+    delete require.cache[stateId];
+    const state = require(stateId);
+    await state.getState('overview', 123456);
+    await state.getState('overview');
+    assert.deepEqual(queries, [{ deadline: 123456 }, undefined]);
 });
 
 /** 同时替换餐厅服务与网络层，记录自动化发出的 rpc 与操作。 */

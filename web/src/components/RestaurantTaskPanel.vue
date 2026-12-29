@@ -277,7 +277,7 @@ onBeforeUnmount(() => {
             :class="{ 'task-row--ready': isReady(task), 'task-row--done': task.isClaimed, 'task-row--locked': !task.isUnlocked }"
           >
             <span class="task-row__state-icon" :class="{ 'is-ready': isReady(task) }">
-              <span :class="task.isClaimed ? 'i-carbon-checkmark-filled' : isReady(task) ? 'i-carbon-gift' : task.isUnlocked ? 'i-carbon-progress' : 'i-carbon-locked'" />
+              <span :class="task.isClaimed ? 'i-carbon-checkmark-filled' : isReady(task) ? 'i-carbon-gift' : task.isUnlocked ? 'i-carbon-in-progress' : 'i-carbon-locked'" />
             </span>
             <div class="task-row__main">
               <div class="task-row__title-line">
@@ -338,7 +338,7 @@ onBeforeUnmount(() => {
             :class="{ 'task-row--ready': isReady(task), 'task-row--done': task.isClaimed, 'task-row--locked': !task.isUnlocked }"
           >
             <span class="task-row__state-icon" :class="{ 'is-ready': isReady(task) }">
-              <span :class="task.isClaimed ? 'i-carbon-checkmark-filled' : isReady(task) ? 'i-carbon-gift' : task.isUnlocked ? 'i-carbon-progress' : 'i-carbon-locked'" />
+              <span :class="task.isClaimed ? 'i-carbon-checkmark-filled' : isReady(task) ? 'i-carbon-gift' : task.isUnlocked ? 'i-carbon-in-progress' : 'i-carbon-locked'" />
             </span>
             <div class="task-row__main">
               <div class="task-row__title-line">

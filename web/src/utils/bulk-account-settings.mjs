@@ -23,7 +23,7 @@ const rootKeys = [
 
 const automationKeys = [
   // 购买授权和份数只允许逐账号设置。
-  'restaurant_auto_enabled', 'restaurant_check_minutes', 'restaurant_max_actions',
+  'restaurant_auto_enabled', 'restaurant_check_minutes', 'restaurant_interval_minutes', 'restaurant_max_actions',
   'restaurant_max_seconds', 'restaurant_restock_threshold', 'restaurant_restock_target',
   'restaurant_coin_reserve', 'restaurant_coin_limit', 'restaurant_coin_daily',
 
@@ -31,7 +31,7 @@ const automationKeys = [
   'restaurant_auto_mall_daily_welfare', 'restaurant_auto_mall_opening_share', 'restaurant_auto_use_items',
   'restaurant_auto_research_recipe', 'restaurant_auto_select_dish', 'restaurant_auto_restock',
   'restaurant_auto_study', 'restaurant_auto_recall_study', 'restaurant_auto_patrol',
-  'restaurant_auto_friend_clean', 'restaurant_auto_place_items', 'restaurant_auto_clean_social_items',
+  'restaurant_auto_mooch', 'restaurant_auto_friend_clean', 'restaurant_auto_place_items', 'restaurant_auto_clean_social_items',
   'restaurant_auto_clean_trash', 'restaurant_auto_hire', 'restaurant_auto_claim_reward',
   'farm', 'farm_push', 'farm_illustrated', 'sell',
   'land_upgrade', 'fertilizer_gift', 'open_companion_gift', 'fertilizer_buy_organic', 'fertilizer_buy_normal',

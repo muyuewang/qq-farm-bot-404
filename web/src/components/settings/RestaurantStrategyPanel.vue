@@ -16,10 +16,15 @@ import { useToastStore } from '@/stores/toast'
 
 /** 餐厅策略设置：按业务分组显示餐厅自动化开关、手动操作与自动化日志。由账号设置卡片统一保存。 */
 const model = defineModel<Record<string, any>>({ required: true })
-const { currentAccountId } = storeToRefs(useAccountStore())
+const { currentAccountId, currentAccount } = storeToRefs(useAccountStore())
 const toast = useToastStore()
-const connected = ref(true)
-const automation = computed(() => model.value)
+const connected = computed(() => !!currentAccount.value?.running)
+const automation = computed({
+  get: () => model.value,
+  set: (value) => {
+    model.value = value
+  },
+})
 const ready = computed(() => !!currentAccountId.value && !!model.value)
 const settingsLoading = ref(false)
 const error = ref('')
@@ -207,11 +212,13 @@ async function save() {
 
 async function runAutomation() {
   const accountId = currentAccountId.value
-  if (!ready.value || busy.value || !connected.value || !automation.value.restaurant_auto_enabled)
+  if (!ready.value || busy.value || !connected.value || !automation.value.restaurant_auto_enabled || validation.value)
     return
   running.value = true
   try {
-    const res = await api.post('/api/restaurant/run-automation', {}, {
+    const res = await api.post('/api/restaurant/run-automation', {
+      automation: { ...automation.value },
+    }, {
       headers: { 'x-account-id': accountId },
       timeout: 120000,
       skipErrorToast: true,
@@ -219,10 +226,18 @@ async function runAutomation() {
     const data = res.data?.data
     if (!res.data?.ok || !data || data.ok === false)
       throw new Error(data?.error || res.data?.error || `巡查有 ${data?.failed || 1} 项失败，请查看运行日志`)
-    if (data.skipped === 'not_created' || data.skipped === 'disabled')
-      toast.info(data.skipped === 'not_created' ? '餐厅尚未创建' : '后台尚未启用自动化')
-    else
+    if (data.skipped === 'not_created' || data.skipped === 'disabled' || data.skipped === 'busy' || data.skipped === 'locked') {
+      const messages: Record<string, string> = {
+        not_created: '餐厅尚未创建',
+        disabled: '后台尚未启用自动化',
+        busy: '餐厅自动化正在执行中，请稍候',
+        locked: '餐厅场景尚未解锁',
+      }
+      toast.info(messages[data.skipped] || '本轮已跳过')
+    }
+    else {
       toast.success(`巡查完成：成功 ${data.completed || 0} 项，无变化 ${data.quiet || 0} 项，失败 ${data.failed || 0} 项`)
+    }
   }
   catch (cause) {
     toast.error(getApiErrorMessage(cause, '餐厅自动化执行失败；如修改了策略请先保存'))
@@ -274,7 +289,7 @@ async function runAutomation() {
           立即执行沿用已保存的开关和预算，手动单项操作不计入预算。
         </p>
         <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
-          <BaseButton variant="secondary" size="sm" :loading="running" :disabled="busy || dirty || pendingSave || !connected || !automation.restaurant_auto_enabled" @click="runAutomation">
+          <BaseButton variant="secondary" size="sm" :loading="running" :disabled="busy || dirty || pendingSave || !connected || !automation.restaurant_auto_enabled || !!validation" @click="runAutomation">
             立即执行一轮自动化
           </BaseButton>
           <BaseButton variant="primary" size="sm" :loading="saving" :disabled="busy || !dirty || !!validation" @click="save">

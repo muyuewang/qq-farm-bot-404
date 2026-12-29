@@ -1252,21 +1252,33 @@ function mapBattlePassActivity(reply: any): any {
     if (!entry) return null;
     const head = entry.activity || {};
     const fund = entry.growth_fund || {};
-    const groups = (fund.groups || []).map((g: any) => ({
-        groupId: num(g.group_id),
-        unlocked: !!g.unlocked,
-        level: num(g.level),
-        hasClaimable: !!g.has_claimable_reward,
-        tiers: (g.tiers || []).map((t: any) => mapGrowthTier(t)).sort((a: any, b: any) => a.tierId - b.tierId),
-    }));
-    let rawTiers = Array.isArray(fund.tiers) && fund.tiers.length
-        ? fund.tiers
-        : groups.flatMap((g: any) => g.tiers.map((t: any) => ({ ...t, raw: true })));
-    if (!Array.isArray(fund.tiers) || !fund.tiers.length) {
-        rawTiers = (fund.groups || []).flatMap((g: any) => (g.tiers || []).map((t: any) => mapGrowthTier(t)));
-    }
-    const tiers = (Array.isArray(fund.tiers) && fund.tiers.length ? fund.tiers.map((t: any) => mapGrowthTier(t)) : rawTiers)
-        .sort((a: any, b: any) => a.groupId - b.groupId || a.tierId - b.tierId);
+    const fundUnlocked = !!fund.unlocked;
+    const groupUnlockedById = new Map<number, boolean>();
+    const groups = (fund.groups || []).map((g: any) => {
+        const groupId = num(g.group_id);
+        const unlocked = !!g.unlocked;
+        if (groupId > 0) groupUnlockedById.set(groupId, unlocked);
+        return {
+            groupId,
+            unlocked,
+            level: num(g.level),
+            hasClaimable: !!g.has_claimable_reward,
+            tiers: (g.tiers || [])
+                .map((t: any) => mapGrowthTier(t, { groupId, groupUnlocked: unlocked, fundUnlocked }))
+                .sort((a: any, b: any) => a.tierId - b.tierId),
+        };
+    });
+    const tiers = (Array.isArray(fund.tiers) && fund.tiers.length
+        ? fund.tiers.map((t: any) => {
+            const gid = num(t.group_id);
+            return mapGrowthTier(t, {
+                groupId: gid,
+                groupUnlocked: groupUnlockedById.has(gid) ? groupUnlockedById.get(gid) : undefined,
+                fundUnlocked,
+            });
+        })
+        : groups.flatMap((g: any) => g.tiers)
+    ).sort((a: any, b: any) => a.groupId - b.groupId || a.tierId - b.tierId);
     const claimableTierIds = Array.from(new Set(tiers.filter((t: any) => t.canClaim).map((t: any) => t.tierId)));
     const beginSec = num(head.begin_time);
     const endSec = num(head.end_time);
@@ -1278,7 +1290,7 @@ function mapBattlePassActivity(reply: any): any {
         endSec,
         beginMs: tsMs(beginSec),
         endMs: tsMs(endSec),
-        unlocked: !!fund.unlocked,
+        unlocked: fundUnlocked,
         level: num(fund.level),
         score: num(fund.score),
         passType: num(fund.pass_type),
@@ -1294,14 +1306,18 @@ function mapBattlePassActivity(reply: any): any {
     };
 }
 
-function mapGrowthTier(t: any): any {
-    const groupId = num(t.group_id);
+function mapGrowthTier(t: any, context?: { groupId?: number; groupUnlocked?: boolean; fundUnlocked?: boolean }): any {
+    const groupId = num(t.group_id) || num(context?.groupId);
     const reached = !!t.reached || num(t.state) === 2 && !t.free_claimed && !t.paid_claimed;
     const freeClaimed = !!t.free_claimed;
     const paidClaimed = !!t.paid_claimed;
     const freeRewards = mapItemChanges(t.free_reward || []);
     const paidRewards = mapItemChanges(t.reward || []);
-    const canClaim = !!t.claimable || (num(t.state) === 2 && reached);
+    // 付费进阶轨道未解锁（groupUnlocked === false）或免费档已领且付费未解锁时，
+    // 服务端会返回 state=2、reached=true、claimable=false；不得误判为可领，避免反复空领。
+    const groupLocked = context?.groupUnlocked === false;
+    const claimedAllAvailable = freeClaimed && (paidClaimed || context?.fundUnlocked === false);
+    const canClaim = !!t.claimable || (!groupLocked && !claimedAllAvailable && num(t.state) === 2 && reached);
     return {
         tierId: num(t.tier_id),
         groupId,
