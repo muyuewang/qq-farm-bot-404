@@ -298,6 +298,171 @@ test('餐厅菜谱状态区分配餐可上架与主菜未掌握', () => {
     assert.equal(masteredMain.mastered, true);
 });
 
+test('餐厅活动列表遇到无关槽位 wire type 冲突时降级解码仍可保留开业大吉与爆单计划', async () => {
+    const { loadProto, types } = require('../dist/utils/proto');
+    const network = require('../dist/utils/network');
+    const transport = require('../dist/services/restaurant/transport');
+    const model = require('../dist/services/restaurant/model');
+    await loadProto();
+
+    const ActivityContent = types.ActivityListReply.root.lookupType('gamepb.activitypb.ActivityContent');
+    const ActivityBodyTask = types.ActivityListReply.root.lookupType('gamepb.activitypb.ActivityBodyTask');
+    const ActivityBodyGrowthFund = types.ActivityListReply.root.lookupType('gamepb.activitypb.ActivityBodyGrowthFund');
+
+    const openingEntry = protobuf.Writer.create();
+    openingEntry.uint32((1 << 3) | 2).bytes(ActivityContent.encode({ activity_id: 301, name: '开业大吉' }).finish());
+    openingEntry.uint32((124 << 3) | 2).bytes(ActivityBodyTask.encode({ tier_points: 42 }).finish());
+    // 模拟无关活动槽位 108 内出现未知字段 wire type 6，触发 strict decode 抛 invalid wire type 6
+    openingEntry.uint32((108 << 3) | 2).bytes(Buffer.from([0x7e, 0x01]));
+
+    const passEntry = protobuf.Writer.create();
+    passEntry.uint32((1 << 3) | 2).bytes(ActivityContent.encode({ activity_id: 222, name: '爆单计划' }).finish());
+    passEntry.uint32((122 << 3) | 2).bytes(ActivityBodyGrowthFund.encode({ level: 4, score: 150 }).finish());
+
+    const replyWriter = protobuf.Writer.create();
+    replyWriter.uint32((1 << 3) | 2).bytes(openingEntry.finish());
+    replyWriter.uint32((1 << 3) | 2).bytes(passEntry.finish());
+    const rawBody = replyWriter.finish();
+
+    assert.throws(() => types.ActivityListReply.decode(rawBody), /invalid wire type 6/);
+
+    const originalSend = network.sendMsgAsync;
+    network.sendMsgAsync = async () => ({ body: rawBody });
+    try {
+        const decoded = await transport.rpc('activityList', { game_scene_id: 3 });
+        const mapped = model.mapRestaurantActivities(decoded);
+        assert.equal(mapped.opening?.activityId, 301);
+        assert.equal(mapped.opening?.tierPoints, 42);
+        assert.equal(mapped.battlePass?.activityId, 222);
+        assert.equal(mapped.battlePass?.level, 4);
+        assert.equal(mapped.battlePass?.score, 150);
+    } finally {
+        network.sendMsgAsync = originalSend;
+    }
+});
+
+test('餐厅活动子字段 122 内部子字段 wire type 冲突时按字段降级解码仍保留爆单计划', async () => {
+    const { loadProto, types } = require('../dist/utils/proto');
+    const network = require('../dist/utils/network');
+    const transport = require('../dist/services/restaurant/transport');
+    const model = require('../dist/services/restaurant/model');
+    await loadProto();
+
+    const ActivityContent = types.ActivityListReply.root.lookupType('gamepb.activitypb.ActivityContent');
+    const ActivityBodyGrowthFund = types.ActivityListReply.root.lookupType('gamepb.activitypb.ActivityBodyGrowthFund');
+    const GrowthFundGroupView = types.ActivityListReply.root.lookupType('gamepb.activitypb.GrowthFundGroupView');
+
+    const groupBytes = GrowthFundGroupView.encode({
+        group_id: 1,
+        unlocked: true,
+        level: 6,
+        has_claimable_reward: true,
+        tiers: [{
+            tier_id: 6,
+            group_id: 1,
+            state: 2,
+            reached: true,
+            claimable: true,
+            free_reward: [{ id: 1036, count: 30 }],
+            reward: [{ id: 1034, count: 500 }],
+        }],
+    }).finish();
+
+    // 场景 A：field 9 (anim_played_tiers) 实际为 packed int32（首字节 6 -> wire type 6），且 field 11 (offers) 子字段 1 为 string（含 'f'=0x66 -> wire type 6）
+    const fundWriter = protobuf.Writer.create();
+    fundWriter.uint32((1 << 3) | 0).bool(true);
+    fundWriter.uint32((4 << 3) | 0).int64(320);
+    fundWriter.uint32((5 << 3) | 0).int32(6);
+    fundWriter.uint32((8 << 3) | 0).int64(1036);
+    fundWriter.uint32((9 << 3) | 2).bytes(Buffer.from([6, 7, 8]));
+    fundWriter.uint32((10 << 3) | 2).bytes(groupBytes);
+    const badOffer = protobuf.Writer.create().uint32((1 << 3) | 2).string('fund_offer_1').finish();
+    fundWriter.uint32((11 << 3) | 2).bytes(badOffer);
+    const fundBytes = fundWriter.finish();
+
+    assert.throws(() => ActivityBodyGrowthFund.decode(fundBytes), /invalid wire type 6/);
+
+    const passEntry = protobuf.Writer.create();
+    passEntry.uint32((1 << 3) | 2).bytes(ActivityContent.encode({ activity_id: 222, name: '爆单计划' }).finish());
+    passEntry.uint32((122 << 3) | 2).bytes(fundBytes);
+
+    const replyWriter = protobuf.Writer.create();
+    replyWriter.uint32((1 << 3) | 2).bytes(passEntry.finish());
+    const rawBody = replyWriter.finish();
+
+    assert.throws(() => types.ActivityListReply.decode(rawBody), /invalid wire type 6/);
+
+    const originalSend = network.sendMsgAsync;
+    network.sendMsgAsync = async () => ({ body: rawBody });
+    try {
+        const decoded = await transport.rpc('activityList', { game_scene_id: 3 });
+        const mapped = model.mapRestaurantActivities(decoded);
+        assert.equal(mapped.battlePass?.activityId, 222);
+        assert.equal(mapped.battlePass?.unlocked, true);
+        assert.equal(mapped.battlePass?.level, 6);
+        assert.equal(mapped.battlePass?.score, 320);
+        assert.equal(mapped.battlePass?.groups.length, 1);
+        assert.equal(mapped.battlePass?.groups[0].groupId, 1);
+        assert.equal(mapped.battlePass?.tiers.length, 1);
+        assert.equal(mapped.battlePass?.tiers[0].tierId, 6);
+        assert.equal(mapped.battlePass?.tiers[0].canClaim, true);
+        assert.equal(mapped.battlePass?.tiers[0].freeRewards[0].amount, 30);
+        assert.equal(mapped.battlePass?.claimableCount, 1);
+    } finally {
+        network.sendMsgAsync = originalSend;
+    }
+
+    // 场景 B：GrowthFundGroupView / GrowthFundTierView 内部字段类型漂移时，仍保留同组有效档位字段
+    const driftedTier = protobuf.Writer.create()
+        .uint32((1 << 3) | 0).int32(7)
+        .uint32((4 << 3) | 0).int32(2)
+        .uint32((8 << 3) | 0).int32(2)
+        .uint32((9 << 3) | 0).bool(true)
+        .uint32((10 << 3) | 0).bool(true)
+        // 模拟字段 6 (free_claimed) 变成 length-delimited 含 'f'(0x66)
+        .uint32((6 << 3) | 2).string('f')
+        .finish();
+    const driftedGroup = protobuf.Writer.create()
+        .uint32((1 << 3) | 0).int32(2)
+        .uint32((2 << 3) | 0).bool(false)
+        .uint32((3 << 3) | 2).bytes(driftedTier)
+        .uint32((4 << 3) | 0).int32(7)
+        .finish();
+    const driftedFund = protobuf.Writer.create()
+        .uint32((5 << 3) | 0).int32(7)
+        .uint32((10 << 3) | 2).bytes(driftedGroup)
+        .finish();
+    assert.throws(() => ActivityBodyGrowthFund.decode(driftedFund), /invalid wire type 6/);
+
+    const driftedReply = protobuf.Writer.create()
+        .uint32((1 << 3) | 2).bytes(
+            protobuf.Writer.create()
+                .uint32((1 << 3) | 2).bytes(ActivityContent.encode({ activity_id: 223, name: '爆单计划' }).finish())
+                .uint32((122 << 3) | 2).bytes(driftedFund)
+                .finish(),
+        )
+        .finish();
+    network.sendMsgAsync = async () => ({ body: driftedReply });
+    try {
+        const decoded = await transport.rpc('activityList', { game_scene_id: 3 });
+        const mapped = model.mapRestaurantActivities(decoded);
+        assert.equal(mapped.battlePass?.activityId, 223);
+        assert.equal(mapped.battlePass?.level, 7);
+        assert.equal(mapped.battlePass?.tiers.length, 1);
+        assert.equal(mapped.battlePass?.tiers[0].tierId, 7);
+        assert.equal(mapped.battlePass?.tiers[0].groupId, 2);
+        assert.equal(mapped.battlePass?.tiers[0].canClaim, true);
+    } finally {
+        network.sendMsgAsync = originalSend;
+    }
+});
+
+test('MutantEffect 配置引用的雪乡图标资源 core/src/gameConfig/seed_images_named/mutant/snowSkin.png 存在', () => {
+    const fs = require('node:fs');
+    const mutantDir = path.join(__dirname, '../src/gameConfig/seed_images_named/mutant');
+    assert.equal(fs.existsSync(path.join(mutantDir, 'snowSkin.png')), true);
+});
+
 test('餐厅活动只在新开的开业大吉与爆单计划页签读取', () => {
     const fs = require('node:fs');
     const path = require('node:path');
@@ -313,4 +478,43 @@ test('core/src/proto/restaurantpb.proto 与 core/src/proto/itempb.proto 包含�
     const item = fs.readFileSync(path.join(__dirname, '../src/proto/itempb.proto'), 'utf8');
     assert.match(restaurant, /RestaurantItemUseResult/);
     assert.match(item, /UseTakeoutReply/);
+});
+
+test('core/src/services/restaurant/transport.ts activityOperate 回包 data 含 122 冲突时降级解码仍保留领取奖励', async () => {
+    const { loadProto, types } = require('../dist/utils/proto');
+    const network = require('../dist/utils/network');
+    const transport = require('../dist/services/restaurant/transport');
+    await loadProto();
+
+    const ClaimGrowthFundRsp = types.ActivityOperateReply.root.lookupType('gamepb.activitypb.ClaimGrowthFundRsp');
+    const badFund = protobuf.Writer.create()
+        .uint32((5 << 3) | 0).int32(6)
+        .uint32((9 << 3) | 2).bytes(Buffer.from([6, 7, 8]))
+        .finish();
+    const badActivityData = protobuf.Writer.create()
+        .uint32((122 << 3) | 2).bytes(badFund)
+        .finish();
+    const rawOperateReply = protobuf.Writer.create()
+        .uint32((1 << 3) | 0).int64(222)
+        .uint32((2 << 3) | 0).int64(76)
+        .uint32((3 << 3) | 2).bytes(badActivityData)
+        .uint32((176 << 3) | 2).bytes(ClaimGrowthFundRsp.encode({
+            claimed_tier_ids: [4],
+            awards: [{ id: 1036, count: 50 }],
+        }).finish())
+        .finish();
+
+    assert.throws(() => types.ActivityOperateReply.decode(rawOperateReply), /invalid wire type 6/);
+
+    const originalSend = network.sendMsgAsync;
+    network.sendMsgAsync = async () => ({ body: rawOperateReply });
+    try {
+        const decoded = await transport.rpc('activityOperate', { activity_id: 222, operate_type: 76 });
+        assert.equal(Number(decoded.activity_id), 222);
+        assert.equal(Number(decoded.growth_fund_claim?.awards?.[0]?.id), 1036);
+        assert.equal(Number(decoded.growth_fund_claim?.awards?.[0]?.count), 50);
+        assert.equal(Number(decoded.data?.growth_fund?.level), 6);
+    } finally {
+        network.sendMsgAsync = originalSend;
+    }
 });
