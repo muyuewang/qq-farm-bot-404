@@ -139,6 +139,18 @@ export interface AutomationConfig extends RanchAutomationConfig {
   /** 自动接受白名单（好友 uid；空列表=一个都不接受） */
   travel_auto_accept_uids: string[];
   /** QQ 餐厅日常自动化：总开关默认关闭 */
+  restaurant_max_actions: number;
+  restaurant_max_seconds: number;
+  restaurant_restock_threshold: number;
+  restaurant_restock_target: number;
+  restaurant_coin_reserve: number;
+  restaurant_coin_limit: number;
+  restaurant_coin_daily: number;
+  restaurant_voucher_daily: number;
+  restaurant_diamond_daily: number;
+  restaurant_voucher_reserve: number;
+  restaurant_diamond_reserve: number;
+  restaurant_auto_friend_clean: boolean;
   restaurant_auto_enabled: boolean;
   restaurant_auto_task: boolean;
   restaurant_auto_activity_claim: boolean;
@@ -160,7 +172,6 @@ export interface AutomationConfig extends RanchAutomationConfig {
   restaurant_auto_buy_takeout_limited_diamond_count: number;
   restaurant_check_minutes: number;
   restaurant_interval_minutes: number;
-  restaurant_coin_reserve: number;
   restaurant_daily_coin_limit: number;
   restaurant_hire_hours: number;
   restaurant_hire_limit: number;
@@ -171,7 +182,6 @@ export interface AutomationConfig extends RanchAutomationConfig {
   restaurant_quiet_start: string;
   restaurant_quiet_end: string;
   restaurant_study_limit: number;
-  restaurant_restock_threshold: number;
   restaurant_restock_count: number;
   restaurant_dish_strategy: 'level' | 'exp' | 'profit' | 'preferred';
   restaurant_main_dish: number;

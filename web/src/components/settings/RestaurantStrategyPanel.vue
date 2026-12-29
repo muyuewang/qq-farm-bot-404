@@ -41,6 +41,8 @@ const validation = computed(() => {
     return '请填写有效的静默开始和结束时间'
   if (auto.restaurant_auto_enabled && auto.restaurant_auto_hire && !auto.restaurant_hire_roles?.length)
     return '请至少选择一个雇佣岗位'
+  if (auto.restaurant_restock_threshold >= auto.restaurant_restock_target)
+    return '目标库存必须高于触发补货库存'
   return ''
 })
 
@@ -153,18 +155,39 @@ const GROUPS: SwitchGroup[] = [
 
 const numeric = {
   restaurant_interval_minutes: ['巡查间隔（分钟）', 1, 60],
+  restaurant_max_actions: ['每轮最多操作次数', 1, 30],
+  restaurant_max_seconds: ['每轮时长上限（秒）', 5, 90],
+  restaurant_restock_threshold: ['触发补货库存（%）', 0, 99],
+  restaurant_restock_target: ['目标库存（%）', 1, 100],
+  restaurant_coin_limit: ['美食金币单次上限', 0, 1000000000],
+  restaurant_coin_daily: ['美食金币每日预算', 0, 1000000000],
   restaurant_coin_reserve: ['最低保留美食金币', 0, 1000000000],
-  restaurant_daily_coin_limit: ['每日美食金币上限', 0, 1000000000],
+  restaurant_daily_coin_limit: ['每日美食金币上限（旧）', 0, 1000000000],
+  restaurant_voucher_daily: ['厨神券每日预算', 0, 1000000],
+  restaurant_voucher_reserve: ['保留厨神券', 0, 1000000],
+  restaurant_diamond_daily: ['钻石每日预算', 0, 1000000],
+  restaurant_diamond_reserve: ['保留钻石', 0, 1000000],
   restaurant_auto_buy_takeout_voucher_count: ['小份每天最多购买（份）', 1, 20],
   restaurant_auto_buy_takeout_diamond_count: ['小 / 中 / 大份每天合计（份）', 1, 20],
   restaurant_auto_buy_takeout_limited_diamond_count: ['包装外卖每天最多购买（份）', 1, 20],
   restaurant_hire_limit: ['单次雇佣上限', 0, 1000000000],
   restaurant_study_limit: ['单次学费上限', 0, 1000000000],
-  restaurant_restock_threshold: ['库存阈值', 0, 100],
   restaurant_restock_count: ['每槽补货上限', 0, 9999],
   restaurant_decor_budget: ['装修预算', 0, 1000000000],
 } as const
 const mainFields = ['restaurant_interval_minutes', 'restaurant_coin_reserve', 'restaurant_daily_coin_limit'] as const
+const safetyFields = [
+  'restaurant_max_actions',
+  'restaurant_max_seconds',
+  'restaurant_restock_threshold',
+  'restaurant_restock_target',
+  'restaurant_coin_limit',
+  'restaurant_coin_daily',
+  'restaurant_voucher_daily',
+  'restaurant_voucher_reserve',
+  'restaurant_diamond_daily',
+  'restaurant_diamond_reserve',
+] as const
 const giftFields = ['restaurant_auto_buy_takeout_voucher_count', 'restaurant_auto_buy_takeout_diamond_count'] as const
 const limitedFields = ['restaurant_auto_buy_takeout_limited_diamond_count'] as const
 const shifts = [6, 12, 24].map(value => ({ label: `${value} 小时`, value }))
@@ -258,6 +281,28 @@ async function runAutomation() {
             保存餐厅策略
           </BaseButton>
         </div>
+      </SettingsSection>
+
+      <SettingsSection
+        id="restaurant-safety"
+        title="安全与预算"
+        subtitle="单轮操作限制、补货比例与每日支出保护；额度为 0 表示禁止相应货币自动支出"
+        icon="i-carbon-security"
+        tone="amber"
+      >
+        <div class="policy-fields">
+          <BaseInput
+            v-for="key in safetyFields" :id="key" :key="key" v-model="automation[key]" :label="numeric[key][0]"
+            type="number" :min="numeric[key][1]" :max="numeric[key][2]" :precision="0" :disabled="busy"
+          />
+        </div>
+        <p v-if="automation.restaurant_restock_threshold >= automation.restaurant_restock_target" class="mt-2 text-sm text-red-600 dark:text-red-400">
+          请把目标库存调高到触发补货库存以上，否则无法保存或自动补货会暂停。
+        </p>
+        <p class="policy-help">
+          每日预算按账号时区零点重置。单轮写入超过动作或时长上限会停止后续操作并恢复场景；
+          手动补货核价后 7 天内可凭记录自动补货。钻石与厨神券的每日预算和保留余额互相独立。
+        </p>
       </SettingsSection>
 
       <RestaurantGuardPanel :account-id="currentAccountId" :connected="connected" :revision="revision" :dirty="dirty" />

@@ -67,6 +67,8 @@ async function planKitchen(snapshot: any, auto: any, guard: any) {
     if (!select && !restock) return items;
     const funds = restock ? await guard.availableCoins() : 0;
     let coins = valid(funds) ? funds : 0;
+    const perAction = auto.restaurant_coin_limit ?? 0;
+    if (positive(perAction)) coins = Math.min(coins, perAction);
     const threshold = auto.restaurant_restock_threshold ?? 100;
     const cap = auto.restaurant_restock_count ?? 0;
     const targets = select ? [lowestPriceSlot(slots, 1), lowestPriceSlot(slots, 2)] : [];

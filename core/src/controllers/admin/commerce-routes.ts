@@ -79,10 +79,8 @@ function mountCommerceRoutes(app: Application, ctx: AdminContext): void {
             throw Object.assign(Error('核对记录无效'), { code: 'INVALID_ARGUMENT' });
         return ctx.provider.reviewRestaurantAutomation(id, req.body.id);
     }));
-    app.post('/api/restaurant/run-automation', withAccount((accountId: string, req: Request) => {
-        if (Object.keys(req.body || {}).length) throw Object.assign(Error('请保存餐厅策略后再执行'), { code: 'INVALID_ARGUMENT' });
-        return ctx.provider.runRestaurantAutomation(accountId, null, { manual: true });
-    }));
+    app.post('/api/restaurant/run-automation', withAccount((accountId: string, req: Request) =>
+        ctx.provider.runRestaurantAutomation(accountId, req.body?.automation ?? req.body ?? {}, { manual: true })));
     app.post('/api/restaurant/:action', withAccount((accountId: string, req: Request) => ctx.provider.operateRestaurant(accountId, String(req.params.action), req.body)));
 
     // 牧场拜访黑名单：非好友（服务端拒绝拜访）等不再巡查与展示。

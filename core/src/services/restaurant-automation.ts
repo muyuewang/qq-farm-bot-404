@@ -7,9 +7,30 @@
 
 export {};
 
-const { normalizeRestaurantCheckMinutes } = require('../config/restaurant-automation');
-const intervals = new WeakMap<object, number>();
+const { normalizeRestaurantCheckMinutes, normalizeRestaurantNumber, RESTAURANT_DEFAULTS } = require('../config/restaurant-automation');
 const INITIAL_DELAY_MS = 30_000;
+let revision = 0;
+let queued = false;
+let nextFull = Infinity;
+let nextClaim = Infinity;
+let retryAt = 0;
+let failureCount = 0;
+let lastRun = 0;
+let wake: () => void = () => {};
+let ready: () => boolean = () => true;
+let checkPriority: () => boolean = () => true;
+let scheduledIntervalMs = 0;
+
+function resetSchedule() {
+    revision++;
+    nextFull = nextClaim = Infinity;
+    retryAt = failureCount = 0;
+    if (claimDebounceTimer) clearTimeout(claimDebounceTimer);
+    claimDebounceTimer = null;
+}
+function nextRunAt() {
+    return queued ? Infinity : Math.max(retryAt, Math.min(nextClaim, nextFull));
+}
 const CLAIM_PASS_MIN_INTERVAL_MS = 60_000;
 const STUDY_ATTEMPT_COOLDOWN_MS = 30 * 60_000;
 let lastStudyAttemptAt = 0;
@@ -29,7 +50,7 @@ function isEnabled(automation: any): boolean {
 }
 
 function todayKey(): string {
-    return require('../utils/utils').getSystemDateKey();
+    return require('../utils/utils').getSystemDateKey(Date.now());
 }
 
 function logEvent(event: string, message: string, result: 'ok' | 'skip' | 'error' = 'ok', extra: Record<string, any> = {}): void {
@@ -69,7 +90,6 @@ async function claimTasksAndActives(): Promise<{ detail: string, count: number }
     const claimable = [
         ...(live.dailyTasks || []),
         ...(live.growthTasks || []),
-        ...(live.otherTasks || []),
     ].filter((t: any) => t.canClaim).slice(0, 30);
     let done = 0;
     for (const task of claimable) {
@@ -95,7 +115,7 @@ async function claimTasksAndActives(): Promise<{ detail: string, count: number }
 
 /** 领取开业大吉 / 爆单计划当前可领的活动奖励。 */
 async function claimActivityRewards(): Promise<{ detail: string, count: number }> {
-    const { getRestaurantState: getState, operateRestaurant } = require('./restaurant');
+    const { getRestaurantState: getState, operateRestaurant, inRestaurantScene } = require('./restaurant');
     const activityState = await getState('opening');
     let done = 0;
     if (activityState.opening?.claimableTaskCount || activityState.opening?.claimableTierCount) {
@@ -299,6 +319,13 @@ async function autoBuyTakeout(auto: any, guard: any, snapshot?: any): Promise<St
     for (const item of snapshot?.bag?.allItems || []) {
         const id = Number(item?.itemId || 0);
         if (id > 0 && !balances.has(id)) balances.set(id, Number(item?.count || 0));
+    }
+    if (targets.some(t => t.currency === TAKEOUT_CURRENCY_DIAMOND)) {
+        try {
+            const info = await require('./pay').getRechargeInfo();
+            const live = Number(info?.recharge_infos?.[0]?.balance);
+            if (Number.isSafeInteger(live) && live >= 0) balances.set(TAKEOUT_CURRENCY_DIAMOND, live);
+        } catch { /* 余额未确认时保持未知，仅购买免费或余额充足的商品 */ }
     }
     const bySlot = new Map<number, TakeoutBuyTarget[]>();
     for (const target of targets) {
@@ -545,9 +572,21 @@ function installRestaurantClaimNotifier(): void {
 
 
 async function runRestaurantAutomation(automation?: any, options: { manual?: boolean } = {}): Promise<any> {
+    if (queued) return { skipped: 'busy' };
+    queued = true;
+    try {
+        return await runRestaurantAutomationInner(automation, options);
+    } finally {
+        queued = false;
+        wake();
+    }
+}
+
+async function runRestaurantAutomationInner(automation?: any, options: { manual?: boolean } = {}): Promise<any> {
     const { getAutomation } = require('../models/store');
     const { runExclusiveAutomationTask } = require('./automation-lock');
     const provided = automation && typeof automation === 'object' ? automation : null;
+    if (options.manual && !provided) throw new Error('缺少餐厅自动化配置');
     const initial = provided || getAutomation() || {};
     if (!isEnabled(initial) && !options.manual) {
         skipOnce('disabled', '餐厅自动化开关未开启，跳过本轮');
@@ -555,18 +594,22 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
     }
 
     return runExclusiveAutomationTask('restaurant_automation', async () => {
-        const { getRestaurantState: getState, operateRestaurant } = require('./restaurant');
-        const auto = provided || getAutomation() || {};
+        const { getRestaurantState: getState, operateRestaurant, inRestaurantScene, isRestaurantUnlocked } = require('./restaurant');
+        const auto = { ...(provided || getAutomation() || {}) };
         if (!isEnabled(auto)) return { skipped: 'disabled' };
+        if (typeof isRestaurantUnlocked === 'function' && !isRestaurantUnlocked()) return { skipped: 'locked' };
         const { runStudy, runRecall, runFriendPatrol } = require('./restaurant/auto-social');
         const { autoClaimWage, autoHire } = require('./restaurant/auto-staff');
         const { runKitchen } = require('./restaurant/auto-dishes');
         const { makeGuard } = require('./restaurant/auto-budget');
         const { getWs, getUserState } = require('../utils/network');
+        const { withRound } = require('./restaurant/round');
+        const revisionAtStart = revision;
         const socket = getWs(), gid = String(getUserState().gid), day = todayKey();
         const configKeys = Object.keys(auto).filter(key => key.startsWith('restaurant_'));
         const current = () => {
             if (halted || day !== todayKey() || socket !== getWs() || String(getUserState().gid) !== gid) return false;
+            if (revision !== revisionAtStart || !ready() || !checkPriority()) return false;
             if (provided) return true;
             const actual = getAutomation();
             return configKeys.every(key => JSON.stringify(auto[key]) === JSON.stringify(actual[key]));
@@ -583,7 +626,7 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
             enabled: boolean,
             fn: () => Promise<StepOutcome | string>,
         ) => {
-            if (!enabled || !current()) {
+            if (!enabled || !current() || halted) {
                 skippedSteps += 1;
                 return;
             }
@@ -611,6 +654,18 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
             }
         };
 
+        for (const key of Object.keys(RESTAURANT_DEFAULTS))
+            auto[key] = normalizeRestaurantNumber(key, auto[key]);
+        const round = {
+            auto,
+            deadline: Date.now() + normalizeRestaurantNumber('restaurant_max_seconds', auto.restaurant_max_seconds) * 1000,
+            valid: () => current(),
+            writes: 0,
+            prices: new Map<string, number>(),
+            balances: new Map<number, number>(),
+            reason: '',
+        };
+        const runBody = async () => {
         let snapshot: any;
         try {
             snapshot = await getState('overview');
@@ -700,51 +755,65 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
         logEvent('restaurant_auto', summary, failedSteps ? 'error' : 'ok',
             { completed: changedSteps, quiet: quietSteps, failed: failedSteps, skipped: skippedSteps });
         return { ok: failedSteps === 0, completed: changedSteps, quiet: quietSteps, failed: failedSteps, skipped: skippedSteps, fetchedAt: Date.now() };
+        };
+        const result = await inRestaurantScene(() => withRound(round, runBody));
+        lastRun = Date.now();
+        if (round.reason) return { ...result, interrupted: round.reason };
+        return result;
     });
 }
 
-function runRestaurantTick(scheduler: any, isReady: () => boolean): Promise<void> {
-    const { runExclusiveAutomationTask } = require('./automation-lock');
-    if (!isReady()) {
-        skipOnce('not-ready', '账号未登录或连接未就绪，餐厅自动化跳过本轮');
-        return Promise.resolve();
-    }
-    return runExclusiveAutomationTask('restaurant_automation_tick', async () => {
-        try {
-            await runRestaurantAutomation();
-        } catch (cause: any) {
-            logErrorOnce(`tick:${errorSignature(cause)}`, 'restaurant_auto', `餐厅自动化本轮异常：${cause?.message || cause}`);
+async function runRestaurantTick(_scheduler?: any, _isReady?: any): Promise<void> {
+    const now = Date.now();
+    if (!ready() || now < nextRunAt()) return;
+    const version = revision;
+    if (now >= nextFull) nextFull = now + scheduledIntervalMs;
+    nextClaim = Infinity;
+    lastClaimPassAt = now;
+    try {
+        const result = await runRestaurantAutomation();
+        if (version !== revision) return;
+        if (result?.skipped === 'yield' || result?.interrupted) {
+            nextFull = Math.min(nextFull, Date.now() + 30000);
         }
-    });
+        if (result?.ok === false) throw new Error(result.error || '部分动作未完成');
+        failureCount = retryAt = 0;
+    } catch (cause: any) {
+        if (version !== revision) return;
+        retryAt = Date.now() + Math.min(1800000, 30000 * 2 ** Math.min(6, failureCount++));
+        nextFull = retryAt;
+        logErrorOnce('round:' + errorSignature(cause), 'restaurant_auto', '餐厅巡查退避：' + (cause?.message || cause));
+    } finally {
+        wake();
+    }
 }
 
-function startRestaurantTimer(scheduler: any, isReady: () => boolean): void {
+function startRestaurantTimer(
+    _scheduler: any,
+    isReady: () => boolean,
+    notify: () => void = () => {},
+    canRun: () => boolean = () => true,
+    changed = false,
+): void {
     installRestaurantClaimNotifier();
-    if (!scheduler) return;
+    ready = isReady;
+    wake = notify;
+    checkPriority = canRun;
     const auto = require('../models/store').getAutomation() || {};
-    const rawMinutes = auto.restaurant_interval_minutes ?? auto.restaurant_check_minutes;
-    const minutes = normalizeRestaurantCheckMinutes(rawMinutes);
-    const delay = minutes * 60_000;
+    const minutes = normalizeRestaurantCheckMinutes(auto.restaurant_interval_minutes ?? auto.restaurant_check_minutes);
+    const interval = minutes * 60000;
     if (!isReady() || !isEnabled(auto)) {
-        for (const name of ['restaurant_initial', 'restaurant_interval', 'restaurant_after_save']) scheduler.clear(name);
-        intervals.delete(scheduler);
-        if (claimDebounceTimer) clearTimeout(claimDebounceTimer);
-        claimDebounceTimer = null;
+        resetSchedule();
+        scheduledIntervalMs = 0;
         return;
     }
-    const running = scheduler.has('restaurant_interval');
-    if (running && intervals.get(scheduler) === delay) return;
-    intervals.set(scheduler, delay);
-    scheduler.clear('restaurant_interval');
-    if (!running) {
-        scheduler.clear('restaurant_initial');
-        scheduler.setTimeoutTask('restaurant_initial', INITIAL_DELAY_MS, () => {
-            runRestaurantTick(scheduler, isReady).catch(() => null);
-        });
-    }
-    scheduler.setIntervalTask('restaurant_interval', delay, () =>
-        runRestaurantTick(scheduler, isReady).catch(() => undefined), { preventOverlap: true });
-    logEvent('restaurant_auto', `餐厅自动化已挂载（间隔 ${delay / 60_000} 分钟，首跑 ${INITIAL_DELAY_MS / 1000} 秒）`);
+    if (!changed && scheduledIntervalMs === interval && Number.isFinite(nextFull)) return;
+    const previous = scheduledIntervalMs;
+    resetSchedule();
+    scheduledIntervalMs = interval;
+    nextFull = Date.now() + (previous && interval !== previous ? interval : changed ? 2000 : INITIAL_DELAY_MS);
+    logEvent('restaurant_auto', `餐厅自动化已接入统一调度，间隔 ${minutes} 分钟`);
+    wake();
 }
 
 module.exports = {
@@ -754,6 +823,8 @@ module.exports = {
     scheduleRestaurantClaimPass,
     runRestaurantTick,
     startRestaurantTimer,
+    nextRunAt,
+    resetSchedule,
     takeoutBuyOptions,
     autoBuyTakeout,
     autoUseDecorItems,

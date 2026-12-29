@@ -52,36 +52,29 @@ function loadAutomationWithConfig(t, getAutomationValue) {
     return require(automationId);
 }
 
-test('core/src/services/restaurant-automation.ts 定时器按配置间隔挂载，间隔变化时只替换周期任务', (t) => {
+test('core/src/services/restaurant-automation.ts 使用统一调度，只在间隔或开关变化时重排', t => {
     let auto = { restaurant_auto_enabled: true, restaurant_check_minutes: 5 };
-    const automation = loadAutomationWithConfig(t, () => auto);
+    const service = loadAutomationWithConfig(t, () => auto);
     const scheduler = recordingScheduler();
-    const ready = () => true;
-
-    automation.startRestaurantTimer(scheduler, ready);
-    assert.deepEqual(scheduler.calls.filter(([kind]) => kind !== 'clear'), [
-        ['timeout', 'restaurant_initial', 30_000],
-        ['interval', 'restaurant_interval', 5 * 60_000],
-    ]);
-
-    scheduler.calls.length = 0;
-    automation.startRestaurantTimer(scheduler, ready);
-    assert.deepEqual(scheduler.calls, [], '普通配置同步不重置周期');
-
-    auto = { ...auto, restaurant_check_minutes: 12 };
-    automation.startRestaurantTimer(scheduler, ready);
-    assert.deepEqual(scheduler.calls.filter(([kind]) => kind !== 'clear'), [['interval', 'restaurant_interval', 12 * 60_000]], '改间隔不触发首跑');
-
-    scheduler.calls.length = 0;
-    auto = { ...auto, restaurant_auto_enabled: false };
-    automation.startRestaurantTimer(scheduler, ready);
-    assert.equal(scheduler.has('restaurant_interval'), false);
-    auto = { ...auto, restaurant_auto_enabled: true };
-    automation.startRestaurantTimer(scheduler, ready);
-    assert.deepEqual(scheduler.calls.filter(([kind]) => kind !== 'clear'), [
-        ['timeout', 'restaurant_initial', 30_000],
-        ['interval', 'restaurant_interval', 12 * 60_000],
-    ], '关后重开按当前间隔重新挂载');
+    let wakes = 0;
+    const setup = () => service.startRestaurantTimer(scheduler, () => true, () => wakes++);
+    const clock = t.mock.method(Date, 'now', () => 100000);
+    setup();
+    assert.equal(service.nextRunAt(), 130000);
+    clock.mock.mockImplementation(() => 105000);
+    setup();
+    assert.equal(wakes, 1);
+    assert.equal(service.nextRunAt(), 130000);
+    auto.restaurant_check_minutes = 12;
+    setup();
+    assert.equal(service.nextRunAt(), 105000 + 12 * 60000);
+    auto.restaurant_auto_enabled = false;
+    setup();
+    assert.equal(service.nextRunAt(), Infinity);
+    auto.restaurant_auto_enabled = true;
+    setup();
+    assert.equal(service.nextRunAt(), 135000);
+    assert.deepEqual(scheduler.calls, [], '餐厅不再注册独立的周期定时器');
 });
 
 test('web/src/components/settings/RestaurantStrategyPanel.vue 策略设置可填巡查间隔并随策略一起保存', () => {

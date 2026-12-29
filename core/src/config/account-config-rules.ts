@@ -5,7 +5,7 @@ const { normalizeTravelSwitches } = require('./travel-activity-window');
 const { normalizeTravelDogPriority } = require('./travel-dog-priority');
 const { normalizeTravelFoodCount, normalizeTravelToyCount } = require('./travel-carry');
 const { normalizeQingMeiSwitches } = require('./qingmei-activity-window');
-const { RESTAURANT_CHECK_MINUTES_DEFAULT, normalizeRestaurantCheckMinutes } = require('./restaurant-automation');
+const { RESTAURANT_CHECK_MINUTES_DEFAULT, normalizeRestaurantCheckMinutes, RESTAURANT_LIMITS, normalizeRestaurantNumber } = require('./restaurant-automation');
 const { normalizeOption: normalizeRestaurantOption } = require('./restaurant-policy');
 const {
     MYSTERY_SHOP_BUY_TYPES,
@@ -142,7 +142,17 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_auto_buy_takeout_limited_diamond_count: 1,
         restaurant_check_minutes: RESTAURANT_CHECK_MINUTES_DEFAULT,
         restaurant_interval_minutes: 30,
-        restaurant_coin_reserve: 0,
+        restaurant_max_actions: 10,
+        restaurant_max_seconds: 20,
+        restaurant_restock_target: 100,
+        restaurant_coin_limit: 5000,
+        restaurant_coin_daily: 20000,
+        restaurant_voucher_daily: 0,
+        restaurant_diamond_daily: 0,
+        restaurant_voucher_reserve: 0,
+        restaurant_diamond_reserve: 0,
+        restaurant_auto_friend_clean: false,
+        restaurant_coin_reserve: 10000,
         restaurant_daily_coin_limit: 0,
         restaurant_hire_hours: 6,
         restaurant_hire_limit: 0,
@@ -153,7 +163,7 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_quiet_start: '23:00',
         restaurant_quiet_end: '07:00',
         restaurant_study_limit: 0,
-        restaurant_restock_threshold: 100,
+        restaurant_restock_threshold: 30,
         restaurant_restock_count: 0,
         restaurant_dish_strategy: 'level',
         restaurant_main_dish: 0,
@@ -591,6 +601,11 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
                 (cfg.automation as any)[k] = Math.max(1, Math.min(20, Math.floor(Number(v)) || 1));
             } else if (k === 'restaurant_check_minutes') {
                 cfg.automation.restaurant_check_minutes = normalizeRestaurantCheckMinutes(v);
+            } else if (Object.hasOwn(RESTAURANT_LIMITS, k)) {
+                (cfg.automation as any)[k] = normalizeRestaurantNumber(k, v);
+            } else if (k === 'restaurant_auto_buy_takeout') {
+                // 旧版合并购买开关不再授权支出。
+                (cfg.automation as any)[k] = false;
             } else if (k === 'restaurant_interval_minutes') {
                 (cfg.automation as any)[k] = normalizeRestaurantOption(k, v, cfg.automation.restaurant_interval_minutes);
             } else if (k.startsWith('restaurant_')) {

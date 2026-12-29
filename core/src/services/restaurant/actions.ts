@@ -308,9 +308,9 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 ? remaining : intValue(payload.count, '补货数量', 1, remaining);
             const count = Math.min(requested, remaining);
             const reply = await rpc('restock', { slot: { slot_id: slot.slotId, dish_id: slot.dishId, count } }, true);
-            if (payload.expectedDishId !== undefined && !(reply.slots || []).some((row: any) =>
-                Number(row.slot_id) === slotId && Number(row.dish_id) === slot.dishId && Number(row.remaining) > slot.stock))
-                throw Object.assign(error('RESTAURANT_UNCONFIRMED', '补货后库存未确认，请核对'), { outcomeUnknown: true });
+            const increased = (reply.slots || []).some((row: any) =>
+                Number(row.slot_id) === slotId && Number(row.dish_id) === slot.dishId && Number(row.remaining) > slot.stock);
+            if (!increased) throw Object.assign(error('RESTAURANT_STOCK_UNKNOWN', '补货后库存未确认，请核对'), { outcomeUnknown: true });
             costs = snapshotCosts(reply);
             completed = count;
             notice = `已为 ${slot.dishName} 补货 ${count} 份${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
@@ -426,8 +426,9 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 reply = await rpc('cleanTrash', { trash_ids: Buffer.alloc(0) }, true);
             }
             rewards = model.mapItemChanges(reply.rewards || []);
-            completed = Math.max(1, model.num(reply.cleaned_count));
-            notice = `已清理餐厅垃圾 ${model.num(reply.cleaned_count) || completed} 处${rewards.length ? `，获得 ${rewards.map(r => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
+            completed = model.num(reply.cleaned_count);
+            if (completed <= 0) throw error('RESTAURANT_NOT_CLEANED', '本次没有清理到垃圾');
+            notice = `已清理餐厅垃圾 ${completed} 处${rewards.length ? `，获得 ${rewards.map(r => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
             event = 'restaurant_clean';
             break;
         }
@@ -446,8 +447,9 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 reply = await rpc('cleanSocialItems', {}, true);
             }
             rewards = model.mapItemChanges(reply?.rewards || []);
-            completed = Math.max(1, model.num(reply?.cleaned_count));
-            notice = `已清理餐厅社交物品 ${model.num(reply?.cleaned_count) || completed} 件${rewards.length ? `，获得 ${rewards.map(r => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
+            completed = model.num(reply?.cleaned_count);
+            if (completed <= 0) throw error('RESTAURANT_NOT_CLEANED', '本次没有清理到社交物品');
+            notice = `已清理餐厅社交物品 ${completed} 件${rewards.length ? `，获得 ${rewards.map(r => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
             event = 'restaurant_clean';
             break;
         }
@@ -456,8 +458,9 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const clientOrderId = intValue(payload.clientOrderId ?? payload.client_order_id ?? payload.orderId ?? payload.order_id ?? placeId, '订单号', 0);
             const reply = await rpc('orders', { orders: [{ place_id: placeId, client_order_id: clientOrderId }], timestamp: Date.now() }, true);
             const accepted = reply.accepted_orders || [];
-            notice = `已处理订单${accepted.length ? ` ${accepted.length} 单` : ''}`;
-            completed = accepted.length || 1;
+            completed = accepted.filter((o: any) => model.num(o.place_id) === placeId && model.num(o.client_order_id) === clientOrderId).length;
+            if (!completed) throw error('RESTAURANT_ORDER_REJECTED', reply.rejected_orders?.length ? '订单被拒绝' : '未确认接单');
+            notice = `已处理订单 ${completed} 单`;
             event = 'restaurant_processOrders';
             break;
         }

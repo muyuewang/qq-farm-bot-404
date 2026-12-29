@@ -25,6 +25,8 @@ interface State {
     spent: number;
     vouchers: number;
     diamonds: number;
+    voucherSpent?: number;
+    diamondSpent?: number;
     /** 各外卖购买路（voucher / diamond / limited_voucher / limited_diamond）的当日已购份数。 */
     takeoutCounts?: Record<string, number>;
     runs: number;
@@ -47,7 +49,7 @@ function currentAccount() {
 export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
     const { day, file } = scope;
     const state: State = readJsonFileStrict(file, () => ({
-        day, spent: 0, vouchers: 0, diamonds: 0, runs: 0, lastRunAt: 0, lastMessage: '', paused: false, pending: [],
+        day, spent: 0, vouchers: 0, diamonds: 0, voucherSpent: 0, diamondSpent: 0, runs: 0, lastRunAt: 0, lastMessage: '', paused: false, pending: [],
     }));
     if (!state || !Array.isArray(state.pending) || ![state.spent, state.vouchers, state.diamonds, state.runs].every(nonnegative)
         || state.pending.some(r => !r?.id || !r.key)) throw Error('餐厅自动化账本异常，请核对');
@@ -59,7 +61,7 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
         if (!nonnegative(v)) delete state.takeoutCounts[k];
     }
     if (state.day !== day) Object.assign(state, {
-        day, spent: 0, vouchers: 0, diamonds: 0, takeoutCounts: {}, runs: 0, lastRunAt: 0, lastMessage: '', paused: false,
+        day, spent: 0, vouchers: 0, diamonds: 0, voucherSpent: 0, diamondSpent: 0, takeoutCounts: {}, runs: 0, lastRunAt: 0, lastMessage: '', paused: false,
     });
     const save = () => writeJsonFileAtomic(file, state);
     function report() {
@@ -87,8 +89,11 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
     }
     async function availableCoins() {
         const reserve = auto.restaurant_coin_reserve ?? 0;
-        const limit = auto.restaurant_daily_coin_limit ?? 0;
-        if (!nonnegative(reserve) || !nonnegative(limit) || state.paused) return 0;
+        const legacyDaily = auto.restaurant_daily_coin_limit ?? 0;
+        const safetyDaily = auto.restaurant_coin_daily ?? 0;
+        const limits = [legacyDaily, safetyDaily].filter(n => nonnegative(n) && n > 0);
+        const limit = limits.length ? Math.min(...limits) : 0;
+        if (!nonnegative(reserve) || !nonnegative(legacyDaily) || !nonnegative(safetyDaily) || state.paused) return 0;
         return Math.max(0, Math.min((amounts.get(1034) || 0) - reserve, limit ? limit - state.spent : Infinity));
     }
 
@@ -121,10 +126,28 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
         const unit = currency === 1034 ? 'spent' : currency === 1036 ? 'vouchers' : 'diamonds';
         const quotaName = unit === 'spent' ? '' : takeoutQuota(currency, q.quota);
         if (currency === 1034) {
-            if (amount > await availableCoins()) return null;
+            const perAction = auto.restaurant_coin_limit ?? 0;
+            if (!nonnegative(perAction) || (perAction > 0 && amount > perAction) || amount > await availableCoins()) return null;
         } else if (![1004, 1036].includes(currency) || !key.startsWith('takeout:') || !amount
-            || !takeoutLeft(currency, q.quota, q.cap) || (amounts.get(currency) || 0) < amount) return null;
+            || !takeoutLeft(currency, q.quota, q.cap)) return null;
+        else {
+            const reserve = currency === 1004 ? (auto.restaurant_diamond_reserve ?? 0) : (auto.restaurant_voucher_reserve ?? 0);
+            const daily = currency === 1004 ? (auto.restaurant_diamond_daily ?? 0) : (auto.restaurant_voucher_daily ?? 0);
+            const used = currency === 1004 ? (state.diamondSpent ?? 0) : (state.voucherSpent ?? 0);
+            let balance = amounts.get(currency) || 0;
+            if (currency === 1004) {
+                try {
+                    const info = await require('../pay').getRechargeInfo();
+                    const liveBalance = Number(info?.recharge_infos?.[0]?.balance);
+                    if (Number.isSafeInteger(liveBalance) && liveBalance >= 0) balance = liveBalance;
+                } catch { /* 余额未确认时沿用仓库快照，不足则拒绝购买 */ }
+            }
+            if (!nonnegative(reserve) || !nonnegative(daily) || balance - reserve < amount) return null;
+            if (daily <= 0 || used + amount > daily) return null;
+        }
         const debit = unit === 'spent' ? amount : 1;
+        const currencyUnit = currency === 1004 ? 'diamondSpent' : currency === 1036 ? 'voucherSpent' : '';
+        if (currencyUnit) (state as any)[currencyUnit] = ((state as any)[currencyUnit] ?? 0) + amount;
         const entry: Reservation = { ...q, id: randomUUID(), createdAt: Date.now(), message: '操作结果未确认，请核对游戏内库存与余额' };
         state[unit] += debit;
         // 按购买路分列当日份数，礼包商店与限时商店各算各的额度。
@@ -172,6 +195,7 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
                     state.waitForSellout[q.swap.slotId] = q.swap.currentId;
                 }
                 state[unit] -= debit;
+                if (currencyUnit) (state as any)[currencyUnit] = Math.max(0, ((state as any)[currencyUnit] ?? 0) - amount);
                 if (quotaName) counts[quotaName] = Math.max(0, (counts[quotaName] ?? 0) - 1);
                 state.pending = state.pending.filter(r => r.id !== entry.id);
             } else {
