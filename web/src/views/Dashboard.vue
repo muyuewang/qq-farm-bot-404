@@ -14,6 +14,17 @@ import { useIllustratedStore } from '@/stores/illustrated'
 import { useSceneStore } from '@/stores/scene'
 import { useStatusStore } from '@/stores/status'
 import { useToastStore } from '@/stores/toast'
+import {
+  createCountdownSlot,
+  createUptimeAnchor,
+  getCountdownRingStyle,
+  getDisabledRingStyle,
+  resetCountdownSlot,
+  resolveUptimeSec,
+  syncCountdownSlot,
+  syncUptimeAnchor,
+  tickCountdownSlot,
+} from '@/utils/dashboard-countdown'
 import { formatCouponAmount, formatGoldAmount, formatGoldBeanAmount } from '@/utils/number-format'
 import { compactRuntimeLogs, LOG_SUBMODULES, matchesRuntimeLog, matchesRuntimeSubmodule, normalizeRuntimeLog } from '@/utils/runtime-log'
 
@@ -30,6 +41,7 @@ const isRanchScene = computed(() => scene.value === 'ranch')
 
 const {
   status,
+  statusReceivedAtMono,
   logs: statusLogs,
   accountLogs: statusAccountLogs,
   realtimeConnected,
@@ -248,12 +260,21 @@ const localUptime = ref(0)
 const helpDisabled = ref(false)
 const stealDisabled = ref(false)
 
-let localNextFarmRemainSec = 0
-let localNextHelpRemainSec = 0
-let localNextStealRemainSec = 0
+const farmCountdown = createCountdownSlot()
+const helpCountdown = createCountdownSlot()
+const stealCountdown = createCountdownSlot()
+const uptimeAnchor = createUptimeAnchor()
+
+const localNextFarmRemainSec = ref(0)
+const localNextHelpRemainSec = ref(0)
+const localNextStealRemainSec = ref(0)
 const farmCountdownTotal = ref(1)
 const helpCountdownTotal = ref(1)
 const stealCountdownTotal = ref(1)
+
+function monotonicNow() {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now()
+}
 
 function resetDashboardState() {
   illustratedLevelRequestId += 1
@@ -263,9 +284,14 @@ function resetDashboardState() {
   lastDiamondFetchAt.value = 0
   lastBagFetchAt.value = 0
   localUptime.value = 0
-  localNextFarmRemainSec = 0
-  localNextHelpRemainSec = 0
-  localNextStealRemainSec = 0
+  uptimeAnchor.baseSec = 0
+  uptimeAnchor.syncedAtMonoMs = null
+  resetCountdownSlot(farmCountdown)
+  resetCountdownSlot(helpCountdown)
+  resetCountdownSlot(stealCountdown)
+  localNextFarmRemainSec.value = 0
+  localNextHelpRemainSec.value = 0
+  localNextStealRemainSec.value = 0
   farmCountdownTotal.value = 1
   helpCountdownTotal.value = 1
   stealCountdownTotal.value = 1
@@ -274,27 +300,6 @@ function resetDashboardState() {
   nextFarmCheck.value = '--:--:--'
   nextHelpCheck.value = '--:--:--'
   nextStealCheck.value = '--:--:--'
-}
-
-function syncCountdownTotal(total: typeof farmCountdownTotal, remain: number, previousRemain: number) {
-  if (remain > previousRemain || total.value <= 1)
-    total.value = Math.max(1, remain)
-}
-
-function getCountdownProgress(remain: number, total: number) {
-  return Math.max(0, Math.min(100, (remain / Math.max(1, total)) * 100))
-}
-
-function getCountdownRingStyle(remain: number, total: number, color: string) {
-  const progress = getCountdownProgress(remain, total)
-  return {
-    background: `conic-gradient(${color} ${progress}%, color-mix(in srgb, ${color} 14%, transparent) 0)`,
-  }
-}
-
-/** 关闭态不画进度：一圈中性灰，和「检查中」的彩色环区分开。 */
-function getDisabledRingStyle() {
-  return { background: 'conic-gradient(var(--text-3) 0%, var(--surface-3) 0)' }
 }
 
 const OP_META: Record<string, { label: string, icon: string, color: string }> = {
@@ -341,50 +346,92 @@ function formatBucketTime(item: any) {
   return `${(Number(item.count || 0) / 3600).toFixed(1)}h`
 }
 
-function updateCountdowns() {
+function applyCountdownDisplay() {
   if (currentAccountDisconnected.value) {
+    localNextFarmRemainSec.value = 0
+    localNextHelpRemainSec.value = 0
+    localNextStealRemainSec.value = 0
     nextFarmCheck.value = '账号未登录'
     nextHelpCheck.value = '账号未登录'
     nextStealCheck.value = '账号未登录'
     return
   }
 
-  localUptime.value++
-
-  if (localNextFarmRemainSec > 0) {
-    localNextFarmRemainSec--
-    nextFarmCheck.value = formatDuration(localNextFarmRemainSec)
-  }
-  else {
-    nextFarmCheck.value = '检查中...'
-  }
+  localNextFarmRemainSec.value = farmCountdown.remainSec
+  farmCountdownTotal.value = farmCountdown.totalSec
+  if (farmCountdown.initialized)
+    nextFarmCheck.value = farmCountdown.remainSec > 0 ? formatDuration(farmCountdown.remainSec) : '检查中...'
+  else
+    nextFarmCheck.value = '--:--:--'
 
   if (helpDisabled.value) {
+    localNextHelpRemainSec.value = 0
+    helpCountdownTotal.value = 1
     nextHelpCheck.value = '已关闭'
   }
-  else if (localNextHelpRemainSec > 0) {
-    localNextHelpRemainSec--
-    nextHelpCheck.value = formatDuration(localNextHelpRemainSec)
-  }
   else {
-    nextHelpCheck.value = '检查中...'
+    localNextHelpRemainSec.value = helpCountdown.remainSec
+    helpCountdownTotal.value = helpCountdown.totalSec
+    if (helpCountdown.initialized)
+      nextHelpCheck.value = helpCountdown.remainSec > 0 ? formatDuration(helpCountdown.remainSec) : '检查中...'
+    else
+      nextHelpCheck.value = '--:--:--'
   }
 
   if (stealDisabled.value) {
+    localNextStealRemainSec.value = 0
+    stealCountdownTotal.value = 1
     nextStealCheck.value = '已关闭'
   }
-  else if (localNextStealRemainSec > 0) {
-    localNextStealRemainSec--
-    nextStealCheck.value = formatDuration(localNextStealRemainSec)
-  }
   else {
-    nextStealCheck.value = '检查中...'
+    localNextStealRemainSec.value = stealCountdown.remainSec
+    stealCountdownTotal.value = stealCountdown.totalSec
+    if (stealCountdown.initialized)
+      nextStealCheck.value = stealCountdown.remainSec > 0 ? formatDuration(stealCountdown.remainSec) : '检查中...'
+    else
+      nextStealCheck.value = '--:--:--'
   }
 }
 
-watch(status, (newVal) => {
-  if (newVal?.nextChecks) {
-    const farmRemainSec = newVal.nextChecks.farmRemainSec || 0
+function updateCountdowns() {
+  if (currentAccountDisconnected.value) {
+    applyCountdownDisplay()
+    return
+  }
+
+  const now = monotonicNow()
+  localUptime.value = resolveUptimeSec(uptimeAnchor, now)
+  tickCountdownSlot(farmCountdown, now)
+  if (!helpDisabled.value)
+    tickCountdownSlot(helpCountdown, now)
+  if (!stealDisabled.value)
+    tickCountdownSlot(stealCountdown, now)
+  applyCountdownDisplay()
+}
+
+watch([status, currentStatusReady], ([newVal, ready]) => {
+  if (!ready || !newVal)
+    return
+
+  const now = monotonicNow()
+  const receivedAt = statusReceivedAtMono.value > 0 ? statusReceivedAtMono.value : now
+  const connected = !!newVal.connection?.connected
+
+  if (newVal.uptime !== undefined)
+    localUptime.value = syncUptimeAnchor(uptimeAnchor, newVal.uptime, connected, receivedAt, now)
+
+  if (!connected) {
+    resetCountdownSlot(farmCountdown)
+    resetCountdownSlot(helpCountdown)
+    resetCountdownSlot(stealCountdown)
+    helpDisabled.value = false
+    stealDisabled.value = false
+    applyCountdownDisplay()
+    return
+  }
+
+  if (newVal.nextChecks) {
+    const farmRemainSec = Number(newVal.nextChecks.farmRemainSec) || 0
     // 关闭态后端下发 -1；旧版后端没有这两个字段时按「开着」处理，不会误报已关闭。
     const helpRemainRaw = Number(newVal.nextChecks.helpRemainSec)
     const stealRemainRaw = Number(newVal.nextChecks.stealRemainSec)
@@ -392,20 +439,36 @@ watch(status, (newVal) => {
     stealDisabled.value = newVal.nextChecks.stealDisabled === true || stealRemainRaw < 0
     const helpRemainSec = helpDisabled.value ? 0 : Math.max(0, helpRemainRaw || 0)
     const stealRemainSec = stealDisabled.value ? 0 : Math.max(0, stealRemainRaw || 0)
-    syncCountdownTotal(farmCountdownTotal, farmRemainSec, localNextFarmRemainSec)
-    if (!helpDisabled.value)
-      syncCountdownTotal(helpCountdownTotal, helpRemainSec, localNextHelpRemainSec)
-    if (!stealDisabled.value)
-      syncCountdownTotal(stealCountdownTotal, stealRemainSec, localNextStealRemainSec)
-    localNextFarmRemainSec = farmRemainSec
-    localNextHelpRemainSec = helpRemainSec
-    localNextStealRemainSec = stealRemainSec
-    updateCountdowns()
-  }
 
-  if (newVal?.uptime !== undefined)
-    localUptime.value = newVal.uptime
-}, { deep: true })
+    syncCountdownSlot(farmCountdown, {
+      remainSec: farmRemainSec,
+      remainMs: newVal.nextChecks.farmRemainMs,
+      totalSec: newVal.nextChecks.farmTotalSec,
+      totalMs: newVal.nextChecks.farmTotalMs,
+      cycleKey: newVal.nextChecks.farmNextRunAt,
+    }, receivedAt, now)
+
+    syncCountdownSlot(helpCountdown, {
+      remainSec: helpRemainSec,
+      remainMs: helpDisabled.value ? 0 : newVal.nextChecks.helpRemainMs,
+      totalSec: helpDisabled.value ? 0 : (newVal.nextChecks.helpTotalSec ?? newVal.nextChecks.friendTotalSec),
+      totalMs: helpDisabled.value ? 0 : (newVal.nextChecks.helpTotalMs ?? newVal.nextChecks.friendTotalMs),
+      cycleKey: helpDisabled.value ? null : newVal.nextChecks.friendNextRunAt,
+      disabled: helpDisabled.value,
+    }, receivedAt, now)
+
+    syncCountdownSlot(stealCountdown, {
+      remainSec: stealRemainSec,
+      remainMs: stealDisabled.value ? 0 : newVal.nextChecks.stealRemainMs,
+      totalSec: stealDisabled.value ? 0 : (newVal.nextChecks.stealTotalSec ?? newVal.nextChecks.friendTotalSec),
+      totalMs: stealDisabled.value ? 0 : (newVal.nextChecks.stealTotalMs ?? newVal.nextChecks.friendTotalMs),
+      cycleKey: stealDisabled.value ? null : newVal.nextChecks.friendNextRunAt,
+      disabled: stealDisabled.value,
+    }, receivedAt, now)
+
+    applyCountdownDisplay()
+  }
+}, { immediate: true })
 
 function formatDuration(seconds: number) {
   if (seconds <= 0)
@@ -733,8 +796,8 @@ watch(isRanchScene, async (ranch) => {
 
 // Auto refresh fallback every 10s (WS 断开或启用筛选时回退 HTTP)
 useIntervalFn(refresh, 10000)
-// Countdown timer (every 1s)
-useIntervalFn(updateCountdowns, 1000)
+// Countdown timer (250ms 采样单调时钟，避免 1s 定时器相位抖动造成跳秒/停顿；秒数未变时不触发 DOM 更新)
+useIntervalFn(updateCountdowns, 250)
 </script>
 
 <template>

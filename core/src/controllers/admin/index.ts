@@ -69,7 +69,14 @@ function startAdminServer(dataProvider: any): void {
 
     const webDist = path.join(__dirname, '../../../../web/dist');
     if (fs.existsSync(webDist)) {
-        app.use(express.static(webDist));
+        app.use(express.static(webDist, {
+            setHeaders: (res: any, filePath: string) => {
+                // index.html 指向带 hash 的构建产物，禁止强缓存以免重新构建后浏览器仍加载旧页面脚本。
+                if (filePath.endsWith(`${path.sep}index.html`) || filePath.endsWith('/index.html')) {
+                    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+                }
+            },
+        }));
     } else {
         adminLogger.warn('web build not found', { webDist });
         app.get('/', (_req: any, res: any) => res.send('web build not found. Please build the web project.'));
@@ -96,6 +103,7 @@ function startAdminServer(dataProvider: any): void {
              return res.status(404).json({ ok: false, error: 'Not Found' });
         }
         if (fs.existsSync(webDist)) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             res.sendFile(path.join(webDist, 'index.html'));
         } else {
             res.status(404).send('web build not found. Please build the web project.');

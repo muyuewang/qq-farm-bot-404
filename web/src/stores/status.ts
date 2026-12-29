@@ -26,6 +26,7 @@ interface DailyGiftsResponse {
 
 export const useStatusStore = defineStore('status', () => {
   const status = ref<any>(null)
+  const statusReceivedAtMono = ref(0)
   const logs = ref<any[]>([])
   const accountLogs = ref<any[]>([])
   const dailyGifts = ref<DailyGiftsResponse | null>(null)
@@ -57,8 +58,13 @@ export const useStatusStore = defineStore('status', () => {
     return (input && typeof input === 'object') ? { ...input } : {}
   }
 
+  function monotonicNow() {
+    return typeof performance !== 'undefined' ? performance.now() : Date.now()
+  }
+
   function clearAccountScopedData() {
     status.value = null
+    statusReceivedAtMono.value = 0
     statusAccountId.value = ''
     logs.value = []
     accountLogs.value = []
@@ -134,6 +140,7 @@ export const useStatusStore = defineStore('status', () => {
       return
     if (body.status && typeof body.status === 'object') {
       status.value = normalizeStatusPayload(body.status)
+      statusReceivedAtMono.value = monotonicNow()
       statusAccountId.value = accountId || currentRealtimeAccountId.value || getCurrentAccountId()
       error.value = ''
     }
@@ -270,6 +277,7 @@ export const useStatusStore = defineStore('status', () => {
         return
       if (data.ok) {
         status.value = normalizeStatusPayload(data.data)
+        statusReceivedAtMono.value = monotonicNow()
         statusAccountId.value = requestedId
         error.value = ''
       }
@@ -369,6 +377,7 @@ export const useStatusStore = defineStore('status', () => {
 
   return {
     status,
+    statusReceivedAtMono,
     statusAccountId,
     currentStatusReady,
     logs,
