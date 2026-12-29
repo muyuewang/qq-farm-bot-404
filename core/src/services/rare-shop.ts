@@ -74,11 +74,15 @@ function decodeShop(reply: any): any {
     };
 }
 
+const SHOP_NOT_OPEN_CODE = 1004015;
+
 async function getShopInfo(): Promise<any> {
     const body = types.RefreshShopInfoRequest.encode(types.RefreshShopInfoRequest.create({
         shop_id: toLong(RARE_SHOP_ID),
     })).finish();
-    const { body: replyBody } = await sendMsgAsync(SHOP_SERVICE, 'RefreshShopInfo', body);
+    const { body: replyBody } = await sendMsgAsync(SHOP_SERVICE, 'RefreshShopInfo', body, {
+        expectedErrorCodes: [SHOP_NOT_OPEN_CODE],
+    });
     return decodeShop(types.RefreshShopInfoReply.decode(replyBody));
 }
 

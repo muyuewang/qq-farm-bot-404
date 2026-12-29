@@ -3,11 +3,13 @@ export {};
  * 每日分享礼包
  */
 
-const { sendMsgAsync, sendMsgNoReply } = require('../utils/network');
+const { sendMsgAsync, sendMsgNoReply, getDailyShareInfo } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { log, getSystemDateKey } = require('../utils/utils');
 
 const DAILY_KEY: string = 'daily_share';
+const FARM_SHARE_ID: number = 1;
+const ALREADY_CLAIMED_ERROR_CODE: number = 1009001;
 const CHECK_COOLDOWN_MS: number = 10 * 60 * 1000;
 
 type ShareCheckStatus = 'unchecked' | 'entry_available' | 'entry_unavailable' | 'already_claimed' | 'check_failed';
@@ -24,7 +26,16 @@ function isCheckedToday(): boolean {
 }
 
 function isAlreadyClaimedError(error: any): boolean {
-    return Number(error?.code) === 1009001 || /\bcode=1009001\b/.test(String(error?.message || error || ''));
+    return Number(error?.code) === ALREADY_CLAIMED_ERROR_CODE || /\bcode=1009001\b/.test(String(error?.message || error || ''));
+}
+
+function isClaimedInLoginShareInfo(): boolean {
+    if (typeof getDailyShareInfo !== 'function') return false;
+    try {
+        return !!getDailyShareInfo(FARM_SHARE_ID)?.claimed;
+    } catch {
+        return false;
+    }
 }
 
 async function checkCanShare(): Promise<any> {
@@ -52,7 +63,9 @@ async function claimShareReward(): Promise<any> {
     const body: Uint8Array = types.ClaimShareRewardRequest.encode(types.ClaimShareRewardRequest.create({
         field_1: true,
     })).finish();
-    const { body: replyBody } = await sendMsgAsync('gamepb.sharepb.ShareService', 'ClaimShareReward', body);
+    const { body: replyBody } = await sendMsgAsync('gamepb.sharepb.ShareService', 'ClaimShareReward', body, {
+        expectedErrorCodes: [ALREADY_CLAIMED_ERROR_CODE],
+    });
     return types.ClaimShareRewardReply.decode(replyBody);
 }
 
@@ -66,7 +79,21 @@ async function reportActivityShare(source: number, scene: number): Promise<void>
 
 async function checkDailyShareStatus(force: boolean = false): Promise<boolean> {
     const now: number = Date.now();
-    if (claimedDateKey === getSystemDateKey()) return false;
+    const todayKey: string = getSystemDateKey();
+    if (claimedDateKey === todayKey) return false;
+    if (isClaimedInLoginShareInfo()) {
+        claimedDateKey = todayKey;
+        checkedDateKey = todayKey;
+        lastCheckAt = now;
+        lastClaimAt = now;
+        checkStatus = 'already_claimed';
+        log('分享', '分享礼包今日已领取', {
+            module: 'task',
+            event: DAILY_KEY,
+            result: 'already_claimed',
+        });
+        return true;
+    }
     if (!force && now - lastCheckAt < CHECK_COOLDOWN_MS) return false;
     lastCheckAt = now;
     try {

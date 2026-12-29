@@ -681,3 +681,20 @@ test('稀有商店从协议到路由、worker 与前端设置完整接线', () =
     assert.match(read('core/src/types/config.ts'), /rare_shop_only_locked_mutant_illustrated: boolean/);
     assert.doesNotMatch(read('core/src/types/config.ts'), /rare_shop_allow_diamond/);
 });
+
+test('稀有商店返回 1004015 刷新商店未开放时按 not_open 静默跳过', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const rareAuto = require('../dist/services/rare-shop-auto');
+    const filePath = path.join(os.tmpdir(), `rare-shop-not-open-${Date.now()}.json`);
+    const err = Object.assign(new Error('gamepb.shoppb.ShopService.RefreshShopInfo 错误: code=1004015 刷新商店未开放'), { code: 1004015 });
+    const result = await rareAuto.checkRareShopTick({
+        filePath,
+        accountId: 'acc-not-open',
+        automation: { rare_shop_auto_refresh: true, rare_shop_allow_gold: true },
+        getShop: async () => { throw err; },
+    });
+    assert.equal(result.skipped, 'not_open');
+    assert.deepEqual(result.bought, []);
+    fs.rmSync(filePath, { force: true });
+});

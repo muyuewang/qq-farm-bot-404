@@ -214,3 +214,38 @@ test('手动领奖复用同一条串行链，跳过无可领并支持发送前�
     assert.equal(await service.claimIllustratedRewards(1, { canContinue: () => !cancelled }), null);
     assert.equal(sent.length, 1, '关闭开关后不能发领奖包');
 });
+
+test('core/src/services/illustrated-automation.ts 图鉴未解锁(1013002)时立即停止检查并退避 1 小时', async (t) => {
+    const h = harness(t);
+    let attempts = 0;
+    const lockedError = Object.assign(new Error('GetIllustratedLevelListV2 错误: code=1013002 图鉴未解锁'), { code: 1013002 });
+    const filename = require.resolve('../dist/services/illustrated-automation');
+    const localRequire = createRequire(filename);
+    const module = { exports: {} };
+    const overrides = {
+        '../config/runtime-paths': { getDataDir: () => h.dir },
+        '../models/store': { getAutomation: () => ({ farm_illustrated: true }) },
+        './illustrated': {
+            getIllustratedLevels: async () => { throw lockedError; },
+            claimIllustratedRewards: async () => { attempts += 1; throw lockedError; },
+        },
+        './json-db': localRequire('./json-db'),
+        '../utils/utils': { log: (...args) => h.logs.push(['info', ...args]), logWarn: (...args) => h.logs.push(['warn', ...args]) },
+    };
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+        module, exports: module.exports, process: { env: { FARM_ACCOUNT_ID: 'locked-acc' } },
+        Date: class extends Date { static now() { return h.clock.now; } },
+        require: name => Object.hasOwn(overrides, name) ? overrides[name] : localRequire(name),
+    }, { filename });
+    const auto = module.exports;
+
+    await auto.run();
+    assert.equal(attempts, 1, '普通图鉴报 1013002 后不再同轮继续请求变异图鉴');
+    assert.equal(h.logs.filter(r => r[0] === 'warn').length, 0, '未解锁不刷 warn 日志');
+    assert.equal(h.logs.filter(r => r[0] === 'info' && r[3]?.result === 'locked').length, 1);
+
+    h.clock.now += 5 * 60_000;
+    assert.equal(auto.isDue(), false, '5 分钟后仍处于未解锁退避期');
+    h.clock.now += 55 * 60_000;
+    assert.equal(auto.isDue(), true, '满 1 小时后恢复重试');
+});
