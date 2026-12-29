@@ -161,7 +161,9 @@ function requestRestaurantTick(): void {
         restaurantDeferredUntil = Date.now() + 3000;
         return;
     }
-    void runWithRequestClass('friend', () => require('../services/restaurant-automation').runRestaurantTick())
+    // 自动餐厅巡查是低优先级长轮次，和宠物等后台补数一样只在网关空闲时发送。
+    // 手动餐厅操作不经过这里，仍按前台班次处理。
+    void runWithRequestClass('background', () => require('../services/restaurant-automation').runRestaurantTick())
         .catch((err: any) => logWarn('餐厅', err.message));
 }
 

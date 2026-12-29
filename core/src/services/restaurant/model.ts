@@ -1252,20 +1252,23 @@ function mapBattlePassActivity(reply: any): any {
     if (!entry) return null;
     const head = entry.activity || {};
     const fund = entry.growth_fund || {};
+    const groupUnlockById = new Map<number, boolean>((fund.groups || []).map((g: any) => [num(g.group_id), !!g.unlocked]));
     const groups = (fund.groups || []).map((g: any) => ({
         groupId: num(g.group_id),
         unlocked: !!g.unlocked,
         level: num(g.level),
         hasClaimable: !!g.has_claimable_reward,
-        tiers: (g.tiers || []).map((t: any) => mapGrowthTier(t)).sort((a: any, b: any) => a.tierId - b.tierId),
+        tiers: (g.tiers || []).map((t: any) => mapGrowthTier(t, !!g.unlocked)).sort((a: any, b: any) => a.tierId - b.tierId),
     }));
     let rawTiers = Array.isArray(fund.tiers) && fund.tiers.length
         ? fund.tiers
         : groups.flatMap((g: any) => g.tiers.map((t: any) => ({ ...t, raw: true })));
     if (!Array.isArray(fund.tiers) || !fund.tiers.length) {
-        rawTiers = (fund.groups || []).flatMap((g: any) => (g.tiers || []).map((t: any) => mapGrowthTier(t)));
+        rawTiers = (fund.groups || []).flatMap((g: any) => (g.tiers || []).map((t: any) => mapGrowthTier(t, !!g.unlocked)));
     }
-    const tiers = (Array.isArray(fund.tiers) && fund.tiers.length ? fund.tiers.map((t: any) => mapGrowthTier(t)) : rawTiers)
+    const tiers = (Array.isArray(fund.tiers) && fund.tiers.length
+        ? fund.tiers.map((t: any) => mapGrowthTier(t, groupUnlockById.get(num(t.group_id))))
+        : rawTiers)
         .sort((a: any, b: any) => a.groupId - b.groupId || a.tierId - b.tierId);
     const claimableTierIds = Array.from(new Set(tiers.filter((t: any) => t.canClaim).map((t: any) => t.tierId)));
     const beginSec = num(head.begin_time);
@@ -1294,14 +1297,16 @@ function mapBattlePassActivity(reply: any): any {
     };
 }
 
-function mapGrowthTier(t: any): any {
+function mapGrowthTier(t: any, groupUnlocked?: boolean): any {
     const groupId = num(t.group_id);
     const reached = !!t.reached || num(t.state) === 2 && !t.free_claimed && !t.paid_claimed;
     const freeClaimed = !!t.free_claimed;
     const paidClaimed = !!t.paid_claimed;
     const freeRewards = mapItemChanges(t.free_reward || []);
     const paidRewards = mapItemChanges(t.reward || []);
-    const canClaim = !!t.claimable || (num(t.state) === 2 && reached);
+    // 服务端的 claimable 是直接依据。state=2 的旧协议兜底只在奖励组未明确锁定时启用，
+    // 否则会把已达成但未解锁的付费/分组奖励误当成可领取，触发空领重试。
+    const canClaim = !!t.claimable || (groupUnlocked !== false && num(t.state) === 2 && reached);
     return {
         tierId: num(t.tier_id),
         groupId,

@@ -36,7 +36,6 @@ test('core/src/services/restaurant/state.ts 快照里的餐厅任务按餐厅场
     assert.deepEqual(taskInputs, [{ global_scene_id: 3 }]);
 });
 
-
 function mockRestaurantNetwork(t, gid = '1') {
     const networkId = require.resolve('../dist/utils/network');
     const saved = require.cache[networkId];
@@ -48,7 +47,7 @@ function mockRestaurantNetwork(t, gid = '1') {
     };
 }
 
-function mockRestaurantService(t, snapshot) {
+function mockRestaurantService(t, snapshot, operateRestaurant = async () => ({ completed: 1 })) {
     mockRestaurantNetwork(t);
     const serviceId = require.resolve('../dist/services/restaurant');
     const automationId = require.resolve('../dist/services/restaurant-automation');
@@ -65,7 +64,7 @@ function mockRestaurantService(t, snapshot) {
         exports: {
             isRestaurantUnlocked: () => true, inRestaurantScene: run => run(),
             getRestaurantState: async () => structuredClone(snapshot),
-            operateRestaurant: async (action, input) => { operations.push([action, input]); return { completed: 1 }; },
+            operateRestaurant: async (action, input) => { operations.push([action, input]); return operateRestaurant(action, input); },
         },
     };
     delete require.cache[automationId];
@@ -91,7 +90,44 @@ test('core/src/services/restaurant-automation.ts 自家垃圾在服务端不允�
     assert.deepEqual(allowed.operations, [['cleanTrash', { gid: '' }]]);
 });
 
-test('core/src/services/restaurant/actions.ts 爆单计划逐档都空领时记录服务端原始标记，便于核对可领判定', async (t) => {
+test('core/src/services/restaurant-automation.ts 动作上限触发整轮让路，不计为失败', async (t) => {
+    const round = require('../dist/services/restaurant/round');
+    const limited = mockRestaurantService(t, { exists: true, social: { trashes: [{ trashId: 1 }], canCleanTrash: true } }, async () => {
+        const error = Object.assign(new Error('已达到单轮动作上限'), { code: 'RESTAURANT_STOP' });
+        round.currentRound().reason = error.message;
+        throw error;
+    });
+    const result = await limited.automation.runRestaurantAutomation(ONLY_CLEAN_TRASH);
+    assert.equal(result.interrupted, '已达到单轮动作上限');
+    assert.equal(result.failed, 0);
+});
+
+test('core/src/services/restaurant/model.ts 未解锁的爆单计划奖励组不会被兜底判为可领', () => {
+    const model = require('../dist/services/restaurant/model');
+    const activity = model.mapBattlePassActivity({ activities: [{
+        activity: { activity_id: 12 },
+        growth_fund: {
+            unlocked: false,
+            groups: [{ group_id: 2, unlocked: false, tiers: [] }],
+            tiers: Array.from({ length: 8 }, (_, index) => ({
+                tier_id: index + 1, group_id: 2, state: 2, reached: true,
+                free_claimed: false, paid_claimed: false, claimable: false,
+            })),
+        },
+    }] });
+    assert.equal(activity.claimableCount, 0);
+    assert.ok(activity.tiers.every(tier => tier.reached && !tier.canClaim));
+
+    const unlocked = model.mapBattlePassActivity({ activities: [{
+        activity: { activity_id: 13 },
+        growth_fund: { groups: [{ group_id: 1, unlocked: true, tiers: [
+            { tier_id: 1, group_id: 1, state: 2, reached: true, claimable: false },
+        ] }] },
+    }] });
+    assert.equal(unlocked.claimableCount, 1, '已解锁奖励组继续兼容 state=2 兜底');
+});
+
+test('core/src/services/restaurant/actions.ts 未解锁的爆单计划档位不发送领取请求', async (t) => {
     const ids = ['transport', 'state', 'actions'].map(name => require.resolve(`../dist/services/restaurant/${name}`));
     const saved = ids.map(id => require.cache[id]);
     const utils = require('../dist/utils/utils');
@@ -113,11 +149,48 @@ test('core/src/services/restaurant/actions.ts 爆单计划逐档都空领时记�
             tiers: [{ tier_id: 3, group_id: 2, state: 2, reached: true, free_claimed: true, paid_claimed: false, claimable: false }],
         },
     }] };
+    const calls = [];
     const mock = (id, exports) => { require.cache[id] = { id, filename: id, loaded: true, exports }; };
     mock(ids[0], {
         inScene: async run => run(),
         error: (code, message) => Object.assign(new Error(message), { code }),
-        rpc: async (method) => (method === 'activityList' ? list : {}),
+        rpc: async (method) => { calls.push(method); return method === 'activityList' ? list : {}; },
+    });
+    mock(ids[1], { readSnapshot: async view => ({ view }) });
+    delete require.cache[ids[2]];
+    const { operate } = require(ids[2]);
+
+    await assert.rejects(operate('claimBattlePassAll', {}), /暂无可领取的爆单计划奖励/);
+    assert.deepEqual(calls, ['activityList']);
+    const empty = warnings.filter(w => w.meta.event === 'restaurant_battle_pass_empty_claim');
+    assert.equal(empty.length, 0);
+});
+
+test('core/src/services/restaurant/actions.ts 整组领取后服务端已清除可领状态时不逐档重试', async (t) => {
+    const ids = ['transport', 'state', 'actions'].map(name => require.resolve(`../dist/services/restaurant/${name}`));
+    const saved = ids.map(id => require.cache[id]);
+    t.after(() => ids.forEach((id, index) => {
+        if (saved[index]) require.cache[id] = saved[index];
+        else delete require.cache[id];
+    }));
+    const calls = [];
+    let reads = 0;
+    const activityList = () => ({ activities: [{
+        activity: { activity_id: 15 },
+        growth_fund: {
+            groups: [{ group_id: 1, unlocked: true, tiers: [] }],
+            tiers: [{ tier_id: 1, group_id: 1, state: reads++ === 0 ? 2 : 1, reached: reads === 1, claimable: false }],
+        },
+    }] });
+    const mock = (id, exports) => { require.cache[id] = { id, filename: id, loaded: true, exports }; };
+    mock(ids[0], {
+        inScene: async run => run(),
+        error: (code, message) => Object.assign(new Error(message), { code }),
+        rpc: async (method) => {
+            calls.push(method);
+            if (method === 'activityList') return activityList();
+            return {};
+        },
     });
     mock(ids[1], { readSnapshot: async view => ({ view }) });
     delete require.cache[ids[2]];
@@ -125,11 +198,7 @@ test('core/src/services/restaurant/actions.ts 爆单计划逐档都空领时记�
 
     const result = await operate('claimBattlePassAll', {});
     assert.equal(result.completed, 0);
-    const empty = warnings.filter(w => w.meta.event === 'restaurant_battle_pass_empty_claim');
-    assert.equal(empty.length, 1);
-    assert.equal(empty[0].meta.module, 'restaurant');
-    assert.equal(empty[0].meta.fundUnlocked, false);
-    assert.deepEqual(empty[0].meta.tiers, [{ tierId: 3, groupId: 2, state: 2, claimable: false, reached: true, freeClaimed: true, paidClaimed: false, groupUnlocked: false }]);
+    assert.deepEqual(calls, ['activityList', 'activityOperate', 'activityList']);
 });
 
 /** 同时替换餐厅服务与网络层，记录自动化发出的 rpc 与操作。 */
