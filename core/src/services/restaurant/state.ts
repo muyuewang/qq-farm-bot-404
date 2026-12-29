@@ -178,8 +178,8 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     return state;
 }
 
-async function getState(view: string = 'overview'): Promise<any> {
-    return inScene(() => readSnapshot(view));
+async function getState(view: string = 'overview', deadline?: number): Promise<any> {
+    return inScene(() => readSnapshot(view), Number.isFinite(deadline) ? { deadline: Number(deadline) } : undefined);
 }
 
 /** 个人页餐厅生涯：直接调用官方 CareerInfoGet(scene=3) 实时接口。 */

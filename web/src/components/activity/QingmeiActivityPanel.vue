@@ -324,7 +324,7 @@ onUnmounted(() => {
       <section class="rounded-xl bg-white p-4 shadow-sm dark:bg-gray-800">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="flex items-center gap-2 text-base text-gray-900 font-bold dark:text-gray-100">
-            <span class="i-carbon-liquid-skill text-purple-500" />
+            <span class="i-carbon-chemistry text-purple-500" />
             紫琼酿
             <span v-if="activity.started" class="rounded-full bg-purple-100 px-2 py-0.5 text-[11px] text-purple-700 dark:bg-purple-900/30 dark:text-purple-200">
               酿造中 · 第 {{ activity.currentRound || 1 }}/{{ activity.maxRounds }} 轮
@@ -358,7 +358,7 @@ onUnmounted(() => {
               class="ml-1 h-8 flex shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold"
               :class="canSettle ? 'bg-amber-400 text-amber-900' : 'bg-gray-100 text-gray-400 dark:bg-gray-700 dark:text-gray-500'"
             >
-              <span class="i-carbon-coin text-sm" />
+              <span class="i-carbon-currency text-sm" />
               1.5× 出售
             </div>
           </div>
@@ -486,7 +486,7 @@ onUnmounted(() => {
                   预计可卖（酿造后分享 1.5 倍另计）
                 </div>
                 <div class="mt-0.5 flex items-baseline gap-1">
-                  <span class="i-carbon-coin text-lg text-amber-500" />
+                  <span class="i-carbon-currency text-lg text-amber-500" />
                   <strong class="text-xl text-amber-600 dark:text-amber-300">{{ fmt(estimatedGold) }}</strong>
                   <span class="text-xs text-gray-500 dark:text-gray-400">金豆豆 · 已选 {{ fmt(selectedTotal) }} 个</span>
                 </div>
