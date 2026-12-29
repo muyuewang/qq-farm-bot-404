@@ -10,8 +10,16 @@ const { getIllustratedLevels, claimIllustratedRewards } = require('./illustrated
 const { log, logWarn } = require('../utils/utils');
 
 const CHECK_INTERVAL_MS = 5 * 60_000;
+const LOCKED_BACKOFF_MS = 60 * 60_000;
+const ILLUSTRATED_LOCKED_CODE = 1013002;
 const nextChecks = new Map<string, number>();
 const running = new Map<string, Promise<void>>();
+const lockedLogged = new Set<string>();
+
+function isIllustratedLockedError(cause: any): boolean {
+    return Number(cause?.code) === ILLUSTRATED_LOCKED_CODE
+        || /\bcode=1013002\b/.test(String(cause?.message || cause || ''));
+}
 
 interface PendingClaim { levels: number[]; createdAt: number }
 type PendingClaims = Partial<Record<1 | 2, PendingClaim>>;
@@ -55,6 +63,7 @@ async function check(account: string, canContinue: () => boolean): Promise<void>
                     writeJsonFileAtomic(file, pending);
                 },
             });
+            lockedLogged.delete(account);
             if (!result) continue;
             const book = type === 1 ? result.snapshot?.crop : result.snapshot?.mutant;
             const claimed = new Set((book?.levels || []).filter((level: any) => level.claimed).map((level: any) => Number(level.level)));
@@ -67,6 +76,14 @@ async function check(account: string, canContinue: () => boolean): Promise<void>
             log('图鉴', `自动领取${name}图鉴奖励完成`, { module: 'farm', event: 'illustrated_claim', result: 'ok', type,
                 levels: result.claimedLevels, rewards: result.rewards });
         } catch (cause: any) {
+            if (!pending[type] && isIllustratedLockedError(cause)) {
+                nextChecks.set(account, Date.now() + LOCKED_BACKOFF_MS);
+                if (!lockedLogged.has(account)) {
+                    lockedLogged.add(account);
+                    log('图鉴', '图鉴功能暂未解锁，1 小时后再检查', { module: 'farm', event: 'illustrated_claim', result: 'locked', type });
+                }
+                return;
+            }
             logWarn('图鉴', `${name}图鉴${pending[type] ? '领奖结果待核对，已暂停自动重试' : '检查失败'}：${cause.message}`);
         }
     }

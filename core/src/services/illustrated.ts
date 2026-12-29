@@ -72,6 +72,8 @@ function itemDto(input: any): any {
     };
 }
 
+const ILLUSTRATED_LOCKED_CODE = 1013002;
+
 async function getIllustratedList(type: number): Promise<any> {
     // The game client writes rarity=0 explicitly (field 1 = 0). protobufjs
     // omits proto3 defaults, so keep the request wire shape identical to capture.
@@ -79,13 +81,17 @@ async function getIllustratedList(type: number): Promise<any> {
     writer.uint32(8).int32(0);
     writer.uint32(16).int32(type);
     const body = writer.finish();
-    const { body: replyBody } = await sendMsgAsync(SERVICE, 'GetIllustratedListV2', body);
+    const { body: replyBody } = await sendMsgAsync(SERVICE, 'GetIllustratedListV2', body, {
+        expectedErrorCodes: [ILLUSTRATED_LOCKED_CODE],
+    });
     return types.GetIllustratedListV2Reply.decode(replyBody);
 }
 
 async function getIllustratedLevels(type: number): Promise<any> {
     const body = types.GetIllustratedLevelListV2Request.encode(types.GetIllustratedLevelListV2Request.create({ type })).finish();
-    const { body: replyBody } = await sendMsgAsync(SERVICE, 'GetIllustratedLevelListV2', body);
+    const { body: replyBody } = await sendMsgAsync(SERVICE, 'GetIllustratedLevelListV2', body, {
+        expectedErrorCodes: [ILLUSTRATED_LOCKED_CODE],
+    });
     return types.GetIllustratedLevelListV2Reply.decode(replyBody);
 }
 
