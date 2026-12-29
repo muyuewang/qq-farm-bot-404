@@ -16,12 +16,18 @@ function errorCode(cause: any): number {
     return match ? Number(match[1]) : 0;
 }
 const FRIEND_UNREACHABLE_CODES = new Set([1054003, 1005030]);
+const ENTER_SCENE_REFUSED_CODES = new Set([1054003, 1005030, 1000020]);
 const STUDY_HOST_UNAVAILABLE_CODES = new Set([1054106, 1054108]);
+const STUDY_NOT_OPEN_CODE = 1054101;
 const STUDY_ALREADY_DISPATCHED_CODE = 1054105;
 const ITEM_USE_BAD_REQUEST_CODE = 1000020;
 function isFriendUnreachable(cause: any): boolean {
     const msg = String(cause?.message || cause || '');
     return FRIEND_UNREACHABLE_CODES.has(errorCode(cause)) || msg.includes('餐厅未创建') || msg.includes('非双方同玩好友');
+}
+function isEnterSceneRefused(cause: any): boolean {
+    const msg = String(cause?.message || cause || '');
+    return ENTER_SCENE_REFUSED_CODES.has(errorCode(cause)) || msg.includes('餐厅未创建') || msg.includes('非双方同玩好友');
 }
 let placeItemBlockedDay = '';
 function todayKey(): string {
@@ -62,7 +68,11 @@ function exitFailed() {
     return Object.assign(Error('好友餐厅离场未确认，停止本轮巡查'), { code: 'RESTAURANT_FRIEND_LEAVE_UNCONFIRMED' });
 }
 
-async function visit<T>(gid: string, run: () => Promise<T>, onEnterSent?: () => void): Promise<T | undefined> {
+async function visit<T>(
+    gid: string,
+    run: () => Promise<T>,
+    hooks?: { onEnterSent?: () => void; onRefused?: () => void },
+): Promise<T | undefined> {
     const host = { host_gid: gid, global_scene_id: 3 };
     const parent = getAmbientSendContext();
     const socket = getWs();
@@ -74,15 +84,19 @@ async function visit<T>(gid: string, run: () => Promise<T>, onEnterSent?: () => 
                 check: (service: string, method: string) => parent?.check(service, method) || null,
                 onSent(service: string, method: string) {
                     leave = true;
-                    onEnterSent?.();
+                    hooks?.onEnterSent?.();
                     parent?.onSent(service, method);
                 },
             }, () => rpc('enterFriend', { ...host, reason: 2 }, true));
         } catch (error: any) {
-            // These explicit refusals do not enter the scene. A timeout after sending is ambiguous.
-            if (/1054003|1005030|餐厅未创建|非双方同玩好友/.test(String(error?.code) + ' ' + error?.message)) {
+            // 服务端明确拒绝进入（含 1000020 如农场 NPC 小果无法进餐厅）说明未入场，不补发 LeaveScene；超时等无错误码场景保持保守离场。
+            if (isEnterSceneRefused(error)) {
                 leave = false;
+                hooks?.onRefused?.();
                 return;
+            }
+            if (errorCode(error) > 0) {
+                leave = false;
             }
             throw error;
         }
@@ -184,6 +198,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
     return inRestaurant(async () => {
         let unreachable = 0;
         let unavailable = 0;
+        let locked = 0;
         for (const gid of ids) {
             if (quiet(auto)) break;
             cursor.study = gid;
@@ -199,6 +214,11 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                     // 快照可能滞后于刚发生的派驻；占位是账号级的，换好友也一样，直接收手。
                     if (code === STUDY_ALREADY_DISPATCHED_CODE || msg.includes('正在其他好友家偷师')) {
                         stopAll = true;
+                        return undefined;
+                    }
+                    // 偷师未开放（餐厅等级不足）：可能是自身或对方等级不足，按跳过处理，不记失败也不触发退避。
+                    if (code === STUDY_NOT_OPEN_CODE || msg.includes('偷师未开放')) {
+                        locked += 1;
                         return undefined;
                     }
                     if (STUDY_HOST_UNAVAILABLE_CODES.has(code)) {
@@ -237,8 +257,13 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                     });
                 } catch (cause: any) {
                     const code = errorCode(cause);
-                    if (code === STUDY_ALREADY_DISPATCHED_CODE) {
+                    const msg = String(cause?.message || cause || '');
+                    if (code === STUDY_ALREADY_DISPATCHED_CODE || msg.includes('正在其他好友家偷师')) {
                         stopAll = true;
+                        return undefined;
+                    }
+                    if (code === STUDY_NOT_OPEN_CODE || msg.includes('偷师未开放')) {
+                        locked += 1;
                         return undefined;
                     }
                     if (STUDY_HOST_UNAVAILABLE_CODES.has(code)) {
@@ -253,12 +278,16 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                 }
                 return result ? { changed: true, detail: `已派遣${label}，预计最多 ${chosen.fee} 美食金币` }
                     : skipped('偷师被预算或重复提交保护拦截');
-            }, () => { onAttempt?.(); });
+            }, {
+                onEnterSent: () => { onAttempt?.(); },
+                onRefused: () => { unreachable += 1; },
+            });
             onAttempt = undefined;
             if (stopAll) return skipped('已在其他好友餐厅偷师，等本次结束后再派');
             if (outcome) return outcome;
         }
         if (unavailable) return skipped(`好友餐厅接待位已满或刚偷过（${unavailable} 位），稍后再试`);
+        if (locked) return skipped(`偷师未开放（餐厅等级不足，${locked} 位）`);
         if (unreachable) return skipped(`好友餐厅暂不可进入（${unreachable} 位）`);
         return skipped('没有符合条件和学费限制的偷师菜品');
     });
