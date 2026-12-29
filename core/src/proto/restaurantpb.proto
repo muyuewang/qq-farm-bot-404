@@ -199,6 +199,14 @@ message SocialItem {
     string placer_avatar_url = 8;
 }
 
+// 官方 itempb.UseReply.restaurant：使用餐厅道具后的结果（摆放鲜花 / 丢垃圾）。
+message RestaurantItemUseResult {
+    repeated Trash trashes = 1;
+    int64 remaining_throw_times = 2;
+    repeated SocialItem social_items = 3;
+    int64 remaining_capacity = 4;
+}
+
 message MoochStatus {
     bool enabled = 1;
     bool can_mooch = 2;

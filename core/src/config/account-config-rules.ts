@@ -6,6 +6,7 @@ const { normalizeTravelDogPriority } = require('./travel-dog-priority');
 const { normalizeTravelFoodCount, normalizeTravelToyCount } = require('./travel-carry');
 const { normalizeQingMeiSwitches } = require('./qingmei-activity-window');
 const { RESTAURANT_CHECK_MINUTES_DEFAULT, normalizeRestaurantCheckMinutes } = require('./restaurant-automation');
+const { normalizeOption: normalizeRestaurantOption } = require('./restaurant-policy');
 const {
     MYSTERY_SHOP_BUY_TYPES,
     MYSTERY_SHOP_SEED_TIERS,
@@ -128,6 +129,7 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_auto_clean_trash: false,
         restaurant_auto_clean_social_items: false,
         restaurant_auto_use_items: false,
+        restaurant_auto_use_decor: false,
         /** 自动购买外卖（厨神券 / 钻石拆分为独立开关与份数，默认关闭、每类 1 份） */
         restaurant_auto_buy_takeout: false,
         restaurant_auto_buy_takeout_count: 1,
@@ -135,7 +137,32 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_auto_buy_takeout_voucher_count: 1,
         restaurant_auto_buy_takeout_diamond: false,
         restaurant_auto_buy_takeout_diamond_count: 1,
+        restaurant_auto_buy_takeout_limited_voucher: false,
+        restaurant_auto_buy_takeout_limited_diamond: false,
+        restaurant_auto_buy_takeout_limited_diamond_count: 1,
         restaurant_check_minutes: RESTAURANT_CHECK_MINUTES_DEFAULT,
+        restaurant_interval_minutes: 30,
+        restaurant_coin_reserve: 0,
+        restaurant_daily_coin_limit: 0,
+        restaurant_hire_hours: 6,
+        restaurant_hire_limit: 0,
+        restaurant_hire_roles: [1, 2, 3],
+        restaurant_friend_gids: [] as string[],
+        restaurant_friend_blacklist: [] as string[],
+        restaurant_quiet_enabled: false,
+        restaurant_quiet_start: '23:00',
+        restaurant_quiet_end: '07:00',
+        restaurant_study_limit: 0,
+        restaurant_restock_threshold: 100,
+        restaurant_restock_count: 0,
+        restaurant_dish_strategy: 'level',
+        restaurant_main_dish: 0,
+        restaurant_side_dish: 0,
+        restaurant_fallback_strategy: 'none',
+        restaurant_inventory_first: true,
+        restaurant_allow_stock_loss: false,
+        restaurant_decor_budget: 0,
+        restaurant_auto_reveal_hint: false,
         restaurant_auto_study: false,
         restaurant_auto_recall_study: false,
         restaurant_auto_research_recipe: false,
@@ -559,10 +586,15 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
                 (cfg.automation as any)[k] = Number.isFinite(parsed) && parsed > 0 ? Math.min(30, parsed) : DEFAULT_ACCOUNT_CONFIG.automation.pet_auto_feed_target_days;
             } else if (k === 'restaurant_auto_buy_takeout_count'
                 || k === 'restaurant_auto_buy_takeout_voucher_count'
-                || k === 'restaurant_auto_buy_takeout_diamond_count') {
+                || k === 'restaurant_auto_buy_takeout_diamond_count'
+                || k === 'restaurant_auto_buy_takeout_limited_diamond_count') {
                 (cfg.automation as any)[k] = Math.max(1, Math.min(20, Math.floor(Number(v)) || 1));
             } else if (k === 'restaurant_check_minutes') {
                 cfg.automation.restaurant_check_minutes = normalizeRestaurantCheckMinutes(v);
+            } else if (k === 'restaurant_interval_minutes') {
+                (cfg.automation as any)[k] = normalizeRestaurantOption(k, v, cfg.automation.restaurant_interval_minutes);
+            } else if (k.startsWith('restaurant_')) {
+                (cfg.automation as any)[k] = normalizeRestaurantOption(k, v, (cfg.automation as any)[k]);
             } else {
                 (cfg.automation as any)[k] = !!v;
             }

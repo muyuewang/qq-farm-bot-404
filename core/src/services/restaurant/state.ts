@@ -37,7 +37,6 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     }
 
     const friends = model.mapFriends();
-    // 个人页也展示菜系：菜系还未知时补读一次菜谱进度，读到后记住，之后不再为此多一次往返。
     const needRecipes = view === 'overview' || view === 'recipes' || (view === 'personal' && knownCuisineId === null);
     const needEmploy = view === 'work';
     const needTasks = view === 'overview' || view === 'personal';
@@ -179,8 +178,8 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     return state;
 }
 
-async function getState(view: string = 'overview', deadline = Date.now() + 30000): Promise<any> {
-    return inScene(() => readSnapshot(view), { deadline });
+async function getState(view: string = 'overview'): Promise<any> {
+    return inScene(() => readSnapshot(view));
 }
 
 /** 个人页餐厅生涯：直接调用官方 CareerInfoGet(scene=3) 实时接口。 */
@@ -236,6 +235,8 @@ async function getRestaurantTasksLive(): Promise<any> {
             return {
                 id,
                 desc,
+                taskType: model.num(entry?.type),
+                groupId: model.num(entry?.group),
                 progress,
                 totalProgress: target,
                 isClaimed,
@@ -256,10 +257,12 @@ async function getRestaurantTasksLive(): Promise<any> {
             seen.add(t.id);
             return true;
         });
-        // 官方 TaskInfo.tasks 同时包含每日(6xxxxx)与成长(5xxxxx)任务，按 ID 前缀归类。
-        const growthTasks = uniqueTasks.filter((t: any) => String(t.id).startsWith('5'));
-        const dailyTasks = uniqueTasks.filter((t: any) => String(t.id).startsWith('6'));
-        const otherTasks = uniqueTasks.filter((t: any) => !String(t.id).startsWith('5') && !String(t.id).startsWith('6'));
+        // 官方 TaskInfo.tasks 同时包含每日(6xxxxx)与成长(5xxxxx)任务；按 ID 前缀归类，前缀无法区分时回退到任务类型。
+        const isGrowth = (t: any) => String(t.id).startsWith('5') || (t.taskType === 7 && !String(t.id).startsWith('6'));
+        const isDaily = (t: any) => String(t.id).startsWith('6') || (t.taskType === 8 && !String(t.id).startsWith('5'));
+        const growthTasks = uniqueTasks.filter(isGrowth);
+        const dailyTasks = uniqueTasks.filter((t: any) => isDaily(t) && !isGrowth(t));
+        const otherTasks = uniqueTasks.filter((t: any) => !isGrowth(t) && !isDaily(t));
         const actives = (info?.actives || []).map((a: any) => ({
             type: model.num(a?.type),
             progress: model.num(a?.progress),
@@ -270,8 +273,11 @@ async function getRestaurantTasksLive(): Promise<any> {
                 rewards: model.mapItemChanges(r?.rewards || []),
             })),
         }));
+        const now = new Date();
+        const nextRefresh = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
         return {
             fetchedAt: Date.now(),
+            nextRefreshAt: nextRefresh.getTime(),
             dailyTasks,
             growthTasks,
             otherTasks,

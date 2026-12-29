@@ -255,7 +255,7 @@ function summaryTags(key: ModuleKey) {
   if (key === 'restaurant') {
     return [
       moduleEnabled(key) ? `生效 ${restaurantEnabledCount.value}/${RESTAURANT_AUTOMATION_SWITCH_KEYS.length} 项` : '总开关已关闭',
-      `巡查间隔 ${clampRestaurantCheckMinutes(automation.value.automation.restaurant_check_minutes)} 分钟`,
+      `巡查间隔 ${clampRestaurantCheckMinutes(automation.value.automation.restaurant_interval_minutes ?? automation.value.automation.restaurant_check_minutes)} 分钟`,
       automation.value.automation.restaurant_auto_buy_takeout_diamond === true && '钻石购买外卖',
     ].filter(Boolean)
   }

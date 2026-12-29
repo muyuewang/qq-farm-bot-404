@@ -211,6 +211,9 @@ async function loadProto(): Promise<void> {
     types.UseRequest = root.lookupType('gamepb.itempb.UseRequest');
     types.UseTarget = root.lookupType('gamepb.itempb.UseTarget');
     types.UseReply = root.lookupType('gamepb.itempb.UseReply');
+    // 官方 UseReply 的餐厅 / 外卖专属回包：摆放鲜花与卖出菜品的结果。
+    types.UseTakeoutReply = root.lookupType('gamepb.itempb.UseTakeoutReply');
+    types.RestaurantItemUseResult = root.lookupType('gamepb.restaurantpb.RestaurantItemUseResult');
     types.BatchUseRequest = root.lookupType('gamepb.itempb.BatchUseRequest');
     types.BatchUseReply = root.lookupType('gamepb.itempb.BatchUseReply');
     types.LockItemsRequest = root.lookupType('gamepb.itempb.LockItemsRequest');

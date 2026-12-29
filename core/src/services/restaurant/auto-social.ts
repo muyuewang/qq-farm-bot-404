@@ -1,0 +1,284 @@
+const { getSystemClockMinutes } = require('../../utils/utils');
+const { getUserState, getWs } = require('../../utils/network');
+const { getAmbientSendContext, runWithSendContext } = require('../ranch/context');
+const { inScene, rpc } = require('./transport');
+const model = require('./model');
+
+const FOOD_COIN = 1034;
+const RESTAURANT_TRASH = 390001;
+const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
+const skipped = (detail: string) => ({ changed: false, detail });
+
+function errorCode(cause: any): number {
+    const direct = Number(cause?.code);
+    if (Number.isSafeInteger(direct) && direct > 0) return direct;
+    const match = String(cause?.message || cause || '').match(/code=(\d+)/);
+    return match ? Number(match[1]) : 0;
+}
+const FRIEND_UNREACHABLE_CODES = new Set([1054003, 1005030]);
+const STUDY_HOST_UNAVAILABLE_CODES = new Set([1054106, 1054108]);
+const STUDY_ALREADY_DISPATCHED_CODE = 1054105;
+const ITEM_USE_BAD_REQUEST_CODE = 1000020;
+function isFriendUnreachable(cause: any): boolean {
+    const msg = String(cause?.message || cause || '');
+    return FRIEND_UNREACHABLE_CODES.has(errorCode(cause)) || msg.includes('餐厅未创建') || msg.includes('非双方同玩好友');
+}
+let placeItemBlockedDay = '';
+function todayKey(): string {
+    return require('../../utils/utils').getSystemDateKey();
+}
+
+function validId(value: unknown): string {
+    if (typeof value === 'number' && !Number.isSafeInteger(value)) return '';
+    const text = String(value ?? '');
+    return /^[1-9]\d{0,18}$/.test(text) && BigInt(text) <= 9223372036854775807n ? text : '';
+}
+
+function quiet(auto: any): boolean {
+    if (auto.restaurant_quiet_enabled !== true) return false;
+    const minutes = (time: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)
+        ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) : NaN;
+    const start = minutes(auto.restaurant_quiet_start), end = minutes(auto.restaurant_quiet_end);
+    const now = getSystemClockMinutes();
+    if (![start, end, now].every(Number.isInteger) || start === end) return true;
+    return start < end ? now >= start && now < end : now >= start || now < end;
+}
+
+// Each account worker rotates visiting and studying independently, including failed visits.
+const cursor = { patrol: '', study: '' };
+function hosts(snapshot: any, auto: any, kind: keyof typeof cursor): string[] {
+    if (!Array.isArray(auto.restaurant_friend_gids) || !Array.isArray(snapshot.friends)) return [];
+    const blocked = new Set((auto.restaurant_friend_blacklist || []).map(validId));
+    blocked.add(validId(getUserState()?.gid));
+    const known = new Set(snapshot.friends.map((f: any) => validId(f.gid)));
+    const list = [...new Set<string>(auto.restaurant_friend_gids.map(validId))]
+        .filter(id => id && known.has(id) && !blocked.has(id));
+    const offset = list.indexOf(cursor[kind]) + 1;
+    const limit = kind === 'study' ? 4 : 3;
+    return [...list.slice(offset), ...list.slice(0, offset)].slice(0, limit);
+}
+
+function exitFailed() {
+    return Object.assign(Error('好友餐厅离场未确认，停止本轮巡查'), { code: 'RESTAURANT_FRIEND_LEAVE_UNCONFIRMED' });
+}
+
+async function visit<T>(gid: string, run: () => Promise<T>, onEnterSent?: () => void): Promise<T | undefined> {
+    const host = { host_gid: gid, global_scene_id: 3 };
+    const parent = getAmbientSendContext();
+    const socket = getWs();
+    let leave = false;
+    try {
+        let entered: any;
+        try {
+            entered = await runWithSendContext({
+                check: (service: string, method: string) => parent?.check(service, method) || null,
+                onSent(service: string, method: string) {
+                    leave = true;
+                    onEnterSent?.();
+                    parent?.onSent(service, method);
+                },
+            }, () => rpc('enterFriend', { ...host, reason: 2 }, true));
+        } catch (error: any) {
+            // These explicit refusals do not enter the scene. A timeout after sending is ambiguous.
+            if (/1054003|1005030|餐厅未创建|非双方同玩好友/.test(String(error?.code) + ' ' + error?.message)) {
+                leave = false;
+                return;
+            }
+            throw error;
+        }
+        leave = true;
+        if (Number(entered?.global_scene_id) !== 3 || getWs() !== socket) return;
+        return await run();
+    } finally {
+        if (leave) {
+            if (getWs() !== socket) throw exitFailed();
+            // Exiting must still run after the usual operation budget or deadline expires.
+            try {
+                const reply = await runWithSendContext({ check: () => null, onSent: () => {} },
+                    () => rpc('leaveFriend', host, true));
+                if (!reply) throw exitFailed();
+            } catch { throw exitFailed(); }
+        }
+    }
+}
+
+async function inRestaurant(run: () => Promise<{ changed: boolean; detail: string }>) {
+    const result = await inScene(run);
+    if (result?.sceneRestored === false) throw exitFailed();
+    return result;
+}
+
+export async function runFriendPatrol(snapshot: any, auto: any) {
+    const clean = auto.restaurant_auto_mooch === true;
+    const place = auto.restaurant_auto_place_items === true;
+    if (!clean && !place && auto.restaurant_auto_patrol !== true) return skipped('未开启好友巡查');
+    if (quiet(auto)) return skipped('好友静默时段');
+    const stack = snapshot.bag?.allItems?.find((item: any) => item.itemId === RESTAURANT_TRASH);
+    let stock = place && !snapshot.bagError && snapshot.bag?.bagType === 3 && stack?.canUse === true &&
+        !stack.locked && !stack.is_locked && placeItemBlockedDay !== todayKey() ? Number(stack.realCount ?? stack.count) : 0;
+    if (!positive(stock)) stock = 0;
+    if (!clean && !stock && auto.restaurant_auto_patrol !== true) return skipped('暂无餐厅垃圾道具');
+    const ids = hosts(snapshot, auto, 'patrol');
+    if (!ids.length) return skipped('暂无白名单内可访问的好友');
+    return inRestaurant(async () => {
+        let visited = 0, cleaned = 0, placed = 0;
+        for (const gid of ids) {
+            if (quiet(auto)) break;
+            cursor.patrol = gid;
+            await visit(gid, async () => {
+                const restaurant = (await rpc('visitorView', { host_gid: gid }))?.restaurant;
+                if (!restaurant) return;
+                visited++;
+                const social = restaurant.social;
+                if (clean && social?.can_clean_trash === true && social.trashes?.length && !quiet(auto)) {
+                    const reply = await rpc('cleanTrash', { host_gid: gid, trash_ids: Buffer.alloc(0) }, true);
+                    if (positive(Number(reply?.cleaned_count))) cleaned += Number(reply.cleaned_count);
+                }
+                if (stock > 0 && !quiet(auto)) {
+                    try {
+                        const reply = await rpc('useItem', {
+                            item: { id: RESTAURANT_TRASH, uid: stack?.uid, count: 1 }, target: { host_gid: gid },
+                        }, true);
+                        if (reply?.used_items?.length !== 1 || Number(reply.used_items[0].id) !== RESTAURANT_TRASH ||
+                            Number(reply.used_items[0].count) !== 1) throw Error('放置餐厅垃圾未确认，请核对库存');
+                        stock--;
+                        placed++;
+                    } catch (cause: any) {
+                        if (errorCode(cause) === ITEM_USE_BAD_REQUEST_CODE) {
+                            // 参数错误不会因换好友或下一轮而好转，当天不再请求。
+                            placeItemBlockedDay = todayKey();
+                            stock = 0;
+                        }
+                    }
+                }
+            });
+            if (!clean && !stock && auto.restaurant_auto_patrol !== true) break;
+        }
+        return { changed: visited > 0, detail: `巡查 ${visited} 位好友，清理 ${cleaned} 处，放置餐厅垃圾 ${placed} 份` };
+    });
+}
+
+function tuition(item: any): number | undefined {
+    if (Number(item?.id) !== FOOD_COIN || !Object.hasOwn(item, 'count') || !/^\d+$/.test(String(item.count))) return;
+    const fee = Number(item.count);
+    return Number.isSafeInteger(fee) ? fee : undefined;
+}
+
+export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?: () => void) {
+    if (auto.restaurant_auto_study !== true || quiet(auto)) return skipped('偷师未开启或处于好友静默时段');
+    if (snapshot.studyError || snapshot.recipeError || !Array.isArray(snapshot.studyDispatches) ||
+        !Array.isArray(snapshot.recipes)) return skipped('偷师或菜谱进度未确认');
+    const active = snapshot.studyDispatches.filter((d: any) => [1, 2].includes(Number(d.status)));
+    // 服务端同一时间只允许在一家偷师（否则回 1054105），有派驻未结算就不再派。
+    if (active.length > 0) return skipped('已有偷师进行中，等待结束');
+    const lastHost = snapshot.studyDispatches.slice()
+        .sort((a: any, b: any) => Number(b.startMs || 0) - Number(a.startMs || 0))[0]?.hostGid;
+    const eligible = new Set(snapshot.recipes.filter((r: any) => r.notMastered && !r.mastered && !r.levelLocked &&
+        !active.some((d: any) => d.recipeId === r.recipeId)).map((r: any) => Number(r.recipeId)));
+    if (!eligible.size) return skipped('暂无未掌握且可学习的菜品');
+    const limit = positive(auto.restaurant_study_limit) ? auto.restaurant_study_limit : 0;
+    const ids = hosts(snapshot, auto, 'study')
+        .filter((gid: string) => !lastHost || gid !== validId(lastHost));
+    if (!ids.length) return skipped('暂无白名单内可访问的好友');
+    const coins = limit ? await guard.availableCoins() : 0;
+    return inRestaurant(async () => {
+        let unreachable = 0;
+        let unavailable = 0;
+        for (const gid of ids) {
+            if (quiet(auto)) break;
+            cursor.study = gid;
+            let stopAll = false;
+            const outcome = await visit(gid, async () => {
+                let candidates: any[] = [];
+                try {
+                    const reply = await rpc('studyCandidates', { host_gid: gid });
+                    candidates = reply?.candidates || [];
+                } catch (cause: any) {
+                    const msg = String(cause?.message || cause || '');
+                    const code = errorCode(cause);
+                    // 快照可能滞后于刚发生的派驻；占位是账号级的，换好友也一样，直接收手。
+                    if (code === STUDY_ALREADY_DISPATCHED_CODE || msg.includes('正在其他好友家偷师')) {
+                        stopAll = true;
+                        return undefined;
+                    }
+                    if (STUDY_HOST_UNAVAILABLE_CODES.has(code)) {
+                        unavailable += 1;
+                        return undefined;
+                    }
+                    if (isFriendUnreachable(cause)) {
+                        unreachable += 1;
+                        return undefined;
+                    }
+                    throw cause;
+                }
+                const choices = candidates.map((c: any) => ({
+                    ...model.mapStudyCandidate(c), fee: tuition(c.preview?.max_tuition),
+                })).filter((c: any) => eligible.has(c.recipeId) && positive(c.level) && c.level <= Number(snapshot.info?.level) &&
+                    positive(c.proficiencyCap) && c.totalProficiency >= 0 && c.totalProficiency < c.proficiencyCap &&
+                    positive(c.expectedProficiency) && positive(c.durationSec) && c.fee !== undefined &&
+                    (c.fee === 0 || (c.fee <= limit && c.fee <= coins)));
+                const chosen = choices.sort((a: any, b: any) => b.level - a.level || b.totalProficiency - a.totalProficiency)[0];
+                if (!chosen || quiet(auto)) return;
+                const label = `偷师「${chosen.dish.name}」（好友 ${gid}）`;
+                let result: any = null;
+                try {
+                    result = await guard.perform({
+                        key: `study:${gid}:${chosen.recipeId}`, label, amount: chosen.fee, currency: FOOD_COIN,
+                    }, async () => {
+                        const receipt = await rpc('dispatchStudy', { host_gid: gid, dish_id: chosen.recipeId }, true);
+                        const item = receipt?.preview?.max_tuition;
+                        if (!validId(receipt?.dispatch_id) || !positive(Number(item?.id)) || !Object.hasOwn(item, 'count') ||
+                            !/^\d+$/.test(String(item.count)) || !Number.isSafeInteger(Number(item.count))) {
+                            throw Object.assign(Error('派遣编号或学费未确认，请核对'), { outcomeUnknown: true });
+                        }
+                        // Preserve the actual currency and amount: the shared budget guard handles mismatches.
+                        const costs = tuition(item) === 0 ? [] : [{ itemId: Number(item.id), amount: Number(item.count) }];
+                        return { completed: 1, costs };
+                    });
+                } catch (cause: any) {
+                    const code = errorCode(cause);
+                    if (code === STUDY_ALREADY_DISPATCHED_CODE) {
+                        stopAll = true;
+                        return undefined;
+                    }
+                    if (STUDY_HOST_UNAVAILABLE_CODES.has(code)) {
+                        unavailable += 1;
+                        return undefined;
+                    }
+                    if (isFriendUnreachable(cause)) {
+                        unreachable += 1;
+                        return undefined;
+                    }
+                    throw cause;
+                }
+                return result ? { changed: true, detail: `已派遣${label}，预计最多 ${chosen.fee} 美食金币` }
+                    : skipped('偷师被预算或重复提交保护拦截');
+            }, () => { onAttempt?.(); });
+            onAttempt = undefined;
+            if (stopAll) return skipped('已在其他好友餐厅偷师，等本次结束后再派');
+            if (outcome) return outcome;
+        }
+        if (unavailable) return skipped(`好友餐厅接待位已满或刚偷过（${unavailable} 位），稍后再试`);
+        if (unreachable) return skipped(`好友餐厅暂不可进入（${unreachable} 位）`);
+        return skipped('没有符合条件和学费限制的偷师菜品');
+    });
+}
+
+export async function runRecall(snapshot: any, auto: any) {
+    if (auto.restaurant_auto_recall_study !== true || snapshot.studyError) return skipped('未开启召回或进度未知');
+    const ids = new Set<string>();
+    for (const d of snapshot.studyDispatches || []) {
+        const id = validId(d.dispatchId);
+        if (id && Number(d.status) === 2) ids.add(id);
+    }
+    if (!ids.size) return skipped('暂无已完成待结算的偷师');
+    return inRestaurant(async () => {
+        let done = 0;
+        for (const id of [...ids].slice(0, 3)) {
+            const reply = await rpc('recallStudy', { dispatch_id: id }, true);
+            if (!reply?.gain_result) throw Error('偷师召回结果未确认，请核对');
+            done++;
+        }
+        return { changed: true, detail: `已召回 ${done} 个偷师任务` };
+    });
+}

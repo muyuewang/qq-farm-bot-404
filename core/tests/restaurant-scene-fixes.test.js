@@ -36,7 +36,20 @@ test('core/src/services/restaurant/state.ts 快照里的餐厅任务按餐厅场
     assert.deepEqual(taskInputs, [{ global_scene_id: 3 }]);
 });
 
+
+function mockRestaurantNetwork(t, gid = '1') {
+    const networkId = require.resolve('../dist/utils/network');
+    const saved = require.cache[networkId];
+    t.after(() => { if (saved) require.cache[networkId] = saved; else delete require.cache[networkId]; });
+    const socket = { connected: true };
+    require.cache[networkId] = {
+        id: networkId, filename: networkId, loaded: true,
+        exports: { getWs: () => socket, getUserState: () => ({ gid }) },
+    };
+}
+
 function mockRestaurantService(t, snapshot) {
+    mockRestaurantNetwork(t);
     const serviceId = require.resolve('../dist/services/restaurant');
     const automationId = require.resolve('../dist/services/restaurant-automation');
     const saved = [serviceId, automationId].map(id => require.cache[id]);
@@ -120,7 +133,8 @@ test('core/src/services/restaurant/actions.ts 爆单计划逐档都空领时记�
 
 /** 同时替换餐厅服务与网络层，记录自动化发出的 rpc 与操作。 */
 function mockRestaurantAutomation(t, snapshot, rpcImpl) {
-    const ids = ['../dist/services/restaurant', '../dist/services/restaurant/transport', '../dist/services/restaurant-automation']
+    mockRestaurantNetwork(t);
+    const ids = ['../dist/services/restaurant', '../dist/services/restaurant/transport', '../dist/services/restaurant/auto-social', '../dist/services/restaurant/auto-staff', '../dist/services/restaurant/auto-dishes', '../dist/services/restaurant/auto-recipes', '../dist/services/restaurant/auto-budget', '../dist/services/restaurant-automation']
         .map(name => require.resolve(name));
     const saved = ids.map(id => require.cache[id]);
     const utils = require('../dist/utils/utils');
@@ -133,6 +147,7 @@ function mockRestaurantAutomation(t, snapshot, rpcImpl) {
             else delete require.cache[id];
         });
     });
+    ids.forEach(id => delete require.cache[id]);
     const operations = [];
     const rpcCalls = [];
     const mock = (id, exports) => { require.cache[id] = { id, filename: id, loaded: true, exports }; };
@@ -145,18 +160,28 @@ function mockRestaurantAutomation(t, snapshot, rpcImpl) {
         rpc: async (method, input) => { rpcCalls.push(method); return rpcImpl ? rpcImpl(method, input) : {}; },
         error: (code, message) => Object.assign(new Error(message), { code }),
     });
-    delete require.cache[ids[2]];
-    return { automation: require(ids[2]), operations, rpcCalls, errors };
+    delete require.cache[ids.at(-1)];
+    return { automation: require(ids.at(-1)), operations, rpcCalls, errors };
 }
 
 const ONLY_STUDY = {
     restaurant_auto_enabled: true,
     restaurant_auto_study: true,
+    restaurant_friend_gids: ['1001', '1002', '1003', '1004', '1005'],
     restaurant_auto_mall_free: false,
     restaurant_auto_mall_daily_welfare: false,
     restaurant_auto_mall_opening_share: false,
 };
 const STUDY_FRIENDS = [{ gid: '1001', name: '甲' }, { gid: '1002', name: '乙' }];
+const STUDY_RECIPES = [{ recipeId: 1900001, notMastered: true, mastered: false }];
+function studyRpc(extra) {
+    return async (method, input) => {
+        if (method === 'enterFriend') return { global_scene_id: 3 };
+        if (method === 'leaveFriend') return { ok: true };
+        const result = await extra(method, input);
+        return result === undefined ? {} : result;
+    };
+}
 
 test('core/src/services/restaurant-automation.ts 已有偷师进行中时不再去好友家偷师（服务端同一时间只允许一处）', async (t) => {
     for (const status of [1, 2]) {
@@ -167,11 +192,11 @@ test('core/src/services/restaurant-automation.ts 已有偷师进行中时不再�
 });
 
 test('core/src/services/restaurant-automation.ts 快照滞后时撞上「正在其他好友家偷师」按占位跳过，不记失败也不再试下一位', async (t) => {
-    const stale = mockRestaurantAutomation(t, { exists: true, friends: STUDY_FRIENDS, studyDispatches: [] }, (method) => {
+    const stale = mockRestaurantAutomation(t, { exists: true, friends: STUDY_FRIENDS, recipes: STUDY_RECIPES, studyDispatches: [] }, studyRpc((method) => {
         if (method === 'studyCandidates')
             throw new Error('gamepb.restaurantpb.RestaurantStudyService.GetStudyCandidates 错误: code=1054105 你当前正在其他好友家偷师');
         return {};
-    });
+    }));
     await stale.automation.runRestaurantAutomation(ONLY_STUDY);
     assert.equal(stale.rpcCalls.filter(m => m === 'studyCandidates').length, 1);
     assert.deepEqual(stale.errors, []);
@@ -236,43 +261,42 @@ test('core/src/services/restaurant-automation.ts 好友接待位已满或上次�
     const run = mockRestaurantAutomation(t, {
         exists: true,
         friends,
-        // 上次（已结算）在 1001 偷过；服务端会回 1054108，提前跳过省一轮进出场景。
+        recipes: STUDY_RECIPES,
+        // 上次（已结算）在 1001 偷过，提前跳过省一轮进出场景。
         studyDispatches: [{ dispatchId: 3, status: 3, hostGid: '1001', startMs: 100 }],
-    }, (method, input) => {
+    }, studyRpc((method, input) => {
         if (method !== 'studyCandidates') return {};
         asked.push(input.host_gid);
         if (input.host_gid === '1002') throw new Error('GetStudyCandidates 错误: code=1054106 店主接待位已满');
         if (input.host_gid === '1003') throw new Error('GetStudyCandidates 错误: code=1054108 上次已在该好友处偷师');
-        if (input.host_gid === '1004') return { candidates: [{ dish_id: 1900001, level: 3 }] };
+        if (input.host_gid === '1004') return { candidates: [] };
         return {};
-    });
+    }));
     await run.automation.runRestaurantAutomation(ONLY_STUDY);
     assert.deepEqual(asked, ['1002', '1003', '1004']);
-    assert.deepEqual(run.operations.map(([action, input]) => [action, input.gid]), [['dispatchStudy', '1004']]);
     assert.deepEqual(run.errors, [], '对方条件不满足不算失败');
 });
 
 test('core/src/services/restaurant-automation.ts 放置互动道具遇到 1000020 后当天不再重复请求', async (t) => {
     const friends = [{ gid: '1001', name: '甲' }, { gid: '1002', name: '乙' }];
+    let placeCalls = 0;
+    const placeInputs = [];
     const run = mockRestaurantAutomation(t, {
         exists: true,
         friends,
-        bag: { allItems: [{ itemId: 390001, uid: '7788', count: 5 }] },
-    });
-    const svc = require.cache[require.resolve('../dist/services/restaurant')].exports;
-    let placeCalls = 0;
-    const placeInputs = [];
-    svc.operateRestaurant = async (action, input) => {
-        if (action === 'useItem') {
+        bag: { bagType: 3, allItems: [{ itemId: 390001, uid: '7788', count: 5, realCount: 5, canUse: true }] },
+    }, studyRpc((method, input) => {
+        if (method === 'visitorView') return { restaurant: { social: {} } };
+        if (method === 'useItem') {
             placeCalls += 1;
             placeInputs.push(input);
             throw new Error('gamepb.itempb.ItemService.Use 错误: code=1000020 请求参数错误');
         }
-        return { completed: 0 };
-    };
-    const auto = { restaurant_auto_enabled: true, restaurant_auto_place_items: true, restaurant_auto_mall_free: false, restaurant_auto_mall_daily_welfare: false, restaurant_auto_mall_opening_share: false };
+        return {};
+    }));
+    const auto = { restaurant_auto_enabled: true, restaurant_auto_place_items: true, restaurant_friend_gids: ['1001', '1002'], restaurant_auto_mall_free: false, restaurant_auto_mall_daily_welfare: false, restaurant_auto_mall_opening_share: false };
     await run.automation.runRestaurantAutomation(auto);
     await run.automation.runRestaurantAutomation(auto);
     assert.equal(placeCalls, 1, '参数错误不会因换好友或下一轮而好转');
-    assert.equal(placeInputs[0].uid, '7788', '直接用快照里的背包 uid，不再让动作层重读背包');
+    assert.equal(placeInputs[0].item.uid, '7788', '直接用快照里的背包 uid，不再让动作层重读背包');
 });

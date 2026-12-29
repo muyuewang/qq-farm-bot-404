@@ -305,3 +305,12 @@ test('餐厅活动只在新开的开业大吉与爆单计划页签读取', () =>
     assert.match(stateSource, /const needActivities = view === 'activity' \|\| view === 'opening' \|\| view === 'battlePass'/);
     assert.match(stateSource, /virtualItems: \[\], allItems: \[\]/);
 });
+test('core/src/proto/restaurantpb.proto 与 core/src/proto/itempb.proto 包含餐厅外卖道具与服务协议', () => {
+    const assert = require('node:assert/strict');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const restaurant = fs.readFileSync(path.join(__dirname, '../src/proto/restaurantpb.proto'), 'utf8');
+    const item = fs.readFileSync(path.join(__dirname, '../src/proto/itempb.proto'), 'utf8');
+    assert.match(restaurant, /RestaurantItemUseResult/);
+    assert.match(item, /UseTakeoutReply/);
+});

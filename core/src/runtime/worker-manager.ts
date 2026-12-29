@@ -25,6 +25,9 @@ const API_CALL_TIMEOUTS_MS: Record<string, number> = {
     getRestaurantCareer: 45000,
     getRestaurantBag: 45000,
     getRestaurantTasks: 45000,
+    getRestaurantAutomationReport: 45000,
+    previewRestaurantAutomation: 45000,
+    reviewRestaurantAutomation: 45000,
     runRestaurantAutomation: 120000,
     useItem: 40000,
     // 锁定/解锁是面板写操作，需要排在自动化任务之后执行（内部还会先拉一次背包再发 LockItems/UnlockItems），

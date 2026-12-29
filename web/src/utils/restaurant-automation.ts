@@ -25,13 +25,34 @@ export const RESTAURANT_AUTOMATION_GROUPS: RestaurantSwitchGroup[] = [
   {
     id: 'restaurant-takeout',
     title: '外卖与道具',
-    subtitle: '厨神券（点券）与钻石分开控制，避免误消耗充值货币',
+    subtitle: '仓库道具自动使用；摆花类装饰与外卖道具分开控制',
     icon: 'i-carbon-shopping-bag',
     tone: 'amber',
     items: [
       ['restaurant_auto_use_items', '仓库有外卖道具时自动使用'],
-      ['restaurant_auto_buy_takeout_voucher', '自动用厨神券（点券）购买小份外卖'],
-      ['restaurant_auto_buy_takeout_diamond', '自动用钻石购买中份 / 大份外卖'],
+      ['restaurant_auto_use_decor', '仓库有餐厅装饰道具时自动摆放（大麦 / 满堂红 / 彩蝶迎宾）'],
+    ],
+  },
+  {
+    id: 'restaurant-mall-gift',
+    title: '礼包商店 · 自动购买',
+    subtitle: '厨神券与钻石分别授权，份数按天累计，不随每轮巡查重置',
+    icon: 'i-carbon-gift',
+    tone: 'green',
+    items: [
+      ['restaurant_auto_buy_takeout_voucher', '自动用厨神券购买小份外卖'],
+      ['restaurant_auto_buy_takeout_diamond', '自动用钻石购买小份 / 中份 / 大份外卖'],
+    ],
+  },
+  {
+    id: 'restaurant-mall-limited',
+    title: '限时商店 · 自动购买',
+    subtitle: '限时商店的厨神券只能买到大麦，按每日限购买满；钻石买包装外卖',
+    icon: 'i-carbon-time',
+    tone: 'violet',
+    items: [
+      ['restaurant_auto_buy_takeout_limited_voucher', '自动用厨神券购买大麦（按每日限购买满）'],
+      ['restaurant_auto_buy_takeout_limited_diamond', '自动用钻石购买包装外卖'],
     ],
   },
   {
@@ -41,52 +62,52 @@ export const RESTAURANT_AUTOMATION_GROUPS: RestaurantSwitchGroup[] = [
     icon: 'i-carbon-restaurant',
     tone: 'blue',
     items: [
-      ['restaurant_auto_research_recipe', '菜谱自动试配与研发（允许金币查看提示）'],
-      ['restaurant_auto_select_dish', '主菜 / 配餐自动选当前最高等级'],
+      ['restaurant_auto_research_recipe', '菜谱自动试配与研发'],
+      ['restaurant_auto_reveal_hint', '允许花金币查看配方提示'],
+      ['restaurant_auto_select_dish', '自动上架及更换菜品'],
       ['restaurant_auto_restock', '低库存自动补货'],
     ],
   },
   {
     id: 'restaurant-study',
     title: '偷师学习',
-    subtitle: '仅在好友餐厅可进入且存在可偷菜谱时才派驻，不频繁触发',
+    subtitle: '每 30 分钟最多尝试一次派遣，学费和访问名单在「巡查与清洁」中设置。',
     icon: 'i-carbon-education',
     tone: 'violet',
     items: [
-      ['restaurant_auto_study', '偷师自动学习等级最高的菜品'],
+      ['restaurant_auto_study', '按等级优先学习未掌握的主菜'],
       ['restaurant_auto_recall_study', '偷师学完自动召回（仅限已完成、未结算）'],
     ],
   },
   {
     id: 'restaurant-social',
     title: '巡查与清洁',
-    subtitle: '好友餐厅巡查互动、自家垃圾与社交物品清理',
-    icon: 'i-carbon-friend',
+    subtitle: '拜访和派遣共用好友名单，黑名单优先。白名单为空时不访问好友。',
+    icon: 'i-carbon-user-avatar',
     tone: 'sky',
     items: [
-      ['restaurant_auto_patrol', '启用餐厅自动巡查'],
-      ['restaurant_auto_mooch', '巡查时一键蹭饭'],
-      ['restaurant_auto_place_items', '巡查时使用垃圾 / 鲜花互动道具'],
-      ['restaurant_auto_clean_social_items', '自动清理好友社交物品'],
+      ['restaurant_auto_patrol', '轮流拜访白名单好友'],
+      ['restaurant_auto_mooch', '帮好友清理垃圾'],
+      ['restaurant_auto_place_items', '允许在好友餐厅放置垃圾'],
+      ['restaurant_auto_clean_social_items', '清理自家餐厅的社交物品'],
       ['restaurant_auto_clean_trash', '自动打扫餐厅垃圾'],
     ],
   },
   {
     id: 'restaurant-staff',
     title: '员工管理',
-    subtitle: '人才市场雇佣与雇佣奖励领取',
-    icon: 'i-carbon-user-group',
+    subtitle: '只有岗位有空缺且工资已核实，才会选择匹配班次的系统员工。',
+    icon: 'i-carbon-user-multiple',
     tone: 'rose',
     items: [
-      ['restaurant_auto_hire', '自动雇佣最优档位员工'],
-      ['restaurant_auto_claim_reward', '自动领取雇佣奖励'],
+      ['restaurant_auto_hire', '按空岗雇佣系统员工'],
+      ['restaurant_auto_claim_reward', '领取已结束的兼职工资'],
     ],
   },
 ]
 
 export const RESTAURANT_AUTOMATION_SWITCH_KEYS = RESTAURANT_AUTOMATION_GROUPS.flatMap(group => group.items.map(([key]) => key))
 
-// 与 core/src/config/restaurant-automation.ts 的默认值和 1–60 范围保持一致；越界钳制而非报错，与后端归一化相同。
 export const RESTAURANT_CHECK_MINUTES_DEFAULT = 30
 
 export function clampRestaurantCheckMinutes(value: unknown): number {

@@ -7,6 +7,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
 import RestaurantTaskPanel from '@/components/RestaurantTaskPanel.vue'
+import RestaurantDecorRoom from '@/components/RestaurantDecorRoom.vue'
 import { useDiamondBalance } from '@/composables/useDiamondBalance'
 import { useSceneLogs } from '@/composables/useSceneLogs'
 import catalogData from '@/data/restaurantCatalog.json'
@@ -98,7 +99,6 @@ watch(decorTab, () => {
 })
 const buildCategory = ref('全部')
 const selectedFurniture = ref<any>(null)
-const placementForm = reactive({ zoneId: 102, x: 8, y: 8, direction: 1 })
 const trialSelections = reactive<Record<number, number[]>>({})
 const mallSlot = ref<number>(8)
 const mallQuantities = reactive<Record<number, string>>({})
@@ -769,28 +769,6 @@ function dispatchStudy(candidate: any) {
 }
 function chooseFurniture(item: any) {
   selectedFurniture.value = item
-  const zoneId = item.category === '墙饰' ? 106 : 102
-  placementForm.zoneId = zoneId
-  placementForm.direction = item.category === '墙饰' ? 2 : 1
-  const cols = Math.max(4, Math.min(20, Number(state.value?.expansion?.x || 14)))
-  const rows = Math.max(4, Math.min(20, Number(state.value?.expansion?.y || 14)))
-  const occupied = new Set((state.value?.layout?.placements || [])
-    .filter((p: any) => Number(p.pos?.zoneId || p.pos?.category) === zoneId)
-    .map((p: any) => `${Number(p.pos?.x)}:${Number(p.pos?.y)}`))
-  let found = false
-  for (let y = 1; y <= rows && !found; y++) {
-    for (let x = 1; x <= cols && !found; x++) {
-      if (!occupied.has(`${x}:${y}`)) {
-        placementForm.x = x
-        placementForm.y = y
-        found = true
-      }
-    }
-  }
-  if (!found) {
-    placementForm.x = 1
-    placementForm.y = 1
-  }
   restaurant.clearLayoutPreview()
 }
 function isBuildLocked(item: any): boolean {
@@ -805,32 +783,13 @@ function lockText(item: any): string {
     need.push(`装修 Lv.${item.unlockDecorLevel}`)
   return need.join(' · ') || '已解锁'
 }
-function placementPayload() {
-  if (!selectedFurniture.value)
-    return []
-  return [{
-    furnitureCfgId: selectedFurniture.value.furnitureCfgId,
-    pos: {
-      zoneId: Number(placementForm.zoneId),
-      x: Number(placementForm.x),
-      y: Number(placementForm.y),
-      direction: Number(placementForm.direction),
-    },
-  }]
+async function previewDecor(payload: any) {
+  await act('previewLayout', payload)
 }
-function previewLayout() {
-  if (!selectedFurniture.value) {
-    toast.warning('请先在上方家具目录中选择一件家具')
-    return
-  }
-  void act('previewLayout', { placements: placementPayload() })
-}
-function saveLayout() {
-  if (!selectedFurniture.value) {
-    toast.warning('请先在上方家具目录中选择一件家具')
-    return
-  }
-  void act('saveLayout', { placements: placementPayload() })
+async function saveDecor(payload: any) {
+  const result = await act('saveLayout', payload)
+  if (result)
+    await reload()
 }
 
 function fmt(value: unknown): string {
@@ -1229,25 +1188,35 @@ function markImageFailed(key: string) {
           </section>
         </template>
 
-        <!-- 装修 -->
+        <!-- 装修：按小程序分「建造」「换肤」两个栏目，可视化房间拖拽编辑 -->
         <template v-else-if="section === 'decor'">
-          <section class="rest-card">
-            <div class="rest-kicker">装修建造</div>
-            <h3 class="rest-card__title">餐厅装修 <small>{{ decorTab === 'skin' ? '换肤' : '建造' }} · 官方家具目录 {{ decorCatalogItems.length }} 件</small></h3>
-            <div class="rest-muted-text">切换「建造」与「换肤」分别浏览家具与皮肤，装修等级 {{ state.decor.level }} · 餐厅 Lv.{{ state.info.level }}。</div>
-          </section>
-          <!-- 建造 / 装修 -->
           <section class="rest-card build-card">
             <div class="rest-card__head">
-              <h3 class="rest-card__title">装修建造 <small>{{ decorTab === 'skin' ? '换肤' : '建造' }} · {{ decorCatalogItems.length }} 件</small></h3>
-              <span class="rest-tag">装修等级 {{ state.decor.level }} · 餐厅 Lv.{{ state.info.level }}</span>
+              <h3 class="rest-card__title">装修 <small>装修等级 {{ state.decor.level }} · 餐厅 Lv.{{ state.info.level }}</small></h3>
+              <div class="kind-switch" role="tablist" aria-label="装修栏目">
+                <button type="button" class="kind-btn" :class="{ 'kind-btn--active': decorTab === 'build' }" @click="decorTab = 'build'">
+                  建造 <small>{{ (state.build?.items || []).filter((i: any) => !i.isSkin).length }}</small>
+                </button>
+                <button type="button" class="kind-btn" :class="{ 'kind-btn--active': decorTab === 'skin' }" @click="decorTab = 'skin'">
+                  换肤 <small>{{ (state.build?.items || []).filter((i: any) => i.isSkin).length }}</small>
+                </button>
+              </div>
             </div>
             <div v-if="state.buildError" class="rest-inline-error">家具目录读取失败：{{ state.buildError }}</div>
-            <div class="decor-tabs" style="display:flex;gap:8px;margin-bottom:10px">
-              <button type="button" class="filter-chip" :class="{ 'filter-chip--active': decorTab === 'build' }" @click="decorTab = 'build'">建造</button>
-              <button type="button" class="filter-chip" :class="{ 'filter-chip--active': decorTab === 'skin' }" @click="decorTab = 'skin'">换肤</button>
-            </div>
-            <div v-if="decorTab === 'build'" class="filter-bar">
+            <RestaurantDecorRoom
+              :placements="state.layout?.placements || []"
+              :owned="state.build?.owned || []"
+              :expansion="state.expansion"
+              :busy="busy"
+              :layout-preview="layoutPreview"
+              :pending-item="selectedFurniture"
+              :mode="decorTab"
+              @preview="previewDecor"
+              @save="saveDecor"
+              @clear-pending="selectedFurniture = null"
+              @clear-preview="restaurant.clearLayoutPreview()"
+            />
+            <div class="filter-bar">
               <button
                 v-for="category in ['全部', '基础设施', '摆件', '墙饰', '地毯']"
                 :key="category"
@@ -1278,34 +1247,15 @@ function markImageFailed(key: string) {
               </div>
             </div>
 
-            <div v-if="selectedFurniture" class="placement-panel">
-              <div class="placement-panel__head">
-                <div class="rest-row__dish">
-                  <img v-if="selectedFurniture.hasIcon" class="dish-icon dish-icon--sm" :src="selectedFurniture.furnitureIcon" :alt="selectedFurniture.name || selectedFurniture.furnitureType">
-                  <div>
-                    <b>摆放 {{ selectedFurniture.name || selectedFurniture.furnitureType }}</b>
-                    <div class="rest-muted-text">{{ selectedFurniture.category }} · 基础价 {{ fmt(selectedFurniture.price) }} 美食金币</div>
-                  </div>
+            <div v-if="selectedFurniture?.isSkin" class="skin-selection-tip">
+              <div class="rest-row__dish">
+                <img v-if="selectedFurniture.hasIcon" class="dish-icon dish-icon--sm" :src="selectedFurniture.furnitureIcon" :alt="selectedFurniture.name || selectedFurniture.furnitureType">
+                <div>
+                  <b>换肤：{{ selectedFurniture.name || selectedFurniture.furnitureType }}</b>
+                  <div class="rest-muted-text">{{ selectedFurniture.category }} · 在房间中点击高亮的同款家具即可应用，支持拖动调整位置</div>
                 </div>
-                <button type="button" class="link-btn" @click="selectedFurniture = null">取消选择</button>
               </div>
-              <div class="placement-form">
-                <label><span>区域 zoneId</span><input v-model.number="placementForm.zoneId" type="number" min="1" max="999"></label>
-                <label><span>X 坐标</span><input v-model.number="placementForm.x" type="number" min="0" max="99"></label>
-                <label><span>Y 坐标</span><input v-model.number="placementForm.y" type="number" min="0" max="99"></label>
-                <label><span>朝向</span><input v-model.number="placementForm.direction" type="number" min="0" max="9"></label>
-              </div>
-              <div class="rest-actions">
-                <BaseButton variant="secondary" size="sm" :loading="busy" @click="previewLayout">预览评分与消耗</BaseButton>
-                <BaseButton variant="primary" size="sm" :loading="busy" @click="saveLayout">保存布局</BaseButton>
-              </div>
-              <div v-if="layoutPreview" class="preview-box">
-                <b>预览结果</b>
-                <div v-if="layoutPreview.decorChange" class="rest-muted-text">评分 {{ layoutPreview.decorChange.oldScore }} → {{ layoutPreview.decorChange.newScore }} {{ layoutPreview.decorChange.newDecorLevel !== layoutPreview.decorChange.oldDecorLevel ? `· 装修等级 ${layoutPreview.decorChange.oldDecorLevel} → ${layoutPreview.decorChange.newDecorLevel}` : '' }}</div>
-                <div v-if="layoutPreview.costs?.length" class="rest-muted-text">消耗：{{ layoutPreview.costs.map((c: any) => `${c.name} ×${c.amount}`).join('、') }}</div>
-                <div v-else-if="layoutPreview.cost" class="rest-muted-text">消耗：{{ layoutPreview.cost.name }} ×{{ layoutPreview.cost.amount }}</div>
-                <div v-else class="rest-muted-text">本次摆放无需额外消耗</div>
-              </div>
+              <button type="button" class="link-btn" @click="selectedFurniture = null">取消选择</button>
             </div>
           </section>
         </template>
@@ -1999,11 +1949,26 @@ function markImageFailed(key: string) {
 <style scoped>
 .restaurant-page {
   --rest-ink: #3d2a1b;
+  --rest-card-soft: #fffaf2;
+  --rest-card-muted: #f7f0e5;
+  --rest-soft: #fbf5ea;
+  --rest-input: #ffffff;
+  --rest-line-strong: #f1dfcb;
+  --rest-line-accent: #e3b887;
+  --rest-track: #efe4d3;
+  --rest-alert-bg: #f5efe5;
+  --rest-ok-bg: #edf8ef;
+  --rest-warn-bg: #fde8e4;
+  --rest-accent-ink: #b35d1f;
+  --rest-danger-ink: #b42318;
+  --rest-green-text: #6d8f2d;
+  --rest-icon-a: #fff2d8;
+  --rest-icon-b: #ffe0b5;
   --rest-muted: #8a725f;
   --rest-orange: #d97932;
-  --rest-orange-soft: #fff1df;
+  --rest-orange-soft: var(--rest-orange-soft);
   --rest-green: #3f8f5b;
-  --rest-card: #fffdf7;
+  --rest-card: var(--rest-card);
   --rest-line: rgba(119, 82, 45, 0.12);
   display: flex;
   min-width: 0;
@@ -2036,24 +2001,24 @@ function markImageFailed(key: string) {
 .rest-muted { color: var(--rest-muted); }
 .rest-badge, .rest-tag {
   display: inline-flex; align-items: center; width: fit-content; padding: 2px 8px; border-radius: 999px;
-  background: var(--rest-orange-soft); color: #b35d1f; font-size: 12px; line-height: 1.5; white-space: nowrap;
+  background: var(--rest-orange-soft); color: var(--rest-accent-ink); font-size: 12px; line-height: 1.5; white-space: nowrap;
 }
-.rest-tag--warn { background: #fde8e4; color: #b42318; }
-.rest-tag--muted { background: #f0ebe3; color: var(--rest-muted); }
+.rest-tag--warn { background: var(--rest-warn-bg); color: var(--rest-danger-ink); }
+.rest-tag--muted { background: var(--rest-track); color: var(--rest-muted); }
 .rest-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .rest-card__title { margin: 0; font-size: 16px; font-weight: 700; }
 .rest-card__title small { margin-left: 6px; color: var(--rest-muted); font-size: 12px; font-weight: 400; }
 .rest-subtitle { margin: 4px 0 0; font-size: 14px; }
 .rest-actions, .slot-card__restock, .slot-card__replace, .candidate-card__hire { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.rest-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid rgba(119, 82, 45, 0.08); }
+.rest-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--rest-line); }
 .rest-row:first-of-type { border-top: 0; }
 .rest-row b { margin-right: 8px; }
 .rest-row__dish { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .rest-empty { padding: 16px 0; color: var(--rest-muted); font-size: 13px; text-align: center; }
-.rest-alert { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 12px; background: #f5efe5; color: var(--rest-muted); font-size: 13px; }
+.rest-alert { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 12px; background: var(--rest-alert-bg); color: var(--rest-muted); font-size: 13px; }
 .rest-alert--error, .rest-error { border-color: rgba(220, 38, 38, 0.25); }
-.rest-alert--error, .rest-inline-error, .rest-error__title { color: #b42318; }
-.rest-alert--ok { background: #edf8ef; color: var(--rest-green); }
+.rest-alert--error, .rest-inline-error, .rest-error__title { color: var(--rest-danger-ink); }
+.rest-alert--ok { background: var(--rest-ok-bg); color: var(--rest-green); }
 .rest-error { gap: 10px; }
 .rest-error__text, .rest-inline-error { font-size: 13px; }
 .rest-loading-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rest-orange); animation: restPulse 1s infinite ease-in-out; }
@@ -2061,14 +2026,14 @@ function markImageFailed(key: string) {
 
 .decor-progress { display: flex; flex-direction: column; gap: 4px; }
 .decor-progress__head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
-.decor-progress__bar, .slot-card__bar, .warehouse-bar { height: 8px; overflow: hidden; border-radius: 999px; background: #efe4d3; }
+.decor-progress__bar, .slot-card__bar, .warehouse-bar { height: 8px; overflow: hidden; border-radius: 999px; background: var(--rest-track); }
 .decor-progress__bar > div, .slot-card__bar > div, .warehouse-bar > div { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f1a04d, #d97932); transition: width 0.4s ease; }
 .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.stat-grid > div { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; background: #fbf5ea; }
+.stat-grid > div { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; background: var(--rest-soft); }
 .stat-grid span { color: var(--rest-muted); font-size: 12px; }
 .stat-grid b { font-size: 17px; }
 
-.dish-icon { width: 52px; height: 52px; flex: 0 0 auto; border-radius: 14px; background: #fff7ea; object-fit: contain; border: 1px solid rgba(169, 112, 57, 0.12); }
+.dish-icon { width: 52px; height: 52px; flex: 0 0 auto; border-radius: 14px; background: var(--rest-soft); object-fit: contain; border: 1px solid rgba(169, 112, 57, 0.12); }
 .dish-icon--sm { width: 42px; height: 42px; border-radius: 12px; }
 .dish-icon--lg { width: 72px; height: 72px; border-radius: 18px; }
 .dish-icon--empty { display: grid; place-items: center; color: var(--rest-muted); font-size: 22px; border-style: dashed; }
@@ -2079,7 +2044,7 @@ function markImageFailed(key: string) {
 .study-banner__actions { display: flex; gap: 6px; }
 
 .task-list { display: flex; flex-direction: column; gap: 8px; }
-.task-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 14px; background: #fbf6ec; }
+.task-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 14px; background: var(--rest-soft); }
 .task-row__main { flex: 1 1 220px; display: flex; flex-direction: column; gap: 5px; }
 .task-row__progress { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--rest-muted); }
 .task-row__progress .decor-progress__bar { flex: 1 1 120px; }
@@ -2107,7 +2072,7 @@ function markImageFailed(key: string) {
 .career-dish img { width: 40px; height: 40px; grid-row: 1 / 3; object-fit: contain; }
 .career-dish__name { overflow: hidden; font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
 .career-dish b { font-size: 12px; color: var(--rest-orange); }
-.reward-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; background: #fff; color: var(--rest-muted); font-size: 12px; }
+.reward-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; background: var(--rest-input); color: var(--rest-muted); font-size: 12px; }
 .reward-chip img { width: 18px; height: 18px; object-fit: contain; }
 
 .create-card { max-width: 640px; gap: 14px; }
@@ -2115,51 +2080,51 @@ function markImageFailed(key: string) {
 .create-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .create-form label, .placement-form label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--rest-muted); }
 .create-form input, .create-form select, .placement-form input, .slot-card input, .slot-card select, .candidate-card select {
-  height: 34px; padding: 0 10px; border: 1px solid var(--rest-line); border-radius: 10px; background: #fff; color: var(--rest-ink);
+  height: 34px; padding: 0 10px; border: 1px solid var(--rest-line); border-radius: 10px; background: var(--rest-input); color: var(--rest-ink);
 }
 .info-list { display: flex; flex-direction: column; gap: 8px; }
 .info-list > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
 .info-list span { color: var(--rest-muted); }
 .info-list--compact { gap: 5px; }
-.decor-number { font-size: 34px; font-weight: 750; color: #b35d1f; line-height: 1.1; }
+.decor-number { font-size: 34px; font-weight: 750; color: var(--rest-accent-ink); line-height: 1.1; }
 .warehouse-bar { height: 6px; }
 .warehouse-grid, .layout-grid, .build-grid, .recipe-grid, .slot-grid, .candidate-grid, .friend-grid, .study-candidate-grid { display: grid; gap: 10px; }
 .warehouse-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
-.warehouse-item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 14px; background: #fbf5ea; text-align: center; }
+.warehouse-item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 14px; background: var(--rest-soft); text-align: center; }
 .warehouse-item img { width: 42px; height: 42px; object-fit: contain; }
 .warehouse-item__fallback { width: 42px; height: 42px; display: grid; place-items: center; font-size: 24px; }
 .warehouse-item b { font-size: 12px; font-weight: 600; }
 .warehouse-item span { color: var(--rest-muted); font-size: 12px; }
 
 .layout-grid { grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); }
-.layout-item { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 12px; background: #fbf5ea; font-size: 11px; color: var(--rest-muted); }
+.layout-item { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 12px; background: var(--rest-soft); font-size: 11px; color: var(--rest-muted); }
 .layout-item img { width: 42px; height: 42px; object-fit: contain; }
 .layout-item__fallback { width: 42px; height: 42px; display: grid; place-items: center; font-size: 22px; }
 
 .filter-bar, .cuisine-bar { display: flex; gap: 7px; flex-wrap: wrap; }
 .filter-chip, .cuisine-chip, .kind-btn {
   display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border: 1px solid var(--rest-line);
-  border-radius: 999px; background: #fff; color: var(--rest-ink); font-size: 13px; cursor: pointer;
+  border-radius: 999px; background: var(--rest-input); color: var(--rest-ink); font-size: 13px; cursor: pointer;
 }
 .filter-chip small { color: var(--rest-muted); font-size: 11px; }
-.filter-chip--active, .cuisine-chip--active, .kind-btn--active { border-color: #e29a55; background: var(--rest-orange-soft); color: #b35d1f; font-weight: 600; }
+.filter-chip--active, .cuisine-chip--active, .kind-btn--active { border-color: #e29a55; background: var(--rest-orange-soft); color: var(--rest-accent-ink); font-weight: 600; }
 .kind-switch { display: flex; gap: 6px; }
 .kind-btn img { width: 18px; height: 18px; object-fit: contain; }
 
 .build-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
-.build-item { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--rest-line); border-radius: 14px; background: #fffaf2; }
+.build-item { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--rest-line); border-radius: 14px; background: var(--rest-card-soft); }
 .build-item--selected { border-color: #e29a55; box-shadow: 0 0 0 2px rgba(226, 154, 85, 0.2); }
 .build-item--locked { opacity: 0.55; }
-.build-item__icon { width: 52px; height: 52px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 12px; background: #fff; overflow: hidden; }
+.build-item__icon { width: 52px; height: 52px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 12px; background: var(--rest-input); overflow: hidden; }
 .build-item__icon img { width: 48px; height: 48px; object-fit: contain; }
 .build-item__body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .build-item__body b { font-size: 13px; }
 .build-item__body small { color: var(--rest-muted); font-weight: 400; }
-.placement-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; padding: 14px; border-radius: 16px; background: #fbf3e6; border: 1px dashed #e3b887; }
+.placement-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; padding: 14px; border-radius: 16px; background: var(--rest-soft); border: 1px dashed var(--rest-line-accent); }
 .placement-panel__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .placement-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
-.preview-box { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: #fff; font-size: 13px; }
-.link-btn { border: 0; background: transparent; color: #b35d1f; font-size: 13px; cursor: pointer; padding: 0; }
+.preview-box { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--rest-input); font-size: 13px; }
+.link-btn { border: 0; background: transparent; color: var(--rest-accent-ink); font-size: 13px; cursor: pointer; padding: 0; }
 .link-btn:hover { text-decoration: underline; }
 
 .slot-groups { display: flex; flex-direction: column; gap: 18px; }
@@ -2169,7 +2134,7 @@ function markImageFailed(key: string) {
 .slot-group__head h4 { margin: 0; color: var(--rest-ink); font-size: 14px; font-weight: 700; }
 .slot-group__head span { color: var(--rest-muted); font-size: 12px; }
 .slot-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
-.slot-card { display: flex; flex-direction: column; gap: 9px; padding: 12px; border: 1px solid var(--rest-line); border-radius: 14px; background: #fffaf2; }
+.slot-card { display: flex; flex-direction: column; gap: 9px; padding: 12px; border: 1px solid var(--rest-line); border-radius: 14px; background: var(--rest-card-soft); }
 .slot-card__head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .slot-card__dish { display: flex; align-items: center; gap: 10px; }
 .slot-card__dish b { display: block; }
@@ -2178,62 +2143,62 @@ function markImageFailed(key: string) {
 .slot-card select { flex: 1 1 130px; height: 28px; font-size: 12px; }
 
 .recipe-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); max-height: 640px; overflow: auto; padding-right: 4px; }
-.recipe-card { display: flex; flex-direction: column; gap: 8px; padding: 11px; border: 1px solid var(--rest-line); border-radius: 15px; background: linear-gradient(180deg, #fffdf7, #fff7e8); box-shadow: 0 2px 8px rgba(119, 82, 45, 0.05); }
-.recipe-card--locked { opacity: 0.72; background: #f7f0e5; }
+.recipe-card { display: flex; flex-direction: column; gap: 8px; padding: 11px; border: 1px solid var(--rest-line); border-radius: 15px; background: linear-gradient(180deg, var(--rest-card), var(--rest-soft)); box-shadow: 0 2px 8px rgba(119, 82, 45, 0.05); }
+.recipe-card--locked { opacity: 0.72; background: var(--rest-card-muted); }
 .recipe-card__top { display: flex; align-items: flex-start; gap: 10px; }
-.recipe-card__thumb { position: relative; display: grid; width: 58px; height: 58px; flex: 0 0 58px; place-items: center; overflow: hidden; border: 1px solid rgba(226, 154, 85, 0.25); border-radius: 14px; background: #fff; }
+.recipe-card__thumb { position: relative; display: grid; width: 58px; height: 58px; flex: 0 0 58px; place-items: center; overflow: hidden; border: 1px solid rgba(226, 154, 85, 0.25); border-radius: 14px; background: var(--rest-input); }
 .recipe-card__img { width: 52px; height: 52px; flex: 0 0 auto; object-fit: contain; }
 .recipe-card--locked .recipe-card__img { filter: grayscale(0.35); }
 .recipe-card__lock { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(74, 46, 20, 0.36); color: #fff; font-size: 22px; }
 .recipe-card__info { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
 .recipe-card__name-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .recipe-card__name-row b { overflow: hidden; color: var(--rest-ink); font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.recipe-level-chip { flex: none; padding: 1px 6px; border-radius: 999px; background: #fff0d8; color: #b35d1f; font-size: 11px; font-weight: 600; }
+.recipe-level-chip { flex: none; padding: 1px 6px; border-radius: 999px; background: var(--rest-orange-soft); color: var(--rest-accent-ink); font-size: 11px; font-weight: 600; }
 .recipe-card__sub { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .recipe-card__benefits { display: flex; gap: 8px; color: var(--rest-muted); font-size: 11px; }
 .recipe-card__benefits b { color: var(--rest-ink); font-weight: 600; }
 .recipe-card__foot { display: flex; align-items: center; gap: 7px; min-height: 30px; padding-top: 7px; border-top: 1px dashed var(--rest-line); }
 .recipe-card__slot-hint { min-width: 0; margin-right: auto; overflow: hidden; color: var(--rest-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .recipe-state-pill { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
-.recipe-state-pill--locked { background: #efe6da; color: #a98d72; }
-.recipe-state-pill--full { background: #efe4d8; color: #7a6858; }
-.recipe-state-pill--warn { background: #fde8e4; color: #b42318; }
+.recipe-state-pill--locked { background: var(--rest-track); color: var(--rest-muted); }
+.recipe-state-pill--full { background: var(--rest-track); color: var(--rest-muted); }
+.recipe-state-pill--warn { background: var(--rest-warn-bg); color: var(--rest-danger-ink); }
 .recipe-action-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 64px; height: 29px; padding: 0 14px; border: 0; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; box-shadow: 0 2px 6px rgba(90, 50, 20, 0.14); transition: filter 0.15s ease, transform 0.15s ease; }
 .recipe-action-btn:hover:not(:disabled) { filter: brightness(1.04); transform: translateY(-1px); }
 .recipe-action-btn:disabled { opacity: 0.6; cursor: default; }
 .recipe-action-btn--restock, .recipe-action-btn--place { background: linear-gradient(180deg, #f6b34f, #e08332); }
 .recipe-action-btn--replace { background: linear-gradient(180deg, #9ccf42, #72a92c); }
 .recipe-proficiency { display: flex; min-width: 0; flex: 1; align-items: center; gap: 8px; }
-.recipe-proficiency__bar { height: 10px; flex: 1; overflow: hidden; border-radius: 999px; background: #e9ddcb; }
+.recipe-proficiency__bar { height: 10px; flex: 1; overflow: hidden; border-radius: 999px; background: var(--rest-track); }
 .recipe-proficiency__bar > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #b5dc4e, #7db631); transition: width 0.3s ease; }
-.recipe-proficiency__text { flex: none; color: #6d8f2d; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.recipe-proficiency__text { flex: none; color: var(--rest-green-text); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .recipe-card__detail-link { flex: none; padding: 0; border: 0; background: none; color: var(--rest-muted); font-size: 11px; cursor: pointer; text-decoration: underline; }
 .recipe-card__detail-link:hover { color: var(--rest-ink); }
 
 .rest-card--staff { background-image: linear-gradient(135deg, rgba(255, 253, 247, 0.96), rgba(255, 245, 229, 0.9)), url('/restaurant-assets/ui/bg-staff.png'); background-size: cover; background-position: center; }
-.employee-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid rgba(119, 82, 45, 0.08); }
+.employee-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--rest-line); }
 .employee-row:first-of-type { border-top: 0; }
 .employee-avatar { width: 38px; height: 38px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(145deg, #f8c47b, #d97932); color: #fff; font-weight: 700; }
 .employee-avatar--candidate { background: linear-gradient(145deg, #8fc89f, #3f8f5b); }
 .employee-row__body { flex: 1 1 auto; min-width: 0; }
 .candidate-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
-.candidate-card { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--rest-line); border-radius: 14px; background: #fffaf2; }
+.candidate-card { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--rest-line); border-radius: 14px; background: var(--rest-card-soft); }
 .candidate-card__info { display: flex; gap: 10px; align-items: flex-start; }
 .candidate-card__head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
 .friend-hero { flex-direction: row; align-items: center; justify-content: space-between; background-image: linear-gradient(100deg, rgba(255, 247, 237, 0.9), rgba(255, 226, 198, 0.86)), url('/restaurant-assets/ui/bg-friend.png'); background-size: cover; }
 .friend-hero__icon { width: 38px; height: 38px; object-fit: contain; }
-.visit-card { border-color: #e3b887; background: #fffaf2; }
+.visit-card { border-color: var(--rest-line-accent); background: var(--rest-card-soft); }
 .visit-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
-.visit-stats > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 12px; background: #fff; font-size: 12px; color: var(--rest-muted); }
+.visit-stats > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 12px; background: var(--rest-input); font-size: 12px; color: var(--rest-muted); }
 .visit-stats b { color: var(--rest-ink); font-size: 13px; }
 .visit-menu { display: flex; flex-wrap: wrap; gap: 8px; }
-.visit-menu__item { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; border-radius: 999px; background: #fff; font-size: 12px; }
+.visit-menu__item { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; border-radius: 999px; background: var(--rest-input); font-size: 12px; }
 .study-candidate-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-.study-candidate { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 14px; background: #fff; border: 1px solid var(--rest-line); }
+.study-candidate { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 14px; background: var(--rest-input); border: 1px solid var(--rest-line); }
 .study-candidate__body { flex: 1 1 auto; min-width: 0; }
 .friend-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
-.friend-card { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px; border: 1px solid var(--rest-line); border-radius: 14px; background: #fffaf2; }
+.friend-card { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px; border: 1px solid var(--rest-line); border-radius: 14px; background: var(--rest-card-soft); }
 .friend-card__avatar { width: 44px; height: 44px; flex: 0 0 auto; border-radius: 50%; object-fit: cover; }
 .friend-card__avatar--fallback { display: grid; place-items: center; background: linear-gradient(145deg, #f8c47b, #d97932); color: #fff; font-weight: 700; }
 .friend-card__body { flex: 1 1 110px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -2249,52 +2214,92 @@ function markImageFailed(key: string) {
   .rest-grid--hero { grid-template-columns: 1fr; }
   .recipe-grid { max-height: 520px; }
 }
-.trial-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--rest-line); border-radius: 14px; background: #fff9ee; }
+.trial-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--rest-line); border-radius: 14px; background: var(--rest-soft); }
 .trial-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.rest-todo { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--rest-line, #f1dfcb); border-radius: 12px; background: #fff8ee; }
+.rest-todo { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--rest-line, var(--rest-line-strong)); border-radius: 12px; background: var(--rest-soft); }
 .rest-todo--zero { opacity: 0.55; }
 .rest-todo__head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .rest-todo__icon { font-size: 15px; }
-.rest-todo b { color: var(--rest-ink, #4b2e18); font-size: 18px; }
+.rest-todo b { color: var(--rest-ink, var(--rest-ink)); font-size: 18px; }
 .rest-actions--todo { margin-top: 10px; }
 .mall-balance { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 10px; }
-.mall-balance__item { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid #f1dfcb; border-radius: 999px; background: #fff8ec; color: #6e4b2d; font-size: 12px; }
+.mall-balance__item { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid var(--rest-line-strong); border-radius: 999px; background: var(--rest-soft); color: var(--rest-muted); font-size: 12px; }
 .mall-balance__item img { width: 18px; height: 18px; object-fit: contain; }
 .mall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
-.mall-card { display: flex; gap: 12px; padding: 12px; border: 1px solid #f1dfcb; border-radius: 14px; background: #fffaf2; }
+.mall-card { display: flex; gap: 12px; padding: 12px; border: 1px solid var(--rest-line-strong); border-radius: 14px; background: var(--rest-card-soft); }
 .mall-card--disabled { opacity: 0.72; }
-.mall-card__icon { position: relative; width: 64px; height: 64px; flex: 0 0 auto; display: grid; place-items: center; overflow: hidden; border-radius: 14px; background: linear-gradient(145deg, #fff2d8, #ffe0b5); font-size: 28px; }
+.mall-card__icon { position: relative; width: 64px; height: 64px; flex: 0 0 auto; display: grid; place-items: center; overflow: hidden; border-radius: 14px; background: linear-gradient(145deg, var(--rest-icon-a), var(--rest-icon-b)); font-size: 28px; }
 .mall-card__icon img { width: 52px; height: 52px; object-fit: contain; }
 .mall-card__discount { position: absolute; left: 0; bottom: 0; width: 100%; padding: 1px 0; background: #e06b3c; color: #fff; font-size: 10px; font-style: normal; text-align: center; }
 .mall-card__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
-.mall-card__name { color: #4b2e18; font-size: 15px; }
+.mall-card__name { color: var(--rest-ink); font-size: 15px; }
 .mall-rewards { display: flex; flex-wrap: wrap; gap: 5px; }
 .mall-rewards .reward-chip img { width: 16px; height: 16px; margin-right: 2px; object-fit: contain; vertical-align: -3px; }
-.mall-card__meta { display: flex; flex-wrap: wrap; gap: 4px 8px; color: #8a6b50; font-size: 12px; }
+.mall-card__meta { display: flex; flex-wrap: wrap; gap: 4px 8px; color: var(--rest-muted); font-size: 12px; }
 .mall-card__buy { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
-.mall-price { display: flex; align-items: center; gap: 4px; color: #4b2e18; font-size: 13px; }
+.mall-price { display: flex; align-items: center; gap: 4px; color: var(--rest-ink); font-size: 13px; }
 .mall-price img { width: 18px; height: 18px; object-fit: contain; }
-.mall-price del { color: #a78a70; font-size: 11px; }
+.mall-price del { color: var(--rest-muted); font-size: 11px; }
 .mall-buy-controls { display: flex; align-items: center; gap: 6px; }
-.mall-qty { width: 56px; height: 28px; padding: 0 6px; border: 1px solid #e6cfb4; border-radius: 8px; background: #fff; color: #4b2e18; font-size: 13px; text-align: center; }
+.mall-qty { width: 56px; height: 28px; padding: 0 6px; border: 1px solid var(--rest-line-strong); border-radius: 8px; background: var(--rest-input); color: var(--rest-ink); font-size: 13px; text-align: center; }
 .ov-tile__img { width: 18px; height: 18px; flex: none; object-fit: contain; }
 .ov-tile__emoji { display: inline-flex; width: 18px; height: 18px; flex: none; align-items: center; justify-content: center; font-size: 15px; line-height: 1; }
 .activity-card { gap: 10px; }
-.activity-progress { height: 9px; overflow: hidden; border-radius: 999px; background: #f4e3cf; }
+.activity-progress { height: 9px; overflow: hidden; border-radius: 999px; background: var(--rest-track); }
 .activity-progress > div { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f0a24a, #e07a3a); transition: width 0.3s ease; }
 .opening-tiers { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.opening-tier { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px; border: 1px solid #f1dfcb; border-radius: 12px; background: #fff8ee; }
+.opening-tier { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px; border: 1px solid var(--rest-line-strong); border-radius: 12px; background: var(--rest-soft); }
 .opening-tier--ready { border-color: #f0a24a; box-shadow: 0 4px 12px rgba(224, 122, 58, 0.12); }
 .opening-tier--claimed { opacity: 0.68; }
 .opening-tier__icon { font-size: 18px; }
 .bp-tier-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-.bp-tier { display: flex; flex-direction: column; gap: 7px; padding: 10px; border: 1px solid #f1dfcb; border-radius: 12px; background: #fffaf2; }
+.bp-tier { display: flex; flex-direction: column; gap: 7px; padding: 10px; border: 1px solid var(--rest-line-strong); border-radius: 12px; background: var(--rest-card-soft); }
 .bp-tier--ready { border-color: #f0a24a; box-shadow: 0 4px 12px rgba(224, 122, 58, 0.12); }
 .bp-tier--claimed { opacity: 0.72; }
 .bp-tier__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .bp-tier__row { display: flex; align-items: flex-start; gap: 6px; }
-.bp-tier__label { flex: 0 0 auto; padding: 2px 6px; border-radius: 6px; background: #eaf6ee; color: #2b7a4b; font-size: 11px; }
-.bp-tier__label--paid { background: #fff0d9; color: #b06220; }
-.slot-card--locked { opacity: 0.78; background: #fffaf1; }
-.recipe-card__unlock--locked { color: #c05621; font-weight: 600; }
+.bp-tier__label { flex: 0 0 auto; padding: 2px 6px; border-radius: 6px; background: var(--rest-ok-bg); color: var(--rest-green); font-size: 11px; }
+.bp-tier__label--paid { background: var(--rest-orange-soft); color: var(--rest-accent-ink); }
+.slot-card--locked { opacity: 0.78; background: var(--rest-card-soft); }
+.recipe-card__unlock--locked { color: var(--rest-accent-ink); font-weight: 600; }
+
+/* 暗色模式：餐厅页所有 --rest-* 语义变量改用全局暗色表面与高对比文字。 */
+.dark .restaurant-page {
+  color-scheme: dark;
+  --rest-ink: #e8ecf3;
+  --rest-muted: #b4bdcb;
+  --rest-orange: #f2a65a;
+  --rest-orange-soft: rgba(242, 166, 90, 0.16);
+  --rest-green: #6fd08c;
+  --rest-card: #1c232e;
+  --rest-card-soft: #222a36;
+  --rest-card-muted: #252c37;
+  --rest-soft: #232b36;
+  --rest-input: #1a202a;
+  --rest-line: rgba(255, 255, 255, 0.09);
+  --rest-line-strong: rgba(255, 255, 255, 0.16);
+  --rest-line-accent: rgba(242, 166, 90, 0.42);
+  --rest-track: #333c49;
+  --rest-alert-bg: #2a303b;
+  --rest-ok-bg: rgba(74, 222, 128, 0.13);
+  --rest-warn-bg: rgba(248, 113, 113, 0.15);
+  --rest-accent-ink: #ffc07a;
+  --rest-danger-ink: #ff9b94;
+  --rest-green-text: #a6d86a;
+  --rest-icon-a: #3a2f24;
+  --rest-icon-b: #2b241c;
+}
+.dark .restaurant-page .rest-card { box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3); }
+.dark .restaurant-page .rest-hero {
+  background-image: linear-gradient(120deg, rgba(22, 27, 36, 0.93), rgba(38, 30, 24, 0.9)), url('/restaurant-assets/ui/bg-create.png');
+}
+.dark .restaurant-page .rest-card--staff {
+  background-image: linear-gradient(135deg, rgba(28, 35, 46, 0.95), rgba(36, 31, 27, 0.92)), url('/restaurant-assets/ui/bg-staff.png');
+}
+.dark .restaurant-page .friend-hero {
+  background-image: linear-gradient(100deg, rgba(28, 35, 46, 0.94), rgba(40, 32, 25, 0.9)), url('/restaurant-assets/ui/bg-friend.png');
+}
+.dark .restaurant-page .dish-modal { background: rgba(0, 0, 0, 0.55); }
+.dark .restaurant-page .recipe-card__lock { background: rgba(0, 0, 0, 0.48); }
+.dark .restaurant-page .study-banner { background: linear-gradient(110deg, #252b35, #2c2620); }
 </style>

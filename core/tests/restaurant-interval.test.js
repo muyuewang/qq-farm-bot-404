@@ -86,9 +86,8 @@ test('core/src/services/restaurant-automation.ts 定时器按配置间隔挂载�
 
 test('web/src/components/settings/RestaurantStrategyPanel.vue 策略设置可填巡查间隔并随策略一起保存', () => {
     const panel = read('web/src/components/settings/RestaurantStrategyPanel.vue');
-    assert.match(panel, /v-model\.number="checkMinutes"/);
-    assert.match(panel, /min="1" max="60"/);
-    assert.match(panel, /model\.value\.restaurant_check_minutes = clampCheckMinutes\(value\)/);
-    assert.match(panel, /每 \{\{ checkMinutes \}\} 分钟/);
-    assert.doesNotMatch(panel, /每 30 分钟只读一次/);
+    assert.match(panel, /restaurant_interval_minutes:/);
+    assert.match(panel, /restaurant_interval_minutes: \['巡查间隔（分钟）', 1, 60\]/);
+    assert.match(panel, /间隔 1–60 分钟，默认 30 分钟/);
+    assert.match(panel, /v-model="automation\[key\]"/);
 });

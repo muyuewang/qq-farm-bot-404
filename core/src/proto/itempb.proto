@@ -4,6 +4,7 @@ package gamepb.itempb;
 
 import "corepb.proto";
 import "plantpb.proto";
+import "restaurantpb.proto";
 
 // ============ 背包/仓库 ============
 
@@ -46,6 +47,16 @@ message UseReply {
     UseLandReward land_reward = 5;
     UseSocialReward social_reward = 6;
     RandomPackUseRsp random_pack = 100;
+    // 官方协议：餐厅专属回包（摆放鲜花 / 丢垃圾后的社交列表与剩余摆放次数）。
+    gamepb.restaurantpb.RestaurantItemUseResult restaurant = 101;
+    // 官方协议：外卖专属回包（卖出菜品与收益）。
+    UseTakeoutReply takeout = 102;
+}
+
+message UseTakeoutReply {
+    repeated corepb.Item used_items = 1;
+    repeated corepb.Item items = 2;
+    int64 completed = 3;
 }
 
 message RandomPackUseRsp {

@@ -2,123 +2,373 @@
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 import api, { getApiErrorMessage } from '@/api'
+import DecorSuggestions from '@/components/restaurant/DecorSuggestions.vue'
+import RestaurantDishPolicy from '@/components/restaurant/RestaurantDishPolicy.vue'
+import RestaurantGuardPanel from '@/components/restaurant/RestaurantGuardPanel.vue'
+import RestaurantVisitPolicy from '@/components/restaurant/RestaurantVisitPolicy.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseInput from '@/components/ui/BaseInput.vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSwitch from '@/components/ui/BaseSwitch.vue'
 import { useAccountStore } from '@/stores/account'
 import { useToastStore } from '@/stores/toast'
-import { clampRestaurantCheckMinutes as clampCheckMinutes, RESTAURANT_AUTOMATION_GROUPS as GROUPS, RESTAURANT_AUTOMATION_SWITCH_KEYS } from '@/utils/restaurant-automation'
 
-/**
- * 餐厅策略设置：按业务分组显示餐厅自动化开关。
- * 只编辑「设置 → 账号设置」传入的 automation，由卡片统一保存；总开关在卡片上。
- */
+/** 餐厅策略设置：按业务分组显示餐厅自动化开关、手动操作与自动化日志。由账号设置卡片统一保存。 */
 const model = defineModel<Record<string, any>>({ required: true })
 const { currentAccountId } = storeToRefs(useAccountStore())
 const toast = useToastStore()
-
-const clampCount = (value: unknown): number => Math.max(1, Math.min(20, Math.floor(Number(value) || 1)))
-
-const checkMinutes = computed({
-  get: () => clampCheckMinutes(model.value.restaurant_check_minutes),
-  set: (value: unknown) => { model.value.restaurant_check_minutes = clampCheckMinutes(value) },
-})
-const voucherCount = computed({
-  get: () => clampCount(model.value.restaurant_auto_buy_takeout_voucher_count),
-  set: (value: unknown) => { model.value.restaurant_auto_buy_takeout_voucher_count = clampCount(value) },
-})
-const diamondCount = computed({
-  get: () => clampCount(model.value.restaurant_auto_buy_takeout_diamond_count),
-  set: (value: unknown) => { model.value.restaurant_auto_buy_takeout_diamond_count = clampCount(value) },
-})
+const connected = ref(true)
+const automation = computed(() => model.value)
+const ready = computed(() => !!currentAccountId.value && !!model.value)
+const settingsLoading = ref(false)
+const error = ref('')
+const pendingSave = ref(false)
+const revision = ref(0)
+const saving = ref(false)
 const running = ref(false)
+const busy = computed(() => saving.value || running.value)
+const dirty = computed(() => false)
+const changed = computed<string[]>(() => [])
+const validation = computed(() => {
+  const auto = model.value
+  for (const [key, [label, min, max]] of Object.entries(numeric)) {
+    const n = Number(auto[key])
+    if (!Number.isSafeInteger(n) || n < min || n > max)
+      return `${label}须为 ${min} 至 ${max} 的整数`
+  }
+  if (auto.restaurant_quiet_enabled && [auto.restaurant_quiet_start, auto.restaurant_quiet_end].some((t: any) => !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(t))))
+    return '请填写有效的静默开始和结束时间'
+  if (auto.restaurant_auto_enabled && auto.restaurant_auto_hire && !auto.restaurant_hire_roles?.length)
+    return '请至少选择一个雇佣岗位'
+  return ''
+})
+
+const MASTER: [string, string] = ['restaurant_auto_enabled', '启用餐厅日常自动化']
+interface SwitchGroup {
+  id: string
+  title: string
+  subtitle: string
+  icon: string
+  tone: 'green' | 'amber' | 'blue' | 'violet' | 'sky' | 'rose'
+  items: Array<[string, string]>
+}
+const GROUPS: SwitchGroup[] = [
+  {
+    id: 'restaurant-claim',
+    title: '每日领取与商城福利',
+    subtitle: '每日礼包、任务、活动奖励与商城免费福利',
+    icon: 'i-carbon-gift',
+    tone: 'green',
+    items: [
+      ['restaurant_auto_task', '自动领取每日礼包与任务 / 成长任务'],
+      ['restaurant_auto_activity_claim', '自动领取餐厅活动已完成内容'],
+      ['restaurant_auto_mall_daily_welfare', '自动领取商城每日福利'],
+      ['restaurant_auto_mall_opening_share', '自动领取商城开业分享（需真实分享并被好友打开）'],
+    ],
+  },
+  {
+    id: 'restaurant-takeout',
+    title: '外卖与道具',
+    subtitle: '仓库道具自动使用；摆花类装饰与外卖道具分开控制',
+    icon: 'i-carbon-shopping-bag',
+    tone: 'amber',
+    items: [
+      ['restaurant_auto_use_items', '仓库有外卖道具时自动使用'],
+      ['restaurant_auto_use_decor', '仓库有餐厅装饰道具时自动摆放（大麦 / 满堂红 / 彩蝶迎宾）'],
+    ],
+  },
+  {
+    id: 'restaurant-mall-gift',
+    title: '礼包商店 · 自动购买',
+    subtitle: '厨神券与钻石分别授权，份数按天累计，不随每轮巡查重置',
+    icon: 'i-carbon-gift',
+    tone: 'green',
+    items: [
+      ['restaurant_auto_buy_takeout_voucher', '自动用厨神券购买小份外卖'],
+      ['restaurant_auto_buy_takeout_diamond', '自动用钻石购买小份 / 中份 / 大份外卖'],
+    ],
+  },
+  {
+    id: 'restaurant-mall-limited',
+    title: '限时商店 · 自动购买',
+    subtitle: '限时商店的厨神券只能买到大麦，按每日限购买满；钻石买包装外卖',
+    icon: 'i-carbon-time',
+    tone: 'violet',
+    items: [
+      ['restaurant_auto_buy_takeout_limited_voucher', '自动用厨神券购买大麦（按每日限购买满）'],
+      ['restaurant_auto_buy_takeout_limited_diamond', '自动用钻石购买包装外卖'],
+    ],
+  },
+  {
+    id: 'restaurant-kitchen',
+    title: '菜品与厨房',
+    subtitle: '菜谱研发、上菜选品与库存补货',
+    icon: 'i-carbon-restaurant',
+    tone: 'blue',
+    items: [
+      ['restaurant_auto_research_recipe', '菜谱自动试配与研发'],
+      ['restaurant_auto_reveal_hint', '允许花金币查看配方提示'],
+      ['restaurant_auto_select_dish', '自动上架及更换菜品'],
+      ['restaurant_auto_restock', '低库存自动补货'],
+    ],
+  },
+  {
+    id: 'restaurant-study',
+    title: '偷师学习',
+    subtitle: '每 30 分钟最多尝试一次派遣，学费和访问名单在「巡查与清洁」中设置。',
+    icon: 'i-carbon-education',
+    tone: 'violet',
+    items: [
+      ['restaurant_auto_study', '按等级优先学习未掌握的主菜'],
+      ['restaurant_auto_recall_study', '偷师学完自动召回（仅限已完成、未结算）'],
+    ],
+  },
+  {
+    id: 'restaurant-social',
+    title: '巡查与清洁',
+    subtitle: '拜访和派遣共用好友名单，黑名单优先。白名单为空时不访问好友。',
+    icon: 'i-carbon-user-avatar',
+    tone: 'sky',
+    items: [
+      ['restaurant_auto_patrol', '轮流拜访白名单好友'],
+      ['restaurant_auto_mooch', '帮好友清理垃圾'],
+      ['restaurant_auto_place_items', '允许在好友餐厅放置垃圾'],
+      ['restaurant_auto_clean_social_items', '清理自家餐厅的社交物品'],
+      ['restaurant_auto_clean_trash', '自动打扫餐厅垃圾'],
+    ],
+  },
+  {
+    id: 'restaurant-staff',
+    title: '员工管理',
+    subtitle: '只有岗位有空缺且工资已核实，才会选择匹配班次的系统员工。',
+    icon: 'i-carbon-user-multiple',
+    tone: 'rose',
+    items: [
+      ['restaurant_auto_hire', '按空岗雇佣系统员工'],
+      ['restaurant_auto_claim_reward', '领取已结束的兼职工资'],
+    ],
+  },
+]
+
+const numeric = {
+  restaurant_interval_minutes: ['巡查间隔（分钟）', 1, 60],
+  restaurant_coin_reserve: ['最低保留美食金币', 0, 1000000000],
+  restaurant_daily_coin_limit: ['每日美食金币上限', 0, 1000000000],
+  restaurant_auto_buy_takeout_voucher_count: ['小份每天最多购买（份）', 1, 20],
+  restaurant_auto_buy_takeout_diamond_count: ['小 / 中 / 大份每天合计（份）', 1, 20],
+  restaurant_auto_buy_takeout_limited_diamond_count: ['包装外卖每天最多购买（份）', 1, 20],
+  restaurant_hire_limit: ['单次雇佣上限', 0, 1000000000],
+  restaurant_study_limit: ['单次学费上限', 0, 1000000000],
+  restaurant_restock_threshold: ['库存阈值', 0, 100],
+  restaurant_restock_count: ['每槽补货上限', 0, 9999],
+  restaurant_decor_budget: ['装修预算', 0, 1000000000],
+} as const
+const mainFields = ['restaurant_interval_minutes', 'restaurant_coin_reserve', 'restaurant_daily_coin_limit'] as const
+const giftFields = ['restaurant_auto_buy_takeout_voucher_count', 'restaurant_auto_buy_takeout_diamond_count'] as const
+const limitedFields = ['restaurant_auto_buy_takeout_limited_diamond_count'] as const
+const shifts = [6, 12, 24].map(value => ({ label: `${value} 小时`, value }))
+
+function toggleHireRole(role: number, checked: boolean) {
+  const current = Array.isArray(model.value.restaurant_hire_roles) ? model.value.restaurant_hire_roles : []
+  const next = new Set<number>(current.map(Number))
+  if (checked) next.add(role)
+  else next.delete(role)
+  model.value.restaurant_hire_roles = [1, 2, 3].filter(r => next.has(r))
+}
+function reset() { /* 由账号设置卡片统一保存或撤销 */ }
+async function load() { /* 由账号设置卡片统一读取 */ }
+async function save() {
+  toast.info('请在账号设置中点击保存修改')
+}
 
 async function runAutomation() {
   const accountId = currentAccountId.value
-  if (!accountId || running.value)
+  if (!ready.value || busy.value || !connected.value || !automation.value.restaurant_auto_enabled)
     return
   running.value = true
   try {
-    // 按当前表单（含未保存的改动）试跑一轮，后端仍按同一套前置校验执行。
-    const switches = Object.fromEntries(['restaurant_auto_enabled', ...RESTAURANT_AUTOMATION_SWITCH_KEYS].map(key => [key, model.value[key] === true]))
-    const res = await api.post('/api/restaurant/run-automation', {
-      ...switches,
-      restaurant_auto_buy_takeout_voucher_count: voucherCount.value,
-      restaurant_auto_buy_takeout_diamond_count: diamondCount.value,
-    }, {
+    const res = await api.post('/api/restaurant/run-automation', {}, {
       headers: { 'x-account-id': accountId },
       timeout: 120000,
       skipErrorToast: true,
     } as any)
-    if (!res.data?.ok)
-      throw new Error(res.data?.error || '执行失败')
-    const data = res.data.data || {}
-    if (data.skipped === 'not_created')
-      toast.info('餐厅尚未创建，自动化已跳过')
+    const data = res.data?.data
+    if (!res.data?.ok || !data || data.ok === false)
+      throw new Error(data?.error || res.data?.error || `巡查有 ${data?.failed || 1} 项失败，请查看运行日志`)
+    if (data.skipped === 'not_created' || data.skipped === 'disabled')
+      toast.info(data.skipped === 'not_created' ? '餐厅尚未创建' : '后台尚未启用自动化')
     else
-      toast.success(`餐厅自动化执行完成：成功 ${data.completed || 0} 项，失败 ${data.failed || 0} 项，跳过 ${data.skipped || 0} 项`)
+      toast.success(`巡查完成：成功 ${data.completed || 0} 项，无变化 ${data.quiet || 0} 项，失败 ${data.failed || 0} 项`)
   }
   catch (cause) {
-    toast.error(getApiErrorMessage(cause, '餐厅自动化执行失败'))
+    toast.error(getApiErrorMessage(cause, '餐厅自动化执行失败；如修改了策略请先保存'))
   }
   finally {
     running.value = false
+    revision.value++
   }
 }
+
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <SettingsSection
-      id="restaurant-strategy"
-      title="巡查节奏"
-      subtitle="总开关在卡片上；按下方业务分组启用具体自动化"
-      icon="i-carbon-settings-adjust"
-      tone="amber"
-    >
-      <label class="block text-sm font-medium">
-        巡查间隔（分钟）
-        <input v-model.number="checkMinutes" type="number" min="1" max="60" class="ml-2 w-16 border border-gray-300 rounded px-2 py-1 text-sm dark:border-gray-600 dark:bg-gray-800">
-        <span class="ml-2 text-xs text-gray-500 dark:text-gray-400">间隔越短越及时，但每轮都要进出餐厅场景，会和农场、牧场任务争抢场景</span>
-      </label>
-      <details class="automation-notes">
-        <summary>运行细节</summary>
-        <p>
-          总开关默认关闭；开启后每 {{ checkMinutes }} 分钟只读一次官方餐厅快照，再按开关逐笔执行可回包闭口的日常动作。
-          外卖购买默认关闭，厨神券（点券）与钻石分别控制，避免误消耗充值货币。
+  <div class="page-stack flex flex-col gap-4">
+    <p v-if="error" class="text-sm text-red-600 dark:text-red-400" role="alert">
+      {{ error }}
+    </p>
+    <div v-if="pendingSave" class="flex flex-wrap items-center gap-2 text-sm text-amber-700 dark:text-amber-400" role="alert">
+      策略已保存，运行进程尚未确认生效。撤销仅恢复已保存值，如需关闭付费功能请修改后再次保存。
+      <BaseButton variant="secondary" size="sm" :disabled="busy || dirty" @click="load">
+        重新读取已保存策略
+      </BaseButton>
+    </div>
+    <p v-if="settingsLoading && !ready" class="py-8 text-center text-sm text-gray-500 dark:text-gray-400" role="status">
+      正在读取餐厅策略…
+    </p>
+    <BaseButton v-else-if="!ready" variant="secondary" size="sm" @click="load">
+      重新读取策略
+    </BaseButton>
+    <template v-else>
+      <SettingsSection
+        id="restaurant-strategy"
+        title="餐厅策略设置"
+        subtitle="总开关与执行入口；按下方业务分组启用具体自动化"
+        icon="i-carbon-settings-adjust"
+        tone="amber"
+      >
+        <div class="policy-fields policy-fields--master">
+          <div class="automation-setting-item">
+            <BaseSwitch v-model="automation[MASTER[0]]" :label="MASTER[1]" :disabled="busy" />
+          </div>
+          <BaseInput
+            v-for="key in mainFields" :id="key" :key="key" v-model="automation[key]" :label="numeric[key][0]"
+            type="number" :min="numeric[key][1]" :max="numeric[key][2]" :precision="0" :disabled="busy"
+          />
+        </div>
+        <p class="policy-help">
+          间隔 1–60 分钟，默认 30 分钟。每日上限 0 表示不限，按账号时区重置。
+          立即执行沿用已保存的开关和预算，手动单项操作不计入预算。
         </p>
-      </details>
-      <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
-        <BaseButton variant="secondary" size="sm" :loading="running" @click="runAutomation">
-          立即执行一轮自动化
+        <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
+          <BaseButton variant="secondary" size="sm" :loading="running" :disabled="busy || dirty || pendingSave || !connected || !automation.restaurant_auto_enabled" @click="runAutomation">
+            立即执行一轮自动化
+          </BaseButton>
+          <BaseButton variant="primary" size="sm" :loading="saving" :disabled="busy || !dirty || !!validation" @click="save">
+            保存餐厅策略
+          </BaseButton>
+        </div>
+      </SettingsSection>
+
+      <RestaurantGuardPanel :account-id="currentAccountId" :connected="connected" :revision="revision" :dirty="dirty" />
+      <SettingsSection
+        v-for="group in GROUPS" :id="group.id" :key="group.id" :title="group.title"
+        :subtitle="group.subtitle" :icon="group.icon" :tone="group.tone"
+      >
+        <div class="automation-grid">
+          <div v-for="[key, label] in group.items" :key="key" class="automation-setting-item">
+            <BaseSwitch v-model="automation[key]" :label="label" :disabled="busy" />
+          </div>
+        </div>
+        <div v-if="group.id === 'restaurant-mall-gift'" class="mt-3">
+          <div class="policy-fields">
+            <BaseInput
+              v-for="k in giftFields"
+              :id="k" :key="k" v-model="automation[k]" :label="numeric[k][0]" type="number"
+              :min="1" :max="20" :precision="0" :disabled="busy"
+            />
+          </div>
+          <p class="policy-help">
+            钻石外卖按小份、中份、大份顺序购买，共用当天份数；设为 1 时三种合计最多买 1 份。
+            礼包商店与限时商店的每日额度分开计算、互不占用。
+          </p>
+        </div>
+        <div v-if="group.id === 'restaurant-mall-limited'" class="mt-3">
+          <div class="policy-fields">
+            <BaseInput
+              v-for="k in limitedFields"
+              :id="k" :key="k" v-model="automation[k]" :label="numeric[k][0]" type="number"
+              :min="1" :max="20" :precision="0" :disabled="busy"
+            />
+          </div>
+          <p class="policy-help">
+            大麦每天可买数量由服务端限购决定，开启后直接买满，不单独设置份数；限时商店的厨神券买不到外卖。
+          </p>
+        </div>
+        <template v-if="group.id === 'restaurant-kitchen'">
+          <RestaurantDishPolicy :key="currentAccountId" v-model="automation" :disabled="busy" />
+          <p class="policy-help">
+            没有试做记录时，自动从候选食材中选择组合试做；未匹配时不反复提交同一组合。
+            配方提示没有事前报价，设置了每日上限或最低保留余额时不自动购买提示。
+          </p>
+        </template>
+        <RestaurantVisitPolicy v-if="group.id === 'restaurant-social'" :key="currentAccountId" v-model="automation" :account-id="currentAccountId" :disabled="busy" />
+        <template v-if="group.id === 'restaurant-staff'">
+          <div class="policy-fields mt-3">
+            <div>
+              <span class="base-field__label">允许雇佣的岗位</span>
+              <div class="mt-2 flex flex-wrap gap-3">
+                <label v-for="(role, i) in ['厨师', '服务员', '安保']" :key="role" class="inline-flex items-center gap-1.5 text-sm">
+                  <input
+                    type="checkbox"
+                    :checked="automation.restaurant_hire_roles?.includes(i + 1)"
+                    :disabled="busy"
+                    @change="toggleHireRole(i + 1, ($event.target as HTMLInputElement).checked)"
+                  >
+                  {{ role }}
+                </label>
+              </div>
+            </div>
+            <BaseSelect v-model="automation.restaurant_hire_hours" label="班次" :options="shifts" :disabled="busy" />
+            <BaseInput v-model="automation.restaurant_hire_limit" label="单次工资上限（美食金币）" type="number" :min="0" :max="1000000000" :precision="0" :disabled="busy" />
+          </div>
+          <p class="policy-help">
+            上限 0 只雇明确免费的员工。付费雇佣须有 7 天内同员工、岗位和档位的同价美食金币手动雇佣记录。
+          </p>
+        </template>
+      </SettingsSection>
+      <SettingsSection title="装修搭配建议" subtitle="优先使用闲置家具，只估算费用和评分，不自动购买或摆放" icon="i-carbon-paint-brush" tone="violet">
+        <BaseInput v-model="automation.restaurant_decor_budget" class="max-w-sm" label="装修预算（0 只用已有家具）" type="number" :min="0" :max="1000000000" :precision="0" :disabled="busy" />
+        <DecorSuggestions :account-id="currentAccountId" :connected="connected" :budget="automation.restaurant_decor_budget || 0" />
+      </SettingsSection>
+      
+      <div v-if="dirty" class="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-3 farm-card rounded-lg p-3 max-lg:bottom-22">
+        <span class="mr-auto text-xs" role="status">{{ validation || `${changed.length} 项未保存` }}</span>
+        <BaseButton variant="secondary" size="sm" :disabled="busy" @click="reset">
+          撤销修改
+        </BaseButton>
+        <BaseButton size="sm" :disabled="busy || !!validation" :loading="saving" @click="save">
+          保存修改
         </BaseButton>
       </div>
-    </SettingsSection>
-
-    <SettingsSection
-      v-for="group in GROUPS"
-      :id="group.id"
-      :key="group.id"
-      :title="group.title"
-      :subtitle="group.subtitle"
-      :icon="group.icon"
-      :tone="group.tone"
-    >
-      <div class="automation-grid automation-grid--wide">
-        <div v-for="[key, label] in group.items" :key="key" class="automation-setting-item">
-          <BaseSwitch v-model="model[key]" :label="label" />
-        </div>
-      </div>
-      <div v-if="group.id === 'restaurant-takeout'" class="mt-3 flex flex-wrap gap-4 text-sm">
-        <label class="text-sm font-medium">
-          厨神券小份外卖份数
-          <input v-model.number="voucherCount" type="number" min="1" max="20" class="ml-2 w-16 rounded border border-gray-300 px-2 py-1 text-sm dark:border-gray-600 dark:bg-gray-800">
-        </label>
-        <label class="text-sm font-medium">
-          钻石中 / 大份外卖份数（每类）
-          <input v-model.number="diamondCount" type="number" min="1" max="20" class="ml-2 w-16 rounded border border-gray-300 px-2 py-1 text-sm dark:border-gray-600 dark:bg-gray-800">
-        </label>
-      </div>
-    </SettingsSection>
+    </template>
   </div>
 </template>
+
+<style scoped>
+.policy-fields,
+.automation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.automation-setting-item {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-strong);
+}
+.policy-help {
+  color: var(--ui-muted);
+  font-size: 12px;
+  line-height: 1.7;
+  margin-top: 12px;
+}
+@media (min-width: 1280px) {
+  .policy-fields--master {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+</style>
