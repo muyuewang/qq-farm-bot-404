@@ -1,6 +1,6 @@
-export {};
+import { checkpoint, currentRound, guard } from './round';
 
-import { currentRound, checkpoint, guard } from './round';
+const protobuf = require('protobufjs');
 const network = require('../../utils/network');
 const { types } = require('../../utils/proto');
 const { runExclusiveAutomationTask } = require('../automation-lock');
@@ -9,6 +9,389 @@ const { log, logWarn } = require('../../utils/utils');
 
 function error(code: string, message: string): Error {
     return Object.assign(new Error(message), { code });
+}
+
+function isValidWireType(wireType: number): boolean {
+    return wireType === 0 || wireType === 1 || wireType === 2 || wireType === 5;
+}
+
+function addDiagnosticNote(notes: Set<string>, note: string): void {
+    if (notes.size < 12) notes.add(note);
+}
+
+function describeWireShape(buf: Uint8Array): string {
+    const reader = protobuf.Reader.create(buf);
+    const parts: string[] = [];
+    let more = false;
+    while (reader.pos < reader.len) {
+        let tag: number;
+        try {
+            tag = reader.uint32();
+        } catch {
+            return `raw(len=${buf.length},tag_eof@${reader.pos})`;
+        }
+        const fieldNo = tag >>> 3;
+        const wireType = tag & 7;
+        if (fieldNo === 0 || !isValidWireType(wireType)) {
+            return `raw(len=${buf.length},f${fieldNo}:w${wireType}@${reader.pos})`;
+        }
+        try {
+            reader.skipType(wireType);
+        } catch {
+            return `raw(len=${buf.length},skip_eof@${reader.pos})`;
+        }
+        if (parts.length < 8) {
+            parts.push(`${fieldNo}:${wireType}`);
+        } else {
+            more = true;
+            break;
+        }
+    }
+    return `msg(${parts.join(',')}${more ? ',...' : ''},len=${buf.length})`;
+}
+
+function decodeItemSafe(buf: Uint8Array, ItemType: any, notes: Set<string>, path: string): any {
+    if (ItemType) {
+        try { return ItemType.decode(buf); } catch { /* fall back to wire-type-checked decode */ }
+    }
+    const reader = protobuf.Reader.create(buf);
+    const out: any = { mutant_types: [] };
+    try {
+        while (reader.pos < reader.len) {
+            const tag = reader.uint32();
+            const fieldNo = tag >>> 3;
+            const wireType = tag & 7;
+            if (fieldNo === 0 || !isValidWireType(wireType)) {
+                addDiagnosticNote(notes, `${path}:f${fieldNo}:w${wireType}@${reader.pos}`);
+                break;
+            }
+            if (fieldNo === 1 && wireType === 0) out.id = reader.int64();
+            else if (fieldNo === 2 && wireType === 0) out.count = reader.int64();
+            else if (fieldNo === 3 && wireType === 0) out.expire_time = reader.int64();
+            else if (fieldNo === 6 && wireType === 0) out.uid = reader.int64();
+            else if (fieldNo === 7 && wireType === 0) out.is_new = reader.bool();
+            else if (fieldNo === 8 && wireType === 0) out.mutant_types.push(reader.int64());
+            else if (fieldNo === 8 && wireType === 2) {
+                const end = reader.uint32() + reader.pos;
+                while (reader.pos < end) out.mutant_types.push(reader.int64());
+            } else if (fieldNo === 9 && wireType === 0) out.locked = reader.bool();
+            else if (fieldNo === 12 && wireType === 0) out.tab_id = reader.int64();
+            else {
+                if (fieldNo === 1 || fieldNo === 2 || fieldNo === 3 || fieldNo === 6 || fieldNo === 7 || fieldNo === 9 || fieldNo === 12) {
+                    addDiagnosticNote(notes, `${path}.f${fieldNo}:w${wireType}`);
+                }
+                reader.skipType(wireType);
+            }
+        }
+    } catch (err: any) {
+        addDiagnosticNote(notes, `${path}:${err?.message || err}`);
+    }
+    return out;
+}
+
+function decodeGrowthFundConditionSafe(buf: Uint8Array, ConditionType: any, notes: Set<string>, path: string): any {
+    if (ConditionType) {
+        try { return ConditionType.decode(buf); } catch { /* fall back to wire-type-checked decode */ }
+    }
+    const reader = protobuf.Reader.create(buf);
+    const out: any = {};
+    try {
+        while (reader.pos < reader.len) {
+            const tag = reader.uint32();
+            const fieldNo = tag >>> 3;
+            const wireType = tag & 7;
+            if (fieldNo === 0 || !isValidWireType(wireType)) {
+                addDiagnosticNote(notes, `${path}:f${fieldNo}:w${wireType}@${reader.pos}`);
+                break;
+            }
+            if (fieldNo === 1 && wireType === 2) out.type = reader.string();
+            else if (fieldNo === 2 && wireType === 0) out.current_value = reader.int64();
+            else if (fieldNo === 3 && wireType === 0) out.target_value = reader.int64();
+            else if (fieldNo === 4 && wireType === 0) out.reached = reader.bool();
+            else {
+                if (fieldNo >= 1 && fieldNo <= 4) addDiagnosticNote(notes, `${path}.f${fieldNo}:w${wireType}`);
+                reader.skipType(wireType);
+            }
+        }
+    } catch (err: any) {
+        addDiagnosticNote(notes, `${path}:${err?.message || err}`);
+    }
+    return out;
+}
+
+function decodeGrowthFundTierSafe(buf: Uint8Array, lookup: (name: string) => any, notes: Set<string>, path: string): any {
+    const TierType = lookup('gamepb.activitypb.GrowthFundTierView');
+    if (TierType) {
+        try { return TierType.decode(buf); } catch { /* fall back to wire-type-checked decode */ }
+    }
+    const ConditionType = lookup('gamepb.activitypb.GrowthFundConditionView');
+    const ItemType = lookup('corepb.Item');
+    const reader = protobuf.Reader.create(buf);
+    const out: any = { conditions: [], reward: [], free_reward: [] };
+    try {
+        while (reader.pos < reader.len) {
+            const tag = reader.uint32();
+            const fieldNo = tag >>> 3;
+            const wireType = tag & 7;
+            if (fieldNo === 0 || !isValidWireType(wireType)) {
+                addDiagnosticNote(notes, `${path}:f${fieldNo}:w${wireType}@${reader.pos}`);
+                break;
+            }
+            if (fieldNo === 1 && wireType === 0) out.tier_id = reader.int32();
+            else if (fieldNo === 2 && wireType === 2) out.conditions.push(decodeGrowthFundConditionSafe(reader.bytes(), ConditionType, notes, `${path}.f2`));
+            else if (fieldNo === 3 && wireType === 2) out.reward.push(decodeItemSafe(reader.bytes(), ItemType, notes, `${path}.f3`));
+            else if (fieldNo === 4 && wireType === 0) out.state = reader.int32();
+            else if (fieldNo === 5 && wireType === 2) out.free_reward.push(decodeItemSafe(reader.bytes(), ItemType, notes, `${path}.f5`));
+            else if (fieldNo === 6 && wireType === 0) out.free_claimed = reader.bool();
+            else if (fieldNo === 7 && wireType === 0) out.paid_claimed = reader.bool();
+            else if (fieldNo === 8 && wireType === 0) out.group_id = reader.int32();
+            else if (fieldNo === 9 && wireType === 0) out.reached = reader.bool();
+            else if (fieldNo === 10 && wireType === 0) out.claimable = reader.bool();
+            else {
+                if (fieldNo >= 1 && fieldNo <= 10) addDiagnosticNote(notes, `${path}.f${fieldNo}:w${wireType}`);
+                reader.skipType(wireType);
+            }
+        }
+    } catch (err: any) {
+        addDiagnosticNote(notes, `${path}:${err?.message || err}`);
+    }
+    return out;
+}
+
+function decodeGrowthFundGroupSafe(buf: Uint8Array, lookup: (name: string) => any, notes: Set<string>, path: string): any {
+    const GroupType = lookup('gamepb.activitypb.GrowthFundGroupView');
+    if (GroupType) {
+        try { return GroupType.decode(buf); } catch { /* fall back to wire-type-checked decode */ }
+    }
+    const reader = protobuf.Reader.create(buf);
+    const out: any = { tiers: [] };
+    try {
+        while (reader.pos < reader.len) {
+            const tag = reader.uint32();
+            const fieldNo = tag >>> 3;
+            const wireType = tag & 7;
+            if (fieldNo === 0 || !isValidWireType(wireType)) {
+                addDiagnosticNote(notes, `${path}:f${fieldNo}:w${wireType}@${reader.pos}`);
+                break;
+            }
+            if (fieldNo === 1 && wireType === 0) out.group_id = reader.int32();
+            else if (fieldNo === 2 && wireType === 0) out.unlocked = reader.bool();
+            else if (fieldNo === 3 && wireType === 2) out.tiers.push(decodeGrowthFundTierSafe(reader.bytes(), lookup, notes, `${path}.f3`));
+            else if (fieldNo === 4 && wireType === 0) out.level = reader.int32();
+            else if (fieldNo === 5 && wireType === 0) out.has_claimable_reward = reader.bool();
+            else {
+                if (fieldNo >= 1 && fieldNo <= 5) addDiagnosticNote(notes, `${path}.f${fieldNo}:w${wireType}`);
+                reader.skipType(wireType);
+            }
+        }
+    } catch (err: any) {
+        addDiagnosticNote(notes, `${path}:${err?.message || err}`);
+    }
+    return out;
+}
+
+function decodeAnimPlayedEntrySafe(buf: Uint8Array, notes: Set<string>): [number, number] | null {
+    const reader = protobuf.Reader.create(buf);
+    let key = 0;
+    let value = 0;
+    try {
+        while (reader.pos < reader.len) {
+            const tag = reader.uint32();
+            const fieldNo = tag >>> 3;
+            const wireType = tag & 7;
+            if (fieldNo === 0 || !isValidWireType(wireType) || ((fieldNo === 1 || fieldNo === 2) && wireType !== 0)) {
+                addDiagnosticNote(notes, `f9:w2:${describeWireShape(buf)}`);
+                return null;
+            }
+            if (fieldNo === 1) key = reader.int32();
+            else if (fieldNo === 2) value = reader.int32();
+            else reader.skipType(wireType);
+        }
+    } catch {
+        addDiagnosticNote(notes, `f9:w2:${describeWireShape(buf)}`);
+        return null;
+    }
+    return [key, value];
+}
+
+function decodeGrowthFundSafe(buf: Uint8Array, lookup: (name: string) => any): { value: any, skipped: string[] } {
+    const ItemType = lookup('corepb.Item');
+    const OfferType = lookup('gamepb.activitypb.GrowthFundGroupOfferView');
+    const PendingGiftType = lookup('gamepb.activitypb.GrowthFundPendingGift');
+    const GroupGiftType = lookup('gamepb.activitypb.GrowthFundGroupGift');
+    const reader = protobuf.Reader.create(buf);
+    const notes = new Set<string>();
+    const out: any = {
+        unlocked: false,
+        unlock_cost: [],
+        tiers: [],
+        score: 0,
+        level: 0,
+        pass_type: 0,
+        exp_per_diamond: 0,
+        score_item_id: 0,
+        anim_played_tiers: {},
+        groups: [],
+        offers: [],
+        pending_gifts: [],
+        gift_rules: [],
+    };
+    while (reader.pos < reader.len) {
+        const tag = reader.uint32();
+        const fieldNo = tag >>> 3;
+        const wireType = tag & 7;
+        if (fieldNo === 0 || !isValidWireType(wireType)) {
+            throw new Error(`invalid wire type ${wireType} at offset ${reader.pos}`);
+        }
+        if (fieldNo === 1 && wireType === 0) out.unlocked = reader.bool();
+        else if (fieldNo === 2 && wireType === 2) out.unlock_cost.push(decodeItemSafe(reader.bytes(), ItemType, notes, 'f2'));
+        else if (fieldNo === 3 && wireType === 2) out.tiers.push(decodeGrowthFundTierSafe(reader.bytes(), lookup, notes, 'f3'));
+        else if (fieldNo === 4 && wireType === 0) out.score = reader.int64();
+        else if (fieldNo === 5 && wireType === 0) out.level = reader.int32();
+        else if (fieldNo === 6 && wireType === 0) out.pass_type = reader.int32();
+        else if (fieldNo === 7 && wireType === 0) out.exp_per_diamond = reader.int64();
+        else if (fieldNo === 8 && wireType === 0) out.score_item_id = reader.int64();
+        else if (fieldNo === 9 && wireType === 2) {
+            const sub = reader.bytes();
+            const entry = decodeAnimPlayedEntrySafe(sub, notes);
+            if (entry) out.anim_played_tiers[entry[0]] = entry[1];
+        } else if (fieldNo === 10 && wireType === 2) {
+            out.groups.push(decodeGrowthFundGroupSafe(reader.bytes(), lookup, notes, 'f10'));
+        } else if ((fieldNo === 11 || fieldNo === 12 || fieldNo === 13) && wireType === 2) {
+            const sub = reader.bytes();
+            const SubType = fieldNo === 11 ? OfferType : fieldNo === 12 ? PendingGiftType : GroupGiftType;
+            const target = fieldNo === 11 ? out.offers : fieldNo === 12 ? out.pending_gifts : out.gift_rules;
+            if (SubType) {
+                try {
+                    target.push(SubType.decode(sub));
+                } catch (subErr: any) {
+                    addDiagnosticNote(notes, `f${fieldNo}:w2:${describeWireShape(sub)}:${subErr?.message || subErr}`);
+                }
+            }
+        } else {
+            if (fieldNo >= 1 && fieldNo <= 13) addDiagnosticNote(notes, `f${fieldNo}:w${wireType}`);
+            reader.skipType(wireType);
+        }
+    }
+    return { value: out, skipped: Array.from(notes) };
+}
+
+function decodeRestaurantActivityDataSafe(buf: Uint8Array, lookup: (name: string) => any, depth = 0): any {
+    if (depth > 4) return null;
+    const ActivityContent = lookup('gamepb.activitypb.ActivityContent');
+    const ActivityBodyGrowthFund = lookup('gamepb.activitypb.ActivityBodyGrowthFund');
+    const ActivityBodyTask = lookup('gamepb.activitypb.ActivityBodyTask');
+    const reader = protobuf.Reader.create(buf);
+    const out: any = { children: [] };
+    while (reader.pos < reader.len) {
+        const tag = reader.uint32();
+        const fieldNo = tag >>> 3;
+        const wireType = tag & 7;
+        if (wireType === 2 && (fieldNo === 1 || fieldNo === 2 || fieldNo === 122 || fieldNo === 124)) {
+            const slice = reader.bytes();
+            try {
+                if (fieldNo === 1 && ActivityContent) {
+                    out.activity = ActivityContent.decode(slice);
+                } else if (fieldNo === 2) {
+                    const child = decodeRestaurantActivityDataSafe(slice, lookup, depth + 1);
+                    if (child) out.children.push(child);
+                } else if (fieldNo === 122 && ActivityBodyGrowthFund) {
+                    try {
+                        out.growth_fund = ActivityBodyGrowthFund.decode(slice);
+                    } catch (fundErr: any) {
+                        const fallback = decodeGrowthFundSafe(slice, lookup);
+                        out.growth_fund = fallback.value;
+                        logWarn('餐厅', `餐厅活动子字段 122 降级解码（${fundErr?.message || fundErr}${fallback.skipped.length ? `；跳过 ${fallback.skipped.join(', ')}` : ''}）`, {
+                            module: 'restaurant',
+                            event: 'restaurant_activity_field_fallback',
+                            fieldNo: 122,
+                            skipped: fallback.skipped,
+                        });
+                    }
+                } else if (fieldNo === 124 && ActivityBodyTask) {
+                    out.task = ActivityBodyTask.decode(slice);
+                }
+            } catch (err: any) {
+                logWarn('餐厅', `餐厅活动子字段 ${fieldNo} 解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_field_skip' });
+            }
+        } else {
+            reader.skipType(wireType);
+        }
+    }
+    return out;
+}
+
+function decodeRestaurantActivityListFallback(buf: Uint8Array, replyType: any): any {
+    const root = replyType.root;
+    const lookup = (name: string) => {
+        try { return root.lookupType(name); } catch { return null; }
+    };
+    const ActivityWindow = lookup('gamepb.activitypb.ActivityWindow');
+    const reader = protobuf.Reader.create(buf);
+    const activities: any[] = [];
+    const activity_windows: any[] = [];
+    while (reader.pos < reader.len) {
+        const tag = reader.uint32();
+        const fieldNo = tag >>> 3;
+        const wireType = tag & 7;
+        if (fieldNo === 1 && wireType === 2) {
+            const slice = reader.bytes();
+            try {
+                const entry = decodeRestaurantActivityDataSafe(slice, lookup, 0);
+                if (entry) activities.push(entry);
+            } catch (err: any) {
+                logWarn('餐厅', `餐厅活动条目解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_entry_skip' });
+            }
+        } else if (fieldNo === 2 && wireType === 2 && ActivityWindow) {
+            const slice = reader.bytes();
+            try {
+                activity_windows.push(ActivityWindow.decode(slice));
+            } catch { /* ignore window decode error */ }
+        } else {
+            reader.skipType(wireType);
+        }
+    }
+    return { activities, activity_windows };
+}
+
+function decodeRestaurantActivityOperateFallback(buf: Uint8Array, replyType: any): any {
+    const root = replyType.root;
+    const lookup = (name: string) => {
+        try { return root.lookupType(name); } catch { return null; }
+    };
+    const Item = lookup('corepb.Item');
+    const UnlockGrowthFundRsp = lookup('gamepb.activitypb.UnlockGrowthFundRsp');
+    const ClaimGrowthFundRsp = lookup('gamepb.activitypb.ClaimGrowthFundRsp');
+    const TaskClaimRsp = lookup('gamepb.activitypb.TaskClaimRsp');
+    const TaskTierClaimRsp = lookup('gamepb.activitypb.TaskTierClaimRsp');
+    const reader = protobuf.Reader.create(buf);
+    const out: any = { rewards: [] };
+    while (reader.pos < reader.len) {
+        const tag = reader.uint32();
+        const fieldNo = tag >>> 3;
+        const wireType = tag & 7;
+        if (fieldNo === 0 || !isValidWireType(wireType)) {
+            throw new Error(`invalid wire type ${wireType} at offset ${reader.pos}`);
+        }
+        if (fieldNo === 1 && wireType === 0) out.activity_id = reader.int64();
+        else if (fieldNo === 2 && wireType === 0) out.operate_type = reader.int64();
+        else if (wireType === 2 && (fieldNo === 3 || fieldNo === 104 || fieldNo === 175 || fieldNo === 176 || fieldNo === 182 || fieldNo === 183)) {
+            const slice = reader.bytes();
+            try {
+                if (fieldNo === 3) out.data = decodeRestaurantActivityDataSafe(slice, lookup, 0);
+                else if (fieldNo === 104 && Item) out.rewards.push(Item.decode(slice));
+                else if (fieldNo === 175 && UnlockGrowthFundRsp) out.growth_fund_unlock = UnlockGrowthFundRsp.decode(slice);
+                else if (fieldNo === 176 && ClaimGrowthFundRsp) out.growth_fund_claim = ClaimGrowthFundRsp.decode(slice);
+                else if (fieldNo === 182 && TaskClaimRsp) out.task_claim = TaskClaimRsp.decode(slice);
+                else if (fieldNo === 183 && TaskTierClaimRsp) out.task_tier_claim = TaskTierClaimRsp.decode(slice);
+            } catch (err: any) {
+                logWarn('餐厅', `餐厅活动操作回包字段 ${fieldNo} 解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_operate_field_skip' });
+            }
+        } else {
+            reader.skipType(wireType);
+        }
+    }
+    return out;
 }
 
 const ROUTES: Record<string, [string, string, string, string]> = {
@@ -85,7 +468,17 @@ async function rpc(route: string, input: any = {}, writing = false): Promise<any
         beforeSend: () => cleanup ? null : (round && guard(count)) || context?.check(`gamepb.${service}`, method) || null,
         onSent: () => { if (round && count) round.writes++; if (writing) context?.onSent(`gamepb.${service}`, method); },
     });
-    return replyType.decode(reply.body);
+    try {
+        return replyType.decode(reply.body);
+    } catch (decodeErr: any) {
+        if (route === 'activityList') {
+            return decodeRestaurantActivityListFallback(reply.body, replyType);
+        }
+        if (route === 'activityOperate') {
+            return decodeRestaurantActivityOperateFallback(reply.body, replyType);
+        }
+        throw decodeErr;
+    }
 }
 
 function isUnlocked(): boolean {
