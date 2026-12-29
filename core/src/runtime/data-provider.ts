@@ -1,6 +1,7 @@
 export {};
 const { findAccountByRef, normalizeAccountRef, resolveAccountId: resolveAccountIdByList } = require('../services/account-resolver');
 const { getSchedulerRegistrySnapshot } = require('../services/scheduler');
+const { refreshStatusNextChecks } = require('./runtime-state');
 
 interface DataProviderOptions {
     workers: Record<string, any>;
@@ -108,11 +109,11 @@ function createDataProvider(options: DataProviderOptions) {
             if (!accountId) return buildDefaultStatus('');
             const w = workers[accountId];
             if (!w || !w.status) return buildDefaultStatus(accountId);
-            return {
+            return refreshStatusNextChecks({
                 ...buildDefaultStatus(accountId),
                 ...normalizeStatusForPanel(w.status, accountId, w.name),
                 wsError: w.wsError || null,
-            };
+            });
         },
 
         getLogs: (accountRef: string, optionsOrLimit?: any) => {
