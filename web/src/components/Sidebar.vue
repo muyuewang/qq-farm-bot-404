@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { MenuGroup } from '@/router/menu'
 import type { ThemeMode, ThemePresetKey } from '@/styles/theme-presets'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
@@ -9,7 +8,7 @@ import { useRoute, useRouter } from 'vue-router'
 import api from '@/api'
 import SidebarSceneSwitch from '@/components/SidebarSceneSwitch.vue'
 import UpdateModal from '@/components/UpdateModal.vue'
-import { MENU_GROUPS, menuRoutes } from '@/router/menu'
+import { getSceneMenuItems, MENU_GROUPS } from '@/router/menu'
 import { useAccountStore } from '@/stores/account'
 import { useAppStore } from '@/stores/app'
 import { SCENE_BRAND, useSceneStore } from '@/stores/scene'
@@ -155,16 +154,13 @@ const connectionStatus = computed(() => {
 // 根据用户角色和当前浏览场景过滤导航菜单
 const navItems = computed(() => {
   const isAdmin = userStore.isAdmin
-  return menuRoutes
+  return getSceneMenuItems(scene.value)
     .filter(item => item.showInNav !== false && (!item.adminOnly || isAdmin))
-    .filter(item => (scene.value === 'restaurant'
-      ? item.scenes?.includes('restaurant')
-      : (!item.scenes || item.scenes.includes(scene.value))))
     .map(item => ({
-      path: item.path ? `/${item.path}` : '/',
+      path: `/${item.path}`,
       label: item.label,
       icon: item.icon,
-      group: item.group as MenuGroup | undefined,
+      group: item.group,
     }))
 })
 
@@ -173,7 +169,7 @@ const navGroups = computed(() => {
   const main = navItems.value.filter(item => !item.group)
   const groups = MENU_GROUPS.map(group => ({
     key: group.key as string,
-    label: group.label,
+    label: group.sceneLabels?.[scene.value] ?? group.label,
     items: navItems.value.filter(item => item.group === group.key),
   })).filter(group => group.items.length)
   return [{ key: 'main', label: '', items: main }, ...groups].filter(group => group.items.length)

@@ -8,6 +8,7 @@ const { sendPushooMessage } = require('../services/push');
 const { createDataProvider } = require('./data-provider');
 const { createReloginReminderService } = require('./relogin-reminder');
 const { createRuntimeState } = require('./runtime-state');
+const { createSceneLogStore } = require('./scene-log-store');
 const { createWorkerManager } = require('./worker-manager');
 const { createWxKickoutRecoveryService } = require('./wx-kickout-recovery');
 const { createAccountStartupService } = require('./account-startup');
@@ -60,6 +61,8 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
         filterLogs,
     } = runtimeState;
 
+    const sceneLogs = createSceneLogStore();
+
     const reloginReminder = createReloginReminderService({
         store,
         sendPushooMessage,
@@ -98,6 +101,7 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
             if (onStatusSync) onStatusSync(accountId, status, accountName);
         },
         onWorkerLog: (entry: any, accountId: string, accountName?: string) => {
+            sceneLogs.add(entry);
             runtimeEvents.emit('worker_log', { entry, accountId, accountName });
             if (onLog) onLog(entry, accountId, accountName);
         },
@@ -143,6 +147,7 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
         workers,
         globalLogs: GLOBAL_LOGS,
         accountLogs: ACCOUNT_LOGS,
+        sceneLogs,
         store,
         getAccounts: store.getAccounts,
         callWorkerApi,

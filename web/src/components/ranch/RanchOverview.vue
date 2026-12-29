@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import type { RanchFacility } from '@/utils/ranch'
-import type { RuntimeLogEntry } from '@/utils/runtime-log'
 import { storeToRefs } from 'pinia'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import RanchCareerPanel from '@/components/ranch/RanchCareerPanel.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useSceneLogs } from '@/composables/useSceneLogs'
 import { useAccountStore } from '@/stores/account'
 import { useRanchStore } from '@/stores/ranch'
-import { useStatusStore } from '@/stores/status'
 import { formatQuantity, formatSeconds, RANCH_BUCKET_IDS } from '@/utils/ranch'
-import { normalizeRuntimeLog } from '@/utils/runtime-log'
+import { formatRuntimeLogClock, runtimeLogRowClass } from '@/utils/runtime-log'
 
 /**
  * 牧场总览。
@@ -24,11 +23,9 @@ import { normalizeRuntimeLog } from '@/utils/runtime-log'
  */
 const accountStore = useAccountStore()
 const ranchStore = useRanchStore()
-const statusStore = useStatusStore()
 
 const { currentAccountId, currentAccount } = storeToRefs(accountStore)
 const { state, loading, loaded, error } = storeToRefs(ranchStore)
-const { logs: statusLogs } = storeToRefs(statusStore)
 
 /** 后端 snapshot 的 currencies 固定为 [1007 金券, 1002 点券, 1005 金豆豆, 1008 松果, 7002 便便]。 */
 const ASSET_ITEM_IDS = [1007, 1002, 1005, 1008]
@@ -124,36 +121,8 @@ const todo = computed(() => {
 
 const hasTodo = computed(() => todo.value.harvest + todo.value.produce + todo.value.feed + todo.value.hazard > 0)
 
-/**
- * 牧场日志的统一判据是 event 前缀 `ranch_`。
- * 后端 automation.ts 写 module: 'ranch'，而 daily.ts 写的是 module: 'task'，
- * 只按 module 过滤会漏掉任务领取和每日分享这几条，因此两者取并集。
- */
-function isRanchLog(log: RuntimeLogEntry) {
-  return log.module === 'ranch' || log.event.startsWith('ranch_')
-}
-
-/** 牧场自动化写运行日志时带 result 位，这里直接折成徽标，模板不再重复算三次。 */
-function logBadge(log: RuntimeLogEntry) {
-  const result = String(log.meta?.result || '')
-  if (result === 'ok')
-    return { text: '完成', class: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' }
-  if (result === 'skipped')
-    return { text: '跳过', class: 'bg-gray-100 text-gray-600 dark:bg-gray-700/60 dark:text-gray-300' }
-  if (result === 'error')
-    return { text: '失败', class: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' }
-  return null
-}
-
-const ranchLogs = computed(() => {
-  return (statusLogs.value || [])
-    .map((log: any) => normalizeRuntimeLog(log))
-    .filter(isRanchLog)
-    .slice(-LOG_LIMIT)
-    .map(log => ({ log, badge: logBadge(log) }))
-})
-
-const logsLoading = ref(false)
+// 历史从服务端按场景留存的日志里取（共享缓冲里的牧场日志会被农场日志挤掉，重启也会丢）。
+const { entries: ranchLogs, loading: logsLoading, refresh: loadLogs, bindContainer: bindLogContainer, onScroll: onLogScroll } = useSceneLogs('ranch', LOG_LIMIT)
 
 function refresh() {
   if (!currentAccountId.value || loading.value)
@@ -161,18 +130,6 @@ function refresh() {
   // overview 视图在基础快照之外多带一份牧场生涯统计；animals / facilities 两段本来就在
   // 基础快照里，所以总览要的字段一个不少，不必再多读一次设施分区。
   void ranchStore.fetchView(currentAccountId.value, 'overview')
-}
-
-async function loadLogs() {
-  if (!currentAccountId.value || logsLoading.value)
-    return
-  logsLoading.value = true
-  try {
-    await statusStore.fetchLogs(currentAccountId.value, { limit: 200 })
-  }
-  finally {
-    logsLoading.value = false
-  }
 }
 
 function refreshAll() {
@@ -209,21 +166,6 @@ function grassFillPercent(facility: RanchFacility) {
   if (!capacity)
     return 0
   return Math.min(100, Math.max(0, count / capacity * 100))
-}
-
-function formatLogTime(log: RuntimeLogEntry) {
-  if (!log.time)
-    return ''
-  const parts = log.time.split(' ')
-  return parts.length > 1 ? parts[1] : log.time
-}
-
-function logRowClass(log: RuntimeLogEntry) {
-  if (log.level === 'error')
-    return 'border-red-200 bg-red-50/70 dark:border-red-900/60 dark:bg-red-950/20'
-  if (log.level === 'warn')
-    return 'border-amber-200 bg-amber-50/60 dark:border-amber-900/60 dark:bg-amber-950/20'
-  return 'border-transparent hover:bg-white/55 dark:hover:bg-gray-800/45'
 }
 
 // 切账号后旧快照属于上一个牧场，先清空再重读，避免把 A 的等级和库存留在 B 的页面上。
@@ -474,7 +416,7 @@ onBeforeUnmount(() => {
               </BaseButton>
             </div>
 
-            <div class="ui-subtle-panel relative max-h-[360px] min-h-[180px] overflow-x-hidden overflow-y-auto rounded-lg p-1.5 text-sm sm:p-2">
+            <div :ref="bindLogContainer" class="ui-subtle-panel relative max-h-[360px] min-h-[180px] overflow-x-hidden overflow-y-auto rounded-lg p-1.5 text-sm sm:p-2" @scroll="onLogScroll">
               <div v-if="!ranchLogs.length" class="py-8 text-center">
                 <div class="i-carbon-document-blank mx-auto mb-3 text-3xl text-gray-300" />
                 <div class="text-sm text-gray-500 dark:text-gray-400">
@@ -488,9 +430,9 @@ onBeforeUnmount(() => {
                 v-for="entry in ranchLogs"
                 :key="entry.log.id"
                 class="grid grid-cols-1 mb-0.5 gap-x-2 gap-y-1 border rounded-md px-2.5 py-1.5 transition-colors sm:grid-cols-[auto_1fr] sm:gap-y-0"
-                :class="logRowClass(entry.log)"
+                :class="runtimeLogRowClass(entry.log)"
               >
-                <span class="select-none whitespace-nowrap pt-0.5 text-xs text-gray-400 font-mono">{{ formatLogTime(entry.log) }}</span>
+                <span class="select-none whitespace-nowrap pt-0.5 text-xs text-gray-400 font-mono">{{ formatRuntimeLogClock(entry.log.time) }}</span>
                 <div class="min-w-0 flex flex-wrap items-start gap-1">
                   <span
                     v-if="entry.badge"

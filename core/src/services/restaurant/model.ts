@@ -1286,6 +1286,9 @@ function mapGrowthTier(t: any): any {
         reward: paidRewards,
         claimable: canClaim,
         canClaim,
+        // 服务端原样标记，与上面带兜底推断的 reached/canClaim 区分，用于诊断空领。
+        serverClaimable: !!t.claimable,
+        serverReached: !!t.reached,
         conditions: (t.conditions || []).map((c: any) => ({
             type: str(c.type), current: num(c.current_value), target: num(c.target_value), reached: !!c.reached,
         })),

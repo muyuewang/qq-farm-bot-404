@@ -1,23 +1,30 @@
 /**
  * QQ 餐厅日常自动化（基于官方 restaurantpb / taskpb / itempb 协议）。
- * 默认关闭；开启后每 30 分钟一轮，走全局 automation-lock。
+ * 默认关闭；开启后按 restaurant_check_minutes（默认 30 分钟）一轮，走全局 automation-lock。
  * 日志降噪原则：只有「实际发生动作」或「首次出现异常」才写单步日志；
  * 无可领奖励的通知轮次完全静默，避免任务通知把日志刷屏。
  */
 
 export {};
 
-const DEFAULT_INTERVAL_MS = 30 * 60_000;
+const { normalizeRestaurantCheckMinutes } = require('../config/restaurant-automation');
+
 const INITIAL_DELAY_MS = 30_000;
 const CLAIM_PASS_MIN_INTERVAL_MS = 60_000;
 const RESEARCH_PER_ROUND = 2;
 const STUDY_ATTEMPT_COOLDOWN_MS = 30 * 60_000;
+// 每位好友要进出一次餐厅场景，一轮最多试这么多位，避免长时间占住场景。
+const STUDY_FRIEND_LIMIT = 6;
 let lastStudyAttemptAt = 0;
+// 放置互动道具回 1000020（请求参数错误）的日期：换好友或下一轮都不会好转，当天不再请求。
+let placeItemBlockedDay = '';
 let lastSkipDay = '';
 let lastSkipReason = '';
 let claimDebounceTimer: any = null;
 let notifyHooksInstalled = false;
 let lastClaimPassAt = 0;
+// 当前挂载的周期；只有间隔真的变了才替换周期任务，普通配置同步不重置节奏。
+let scheduledIntervalMs = 0;
 const errorLogDays = new Map<string, string>();
 
 interface StepOutcome { detail: string, changed: boolean }
@@ -56,10 +63,29 @@ function logErrorOnce(signature: string, event: string, message: string): void {
     logEvent(event, message, 'error', { signature });
 }
 
+/** GatewayError 自带数字 code；其它来源（如测试或包装过的错误）退回解析消息里的 code=。 */
+function errorCode(cause: any): number {
+    const direct = Number(cause?.code);
+    if (Number.isSafeInteger(direct) && direct > 0) return direct;
+    const match = String(cause?.message || cause || '').match(/code=(\d+)/);
+    return match ? Number(match[1]) : 0;
+}
+
 function errorSignature(cause: any): string {
-    const text = String(cause?.message || cause || '执行失败');
-    const code = text.match(/code=(\d+)/);
-    return code ? `code=${code[1]}` : text.slice(0, 80);
+    const code = errorCode(cause);
+    return code ? `code=${code}` : String(cause?.message || cause || '执行失败').slice(0, 80);
+}
+
+// 好友餐厅进不去：未创建餐厅 / 非双方同玩好友。
+const FRIEND_UNREACHABLE_CODES = new Set([1054003, 1005030]);
+// 店主接待位已满 / 上次已在该好友处偷师：对方条件不满足，换下一位。
+const STUDY_HOST_UNAVAILABLE_CODES = new Set([1054106, 1054108]);
+const STUDY_ALREADY_DISPATCHED_CODE = 1054105;
+const ITEM_USE_BAD_REQUEST_CODE = 1000020;
+
+function isFriendUnreachable(cause: any): boolean {
+    const msg = String(cause?.message || cause || '');
+    return FRIEND_UNREACHABLE_CODES.has(errorCode(cause)) || msg.includes('餐厅未创建') || msg.includes('非双方同玩好友');
 }
 
 /** 领取每日任务 / 成长任务 / 活跃度每日礼包（官方 TaskService.TaskInfo 的 actives 也在此列）。 */
@@ -253,7 +279,7 @@ async function autoUseTakeoutItems(snapshot: any): Promise<StepOutcome> {
     const used: string[] = [];
     for (const item of items.slice(0, 3)) {
         try {
-            const r = await operateRestaurant('useItem', { itemId: item.itemId, count: 1 });
+            const r = await operateRestaurant('useItem', { itemId: item.itemId, count: 1, uid: item.uid });
             if (Number(r?.completed || 0) > 0) used.push(item.name);
         } catch (cause: any) {
             logErrorOnce(`use-takeout:${item.itemId}:${errorSignature(cause)}`, 'restaurant_auto_use_items',
@@ -452,8 +478,11 @@ async function autoPatrolFriends(snapshot: any, auto: any): Promise<StepOutcome>
     const friends = (snapshot.friends || []).slice(0, 3);
     if (!friends.length) return quiet('暂无可巡查好友');
     const bagItems = snapshot.bag?.allItems || [];
-    const canPlaceTrash = auto.restaurant_auto_place_items === true
-        && bagItems.some((it: any) => it.itemId === 390001 && Number(it.realCount ?? it.count) > 0);
+    // 快照里的背包条目已带 uid，直接传给 useItem，免得每次放置前再读一遍背包。
+    const trashItem = bagItems.find((it: any) => it.itemId === 390001 && Number(it.realCount ?? it.count) > 0);
+    let canPlaceTrash = auto.restaurant_auto_place_items === true
+        && placeItemBlockedDay !== todayKey()
+        && !!trashItem;
     let visited = 0;
     let interactions = 0;
     let unreachable = 0;
@@ -464,7 +493,7 @@ async function autoPatrolFriends(snapshot: any, auto: any): Promise<StepOutcome>
             await operateRestaurant('visitFriend', { gid });
         } catch (cause: any) {
             const msg = String(cause?.message || cause || '');
-            if (msg.includes('1054003') || msg.includes('1005030') || msg.includes('餐厅未创建') || msg.includes('非双方同玩好友')) {
+            if (isFriendUnreachable(cause)) {
                 unreachable += 1;
                 continue;
             }
@@ -484,9 +513,13 @@ async function autoPatrolFriends(snapshot: any, auto: any): Promise<StepOutcome>
         }
         if (canPlaceTrash) {
             try {
-                await operateRestaurant('useItem', { itemId: 390001, hostGid: gid, count: 1 });
+                await operateRestaurant('useItem', { itemId: 390001, uid: trashItem?.uid, hostGid: gid, count: 1 });
                 interactions += 1;
             } catch (cause: any) {
+                if (errorCode(cause) === ITEM_USE_BAD_REQUEST_CODE) {
+                    placeItemBlockedDay = todayKey();
+                    canPlaceTrash = false;
+                }
                 logErrorOnce(`visit-place:${errorSignature(cause)}`, 'restaurant_auto_patrol',
                     `好友 ${friend.name || gid} 餐厅放置互动道具失败：${cause?.message || cause}`);
             }
@@ -591,6 +624,8 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
         await runStep('自动打扫餐厅垃圾', 'restaurant_auto_clean_trash', auto.restaurant_auto_clean_trash === true, async () => {
             const trashes = snapshot.social?.trashes || [];
             if (!trashes.length) return quiet('自家没有待清理垃圾');
+            // 有垃圾但服务端不允许清理（can_clean_trash=false）时请求必然失败，不必每轮去撞。
+            if (snapshot.social?.canCleanTrash !== true) return quiet('服务端暂不允许清理自家垃圾');
             const r = await operateRestaurant('cleanTrash', { gid: '' });
             return keep(`清理 ${r?.completed || trashes.length} 处垃圾`);
         });
@@ -624,13 +659,19 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
         });
 
         // 只按进行中/已完成的派驻数判断是否还有偷师空位，历史已结算记录不占位。
+        // 服务端同一时间只允许在一家偷师（否则回 1054105），有派驻未结算就不再派。
         const activeStudy = (snapshot.studyDispatches || []).filter((d: any) => [1, 2].includes(Number(d.status)));
         await runStep('偷师等级最高的菜品', 'restaurant_auto_study',
-            auto.restaurant_auto_study === true && activeStudy.length < 3 && Date.now() - lastStudyAttemptAt >= STUDY_ATTEMPT_COOLDOWN_MS,
+            auto.restaurant_auto_study === true && activeStudy.length === 0 && Date.now() - lastStudyAttemptAt >= STUDY_ATTEMPT_COOLDOWN_MS,
             async () => {
                 lastStudyAttemptAt = Date.now();
-                const friends = (snapshot.friends || []).slice(0, 4);
+                // 服务端不允许连续两次在同一位好友处偷师（1054108），按最近一次派驻的店主提前跳过。
+                const lastHost = (snapshot.studyDispatches || []).slice()
+                    .sort((a: any, b: any) => Number(b.startMs || 0) - Number(a.startMs || 0))[0]?.hostGid;
+                const friends = (snapshot.friends || [])
+                    .filter((f: any) => !lastHost || String(f.gid) !== String(lastHost)).slice(0, STUDY_FRIEND_LIMIT);
                 let unreachable = 0;
+                let unavailable = 0;
                 for (const friend of friends) {
                     const gid = String(friend.gid || '');
                     if (!/^\d{1,20}$/.test(gid)) continue;
@@ -653,7 +694,14 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
                         if (best) return keep(`已在 ${friend.name || gid} 餐厅偷师「${best.dish?.name || model.dishName(best.recipeId)}」(Lv.${best.level || 0})`);
                     } catch (cause: any) {
                         const msg = String(cause?.message || cause || '');
-                        if (msg.includes('1054003') || msg.includes('1005030') || msg.includes('餐厅未创建') || msg.includes('非双方同玩好友')) {
+                        // 快照可能滞后于刚发生的派驻；占位是账号级的，换好友也一样，直接收手。
+                        if (errorCode(cause) === STUDY_ALREADY_DISPATCHED_CODE)
+                            return quiet('已在其他好友餐厅偷师，等本次结束后再派');
+                        if (STUDY_HOST_UNAVAILABLE_CODES.has(errorCode(cause))) {
+                            unavailable += 1;
+                            continue;
+                        }
+                        if (isFriendUnreachable(cause)) {
                             unreachable += 1;
                             continue;
                         }
@@ -661,6 +709,7 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
                             `在 ${friend.name || gid} 餐厅偷师失败：${msg}`);
                     }
                 }
+                if (unavailable) return quiet(`好友餐厅接待位已满或刚偷过（${unavailable} 位），稍后再试`);
                 return quiet(unreachable ? `好友餐厅暂不可进入（${unreachable} 位）` : '没有可偷师的候选菜品');
             });
 
@@ -703,21 +752,30 @@ function startRestaurantTimer(scheduler: any, isReady: () => boolean): void {
     if (!scheduler) return;
     if (!isReady()) return;
     const { getAutomation } = require('../models/store');
-    if (!isEnabled(getAutomation() || {})) {
+    const auto = getAutomation() || {};
+    if (!isEnabled(auto)) {
         scheduler.clear('restaurant_initial');
         scheduler.clear('restaurant_interval');
+        scheduledIntervalMs = 0;
         return;
     }
-    if (typeof scheduler.has === 'function' && scheduler.has('restaurant_interval')) return;
-    scheduler.clear('restaurant_initial');
-    scheduler.clear('restaurant_interval');
-    scheduler.setTimeoutTask('restaurant_initial', INITIAL_DELAY_MS, () => {
+    const minutes = normalizeRestaurantCheckMinutes(auto.restaurant_check_minutes);
+    const intervalMs = minutes * 60_000;
+    const running = typeof scheduler.has === 'function' && scheduler.has('restaurant_interval');
+    if (running && scheduledIntervalMs === intervalMs) return;
+    // setTimeoutTask / setIntervalTask 会先清掉同名任务，改间隔时直接重挂即可。
+    if (!running) {
+        scheduler.setTimeoutTask('restaurant_initial', INITIAL_DELAY_MS, () => {
+            runRestaurantTick(scheduler, isReady).catch(() => null);
+        });
+    }
+    scheduler.setIntervalTask('restaurant_interval', intervalMs, () => {
         runRestaurantTick(scheduler, isReady).catch(() => null);
     });
-    scheduler.setIntervalTask('restaurant_interval', DEFAULT_INTERVAL_MS, () => {
-        runRestaurantTick(scheduler, isReady).catch(() => null);
-    });
-    logEvent('restaurant_auto', `餐厅自动化已挂载（间隔 ${DEFAULT_INTERVAL_MS / 60_000} 分钟，首跑 ${INITIAL_DELAY_MS / 1000} 秒）`);
+    scheduledIntervalMs = intervalMs;
+    logEvent('restaurant_auto', running
+        ? `餐厅自动化巡查间隔已改为 ${minutes} 分钟`
+        : `餐厅自动化已挂载（间隔 ${minutes} 分钟，首跑 ${INITIAL_DELAY_MS / 1000} 秒）`);
 }
 
 module.exports = {

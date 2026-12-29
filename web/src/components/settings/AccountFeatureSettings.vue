@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import api from '@/api'
 import MysteryShopAutomationFields from '@/components/settings/MysteryShopAutomationFields.vue'
 import RanchCubPriority from '@/components/settings/RanchCubPriority.vue'
+import RestaurantStrategyPanel from '@/components/settings/RestaurantStrategyPanel.vue'
 import TravelDogPriority from '@/components/settings/TravelDogPriority.vue'
 import StrategySettingsTab from '@/components/settings/StrategySettingsTab.vue'
 import StrategyTimingPanel from '@/components/settings/StrategyTimingPanel.vue'
@@ -16,10 +17,11 @@ import { useRanchStore } from '@/stores/ranch'
 import { useFriendStore } from '@/stores/friend'
 import { useAccountStore } from '@/stores/account'
 import { mysteryShopSelectionSummary } from '@/utils/mystery-shop'
+import { clampRestaurantCheckMinutes, RESTAURANT_AUTOMATION_SWITCH_KEYS } from '@/utils/restaurant-automation'
 import { auditTravelWhitelist, cleanedTravelWhitelist, normalizeTravelWhitelist } from '@/utils/travel-whitelist.mjs'
 import { isRanchActionActive, isRanchFeedStage, isRanchGroupOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_GIANT_BOOK_FALLBACK_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal, setRanchGroupEnabled } from '@/utils/ranch'
 
-type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'rare_shop' | 'activity' | 'ranch'
+type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'rare_shop' | 'activity' | 'ranch' | 'restaurant'
 
 const props = defineProps<{
   currentAccountName: string | null
@@ -98,6 +100,7 @@ function setRanchGroup(group: { key: 'own' | 'friend' | 'reward' }, enabled: boo
   setRanchGroupEnabled(group.key, automation.value.automation, enabled)
   emit('save', 'ranch', true)
 }
+const restaurantEnabledCount = computed(() => RESTAURANT_AUTOMATION_SWITCH_KEYS.filter(key => automation.value.automation[key] === true).length)
 // 子动作勾着但好友牧场总开关关闭时不算生效，避免模块摘要虚报已开启的自动动作数。
 const ranchEnabledCount = computed(() => ranchKeys.filter(key => isRanchActionActive(key, automation.value.automation)).length)
 const ranchCheckMinutes = computed(() => {
@@ -129,6 +132,7 @@ const moduleInfo: Record<ModuleKey, { title: string, description: string, icon: 
   rare_shop: { title: '稀有商店', description: '自动购买稀有种子并看广告换架', icon: 'i-carbon-flash', image: '', tone: 'amber' },
   activity: { title: '日常与活动', description: '日常任务、活动奖励和活动道具', icon: 'i-carbon-events', image: '/game-config/module_icons/activity-task.png', tone: 'violet' },
   ranch: { title: '牧场', description: '栏舍养殖、牧草罐头、好友牧场与每日奖励', icon: 'i-carbon-wheat', image: '/game-config/module_icons/ranch.png', tone: 'lime' },
+  restaurant: { title: '餐厅', description: '每日领取、外卖、菜品厨房、偷师、巡查与员工', icon: 'i-carbon-restaurant', image: '', tone: 'orange' },
 }
 
 const activeInfo = computed(() => activeModule.value ? moduleInfo[activeModule.value] : null)
@@ -175,6 +179,11 @@ function intervalTag(min: number, max: number) {
 }
 
 function moduleStateLabel(key: ModuleKey) {
+  if (key === 'restaurant') {
+    if (!moduleEnabled(key))
+      return '已关闭'
+    return restaurantEnabledCount.value > 0 ? '已开启' : '已开启 · 无生效子项'
+  }
   if (key === 'ranch') {
     if (automation.value.automation.ranch_enabled !== true)
       return '已暂停'
@@ -243,6 +252,13 @@ function summaryTags(key: ModuleKey) {
       automation.value.automation.rare_shop_auto_refresh === true && automation.value.automation.rare_shop_purchase_notify === true && '消息推送',
     ].filter(Boolean)
   }
+  if (key === 'restaurant') {
+    return [
+      moduleEnabled(key) ? `生效 ${restaurantEnabledCount.value}/${RESTAURANT_AUTOMATION_SWITCH_KEYS.length} 项` : '总开关已关闭',
+      `巡查间隔 ${clampRestaurantCheckMinutes(automation.value.automation.restaurant_check_minutes)} 分钟`,
+      automation.value.automation.restaurant_auto_buy_takeout_diamond === true && '钻石购买外卖',
+    ].filter(Boolean)
+  }
   if (key === 'ranch') {
     const paused = automation.value.automation.ranch_enabled !== true
     return [
@@ -286,6 +302,8 @@ function moduleEnabled(key: ModuleKey) {
     return automation.value.automation.rare_shop_auto_refresh === true
   if (key === 'ranch')
     return automation.value.automation.ranch_enabled === true
+  if (key === 'restaurant')
+    return automation.value.automation.restaurant_auto_enabled === true
   return activityEnabledCount.value > 0 || automation.value.automation.pet_auto_feed || automation.value.automation.task
 }
 
@@ -313,6 +331,10 @@ function setModuleEnabled(key: ModuleKey, enabled: boolean) {
   else if (key === 'ranch') {
     // 牧场总开关只负责暂停/恢复：不修改任何分组或子项开关，关闭后配置原样保留。
     automation.value.automation.ranch_enabled = enabled
+  }
+  else if (key === 'restaurant') {
+    // 与牧场一致：总开关只暂停/恢复，子项保留。
+    automation.value.automation.restaurant_auto_enabled = enabled
   }
   else {
     automation.value.automation.task = enabled
@@ -980,6 +1002,8 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
                 </p>
               </section>
             </div>
+
+            <RestaurantStrategyPanel v-else-if="activeModule === 'restaurant'" v-model="automation.automation" />
 
             <div v-else-if="activeModule === 'ranch'" class="space-y-4">
               <section

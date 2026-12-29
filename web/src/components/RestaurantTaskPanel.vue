@@ -3,20 +3,14 @@ import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import api, { getApiErrorMessage } from '@/api'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
 import { useAccountStore } from '@/stores/account'
 import { useToastStore } from '@/stores/toast'
 
-/** 餐厅「我的任务」：每日礼包与任务 / 成长任务，数据来自餐厅场景 scene 3。 */
+/** 餐厅「我的任务」：每日礼包、每日任务、成长任务同页展示，数据来自餐厅场景 scene 3。 */
 const emit = defineEmits<{ (e: 'changed'): void }>()
 const toast = useToastStore()
 const accountStore = useAccountStore()
 const { currentAccountId } = storeToRefs(accountStore)
-const tab = ref<string>('daily')
-const tabOptions = [
-  { value: 'daily', label: '每日礼包与任务' },
-  { value: 'growth', label: '成长任务' },
-]
 const data = ref<any>(null)
 const busy = ref(false)
 const busyId = ref('')
@@ -26,11 +20,14 @@ const dailyTasks = computed<any[]>(() => data.value?.dailyTasks || [])
 const growthTasks = computed<any[]>(() => data.value?.growthTasks || [])
 const otherTasks = computed<any[]>(() => data.value?.otherTasks || [])
 const actives = computed<any[]>(() => data.value?.actives || [])
-const claimableCount = computed(() => Number(data.value?.claimableCount) || 0)
-const growthDone = computed(() => growthTasks.value.filter(t => t.isClaimed).length)
+// 每日、成长两组始终显示（空时给出提示），其他任务只在有数据时出现。
+const taskGroups = computed(() => [
+  { key: 'daily', title: '每日任务', icon: 'i-carbon-task', tasks: dailyTasks.value, showProgress: true },
+  { key: 'growth', title: '成长任务', icon: 'i-carbon-growth', tasks: growthTasks.value, showProgress: true },
+  ...(otherTasks.value.length ? [{ key: 'other', title: '其他任务', icon: 'i-carbon-task', tasks: otherTasks.value, showProgress: false }] : []),
+])
 
-const dailyClaimable = computed(() => dailyTasks.value.filter(t => t.canClaim))
-const growthClaimable = computed(() => growthTasks.value.filter(t => t.canClaim))
+const claimableTasks = computed(() => [...dailyTasks.value, ...growthTasks.value, ...otherTasks.value].filter(t => t.canClaim))
 
 function rewardLabel(i: any) {
   const amount = i?.amount ?? i?.count ?? ''
@@ -131,8 +128,7 @@ async function claimActive(active: any, reward: any) {
 }
 
 async function claimAll() {
-  const list = tab.value === 'daily' ? dailyClaimable.value : growthClaimable.value
-  for (const task of list)
+  for (const task of claimableTasks.value)
     await claimTask(task)
 }
 
@@ -142,10 +138,10 @@ watch(currentAccountId, () => { void request() }, { immediate: true })
 <template>
   <div class="task-panel flex flex-col gap-4">
     <div class="flex flex-wrap items-center gap-3">
-      <div class="min-w-0 flex-1">
-        <SegmentedTabs v-model="tab" :options="tabOptions" aria-label="餐厅任务分类" />
+      <div class="min-w-0 flex-1 text-sm text-gray-500">
+        每日礼包、每日任务与成长任务
       </div>
-      <BaseButton v-if="claimableCount" variant="primary" size="sm" title="领取当前页可领奖励" aria-label="领取当前页可领奖励" :loading="!!busyId" @click="claimAll">
+      <BaseButton v-if="claimableTasks.length" variant="primary" size="sm" title="领取全部可领任务奖励" aria-label="领取全部可领任务奖励" :loading="!!busyId" @click="claimAll">
         <span class="i-carbon-gift mr-1" />一键领取
       </BaseButton>
       <BaseButton variant="secondary" size="sm" title="刷新任务" aria-label="刷新任务" :loading="busy" @click="request">
@@ -156,7 +152,7 @@ watch(currentAccountId, () => { void request() }, { immediate: true })
     <div v-if="error" class="restaurant-errors">{{ error }}</div>
     <div v-else-if="busy && !data" class="py-8 text-center text-sm text-gray-400">正在读取餐厅任务</div>
 
-    <template v-else-if="tab === 'daily'">
+    <template v-else>
       <section v-if="actives.length" class="personal-panel__card farm-card rounded-xl p-4">
         <div class="mb-3 flex shrink-0 items-center justify-between gap-3">
           <h3 class="flex items-center gap-2 font-medium" style="color: var(--theme-primary, #22c55e)">
@@ -176,36 +172,17 @@ watch(currentAccountId, () => { void request() }, { immediate: true })
         </div>
       </section>
 
-      <section class="personal-panel__card farm-card rounded-xl p-4">
+      <section v-for="group in taskGroups" :key="group.key" class="personal-panel__card farm-card rounded-xl p-4">
         <div class="mb-3 flex shrink-0 items-center justify-between gap-3">
           <h3 class="flex items-center gap-2 font-medium" style="color: var(--theme-primary, #22c55e)">
-            <span class="i-carbon-task" />
-            <span>每日任务</span>
+            <span :class="group.icon" />
+            <span>{{ group.title }}</span>
           </h3>
-          <span class="text-xs text-gray-500">{{ dailyTasks.filter(t => t.isClaimed).length }} / {{ dailyTasks.length }}</span>
+          <span v-if="group.showProgress" class="text-xs text-gray-500">{{ group.tasks.filter(t => t.isClaimed).length }} / {{ group.tasks.length }}</span>
         </div>
-        <div v-if="!dailyTasks.length" class="py-6 text-center text-sm text-gray-400">暂无每日任务</div>
+        <div v-if="!group.tasks.length" class="py-6 text-center text-sm text-gray-400">暂无{{ group.title }}</div>
         <div v-else class="space-y-2">
-          <div v-for="task in dailyTasks" :key="task.id" class="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm transition hover:bg-black/5 dark:hover:bg-white/5">
-            <div class="min-w-0 flex-1">
-              <div class="break-words">{{ task.desc || `任务 ${task.id}` }}</div>
-              <div v-if="rewardText(task)" class="text-xs text-gray-500">奖励：{{ rewardText(task) }}</div>
-            </div>
-            <BaseButton v-if="task.canClaim" size="sm" variant="primary" :loading="busyId === `task-${task.id}`" @click="claimTask(task)">领取</BaseButton>
-            <span v-else class="shrink-0 text-xs text-gray-500">{{ taskStatus(task) }}</span>
-          </div>
-        </div>
-      </section>
-
-      <section v-if="otherTasks.length" class="personal-panel__card farm-card rounded-xl p-4">
-        <div class="mb-3 flex shrink-0 items-center justify-between gap-3">
-          <h3 class="flex items-center gap-2 font-medium" style="color: var(--theme-primary, #22c55e)">
-            <span class="i-carbon-task" />
-            <span>其他任务</span>
-          </h3>
-        </div>
-        <div class="space-y-2">
-          <div v-for="task in otherTasks" :key="task.id" class="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm transition hover:bg-black/5 dark:hover:bg-white/5">
+          <div v-for="task in group.tasks" :key="task.id" class="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm transition hover:bg-black/5 dark:hover:bg-white/5">
             <div class="min-w-0 flex-1">
               <div class="break-words">{{ task.desc || `任务 ${task.id}` }}</div>
               <div v-if="rewardText(task)" class="text-xs text-gray-500">奖励：{{ rewardText(task) }}</div>
@@ -216,27 +193,6 @@ watch(currentAccountId, () => { void request() }, { immediate: true })
         </div>
       </section>
     </template>
-
-    <section v-else class="personal-panel__card farm-card rounded-xl p-4">
-      <div class="mb-3 flex shrink-0 items-center justify-between gap-3">
-        <h3 class="flex items-center gap-2 font-medium" style="color: var(--theme-primary, #22c55e)">
-          <span class="i-carbon-growth" />
-          <span>成长任务</span>
-        </h3>
-        <span class="rounded-lg bg-blue-50 px-2.5 py-0.5 text-xs text-blue-600 font-bold dark:bg-blue-900/20 dark:text-blue-400">{{ growthDone }}/{{ growthTasks.length }}</span>
-      </div>
-      <div v-if="!growthTasks.length" class="py-6 text-center text-sm text-gray-400">暂无成长任务</div>
-      <div v-else class="space-y-2">
-        <div v-for="task in growthTasks" :key="task.id" class="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-sm transition hover:bg-black/5 dark:hover:bg-white/5">
-          <div class="min-w-0 flex-1">
-            <div class="break-words">{{ task.desc || `任务 ${task.id}` }}</div>
-            <div v-if="rewardText(task)" class="text-xs text-gray-500">奖励：{{ rewardText(task) }}</div>
-          </div>
-          <BaseButton v-if="task.canClaim" size="sm" variant="primary" :loading="busyId === `task-${task.id}`" @click="claimTask(task)">领取</BaseButton>
-          <span v-else class="shrink-0 text-xs text-gray-500">{{ taskStatus(task) }}</span>
-        </div>
-      </div>
-    </section>
   </div>
 </template>
 

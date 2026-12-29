@@ -15,6 +15,10 @@ async function optional(label: string, run: () => Promise<any>): Promise<{ ok: b
     }
 }
 
+// Restaurant.profile 没有 cuisine_id，菜系只出现在菜谱进度回包里。worker 按账号隔离，模块级变量即每账号一份；
+// null = 尚未成功读到，与读到 0（未选择菜系）区分，避免读取失败时误报「未选择」。
+let knownCuisineId: number | null = null;
+
 async function readSnapshot(view: string = 'overview'): Promise<any> {
     let getReply: any;
     try {
@@ -33,7 +37,8 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     }
 
     const friends = model.mapFriends();
-    const needRecipes = view === 'overview' || view === 'recipes';
+    // 个人页也展示菜系：菜系还未知时补读一次菜谱进度，读到后记住，之后不再为此多一次往返。
+    const needRecipes = view === 'overview' || view === 'recipes' || (view === 'personal' && knownCuisineId === null);
     const needEmploy = view === 'work';
     const needTasks = view === 'overview' || view === 'personal';
     const needStudy = view === 'overview' || view === 'recipes';
@@ -46,7 +51,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const employResult = needEmploy ? await optional('员工概览', () => rpc('employOverview')) : { ok: true, data: null };
     const candidateResult = needEmploy ? await optional('人才市场', () => rpc('candidates')) : { ok: true, data: null };
     const recordsResult = needEmploy ? await optional('雇佣记录', () => rpc('records')) : { ok: true, data: null };
-    const taskResult = needTasks ? await optional('餐厅任务', () => rpc('tasks')) : { ok: true, data: null };
+    const taskResult = needTasks ? await optional('餐厅任务', () => rpc('tasks', { global_scene_id: 3 })) : { ok: true, data: null };
     const studyResult = needStudy ? await optional('偷师进度', () => rpc('studyDispatches')) : { ok: true, data: null };
     const bagResult = needBag ? await optional('餐厅仓库', () => rpc('bag', { global_scene_id: 3 })) : { ok: true, data: null };
     const bag = bagResult.ok ? model.mapBag(bagResult.data, 3) : { capacity: 0, usedSlots: 0, items: [], virtualItems: [], allItems: [] };
@@ -95,7 +100,8 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const recipeOverview = recipeResult.ok ? model.mapRecipeOverview(recipeResult.data) : null;
     const recipesReply = recipeOverview;
     const recipes = recipesReply ? recipesReply.recipes : [];
-    const cuisineId = recipesReply?.cuisineId || mapped.cuisineId || 0;
+    if (needRecipes && recipeResult.ok) knownCuisineId = recipesReply?.cuisineId || mapped.cuisineId || 0;
+    const cuisineId = knownCuisineId || mapped.cuisineId || 0;
 
     const employReply = employResult.ok ? employResult.data : null;
     const employerState = employReply?.employer_state;
@@ -115,7 +121,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
         fetchedAt: Date.now(),
         info: mapped.info,
         cuisineId,
-        cuisineName: cuisineId ? model.cuisineName(cuisineId) : '未选择菜系',
+        cuisineName: cuisineId ? model.cuisineName(cuisineId) : (knownCuisineId === null ? '—' : '未选择菜系'),
         decor: mapped.decor,
         stats: mapped.stats,
         layout: mapped.layout,

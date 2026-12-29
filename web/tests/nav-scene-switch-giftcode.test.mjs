@@ -4,6 +4,8 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
+import { runInNewContext } from 'node:vm'
+import ts from 'typescript'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const read = rel => readFileSync(resolve(here, rel), 'utf8')
@@ -21,6 +23,93 @@ const SOURCE = {
   'web/src/router/menu.ts': read('../src/router/menu.ts'),
   'docs/giftcode-20261201.md': read('../../docs/giftcode-20261201.md'),
 }
+
+function simulateRouteErrors(storage = new Map(), { online = true, pathname = '/panel/' } = {}) {
+  const source = read('../src/router/index.ts').replace('import.meta.env.BASE_URL', '\'/\'')
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  })
+  const navigated = []
+  const windowListeners = {}
+  let errorHandler
+  let afterEach
+  const router = {
+    beforeEach() {},
+    afterEach(callback) { afterEach = callback },
+    onError(callback) { errorHandler = callback },
+    resolve(path) { return { href: `/panel${path}` } },
+  }
+  const imports = {
+    '@vueuse/core': { useStorage: () => ({ value: '' }) },
+    'nprogress': { configure() {}, done() {} },
+    'vue': {},
+    'vue-router': { createRouter: () => router, createWebHistory() {} },
+    '@/stores/scene': {},
+    './menu': { menuRoutes: [] },
+  }
+  runInNewContext(outputText, {
+    require: id => imports[id],
+    exports: {},
+    console: { error() {} },
+    navigator: { onLine: online },
+    window: {
+      addEventListener: (type, listener) => { windowListeners[type] = listener },
+      sessionStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
+      location: { pathname, search: '', hash: '', reload: () => navigated.push(pathname), replace: href => navigated.push(href) },
+    },
+  })
+  function preloadFail(message) {
+    const event = {
+      payload: { message },
+      prevented: false,
+      preventDefault() {
+        this.prevented = true
+      },
+    }
+    windowListeners['vite:preloadError']?.(event)
+    return event.prevented
+  }
+  return { fail: (message, fullPath) => errorHandler?.({ message }, { fullPath }), preloadFail, success: () => afterEach(), navigated }
+}
+
+test('旧路由模块首次加载失败时重新打开目标地址，重新打开后仍失败也不会循环', () => {
+  const storage = new Map()
+  const target = '/personal?tab=tasks#list'
+  const currentTab = simulateRouteErrors(storage)
+  currentTab.fail('Failed to fetch dynamically imported module: /assets/DefaultLayout-old.js', target)
+  assert.deepEqual(currentTab.navigated, [`/panel${target}`])
+
+  const reloadedTab = simulateRouteErrors(storage, { pathname: '/panel/personal' })
+  reloadedTab.fail('Importing a module script failed.', '/personal')
+  assert.deepEqual(reloadedTab.navigated, [])
+
+  reloadedTab.success()
+  reloadedTab.fail('error loading dynamically imported module', '/personal')
+  assert.deepEqual(reloadedTab.navigated, ['/panel/personal'])
+})
+
+test('场景壳内的异步分包失效时重载当前页一次，导航成功后也不会再次循环', () => {
+  const storage = new Map()
+  const tab = simulateRouteErrors(storage, { pathname: '/panel/recipes' })
+  assert.equal(tab.preloadFail('Failed to fetch dynamically imported module: /assets/Restaurant-old.js'), true)
+  assert.deepEqual(tab.navigated, ['/panel/recipes'])
+
+  // 重载后路由导航成功会清掉路由重试标记，但分包重试标记必须保留，否则仍失效时会无限刷新。
+  const reloaded = simulateRouteErrors(storage, { pathname: '/panel/recipes' })
+  reloaded.success()
+  assert.equal(reloaded.preloadFail('Failed to fetch dynamically imported module: /assets/Restaurant-old.js'), false)
+  assert.deepEqual(reloaded.navigated, [])
+})
+
+test('离线或普通路由错误不自动重载', () => {
+  const offline = simulateRouteErrors(new Map(), { online: false })
+  offline.fail('error loading dynamically imported module: /assets/DefaultLayout-old.js', '/personal')
+  assert.deepEqual(offline.navigated, [])
+  const online = simulateRouteErrors()
+  online.fail('Cannot read properties of undefined', '/personal')
+  assert.equal(online.preloadFail('Cannot read properties of undefined'), false)
+  assert.deepEqual(online.navigated, [])
+})
 
 test('场景切换在侧栏顶部，位于品牌之下、「概览」之上的导航之前', () => {
   const sidebar = SOURCE['web/src/components/Sidebar.vue']

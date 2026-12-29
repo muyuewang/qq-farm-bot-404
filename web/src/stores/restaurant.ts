@@ -8,7 +8,9 @@ function getApiErrorMessage(cause: any, fallback: string): string {
   return String(data?.errorMessage || data?.error || cause?.message || fallback)
 }
 
-export type RestaurantSection = 'overview' | 'opening' | 'battlePass' | 'activity' | 'personal' | 'recipes' | 'warehouse' | 'work' | 'friends' | 'mall' | 'decor' | 'myTasks' | 'settings'
+export type RestaurantSection = 'overview' | 'opening' | 'battlePass' | 'activity' | 'personal' | 'recipes' | 'warehouse' | 'work' | 'friends' | 'mall' | 'decor' | 'myTasks'
+/** 侧栏入口对应的餐厅大分区；个人、活动下再用页内页签细分到 RestaurantSection。 */
+export type RestaurantPage = 'overview' | 'personal' | 'friends' | 'activity' | 'mall' | 'recipes'
 
 export interface RestaurantOperationResult {
   status: 'confirmed' | 'skipped'
