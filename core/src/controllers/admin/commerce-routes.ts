@@ -72,7 +72,7 @@ function mountCommerceRoutes(app: Application, ctx: AdminContext): void {
     app.get('/api/restaurant/career', withAccount((accountId: string) => ctx.provider.getRestaurantCareer(accountId)));
     app.get('/api/restaurant/bag', withAccount((accountId: string) => ctx.provider.getRestaurantBag(accountId)));
     app.get('/api/restaurant/tasks', withAccount((accountId: string) => ctx.provider.getRestaurantTasks(accountId)));
-    app.post('/api/restaurant/run-automation', withAccount((accountId: string, req: Request) => ctx.provider.runRestaurantAutomation(accountId, req.body?.automation, { manual: true })));
+    app.post('/api/restaurant/run-automation', withAccount((accountId: string, req: Request) => ctx.provider.runRestaurantAutomation(accountId, req.body?.automation ?? req.body ?? {}, { manual: true })));
     app.post('/api/restaurant/:action', withAccount((accountId: string, req: Request) => ctx.provider.operateRestaurant(accountId, String(req.params.action), req.body)));
 
     // 牧场拜访黑名单：非好友（服务端拒绝拜访）等不再巡查与展示。

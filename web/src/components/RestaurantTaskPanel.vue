@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import api, { getApiErrorMessage } from '@/api'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
@@ -58,7 +58,11 @@ function accountHeaders() {
   return currentAccountId.value ? { 'x-account-id': currentAccountId.value } : {}
 }
 
+let generation = 0
 async function request() {
+  if (busy.value)
+    return
+  const version = generation
   if (!currentAccountId.value) {
     data.value = null
     return
@@ -69,25 +73,34 @@ async function request() {
       headers: accountHeaders(),
       skipErrorToast: true,
     } as any)
+    if (version !== generation)
+      return
     data.value = res.data?.data || null
     error.value = ''
   }
   catch (e: any) {
-    error.value = getApiErrorMessage(e, '读取餐厅任务失败')
+    if (version === generation)
+      error.value = getApiErrorMessage(e, '读取餐厅任务失败')
   }
   finally {
-    busy.value = false
+    if (version === generation)
+      busy.value = false
   }
 }
 
 async function claimTask(task: any) {
   const key = `task-${task.id}`
+  if (busy.value || busyId.value)
+    return
+  const version = generation
   busyId.value = key
   try {
     const res = await api.post('/api/restaurant/claimTask', { taskId: Number(task.id) }, {
       headers: accountHeaders(),
       skipErrorToast: true,
     } as any)
+    if (version !== generation)
+      return
     if (!res.data?.ok)
       throw new Error(res.data?.error || '领取失败')
     toast.success('任务奖励已领取')
@@ -98,12 +111,16 @@ async function claimTask(task: any) {
     toast.error(getApiErrorMessage(e, '领取失败'))
   }
   finally {
-    busyId.value = ''
+    if (version === generation)
+      busyId.value = ''
   }
 }
 
 async function claimActive(active: any, reward: any) {
   const key = `active-${active.type}-${reward.pointId}`
+  if (busy.value || busyId.value)
+    return
+  const version = generation
   busyId.value = key
   try {
     const res = await api.post('/api/restaurant/claimDailyReward', {
@@ -113,6 +130,8 @@ async function claimActive(active: any, reward: any) {
       headers: accountHeaders(),
       skipErrorToast: true,
     } as any)
+    if (version !== generation)
+      return
     if (!res.data?.ok)
       throw new Error(res.data?.error || '领取失败')
     toast.success('活跃度礼包已领取')
@@ -123,16 +142,41 @@ async function claimActive(active: any, reward: any) {
     toast.error(getApiErrorMessage(e, '领取失败'))
   }
   finally {
-    busyId.value = ''
+    if (version === generation)
+      busyId.value = ''
   }
 }
 
 async function claimAll() {
-  for (const task of claimableTasks.value)
+  const version = generation
+  for (const task of claimableTasks.value) {
+    if (generation !== version)
+      break
     await claimTask(task)
+  }
 }
 
-watch(currentAccountId, () => { void request() }, { immediate: true })
+watch(currentAccountId, () => {
+  generation++
+  data.value = null
+  busy.value = false
+  busyId.value = ''
+  void request()
+}, { immediate: true })
+function sync() {
+  if (!document.hidden && !busyId.value)
+    void request()
+}
+let timer: ReturnType<typeof setInterval>
+onMounted(() => {
+  document.addEventListener('visibilitychange', sync)
+  timer = setInterval(sync, 60000)
+})
+onBeforeUnmount(() => {
+  generation++
+  document.removeEventListener('visibilitychange', sync)
+  clearInterval(timer)
+})
 </script>
 
 <template>

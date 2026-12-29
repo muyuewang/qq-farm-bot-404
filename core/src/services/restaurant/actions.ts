@@ -1,4 +1,6 @@
-export {};
+import { currentRound, checkpoint } from './round';
+import { spend, restockCount, observe } from './budget';
+import { matchesCost, stockDelta, validatePurchase, wageIds } from './policy';
 
 const { rpc, inScene, error } = require('./transport');
 const { readSnapshot } = require('./state');
@@ -107,10 +109,12 @@ function normalizePlacementUpdates(raw: any): any[] {
 
 async function operate(action: string, input: any = {}): Promise<any> {
     const payload = input && typeof input === 'object' ? input : {};
-    if (!LABELS[action]) {
+    if (!Object.hasOwn(LABELS, action)) {
         throw error('RESTAURANT_UNKNOWN_ACTION', `不支持的餐厅操作：${action}（${Object.keys(LABELS).join('/')}）`);
     }
     return inScene(async () => {
+        const round = currentRound();
+        if (round) checkpoint();
         let notice = '';
         let costs: any[] = [];
         let rewards: any[] = [];
@@ -199,19 +203,22 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const ids = Array.isArray(payload.employmentIds ?? payload.employment_ids)
                 ? (payload.employmentIds ?? payload.employment_ids)
                 : [payload.employmentId ?? payload.employment_id];
-            const employmentIds = ids.map((v: any) => intValue(v, '兼职编号', 1));
-            if (!employmentIds.length) throw error('RESTAURANT_INVALID_INPUT', '请提供兼职编号');
+            const records = round?.snapshot?.employ?.records ?? model.mapEmploymentRecords(await rpc('records'));
+            const allowed = new Set(wageIds(records));
+            const employmentIds = [...new Set<string>(ids.map(String))];
+            if (!employmentIds.length || employmentIds.some(id => !allowed.has(id)))
+                throw error('RESTAURANT_WAGE_UNAVAILABLE', '暂无可领取的工资');
             const reply = await rpc('claimWage', { employment_ids: employmentIds }, true);
             rewards = reply?.wage ? model.mapItemChanges([reply.wage]) : [];
+            completed = employmentIds.filter(id => (reply.employment_ids || []).map(String).includes(id)).length;
+            if (!completed || !(rewards[0]?.amount > 0)) throw error('RESTAURANT_WAGE_UNKNOWN', '工资领取结果待核对');
             notice = `已领取工资${rewards.length ? ` ${rewards.map((r: any) => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
             event = 'restaurant_claim_wage';
-            completed = employmentIds.length;
+
             break;
         }
         case 'restock': {
-            const raw = await rpc('get');
-            const restaurant = raw?.restaurant;
-            const slots = model.mapSlots(restaurant?.dish_slots);
+            const slots = round?.snapshot?.slots ?? model.mapSlots((await rpc('get')).restaurant?.dish_slots);
             if (!slots.length) throw error('RESTAURANT_NO_SLOTS', '未读取到菜品槽位');
             const all = payload.all === true;
             if (all) {
@@ -226,6 +233,9 @@ async function operate(action: string, input: any = {}): Promise<any> {
                         const reply = await rpc('restock', {
                             slot: { slot_id: target.slotId, dish_id: target.dishId, count },
                         }, true);
+                        const delta = stockDelta(reply, target);
+                        observe(target, count, snapshotCosts(reply), delta === count);
+                        if (!delta) throw error('RESTAURANT_STOCK_UNKNOWN', '未确认库存增加');
                         costs = mergeRewards([...costs, ...snapshotCosts(reply)]);
                         done += 1;
                     } catch (cause: any) {
@@ -240,17 +250,21 @@ async function operate(action: string, input: any = {}): Promise<any> {
             }
             const slotId = intValue(payload.slotId ?? payload.slot_id, '槽位', 1, 99);
             const slot = slots.find(s => s.slotId === slotId);
-            if (!slot) throw error('RESTAURANT_SLOT_NOT_FOUND', '菜品槽位不存在');
+            if (!slot || payload.dishId != null && Number(payload.dishId) !== slot.dishId) throw error('RESTAURANT_SLOT_NOT_FOUND', '菜品槽位不存在');
             if (!slot.active || slot.dishId <= 0) throw error('RESTAURANT_SLOT_EMPTY', '该槽位尚未上架菜品');
             const remaining = slot.maxStock > 0 ? Math.max(0, slot.maxStock - slot.stock) : 0;
             if (remaining <= 0) throw error('RESTAURANT_STOCK_FULL', `${slot.dishName} 库存已满`);
             const requested = payload.count === undefined || payload.count === null || payload.count === ''
                 ? remaining : intValue(payload.count, '补货数量', 1, remaining);
-            const count = Math.min(requested, remaining);
-            const reply = await rpc('restock', { slot: { slot_id: slot.slotId, dish_id: slot.dishId, count } }, true);
+            const { count, total } = round ? await restockCount(slot, requested) : { count: requested, total: 0 };
+            const reply = await spend('补货', 1034, total,
+                () => rpc('restock', { slot: { slot_id: slotId, dish_id: slot.dishId, count } }, true),
+                rep => stockDelta(rep, slot) === count && matchesCost(rep.costs, total));
             costs = snapshotCosts(reply);
-            completed = count;
-            notice = `已为 ${slot.dishName} 补货 ${count} 份${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
+            completed = stockDelta(reply, slot);
+            if (!round) observe(slot, count, costs, completed === count);
+            if (!completed) throw error('RESTAURANT_STOCK_UNKNOWN', '未确认库存增加，请刷新核对');
+            notice = `已为 ${slot.dishName} 补货 ${completed} 份${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
             event = 'restaurant_restock';
             break;
         }
@@ -266,7 +280,10 @@ async function operate(action: string, input: any = {}): Promise<any> {
         }
         case 'research': {
             const recipeId = intValue(payload.recipeId ?? payload.recipe_id, '菜谱', 1);
-            const reply = await rpc('research', { dish_id: recipeId }, true);
+            const quote = round?.prices.get('research:' + recipeId);
+            const reply = await spend('菜谱研发', 1034, quote ?? NaN,
+                () => rpc('research', { dish_id: recipeId }, true),
+                rep => !!rep.recipe && matchesCost(rep.costs, quote!));
             costs = snapshotCosts(reply);
             const progress = model.mapRecipeProgress(reply.recipe);
             const seconds = progress?.researchDurationMs ? Math.max(1, Math.ceil(progress.researchDurationMs / 1000)) : 0;
@@ -282,6 +299,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const ingredientIds = rawIds.map((id: any) => intValue(id, '食材 ID', 1, 2147483647));
             if (!ingredientIds.length) throw error('RESTAURANT_INVALID_INPUT', '请填写食材 ID');
             const reply = await rpc('trial', { dish_id: recipeId, ingredient_ids: ingredientIds }, true);
+            if (round && reply.matched && model.num(reply.research_cost?.id) === 1034)
+                round.prices.set('research:' + recipeId, model.num(reply.research_cost.count));
             const matched = !!reply.matched;
             trialResult = { recipeId, matched, slots: reply.slots || [] };
             const slotsText = (reply.slots || []).map((s: any) => `${model.itemName(model.num(s.ingredient_id))}${s.match ? '✓' : '✗'}`).join('、');
@@ -293,6 +312,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
         }
         case 'revealRecipe': {
             const recipeId = intValue(payload.recipeId ?? payload.recipe_id ?? payload.dishId ?? payload.dish_id, '菜谱', 1);
+            if (round) throw error('RESTAURANT_COST_UNKNOWN', '未提供提示费用，跳过自动查看');
             const reply = await rpc('revealRecipe', { dish_id: recipeId }, true);
             costs = snapshotCosts(reply);
             const ids = (reply.ingredient_ids || []).map(model.num);
@@ -310,11 +330,16 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const target: any = { source, tier_id: optionId, job: role, cfg_id: staffCfgId };
             const targetId = Number(payload.targetId ?? payload.target_id ?? payload.gid ?? 0);
             if (Number.isSafeInteger(targetId) && targetId > 0) target.target_id = targetId;
-            const reply = await rpc('hire', { targets: [target] }, true);
+            const candidate = round?.snapshot?.candidates?.find((c: any) => c.staffCfgId === staffCfgId
+                && c.type === source && Number(c.person?.uid || 0) === targetId && c.hireable);
+            const wage = candidate?.options?.find((o: any) => o.optionId === optionId)?.wage;
+            const reply = await spend('雇佣员工', 1034, wage, () => rpc('hire', { targets: [target] }, true),
+                rep => !!rep.results?.[0]?.staff && matchesCost(rep.total_cost ? [rep.total_cost] : [], wage));
             costs = reply.total_cost ? model.mapItemChanges([reply.total_cost]) : [];
             const result = (reply.results || [])[0];
             if (result && model.num(result.code) > 0) throw error('RESTAURANT_HIRE_FAILED', `雇佣失败（错误码 ${model.num(result.code)}）`);
             const staff = result?.staff;
+            if (!staff) throw error('RESTAURANT_HIRE_UNKNOWN', '未确认雇佣结果');
             const name = model.str(staff?.profile?.name) || `员工 ${staffCfgId}`;
             notice = `已雇佣 ${name}（${model.roleName(role)}）${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
             event = 'restaurant_hire';
@@ -336,7 +361,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 reply = await rpc('cleanTrash', { trash_ids: Buffer.alloc(0) }, true);
             }
             rewards = model.mapItemChanges(reply.rewards || []);
-            completed = Math.max(1, model.num(reply.cleaned_count));
+            completed = model.num(reply?.cleaned_count);
+            if (completed <= 0) throw error('RESTAURANT_NOT_CLEANED', '本次没有清理到物品');
             notice = `已清理餐厅垃圾 ${model.num(reply.cleaned_count) || completed} 处${rewards.length ? `，获得 ${rewards.map(r => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
             event = 'restaurant_clean';
             break;
@@ -356,18 +382,20 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 reply = await rpc('cleanSocialItems', {}, true);
             }
             rewards = model.mapItemChanges(reply?.rewards || []);
-            completed = Math.max(1, model.num(reply?.cleaned_count));
+            completed = model.num(reply?.cleaned_count);
+            if (completed <= 0) throw error('RESTAURANT_NOT_CLEANED', '本次没有清理到物品');
             notice = `已清理餐厅社交物品 ${model.num(reply?.cleaned_count) || completed} 件${rewards.length ? `，获得 ${rewards.map(r => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
             event = 'restaurant_clean';
             break;
         }
         case 'processOrders': {
             const placeId = intValue(payload.placeId ?? payload.place_id ?? payload.tableId ?? payload.table_id, '餐桌', 1);
-            const clientOrderId = intValue(payload.clientOrderId ?? payload.client_order_id ?? payload.orderId ?? payload.order_id ?? placeId, '订单号', 0);
+            const clientOrderId = intValue(payload.clientOrderId ?? payload.client_order_id, '客户端订单号', 1);
             const reply = await rpc('orders', { orders: [{ place_id: placeId, client_order_id: clientOrderId }], timestamp: Date.now() }, true);
             const accepted = reply.accepted_orders || [];
             notice = `已处理订单${accepted.length ? ` ${accepted.length} 单` : ''}`;
-            completed = accepted.length || 1;
+            completed = accepted.filter((o: any) => model.num(o.place_id) === placeId && model.num(o.client_order_id) === clientOrderId).length;
+            if (!completed) throw error('RESTAURANT_ORDER_REJECTED', reply.rejected_orders?.length ? '订单被拒绝' : '未确认接单');
             event = 'restaurant_processOrders';
             break;
         }
@@ -387,8 +415,13 @@ async function operate(action: string, input: any = {}): Promise<any> {
         }
         case 'claimTask': {
             const taskId = intValue(payload.taskId ?? payload.task_id ?? payload.id, '任务', 1);
+            const live = round?.tasks || await require('./state').getRestaurantTasksLive();
+            if (![...live.dailyTasks, ...live.growthTasks].some(t => t.id === taskId && t.canClaim))
+                throw error('RESTAURANT_TASK_UNAVAILABLE', '餐厅任务未完成或已领取');
             const reply = await rpc('claimTask', { id: taskId, do_shared: false }, true);
             rewards = model.mapItemChanges(reply.items || []);
+            if (!rewards.length && !model.mapTasks(reply).some((t: any) => t.taskId === taskId && t.isClaimed))
+                throw error('RESTAURANT_TASK_UNKNOWN', '任务奖励领取未确认');
             notice = `已领取任务奖励${rewards.length ? `：${rewards.map(r => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
             event = 'restaurant_task_claim';
             completed = 1;
@@ -400,7 +433,9 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const request: any = { host_gid: gid, dish_id: recipeId };
             const hostType = Number(payload.hostType ?? payload.host_type ?? 0);
             if (Number.isSafeInteger(hostType) && hostType > 0) request.host_type = hostType;
-            const reply = await rpc('dispatchStudy', request, true);
+            const tuition = round?.prices.get('study:' + gid + ':' + recipeId);
+            const reply = await spend('偷师学费预留', 1034, tuition ?? NaN, () => rpc('dispatchStudy', request, true),
+                rep => !!rep.preview?.max_tuition && matchesCost([rep.preview.max_tuition], tuition!));
             const cost = reply.preview?.max_tuition ? model.mapItemChanges([reply.preview.max_tuition])[0] : null;
             if (cost) costs = [cost];
             const sec = model.num(reply.preview?.plan_study_sec);
@@ -485,11 +520,14 @@ async function operate(action: string, input: any = {}): Promise<any> {
             }
             if (!product) throw error('RESTAURANT_MALL_PRODUCT_NOT_FOUND', '餐厅商城商品不存在或已下架');
             if (!product.canBuy) throw error('RESTAURANT_MALL_UNAVAILABLE', product.unavailableReason || '商品当前不可购买');
+            validatePurchase(product, payload.expected);
             if (product.isFree) buyNum = 1;
             if (product.remaining !== null && buyNum > product.remaining) {
                 throw error('RESTAURANT_MALL_LIMIT', `该商品剩余可购 ${product.remaining} 份`);
             }
-            const reply = await rpc('mallBuy', { goods_id: goodsId, count: buyNum }, true);
+            const purchase = () => rpc('mallBuy', { goods_id: goodsId, count: buyNum }, true);
+            const reply = product.isFree ? await purchase() : await spend('购买外卖', product.price.itemId,
+                product.price.count * buyNum, purchase, rep => rep.success === true && model.num(rep.goods_id) === goodsId);
             if (reply.success !== true) throw error('RESTAURANT_MALL_BUY_FAILED', '商城未确认购买成功，请刷新核对');
             rewards = model.mapItemChanges(reply.reward_items || product.rewards || []);
             if (!product.isFree && product.price?.itemId > 0) {
@@ -654,6 +692,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
             if (!pointIds.length) throw error('RESTAURANT_INVALID_INPUT', '请选择要领取的活跃度档位');
             const reply = await rpc('claimDailyReward', { type, point_ids: pointIds }, true);
             rewards = mergeRewards(model.mapItemChanges(reply?.items || []));
+            if (!rewards.length) throw error('RESTAURANT_REWARD_UNKNOWN', '活跃度礼包未确认到账');
             completed = pointIds.length;
             notice = `活跃度礼包已领取${rewards.length ? `，获得 ${rewards.map((r: any) => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
             event = 'restaurant_daily_reward_claim';
@@ -734,7 +773,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
         let snapshot: any = null;
         let refreshRequired = false;
         try {
-            snapshot = await readSnapshot(String(payload.view || 'overview'));
+            if (!round) snapshot = await readSnapshot(String(payload.view || 'overview'));
         } catch {
             refreshRequired = true;
         }

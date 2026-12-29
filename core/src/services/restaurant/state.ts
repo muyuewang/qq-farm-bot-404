@@ -1,5 +1,6 @@
 export {};
 
+import { currentRound } from './round';
 const { rpc, inScene } = require('./transport');
 const model = require('./model');
 const { getRestaurantCareerInfo } = require('../career');
@@ -38,11 +39,14 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
 
     const friends = model.mapFriends();
     // 个人页也展示菜系：菜系还未知时补读一次菜谱进度，读到后记住，之后不再为此多一次往返。
-    const needRecipes = view === 'overview' || view === 'recipes' || (view === 'personal' && knownCuisineId === null);
-    const needEmploy = view === 'work';
-    const needTasks = view === 'overview' || view === 'personal';
-    const needStudy = view === 'overview' || view === 'recipes';
-    const needBag = view === 'overview' || view === 'recipes' || view === 'personal' || view === 'decor' || view === 'mall' || view === 'warehouse';
+    const round = currentRound();
+    const auto = round?.auto;
+    const needRecipes = auto ? !!(auto.restaurant_auto_research_recipe || auto.restaurant_auto_select_dish) : view === 'overview' || view === 'recipes' || (view === 'personal' && knownCuisineId === null);
+    const needEmploy = auto ? !!auto.restaurant_auto_hire : view === 'work';
+    const needTasks = !auto && (view === 'overview' || view === 'personal');
+    const needStudy = auto ? !!(auto.restaurant_auto_study || auto.restaurant_auto_recall_study) : view === 'overview' || view === 'recipes';
+    const needBag = auto ? !!(auto.restaurant_auto_restock || auto.restaurant_auto_use_items || auto.restaurant_auto_place_items
+        || auto.restaurant_auto_buy_takeout_voucher || auto.restaurant_auto_hire || auto.restaurant_auto_study || auto.restaurant_auto_research_recipe) : view === 'overview' || view === 'recipes' || view === 'personal' || view === 'decor' || view === 'mall' || view === 'warehouse';
     const needBuild = view === 'personal' || view === 'decor';
     const needMall = view === 'mall';
     const needActivities = view === 'activity' || view === 'opening' || view === 'battlePass';
@@ -50,7 +54,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const recipeResult = needRecipes ? await optional('菜谱进度', () => rpc('recipeAll')) : { ok: true, data: null };
     const employResult = needEmploy ? await optional('员工概览', () => rpc('employOverview')) : { ok: true, data: null };
     const candidateResult = needEmploy ? await optional('人才市场', () => rpc('candidates')) : { ok: true, data: null };
-    const recordsResult = needEmploy ? await optional('雇佣记录', () => rpc('records')) : { ok: true, data: null };
+    const recordsResult = (auto ? auto.restaurant_auto_claim_reward : needEmploy) ? await optional('雇佣记录', () => rpc('records')) : { ok: true, data: null };
     const taskResult = needTasks ? await optional('餐厅任务', () => rpc('tasks', { global_scene_id: 3 })) : { ok: true, data: null };
     const studyResult = needStudy ? await optional('偷师进度', () => rpc('studyDispatches')) : { ok: true, data: null };
     const bagResult = needBag ? await optional('餐厅仓库', () => rpc('bag', { global_scene_id: 3 })) : { ok: true, data: null };
@@ -115,7 +119,14 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const limits = limitResult.ok ? model.mapFurnitureLimits(limitResult.data) : [];
     const hostLearners = learnersResult.ok ? model.mapHostLearners(learnersResult.data) : [];
 
+    let automation;
+    if (!round && view === 'overview' && process.env.FARM_ACCOUNT_ID) {
+        try {
+            automation = { ...require('../restaurant-automation').getStatus(), budget: require('./budget').summary() };
+        } catch { automation = { error: '消费记录读取异常，自动消费暂停' }; }
+    }
     const state: any = {
+        automation,
         exists: true,
         view,
         fetchedAt: Date.now(),
@@ -176,6 +187,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
         friends,
         refreshRequired: false,
     };
+    if (round && view === 'overview') round.snapshot = state;
     return state;
 }
 
@@ -270,7 +282,7 @@ async function getRestaurantTasksLive(): Promise<any> {
                 rewards: model.mapItemChanges(r?.rewards || []),
             })),
         }));
-        return {
+        const result = {
             fetchedAt: Date.now(),
             dailyTasks,
             growthTasks,
@@ -279,6 +291,9 @@ async function getRestaurantTasksLive(): Promise<any> {
             claimableCount: uniqueTasks.filter((t: any) => t.canClaim).length
                 + actives.reduce((sum: number, a: any) => sum + a.rewards.filter((r: any) => Number(r.status) === 2).length, 0),
         };
+        const round = currentRound();
+        if (round) round.tasks = result;
+        return result;
     });
 }
 

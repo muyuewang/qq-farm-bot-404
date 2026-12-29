@@ -139,6 +139,18 @@ export interface AutomationConfig extends RanchAutomationConfig {
   /** 自动接受白名单（好友 uid；空列表=一个都不接受） */
   travel_auto_accept_uids: string[];
   /** QQ 餐厅日常自动化：总开关默认关闭 */
+  restaurant_max_actions: number;
+  restaurant_max_seconds: number;
+  restaurant_restock_threshold: number;
+  restaurant_restock_target: number;
+  restaurant_coin_reserve: number;
+  restaurant_coin_limit: number;
+  restaurant_coin_daily: number;
+  restaurant_voucher_daily: number;
+  restaurant_diamond_daily: number;
+  restaurant_voucher_reserve: number;
+  restaurant_diamond_reserve: number;
+  restaurant_auto_friend_clean: boolean;
   restaurant_auto_enabled: boolean;
   restaurant_auto_task: boolean;
   restaurant_auto_activity_claim: boolean;

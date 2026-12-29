@@ -50,6 +50,7 @@ function mockRestaurantService(t, snapshot) {
         filename: serviceId,
         loaded: true,
         exports: {
+            isRestaurantUnlocked: () => true, inRestaurantScene: run => run(),
             getRestaurantState: async () => structuredClone(snapshot),
             operateRestaurant: async (action, input) => { operations.push([action, input]); return { completed: 1 }; },
         },
@@ -137,7 +138,8 @@ function mockRestaurantAutomation(t, snapshot, rpcImpl) {
     const rpcCalls = [];
     const mock = (id, exports) => { require.cache[id] = { id, filename: id, loaded: true, exports }; };
     mock(ids[0], {
-        getRestaurantState: async () => structuredClone(snapshot),
+        isRestaurantUnlocked: () => true, inRestaurantScene: run => run(),
+            getRestaurantState: async () => structuredClone(snapshot),
         operateRestaurant: async (action, input) => { operations.push([action, input]); return { completed: 1 }; },
     });
     mock(ids[1], {

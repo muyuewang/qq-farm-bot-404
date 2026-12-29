@@ -1,5 +1,6 @@
 export {};
 
+import { currentRound, checkpoint, guard } from './round';
 const network = require('../../utils/network');
 const { types } = require('../../utils/proto');
 const { runExclusiveAutomationTask } = require('../automation-lock');
@@ -68,6 +69,10 @@ const ROUTES: Record<string, [string, string, string, string]> = {
 };
 
 async function rpc(route: string, input: any = {}, writing = false): Promise<any> {
+    const round = currentRound();
+    const cleanup = route === 'leaveFriend';
+    const count = writing && !cleanup && route !== 'enterFriend';
+    if (round && !cleanup) checkpoint(count);
     const entry = ROUTES[route];
     if (!entry) throw error('RESTAURANT_UNKNOWN_ROUTE', `未知餐厅协议：${route}`);
     const [service, method, requestKey, replyKey] = entry;
@@ -77,8 +82,8 @@ async function rpc(route: string, input: any = {}, writing = false): Promise<any
     const body = requestType.encode(requestType.fromObject(input)).finish();
     const context = getAmbientSendContext();
     const reply = await network.sendMsgAsync(`gamepb.${service}`, method, body, {
-        beforeSend: () => context?.check(`gamepb.${service}`, method) || null,
-        onSent: () => { if (writing) context?.onSent(`gamepb.${service}`, method); },
+        beforeSend: () => cleanup ? null : (round && guard(count)) || context?.check(`gamepb.${service}`, method) || null,
+        onSent: () => { if (round && count) round.writes++; if (writing) context?.onSent(`gamepb.${service}`, method); },
     });
     return replyType.decode(reply.body);
 }
@@ -90,6 +95,10 @@ function isUnlocked(): boolean {
 
 /** 餐厅是独立游戏场景（scene 3），所有餐厅协议都在该场景内串行执行，并在结束后恢复原场景。 */
 async function inScene<T>(run: (scene: any) => Promise<T>, query?: { deadline: number }): Promise<T> {
+    if (currentRound?.()) {
+        checkpoint();
+        return run(null);
+    }
     const queuedAt = Date.now();
     let startedAt = 0;
     let enteredAt = 0;

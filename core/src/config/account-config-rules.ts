@@ -5,7 +5,7 @@ const { normalizeTravelSwitches } = require('./travel-activity-window');
 const { normalizeTravelDogPriority } = require('./travel-dog-priority');
 const { normalizeTravelFoodCount, normalizeTravelToyCount } = require('./travel-carry');
 const { normalizeQingMeiSwitches } = require('./qingmei-activity-window');
-const { RESTAURANT_CHECK_MINUTES_DEFAULT, normalizeRestaurantCheckMinutes } = require('./restaurant-automation');
+const { RESTAURANT_CHECK_MINUTES_DEFAULT, normalizeRestaurantCheckMinutes, RESTAURANT_LIMITS, RESTAURANT_DEFAULTS, normalizeRestaurantNumber } = require('./restaurant-automation');
 const {
     MYSTERY_SHOP_BUY_TYPES,
     MYSTERY_SHOP_SEED_TIERS,
@@ -118,7 +118,9 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         travel_auto_invite_uids: [] as string[],
         travel_auto_accept_uids: [] as string[],
         // QQ 餐厅日常自动化：默认关闭，由餐厅策略设置单独开启。
+        ...RESTAURANT_DEFAULTS,
         restaurant_auto_enabled: false,
+        restaurant_auto_friend_clean: false,
         restaurant_auto_task: false,
         restaurant_auto_activity_claim: false,
         /** 商城「每日福利」等免费限购商品：随餐厅自动化一并自动领取，默认开启 */
@@ -557,12 +559,17 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
                 // 目标天数同样是数值，落布尔兜底会写成 true。
                 const parsed = Math.floor(Number(v));
                 (cfg.automation as any)[k] = Number.isFinite(parsed) && parsed > 0 ? Math.min(30, parsed) : DEFAULT_ACCOUNT_CONFIG.automation.pet_auto_feed_target_days;
+            } else if (Object.hasOwn(RESTAURANT_LIMITS, k)) {
+                (cfg.automation as any)[k] = normalizeRestaurantNumber(k, v);
             } else if (k === 'restaurant_auto_buy_takeout_count'
                 || k === 'restaurant_auto_buy_takeout_voucher_count'
                 || k === 'restaurant_auto_buy_takeout_diamond_count') {
                 (cfg.automation as any)[k] = Math.max(1, Math.min(20, Math.floor(Number(v)) || 1));
             } else if (k === 'restaurant_check_minutes') {
                 cfg.automation.restaurant_check_minutes = normalizeRestaurantCheckMinutes(v);
+            } else if (k.startsWith('restaurant_auto_')) {
+                // 过时的蹭饭开关禁止转为其他动作，旧版合并购买开关不再授权支出。
+                (cfg.automation as any)[k] = !['restaurant_auto_mooch', 'restaurant_auto_buy_takeout'].includes(k) && v === true;
             } else {
                 (cfg.automation as any)[k] = !!v;
             }

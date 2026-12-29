@@ -41,7 +41,7 @@ export const RESTAURANT_AUTOMATION_GROUPS: RestaurantSwitchGroup[] = [
     icon: 'i-carbon-restaurant',
     tone: 'blue',
     items: [
-      ['restaurant_auto_research_recipe', '菜谱自动试配与研发（允许金币查看提示）'],
+      ['restaurant_auto_research_recipe', '菜谱自动试配与研发（仅限已核价）'],
       ['restaurant_auto_select_dish', '主菜 / 配餐自动选当前最高等级'],
       ['restaurant_auto_restock', '低库存自动补货'],
     ],
@@ -61,12 +61,12 @@ export const RESTAURANT_AUTOMATION_GROUPS: RestaurantSwitchGroup[] = [
     id: 'restaurant-social',
     title: '巡查与清洁',
     subtitle: '好友餐厅巡查互动、自家垃圾与社交物品清理',
-    icon: 'i-carbon-friend',
+    icon: 'i-carbon-collaborate',
     tone: 'sky',
     items: [
       ['restaurant_auto_patrol', '启用餐厅自动巡查'],
-      ['restaurant_auto_mooch', '巡查时一键蹭饭'],
-      ['restaurant_auto_place_items', '巡查时使用垃圾 / 鲜花互动道具'],
+      ['restaurant_auto_friend_clean', '巡查时帮好友清理垃圾'],
+      ['restaurant_auto_place_items', '巡查时放置垃圾道具'],
       ['restaurant_auto_clean_social_items', '自动清理好友社交物品'],
       ['restaurant_auto_clean_trash', '自动打扫餐厅垃圾'],
     ],
@@ -75,11 +75,11 @@ export const RESTAURANT_AUTOMATION_GROUPS: RestaurantSwitchGroup[] = [
     id: 'restaurant-staff',
     title: '员工管理',
     subtitle: '人才市场雇佣与雇佣奖励领取',
-    icon: 'i-carbon-user-group',
+    icon: 'i-carbon-group',
     tone: 'rose',
     items: [
-      ['restaurant_auto_hire', '自动雇佣最优档位员工'],
-      ['restaurant_auto_claim_reward', '自动领取雇佣奖励'],
+      ['restaurant_auto_hire', '空岗自动雇佣（每小时工资最低优先）'],
+      ['restaurant_auto_claim_reward', '自动领取可结算工资'],
     ],
   },
 ]
@@ -92,4 +92,18 @@ export const RESTAURANT_CHECK_MINUTES_DEFAULT = 30
 export function clampRestaurantCheckMinutes(value: unknown): number {
   const parsed = Math.floor(Number(value))
   return Number.isFinite(parsed) ? Math.max(1, Math.min(60, parsed)) : RESTAURANT_CHECK_MINUTES_DEFAULT
+}
+
+export const RESTAURANT_DEFAULTS = {
+  restaurant_max_actions: 10,
+  restaurant_max_seconds: 20,
+  restaurant_restock_threshold: 30,
+  restaurant_restock_target: 100,
+  restaurant_coin_reserve: 10000,
+  restaurant_coin_limit: 5000,
+  restaurant_coin_daily: 20000,
+  restaurant_voucher_daily: 0,
+  restaurant_diamond_daily: 0,
+  restaurant_voucher_reserve: 0,
+  restaurant_diamond_reserve: 0,
 }

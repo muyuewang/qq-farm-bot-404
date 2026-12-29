@@ -5,7 +5,135 @@
  * 无可领奖励的通知轮次完全静默，避免任务通知把日志刷屏。
  */
 
-export {};
+import { currentRound, withRound, checkpoint } from './restaurant/round';
+import { hirePlan, wageIds } from './restaurant/policy';
+import { RESTAURANT_DEFAULTS, normalizeRestaurantNumber } from '../config/restaurant-automation';
+
+let revision = 0;
+let queued = false;
+let nextFull = Infinity;
+let nextClaim = Infinity;
+let retryAt = 0;
+let failureCount = 0;
+let lastRun = 0;
+let wake: () => void = () => {};
+let ready: () => boolean = () => true;
+let checkPriority: () => boolean = () => true;
+let friendCursor = 0;
+
+function resetSchedule() {
+    revision++;
+    nextFull = nextClaim = Infinity;
+    retryAt = failureCount = 0;
+    if (claimDebounceTimer) clearTimeout(claimDebounceTimer);
+    claimDebounceTimer = null;
+}
+function nextRunAt() {
+    return queued ? Infinity : Math.max(retryAt, Math.min(nextClaim, nextFull));
+}
+function getStatus() {
+    const at = nextRunAt();
+    return { lastRun, nextRunAt: Number.isFinite(at) ? at : null, running: queued };
+}
+
+function expectedPrice(product: any) {
+    return { free: product.isFree, currency: product.price.itemId, unit: product.price.count, name: product.name };
+}
+
+async function runRestaurantAutomation(automation?: any, options: { manual?: boolean; claimOnly?: boolean } = {}) {
+    const { getAutomation } = require('../models/store');
+    const { runExclusiveAutomationTask } = require('./automation-lock');
+    const { isRestaurantUnlocked, inRestaurantScene } = require('./restaurant');
+    const manual = options.manual === true;
+    if (manual && (!automation || typeof automation !== 'object' || Array.isArray(automation)))
+        throw new Error('缺少餐厅自动化配置');
+    if (queued) return { skipped: 'busy' };
+    const whenQueued = revision;
+    queued = true;
+    try {
+        return await runExclusiveAutomationTask('restaurant_automation', async () => {
+            const auto = { ...(automation ?? getAutomation()) };
+            if (!isEnabled(auto) || revision !== whenQueued || !ready()) return { skipped: 'disabled' };
+            if (!isRestaurantUnlocked()) return { skipped: 'locked' };
+            if (!checkPriority()) return { skipped: 'yield' };
+            for (const key of Object.keys(RESTAURANT_DEFAULTS))
+                auto[key] = normalizeRestaurantNumber(key, auto[key]);
+            if (manual) {
+                // 缺失开关不能从已保存配置继承，避免旧面板误启动购买。
+                for (const key of ['restaurant_auto_mall_daily_welfare', 'restaurant_auto_mall_opening_share'])
+                    auto[key] = auto[key] === true;
+            }
+            const round = { auto, deadline: Date.now() + auto.restaurant_max_seconds * 1000,
+                valid: () => revision === whenQueued && ready() && checkPriority(),
+                writes: 0, prices: new Map<string, number>(), balances: new Map<number, number>(), reason: '' };
+            const result = await inRestaurantScene(() => withRound(round, async () => {
+                checkpoint();
+                const first = await require('./restaurant').getRestaurantState('overview');
+                if (!first?.exists) return { skipped: 'not_created' };
+                if (options.claimOnly) return runRestaurantClaimPass(auto);
+                return executeSteps(auto, first);
+            }));
+            lastRun = Date.now();
+            if (result?.sceneRestored === false) throw new Error('餐厅巡查后场景未恢复');
+            if (round.reason) {
+                logEvent('restaurant_auto', '本轮提前结束：' + round.reason, 'skip');
+                return { ...result, interrupted: round.reason };
+            }
+            return result;
+        }, { detached: !manual, coalesce: !manual, deadline: Date.now() + (manual ? 20000 : 10000) });
+    } finally {
+        queued = false;
+        wake();
+    }
+}
+
+async function runRestaurantTick() {
+    const now = Date.now();
+    if (!ready() || now < nextRunAt()) return;
+    const version = revision;
+    const claimOnly = now < nextFull;
+    if (!claimOnly) nextFull = now + scheduledIntervalMs;
+    nextClaim = Infinity;
+    lastClaimPassAt = now;
+    try {
+        const result = await runRestaurantAutomation(undefined, { claimOnly });
+        if (version !== revision) return;
+        if (result?.skipped === 'yield' || result?.interrupted) {
+            if (claimOnly) nextClaim = Date.now() + 30000;
+            else nextFull = Math.min(nextFull, Date.now() + 30000);
+        }
+        if (result?.ok === false) throw new Error(result.error || '部分动作未完成');
+        failureCount = retryAt = 0;
+    } catch (cause: any) {
+        if (version !== revision) return;
+        retryAt = Date.now() + Math.min(1800000, 30000 * 2 ** Math.min(6, failureCount++));
+        if (claimOnly) nextClaim = retryAt;
+        else nextFull = retryAt;
+        logErrorOnce('round:' + errorSignature(cause), 'restaurant_auto', '餐厅巡查退避：' + cause.message);
+    } finally { wake(); }
+}
+
+function startRestaurantTimer(scheduler: any, isReady: () => boolean, notify = () => {}, canRun = () => true, changed = false) {
+    installRestaurantClaimNotifier();
+    ready = isReady;
+    wake = notify;
+    checkPriority = canRun;
+    const auto = require('../models/store').getAutomation();
+    const interval = normalizeRestaurantCheckMinutes(auto.restaurant_check_minutes) * 60000;
+    if (!isReady() || !isEnabled(auto)) {
+        resetSchedule();
+        scheduledIntervalMs = 0;
+        return;
+    }
+    if (!changed && scheduledIntervalMs === interval && Number.isFinite(nextFull)) return;
+    const previous = scheduledIntervalMs;
+    resetSchedule();
+    scheduledIntervalMs = interval;
+    nextFull = Date.now() + (previous && interval !== previous ? interval : changed ? 2000 : INITIAL_DELAY_MS);
+    logEvent('restaurant_auto', `餐厅自动化已接入统一调度，间隔 ${interval / 60000} 分钟`);
+    wake();
+}
+
 
 const { normalizeRestaurantCheckMinutes } = require('../config/restaurant-automation');
 
@@ -96,7 +224,7 @@ async function claimTasksAndActives(): Promise<{ detail: string, count: number }
     const claimable = [
         ...(live.dailyTasks || []),
         ...(live.growthTasks || []),
-        ...(live.otherTasks || []),
+
     ].filter((t: any) => t.canClaim).slice(0, 30);
     let done = 0;
     for (const task of claimable) {
@@ -196,7 +324,7 @@ async function claimMallFreeBenefits(auto: any): Promise<{ detail: string, count
     const names: string[] = [];
     for (const { product, slotType } of targets) {
         try {
-            const r = await operateRestaurant('buyMallGoods', { goodsId: product.productId, slotType });
+            const r = await operateRestaurant('buyMallGoods', { goodsId: product.productId, slotType, expected: expectedPrice(product) });
             if (Number(r?.completed || 0) > 0) {
                 done += 1;
                 names.push(product.name);
@@ -215,8 +343,8 @@ async function claimMallFreeBenefits(auto: any): Promise<{ detail: string, count
 
 /** 厨神券（点券）买小份外卖、钻石买中份/大份外卖；拆分独立开关与份数，默认关闭、每类 1 份。 */
 function takeoutBuyOptions(auto: any): { voucher: boolean; diamond: boolean; voucherCount: number; diamondCount: number } {
-    // 兼容旧版单一开关：未显式设置新开关时沿用 restaurant_auto_buy_takeout。
-    const legacy = auto.restaurant_auto_buy_takeout === true;
+    // 旧版合并开关不能代替单独的付费授权。
+    const legacy = false;
     const fallbackCount = Math.max(1, Math.min(20, Math.floor(Number(auto.restaurant_auto_buy_takeout_count) || 1)));
     return {
         voucher: auto.restaurant_auto_buy_takeout_voucher !== undefined
@@ -254,7 +382,7 @@ async function autoBuyTakeout(auto: any): Promise<StepOutcome> {
     for (const { product, count } of targets) {
         for (let i = 0; i < count; i++) {
             try {
-                const r = await operateRestaurant('buyMallGoods', { goodsId: product.productId, slotType: 8, count: 1 });
+                const r = await operateRestaurant('buyMallGoods', { goodsId: product.productId, slotType: 8, count: 1, expected: expectedPrice(product) });
                 if (Number(r?.completed || 0) <= 0) break;
                 bought.push(`${product.name}×1`);
                 logEvent('restaurant_auto_buy_takeout', `自动购买外卖：${product.name} ×1（消耗 ${product.price?.name || '货币'} ${product.price?.count || 0}）`, 'ok');
@@ -291,11 +419,7 @@ async function autoUseTakeoutItems(snapshot: any): Promise<StepOutcome> {
 }
 
 /** 仅领取当下可领奖励的轻量轮次：由餐厅场景任务/活动变更通知与策略保存触发，不必等 30 分钟定时。 */
-async function runRestaurantClaimPass(): Promise<any> {
-    const { getAutomation } = require('../models/store');
-    const { runExclusiveAutomationTask } = require('./automation-lock');
-    const auto = getAutomation() || {};
-    if (!isEnabled(auto)) return { skipped: 'disabled' };
+async function runRestaurantClaimPass(auto: any): Promise<any> {
     if (auto.restaurant_auto_task !== true
         && auto.restaurant_auto_activity_claim !== true
         && !mallFreeSwitch(auto, 'restaurant_auto_mall_daily_welfare')
@@ -303,7 +427,7 @@ async function runRestaurantClaimPass(): Promise<any> {
         return { skipped: 'claim_disabled' };
     }
     lastClaimPassAt = Date.now();
-    return runExclusiveAutomationTask('restaurant_automation', async () => {
+    {
         const details: string[] = [];
         let claimed = 0;
         const execute = async (label: string, event: string, enabled: boolean, fn: () => Promise<{ detail: string, count: number }>) => {
@@ -328,18 +452,15 @@ async function runRestaurantClaimPass(): Promise<any> {
             logEvent('restaurant_auto_task', `餐厅自动领取完成：${details.join('；')}`, 'ok', { claimed });
         }
         return { ok: true, claimed, fetchedAt: Date.now() };
-    });
+    }
 }
 
 function scheduleRestaurantClaimPass(delayMs = 1200): void {
-    if (claimDebounceTimer) clearTimeout(claimDebounceTimer);
-    claimDebounceTimer = setTimeout(() => {
-        claimDebounceTimer = null;
-        if (Date.now() - lastClaimPassAt < CLAIM_PASS_MIN_INTERVAL_MS) return;
-        runRestaurantClaimPass().catch((cause: any) => {
-            logErrorOnce(`pass:${errorSignature(cause)}`, 'restaurant_auto', `餐厅自动领取异常：${cause?.message || cause}`);
-        });
-    }, delayMs);
+    if (!ready() || !scheduledIntervalMs || queued) return;
+    const a = require('../models/store').getAutomation();
+    if (!(a.restaurant_auto_task || a.restaurant_auto_activity_claim || a.restaurant_auto_mall_daily_welfare || a.restaurant_auto_mall_opening_share)) return;
+    nextClaim = Math.min(nextClaim, Math.max(lastClaimPassAt + CLAIM_PASS_MIN_INTERVAL_MS, Date.now() + delayMs));
+    wake();
 }
 
 function hasClaimableTaskNotify(taskInfo: any): boolean {
@@ -406,16 +527,7 @@ async function autoResearchRecipes(snapshot: any): Promise<StepOutcome> {
     for (const recipe of candidates) {
         try {
             let ingredientIds = (recipe.trialProgress?.ingredientIds || []).map(Number).filter((id: number) => id > 0);
-            if (!ingredientIds.length) {
-                // 允许花金币查看提示：官方 RevealRecipe 直接返回正确食材并写入试配进度。
-                const revealed = await operateRestaurant('revealRecipe', { recipeId: recipe.recipeId });
-                ingredientIds = (revealed?.recipeHint?.ingredientIds || []).map(Number).filter((id: number) => id > 0);
-                if (!ingredientIds.length) {
-                    ingredientIds = ((revealed?.snapshot?.recipes || [])
-                        .find((r: any) => r.recipeId === recipe.recipeId)?.trialProgress?.ingredientIds || []).map(Number);
-                }
-                if (ingredientIds.length) hintsUsed += 1;
-            }
+            // 提示接口未提供事前报价，自动巡查仅处理已有食材组合。
             if (!ingredientIds.length) continue;
             const trial = await operateRestaurant('trial', { recipeId: recipe.recipeId, ingredientIds });
             if (!trial?.trialResult?.matched) continue;
@@ -475,7 +587,9 @@ async function autoSelectBestDishes(snapshot: any): Promise<StepOutcome> {
 /** 好友餐厅巡查与互动：清理垃圾、放置互动道具，均基于官方 EnterScene / CleanTrash / UseItem。 */
 async function autoPatrolFriends(snapshot: any, auto: any): Promise<StepOutcome> {
     const { operateRestaurant } = require('./restaurant');
-    const friends = (snapshot.friends || []).slice(0, 3);
+    const list = snapshot.friends || [];
+    const friends = list.length ? [...list.slice(friendCursor), ...list.slice(0, friendCursor)].slice(0, 3) : [];
+    if (list.length) friendCursor = (friendCursor + friends.length) % list.length;
     if (!friends.length) return quiet('暂无可巡查好友');
     const bagItems = snapshot.bag?.allItems || [];
     // 快照里的背包条目已带 uid，直接传给 useItem，免得每次放置前再读一遍背包。
@@ -489,8 +603,10 @@ async function autoPatrolFriends(snapshot: any, auto: any): Promise<StepOutcome>
     for (const friend of friends) {
         const gid = String(friend.gid || '');
         if (!/^\d{1,20}$/.test(gid)) continue;
+        let canClean = false;
         try {
-            await operateRestaurant('visitFriend', { gid });
+            const visitedShop = await operateRestaurant('visitFriend', { gid });
+            canClean = !!visitedShop?.visit?.social?.canCleanTrash && !!visitedShop?.visit?.social?.trashes?.length;
         } catch (cause: any) {
             const msg = String(cause?.message || cause || '');
             if (isFriendUnreachable(cause)) {
@@ -502,7 +618,7 @@ async function autoPatrolFriends(snapshot: any, auto: any): Promise<StepOutcome>
             continue;
         }
         visited += 1;
-        if (auto.restaurant_auto_mooch === true) {
+        if (auto.restaurant_auto_friend_clean === true && canClean) {
             try {
                 const r = await operateRestaurant('cleanTrash', { gid });
                 if (r?.completed > 0) interactions += 1;
@@ -530,17 +646,8 @@ async function autoPatrolFriends(snapshot: any, auto: any): Promise<StepOutcome>
     return quiet('巡查未成功访问任何好友');
 }
 
-async function runRestaurantAutomation(automation?: any, options: { manual?: boolean } = {}): Promise<any> {
-    const { getAutomation } = require('../models/store');
-    const { runExclusiveAutomationTask } = require('./automation-lock');
-    const auto = automation && typeof automation === 'object' ? automation : (getAutomation() || {});
-    if (!isEnabled(auto) && !options.manual) {
-        skipOnce('disabled', '餐厅自动化开关未开启，跳过本轮');
-        return { skipped: 'disabled' };
-    }
-
-    return runExclusiveAutomationTask('restaurant_automation', async () => {
-        const { getRestaurantState: getState, operateRestaurant } = require('./restaurant');
+async function executeSteps(auto: any, snapshot: any): Promise<any> {
+        const { operateRestaurant } = require('./restaurant');
         const { rpc, inScene } = require('./restaurant/transport');
         const model = require('./restaurant/model');
         let changedSteps = 0;
@@ -553,7 +660,7 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
             enabled: boolean,
             fn: () => Promise<StepOutcome | string>,
         ) => {
-            if (!enabled) {
+            if (!enabled || currentRound()?.reason) {
                 skippedSteps += 1;
                 return;
             }
@@ -573,19 +680,6 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
                 logErrorOnce(`step:${event}:${errorSignature(cause)}`, event, `餐厅自动化「${label}」失败：${detail}`);
             }
         };
-
-        let snapshot: any;
-        try {
-            snapshot = await getState('overview');
-        } catch (cause: any) {
-            const detail = String(cause?.message || cause || '读取失败');
-            logErrorOnce(`snapshot:${errorSignature(cause)}`, 'restaurant_auto', `餐厅自动化读取快照失败：${detail}`);
-            return { ok: false, error: detail, changedSteps, quietSteps, failedSteps: failedSteps + 1 };
-        }
-        if (!snapshot?.exists) {
-            skipOnce('not_created', '餐厅尚未创建，餐厅自动化跳过本轮');
-            return { skipped: 'not_created', changedSteps, quietSteps, failedSteps, skippedSteps };
-        }
 
         await runStep('自动领取每日礼包与任务 / 成长任务', 'restaurant_auto_task', auto.restaurant_auto_task === true, async () => {
             const r = await claimTasksAndActives();
@@ -609,15 +703,26 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
             () => autoBuyTakeout(auto));
 
         await runStep('低库存自动补货', 'restaurant_auto_restock', auto.restaurant_auto_restock === true, async () => {
-            const low = (snapshot.slots || []).filter((s: any) => s.active && s.dishId > 0 && s.maxStock > 0 && s.stock < s.maxStock);
+            const threshold = auto.restaurant_restock_threshold;
+            const target = auto.restaurant_restock_target;
+            if (target <= threshold) return quiet('补货目标不能低于或等于触发值');
+            const low = (snapshot.slots || []).filter((s: any) => s.active && s.dishId > 0 && s.maxStock > 0
+                && s.stock >= 0 && s.stock * 100 <= s.maxStock * threshold);
             if (!low.length) return quiet('所有菜品库存充足');
-            // 服务端 RestockDish(all=true) 会返回 1000020，直接逐槽位调用官方 RestockDish。
             let done = 0;
+            let lastError;
             for (const slot of low) {
-                const count = Math.max(1, Number(slot.maxStock) - Number(slot.stock));
-                await operateRestaurant('restock', { slotId: slot.slotId, count });
-                done += 1;
+                checkpoint();
+                const count = Math.ceil(slot.maxStock * target / 100) - slot.stock;
+                try {
+                    await operateRestaurant('restock', { slotId: slot.slotId, dishId: slot.dishId, count });
+                    done++;
+                } catch (err: any) {
+                    lastError = err;
+                    logErrorOnce('stock:' + slot.dishId + ':' + err.message, 'restaurant_auto_restock', err.message);
+                }
             }
+            if (!done && lastError) throw lastError;
             return keep(`逐槽位补货 ${done} 个槽位`);
         });
 
@@ -627,14 +732,14 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
             // 有垃圾但服务端不允许清理（can_clean_trash=false）时请求必然失败，不必每轮去撞。
             if (snapshot.social?.canCleanTrash !== true) return quiet('服务端暂不允许清理自家垃圾');
             const r = await operateRestaurant('cleanTrash', { gid: '' });
-            return keep(`清理 ${r?.completed || trashes.length} 处垃圾`);
+            return r?.completed > 0 ? keep(`清理 ${r.completed} 处垃圾`) : quiet('没有清理到垃圾');
         });
 
         await runStep('自动清理好友社交物品', 'restaurant_auto_clean_social', auto.restaurant_auto_clean_social_items === true, async () => {
             const items = snapshot.social?.socialItems || [];
             if (!items.length) return quiet('没有待清理的社交物品');
             const r = await operateRestaurant('cleanSocialItems', {});
-            return keep(`清理 ${r?.completed || items.length} 件社交物品`);
+            return r?.completed > 0 ? keep(`清理 ${r.completed} 件社交物品`) : quiet('没有清理到社交物品');
         });
 
         await runStep('仓库有外卖道具时自动使用', 'restaurant_auto_use_items', auto.restaurant_auto_use_items === true,
@@ -685,6 +790,8 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
                                 const chosen = sorted[0];
                                 if (!chosen) return null;
                                 // 派驻偷师需在对方餐厅场景内完成。
+                                if (chosen.cost?.itemId === 1034)
+                                    currentRound()?.prices.set('study:' + gid + ':' + chosen.recipeId, chosen.cost.amount);
                                 await operateRestaurant('dispatchStudy', { gid, recipeId: chosen.recipeId });
                                 return chosen;
                             } finally {
@@ -713,75 +820,34 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
                 return quiet(unreachable ? `好友餐厅暂不可进入（${unreachable} 位）` : '没有可偷师的候选菜品');
             });
 
-        await runStep('自动雇佣最优档位员工', 'restaurant_auto_hire', auto.restaurant_auto_hire === true, async () => {
-            const candidates = (snapshot.candidates || []).filter((c: any) => c.hireable);
-            if (!candidates.length) return quiet('人才市场暂无可雇佣员工');
-            const best = candidates.slice().sort((a: any, b: any) => Number(b.level || 0) - Number(a.level || 0))[0];
-            const r = await operateRestaurant('hire', { staffCfgId: best.staffCfgId, job: best.workingJob || 2 });
-            return keep(r?.notice || `已雇佣 ${best.name || best.staffCfgId}`);
+        await runStep('自动领取工资', 'restaurant_auto_wage', auto.restaurant_auto_claim_reward === true, async () => {
+            const employmentIds = wageIds(snapshot.employ?.records || []);
+            if (!employmentIds.length) return quiet('暂无可结算工资');
+            const result = await operateRestaurant('claimWage', { employmentIds });
+            return keep(result.notice);
+        });
+        await runStep('自动雇佣员工', 'restaurant_auto_hire', auto.restaurant_auto_hire === true, async () => {
+            if (snapshot.candidateError) throw new Error(snapshot.candidateError);
+            const plan = hirePlan(snapshot);
+            if (!plan) return quiet('没有空岗或合适的雇佣档位');
+            const r = await operateRestaurant('hire', plan);
+            return keep(r.notice);
         });
 
         await runStep('好友餐厅巡查 / 互动 / 放置互动道具', 'restaurant_auto_patrol',
-            auto.restaurant_auto_patrol === true || auto.restaurant_auto_mooch === true || auto.restaurant_auto_place_items === true,
+            auto.restaurant_auto_patrol === true || auto.restaurant_auto_friend_clean === true || auto.restaurant_auto_place_items === true,
             () => autoPatrolFriends(snapshot, auto));
 
         const summary = `餐厅自动化本轮结束：执行 ${changedSteps} 项，无变化 ${quietSteps} 项，失败 ${failedSteps} 项，跳过 ${skippedSteps} 项`;
         logEvent('restaurant_auto', summary, failedSteps ? 'error' : 'ok',
             { completed: changedSteps, quiet: quietSteps, failed: failedSteps, skipped: skippedSteps });
         return { ok: failedSteps === 0, completed: changedSteps, quiet: quietSteps, failed: failedSteps, skipped: skippedSteps, fetchedAt: Date.now() };
-    });
-}
-
-function runRestaurantTick(scheduler: any, isReady: () => boolean): Promise<void> {
-    const { runExclusiveAutomationTask } = require('./automation-lock');
-    if (!isReady()) {
-        skipOnce('not-ready', '账号未登录或连接未就绪，餐厅自动化跳过本轮');
-        return Promise.resolve();
-    }
-    return runExclusiveAutomationTask('restaurant_automation_tick', async () => {
-        try {
-            await runRestaurantAutomation();
-        } catch (cause: any) {
-            logErrorOnce(`tick:${errorSignature(cause)}`, 'restaurant_auto', `餐厅自动化本轮异常：${cause?.message || cause}`);
-        }
-    });
-}
-
-function startRestaurantTimer(scheduler: any, isReady: () => boolean): void {
-    installRestaurantClaimNotifier();
-    if (!scheduler) return;
-    if (!isReady()) return;
-    const { getAutomation } = require('../models/store');
-    const auto = getAutomation() || {};
-    if (!isEnabled(auto)) {
-        scheduler.clear('restaurant_initial');
-        scheduler.clear('restaurant_interval');
-        scheduledIntervalMs = 0;
-        return;
-    }
-    const minutes = normalizeRestaurantCheckMinutes(auto.restaurant_check_minutes);
-    const intervalMs = minutes * 60_000;
-    const running = typeof scheduler.has === 'function' && scheduler.has('restaurant_interval');
-    if (running && scheduledIntervalMs === intervalMs) return;
-    // setTimeoutTask / setIntervalTask 会先清掉同名任务，改间隔时直接重挂即可。
-    if (!running) {
-        scheduler.setTimeoutTask('restaurant_initial', INITIAL_DELAY_MS, () => {
-            runRestaurantTick(scheduler, isReady).catch(() => null);
-        });
-    }
-    scheduler.setIntervalTask('restaurant_interval', intervalMs, () => {
-        runRestaurantTick(scheduler, isReady).catch(() => null);
-    });
-    scheduledIntervalMs = intervalMs;
-    logEvent('restaurant_auto', running
-        ? `餐厅自动化巡查间隔已改为 ${minutes} 分钟`
-        : `餐厅自动化已挂载（间隔 ${minutes} 分钟，首跑 ${INITIAL_DELAY_MS / 1000} 秒）`);
 }
 
 module.exports = {
+    nextRunAt, getStatus, resetSchedule,
     isEnabled,
     runRestaurantAutomation,
-    runRestaurantClaimPass,
     scheduleRestaurantClaimPass,
     runRestaurantTick,
     startRestaurantTimer,

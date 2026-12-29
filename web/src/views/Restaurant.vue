@@ -166,9 +166,17 @@ const warehouseItems = computed<any[]>(() => {
   })
 })
 
+let accountGeneration = 0
+watch(currentAccountId, () => {
+  accountGeneration++
+  liveCareer.value = liveBag.value = null
+  liveCareerLoading.value = bagLoading.value = false
+  resignPreview.value = trustCheck.value = detailDish.value = selectedFurniture.value = null
+})
 async function loadLiveCareer() {
   const id = String(currentAccountId.value || '')
-  if (!id)
+  const version = accountGeneration
+  if (!id || liveCareerLoading.value)
     return
   liveCareerLoading.value = true
   try {
@@ -177,22 +185,28 @@ async function loadLiveCareer() {
       timeout: 30000,
       skipErrorToast: true,
     } as any)
+    if (version !== accountGeneration)
+      return
     if (!res.data?.ok)
       throw new Error(res.data?.error || '生涯读取失败')
     liveCareer.value = res.data.data || null
     liveCareerError.value = ''
   }
   catch (cause) {
+    if (version !== accountGeneration)
+      return
     liveCareerError.value = getApiErrorMessage(cause, '生涯读取失败')
   }
   finally {
-    liveCareerLoading.value = false
+    if (version === accountGeneration)
+      liveCareerLoading.value = false
   }
 }
 
 async function loadLiveBag() {
   const id = String(currentAccountId.value || '')
-  if (!id)
+  const version = accountGeneration
+  if (!id || bagLoading.value)
     return
   bagLoading.value = true
   try {
@@ -201,15 +215,20 @@ async function loadLiveBag() {
       timeout: 30000,
       skipErrorToast: true,
     } as any)
+    if (version !== accountGeneration)
+      return
     if (!res.data?.ok)
       throw new Error(res.data?.error || '仓库读取失败')
     liveBag.value = res.data.data || null
   }
   catch (cause) {
+    if (version !== accountGeneration)
+      return
     toast.error(getApiErrorMessage(cause, '仓库实时数量读取失败'))
   }
   finally {
-    bagLoading.value = false
+    if (version === accountGeneration)
+      bagLoading.value = false
   }
 }
 
@@ -459,6 +478,30 @@ watch(
   { immediate: true },
 )
 
+let silentSync = false
+let syncTimer: ReturnType<typeof setInterval> | undefined
+async function syncVisible() {
+  if (document.hidden || busy.value || loading.value || silentSync || !currentAccountId.value || !isOnline.value)
+    return
+  const page = section.value
+  if (page === 'myTasks')
+    return
+  if (page === 'opening' || page === 'battlePass') {
+    const event = page === 'opening' ? opening.value : battlePass.value
+    if (event && event.endMs > 0 && Date.now() >= event.endMs)
+      return
+  }
+  silentSync = true
+  try {
+    if (page === 'warehouse')
+      await loadLiveBag()
+    else
+      await restaurant.load(String(currentAccountId.value), page)
+  }
+  finally {
+    silentSync = false
+  }
+}
 watch(state, (next) => {
   if (!next)
     return
@@ -468,15 +511,21 @@ watch(state, (next) => {
   }
   if (Array.isArray(next.mall?.tabs) && next.mall.tabs.length && !next.mall.tabs.some((tab: any) => Number(tab.slotType) === Number(mallSlot.value)))
     mallSlot.value = Number(next.mall.tabs[0].slotType || 8)
+  if (silentSync)
+    return
   detailDish.value = null
   selectedFurniture.value = null
   restaurant.clearLayoutPreview()
 })
 
 onMounted(() => {
+  syncTimer = setInterval(syncVisible, 60000)
+  document.addEventListener('visibilitychange', syncVisible)
   ticker = setInterval(() => { nowMs.value = Date.now() }, 1000)
 })
 onBeforeUnmount(() => {
+  clearInterval(syncTimer)
+  document.removeEventListener('visibilitychange', syncVisible)
   if (ticker)
     clearInterval(ticker)
   // 侧栏在餐厅各页间切换时保留快照，新页加载期间不必退回空白；离开餐厅场景才清空。
@@ -609,7 +658,7 @@ function restock(slot: any) {
   const raw = restockCounts[slot.slotId]
   const remaining = Math.max(0, Number(slot.maxStock) - Number(slot.stock))
   const count = raw === undefined || raw === '' ? remaining : Math.max(1, Math.min(remaining, Number(raw) || remaining))
-  void act('restock', { slotId: slot.slotId, count })
+  void act('restock', { dishId: slot.dishId, slotId: slot.slotId, count })
 }
 function replaceDish(slot: any) {
   const dishId = Number(replaceSelection[slot.slotId] || 0)
@@ -627,7 +676,7 @@ function restockRecipe(recipe: any) {
   const slotId = Number(recipe?.cardState?.slotId || 0)
   if (!slotId)
     return
-  void act('restock', { slotId })
+  void act('restock', { slotId, dishId: recipe.recipeId })
 }
 function replaceRecipe(recipe: any) {
   const slotId = Number(recipe?.cardState?.slotId || 0)
@@ -730,6 +779,7 @@ function buyMallProduct(product: any) {
   void act('buyMallGoods', {
     slotType: Number(activeMallTab.value?.slotType || mallSlot.value),
     goodsId: product.productId,
+    expected: { free: product.isFree, currency: product.price.itemId, unit: product.price.count, name: product.name },
     count: product.isFree ? 1 : mallQuantity(product),
   })
 }
@@ -1016,6 +1066,14 @@ function markImageFailed(key: string) {
           <div class="overview-ops">
             <!-- 餐厅日志：与牧场概览同一套数据源与样式；宽屏时高度跟随右列 -->
             <section class="rest-card overview-ops__log">
+              <div v-if="state.automation" class="rest-muted-text flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span v-if="state.automation.error" class="rest-inline-error">{{ state.automation.error }}</span>
+                <template v-else>
+                  <span>{{ state.automation.nextRunAt ? '下次巡查 ' + new Date(state.automation.nextRunAt).toLocaleString('zh-CN') : '巡查已暂停' }}</span>
+                  <span>今日已用及预留 · 美食金币 {{ fmt(state.automation.budget.spent[1034]) }} · 厨神券 {{ fmt(state.automation.budget.spent[1036]) }} · 钻石 {{ fmt(state.automation.budget.spent[1004]) }}</span>
+                  <span v-if="state.automation.budget.pending" class="rest-inline-error">{{ state.automation.budget.pending }}结果待核对，今日自动消费暂停</span>
+                </template>
+              </div>
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="rest-card__title">
                   餐厅日志 <small>{{ restaurantLogs.length }} 条</small>
@@ -1092,7 +1150,7 @@ function markImageFailed(key: string) {
                       <div class="rest-muted-text">库存 {{ slot.stock }} / {{ slot.maxStock }}</div>
                     </div>
                   </div>
-                  <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="act('restock', { slotId: slot.slotId })">补满</BaseButton>
+                  <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="act('restock', { dishId: slot.dishId, slotId: slot.slotId })">补满</BaseButton>
                 </div>
               </section>
 
@@ -2297,4 +2355,86 @@ function markImageFailed(key: string) {
 .bp-tier__label--paid { background: #fff0d9; color: #b06220; }
 .slot-card--locked { opacity: 0.78; background: #fffaf1; }
 .recipe-card__unlock--locked { color: #c05621; font-weight: 600; }
+</style>
+
+<style>
+/* 仅覆盖餐厅场景，避免共用概览样式影响农场和牧场。 */
+.dark .restaurant-page {
+  --rest-ink: var(--ui-ink);
+  --rest-muted: var(--ui-muted);
+  --rest-card: var(--ui-surface);
+  --rest-line: var(--ui-border);
+  --rest-orange: #ffc078;
+  --rest-orange-soft: color-mix(in srgb, #f59e42 14%, var(--ui-surface));
+  --rest-green: #7de6ad;
+  --rest-danger: #ffaaa0;
+  color-scheme: dark;
+}
+.dark .restaurant-page :is(.rest-card, .dish-modal__panel, .visit-card, .rest-hero, .friend-hero, .rest-card--staff) {
+  background: var(--rest-card);
+  border-color: var(--rest-line);
+  color: var(--rest-ink);
+  box-shadow: var(--ui-shadow-sm);
+}
+.dark .restaurant-page :is(
+  .currency-row, .rest-todo, .stat-grid > div, .task-row, .warehouse-item, .layout-item,
+  .build-item, .placement-panel, .preview-box, .slot-card, .recipe-card, .recipe-card__thumb,
+  .candidate-card, .visit-stats > div, .visit-menu__item, .study-candidate, .friend-card, .trial-box,
+  .mall-balance__item, .mall-card, .mall-card__icon, .opening-tier, .bp-tier, .rest-alert,
+  .filter-chip, .cuisine-chip, .kind-btn, .dish-icon, .build-item__icon, input, select, textarea
+) {
+  background: var(--ui-surface-soft);
+  border-color: var(--rest-line);
+  color: var(--rest-ink);
+}
+.dark .restaurant-page :is(.currency-row__value, .rest-card__title, .rest-card__heading, .mall-card__name, .rest-row b, .rest-todo b) {
+  color: var(--rest-ink);
+}
+.dark .restaurant-page :is(.currency-row__label, .rest-card__title small, .mall-card__meta, .mall-price del, .rest-todo__head) {
+  color: var(--rest-muted);
+}
+/* Currency tiles used an image-card palette with pale text. Keep their contrast
+   explicit in dark mode so balances remain readable across theme token changes. */
+.dark .restaurant-page .currency-row {
+  background: #202a35;
+  border-color: #394554;
+  color: #e8edf4;
+}
+.dark .restaurant-page .currency-row__label { color: #aab7c7; }
+.dark .restaurant-page .currency-row__value { color: #f3f6fb; }
+.dark .restaurant-page :is(.rest-todo--zero, .recipe-card--locked, .slot-card--locked, .opening-tier--claimed) {
+  opacity: 1;
+  color: var(--rest-muted);
+  background: color-mix(in srgb, var(--ui-surface-soft) 55%, var(--ui-surface));
+}
+.dark .restaurant-page .rest-todo--zero b { color: var(--rest-muted); }
+.dark .restaurant-page :is(.rest-badge, .rest-tag, .reward-chip, .recipe-level-chip, .bp-tier__label, .mall-price, .recipe-state-pill--warn) {
+  color: var(--rest-orange);
+  background: var(--rest-orange-soft);
+  border-color: var(--rest-line);
+}
+.dark .restaurant-page :is(.filter-chip--active, .cuisine-chip--active, .kind-btn--active, .build-item--selected, .bp-tier--ready, .opening-tier--ready) {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary);
+  border-color: var(--ui-primary);
+}
+.dark .restaurant-page :is(.link-btn, .decor-number) { color: var(--ui-primary); }
+.dark .restaurant-page :is(.rest-tag--muted, .recipe-state-pill--locked, .recipe-proficiency__text) {
+  color: var(--rest-muted);
+  background: var(--ui-surface);
+}
+.dark .restaurant-page :is(.rest-tag--warn, .rest-alert--error, .recipe-card__unlock--locked) {
+  color: var(--rest-danger);
+  background: color-mix(in srgb, #f05c52 14%, var(--ui-surface));
+}
+.dark .restaurant-page :is(.rest-inline-error, .rest-error__title) { color: var(--rest-danger); }
+.dark .restaurant-page :is(.rest-alert--ok, .recipe-state-pill--full) {
+  color: var(--rest-green);
+  background: color-mix(in srgb, #36c783 14%, var(--ui-surface));
+}
+.dark .restaurant-page :is(.activity-progress, .slot-card__bar, .decor-progress__bar, .warehouse-bar, .recipe-proficiency__bar) {
+  background: var(--ui-border-strong);
+}
+.dark .restaurant-page .recipe-action-btn { color: #192015; }
+.dark .restaurant-page .recipe-action-btn:disabled { background: var(--ui-surface); color: var(--rest-muted); opacity: 1; }
 </style>
