@@ -22,6 +22,7 @@ export function normalizeOption(key: string, value: unknown, current: any): any 
         return Array.isArray(value) ? [...new Set(value.filter(role => [1, 2, 3].includes(role)))] : current;
     case 'restaurant_friend_gids':
     case 'restaurant_friend_blacklist':
+    case 'restaurant_decor_gift_gids':
         return Array.isArray(value) && value.length <= 100 && value.every(id =>
             typeof id === 'string' && /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n)
             ? [...new Set(value)] : current;

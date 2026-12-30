@@ -521,6 +521,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const cost = reply.preview?.max_tuition ? model.mapItemChanges([reply.preview.max_tuition])[0] : null;
             if (cost) costs = [cost];
             const sec = model.num(reply.preview?.plan_study_sec);
+            try { require('../restaurant-automation').notifyStudyDispatched?.(sec); } catch { /* 调度通知不影响已完成的手动派遣 */ }
             notice = `已开始偷师 ${model.dishName(recipeId)}${sec ? `（约 ${Math.ceil(sec / 60)} 分钟）` : ''}${cost ? `，预计消耗 ${cost.name} ×${cost.amount}` : ''}`;
             event = 'restaurant_study_dispatch';
             completed = 1;
@@ -536,6 +537,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const gain = reply.gain_result || {};
             const gained = model.num(gain.gained_proficiency);
             const total = model.num(gain.total_proficiency);
+            try { require('../restaurant-automation').notifyStudyRecalled?.(); } catch { /* 调度通知不影响已完成的手动召回 */ }
             notice = `已召回偷师任务 #${dispatchId}${gained ? `，获得熟练度 +${gained}（当前 ${total}）` : ''}${gain.proficiency_full ? '，熟练度已满' : ''}`;
             event = 'restaurant_study_recall';
             completed = 1;
@@ -873,6 +875,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 const decorConfigId = RESTAURANT_DECOR_USE_CONFIG[itemId];
                 const { getUserState } = require('../../utils/network');
                 const selfGid = String(getUserState()?.gid || '');
+                const targetHostGid = target.host_gid || selfGid;
+                const isFriendHost = Boolean(target.host_gid && target.host_gid !== selfGid);
                 // 摆花需要背包条目的 uid，否则报 1000020 请求参数错误。
                 if (!useInput.item.uid) {
                     const bagReply = await rpc('bag', { global_scene_id: 3 });
@@ -882,25 +886,44 @@ async function operate(action: string, input: any = {}): Promise<any> {
                         useInput.item.uid = String(stack.uid).trim();
                 }
                 const decorUid = useInput.item.uid;
-                const decorCandidates = [
-                    decorUid ? { item: { id: itemId, uid: decorUid, count }, target: { host_gid: selfGid, use_config_id: decorConfigId } } : null,
-                    decorUid ? { item: { id: itemId, uid: decorUid, count }, target: { use_config_id: decorConfigId } } : null,
-                    { item: { id: itemId, count }, target: { host_gid: selfGid, use_config_id: decorConfigId } },
-                    { item: { id: itemId, count }, target: { use_config_id: decorConfigId } },
-                ].filter(Boolean) as any[];
-                let decorError: any = null;
-                for (const candidate of decorCandidates) {
-                    try {
-                        reply = await rpc('useItem', candidate, true);
-                        break;
-                    } catch (cause: any) {
-                        decorError = cause;
-                        const msg = String(cause?.message || cause || '');
-                        // 只有「参数错误」这类可纠正的错误才继续换组合，其它错误直接抛。
-                        if (!msg.includes('1000020') && !msg.includes('1020001')) throw cause;
+                // 送花给好友时绝不能退回省略 host_gid 的请求，避免误摆到自家餐厅；并且需先进入对方餐厅再离场。
+                const decorCandidates = isFriendHost
+                    ? [
+                        decorUid ? { item: { id: itemId, uid: decorUid, count }, target: { host_gid: targetHostGid, use_config_id: decorConfigId } } : null,
+                        { item: { id: itemId, count }, target: { host_gid: targetHostGid, use_config_id: decorConfigId } },
+                    ].filter(Boolean) as any[]
+                    : [
+                        decorUid ? { item: { id: itemId, uid: decorUid, count }, target: { host_gid: selfGid, use_config_id: decorConfigId } } : null,
+                        decorUid ? { item: { id: itemId, uid: decorUid, count }, target: { use_config_id: decorConfigId } } : null,
+                        { item: { id: itemId, count }, target: { host_gid: selfGid, use_config_id: decorConfigId } },
+                        { item: { id: itemId, count }, target: { use_config_id: decorConfigId } },
+                    ].filter(Boolean) as any[];
+                const sendDecorUse = async () => {
+                    let decorError: any = null;
+                    for (const candidate of decorCandidates) {
+                        try {
+                            reply = await rpc('useItem', candidate, true);
+                            break;
+                        } catch (cause: any) {
+                            decorError = cause;
+                            const msg = String(cause?.message || cause || '');
+                            // 只有「参数错误」这类可纠正的错误才继续换组合，其它错误直接抛。
+                            if (!msg.includes('1000020') && !msg.includes('1020001')) throw cause;
+                        }
                     }
+                    if (!reply) throw decorError;
+                };
+                if (isFriendHost) {
+                    const sceneHost = { host_gid: targetHostGid, global_scene_id: 3 };
+                    await rpc('enterFriend', { ...sceneHost, reason: 2 }, true);
+                    try {
+                        await sendDecorUse();
+                    } finally {
+                        try { await rpc('leaveFriend', sceneHost, true); } catch { /* 场景恢复失败不影响已完成的送花结果 */ }
+                    }
+                } else {
+                    await sendDecorUse();
                 }
-                if (!reply) throw decorError;
             } else {
                 reply = await rpc('useItem', useInput, true);
             }
@@ -917,7 +940,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
             rewards = mergeRewards(model.mapItemChanges(reply?.items || []));
             completed = Math.max(used, count);
             if (placedSocialItems.length) {
-                notice = `已在餐厅摆放${model.itemName(itemId)} ×${placedSocialItems.length}`;
+                const hostPrefix = target.host_gid ? `好友 ${target.host_gid} ` : '';
+                notice = `已在${hostPrefix}餐厅摆放${model.itemName(itemId)} ×${placedSocialItems.length}`;
             } else {
                 notice = `已使用${model.itemName(itemId)} ×${completed}${rewards.length ? `，获得 ${rewards.map((r: any) => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
             }
