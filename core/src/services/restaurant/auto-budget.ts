@@ -228,6 +228,7 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
         const index = state.pending.findIndex(row => row.id === id);
         if (index < 0) throw Error('核对记录不存在或已处理');
         state.pending.splice(index, 1);
+        if (state.pending.length === 0) state.paused = false;
         save();
         return report();
     }

@@ -2024,9 +2024,9 @@ function markImageFailed(key: string) {
   --rest-icon-b: #ffe0b5;
   --rest-muted: #8a725f;
   --rest-orange: #d97932;
-  --rest-orange-soft: var(--rest-orange-soft);
+  --rest-orange-soft: #fff1dc;
   --rest-green: #3f8f5b;
-  --rest-card: var(--rest-card);
+  --rest-card: #fffdf7;
   --rest-line: rgba(119, 82, 45, 0.12);
   display: flex;
   min-width: 0;
