@@ -298,6 +298,257 @@ export function computeRoleTargets(state: any, roles: number[]): RoleTargets | n
     return { 1: chefTarget, 2: waiterTarget, 3: guardTarget, stoveCount };
 }
 
+const ROLE_IDS = [1, 2, 3] as const;
+type StaffRole = typeof ROLE_IDS[number];
+
+function isStaffRole(value: unknown): value is StaffRole {
+    return value === 1 || value === 2 || value === 3;
+}
+
+function quotaMaxOf(slots: any[], role: number): number {
+    if (!Array.isArray(slots)) return 0;
+    const row = slots.find((q: any) => Number(q?.role ?? q?.job) === role);
+    if (!row) return 0;
+    const raw = Object.hasOwn(row, 'field3') ? Number(row.field3) : Number(row.max);
+    return Number.isSafeInteger(raw) && raw > 0 ? raw : 0;
+}
+
+/**
+ * 计算在岗员工切换岗位时应达到的最终人数。
+ * 与雇佣目标不同，这里按完整容量计算最终配比；未勾选的岗位保留现有员工，
+ * 只在勾选岗位之间重新分配剩余容量。
+ */
+export function computeRebalanceTargets(state: any, roles: number[]): RoleTargets | null {
+    const capacity = Number(state?.employ?.capacity || 0);
+    if (!positive(capacity)) return null;
+    const stoveCount = countStoves(state);
+    if (stoveCount === null) return null;
+
+    const allowed = new Set(roles.map(Number).filter(isStaffRole));
+    if (!allowed.size) return null;
+    const employees = Array.isArray(state?.employees) ? state.employees : [];
+    const counts = { 1: 0, 2: 0, 3: 0 };
+    for (const employee of employees) {
+        const role = Number(employee?.role ?? employee?.job);
+        if (isStaffRole(role)) counts[role] += 1;
+    }
+    const fixedCount = ROLE_IDS.filter(role => !allowed.has(role)).reduce((sum, role) => sum + counts[role], 0);
+    const remaining = Math.max(0, capacity - fixedCount);
+
+    const guardMax = quotaMaxOf(state?.employ?.slots, 3);
+    const guardTarget = allowed.has(3) && remaining >= 2
+        ? (guardMax > 0 ? Math.min(1, guardMax) : 1)
+        : 0;
+
+    const chefMax = quotaMaxOf(state?.employ?.slots, 1);
+    let chefTarget = allowed.has(1)
+        ? Math.min(stoveCount, Math.max(0, remaining - guardTarget))
+        : 0;
+    if (chefMax > 0) chefTarget = Math.min(chefTarget, chefMax);
+
+    const waiterMax = quotaMaxOf(state?.employ?.slots, 2);
+    let waiterTarget = allowed.has(2)
+        ? Math.max(0, remaining - chefTarget - guardTarget)
+        : 0;
+    if (waiterMax > 0) waiterTarget = Math.min(waiterTarget, waiterMax);
+
+    return { 1: chefTarget, 2: waiterTarget, 3: guardTarget, stoveCount };
+}
+
+function roleBuffScore(buffs: any[], role: StaffRole): number {
+    let score = 0;
+    for (const b of Array.isArray(buffs) ? buffs : []) {
+        if (!buffIsRoleSpecific(b, role)) continue;
+        const grade = Math.max(1, Number(b?.grade) || 1);
+        const effectValue = Math.max(0, Number(b?.effectValue ?? b?.effect_value) || 0);
+        score += grade * 1_000_000 + Math.min(effectValue, 999_999);
+    }
+    return score;
+}
+
+export interface RoleChangePlan {
+    employmentId: string;
+    name: string;
+    from: StaffRole;
+    to: StaffRole;
+}
+
+/**
+ * 为当前在岗员工生成可执行的换岗计划：
+ * 1. 先消除超出灶台配比上限的岗位，把人调到仍有缺口的岗位；
+ * 2. 再在不突破目标人数的前提下，把岗位特长更对口的人换到对应岗位；
+ * 3. 只调整可换岗（有雇佣编号且 canChangeJob !== false）且属于允许岗位的员工；
+ * 4. 按目标岗位配额模拟排序，避免目标岗位满员时先调入后调出。
+ */
+export function planRoleRebalance(state: any, roles: number[]): RoleChangePlan[] {
+    const targets = computeRebalanceTargets(state, roles);
+    if (!targets) return [];
+    const allowed = new Set<StaffRole>(roles.map(Number).filter(isStaffRole));
+    if (!allowed.size) return [];
+    const employees = Array.isArray(state?.employees) ? state.employees : [];
+    if (!employees.length) return [];
+
+    interface Item {
+        employmentId: string;
+        name: string;
+        original: StaffRole;
+        assigned: StaffRole;
+        movable: boolean;
+        scores: Record<StaffRole, number>;
+    }
+    const items: Item[] = [];
+    const counts: Record<StaffRole, number> = { 1: 0, 2: 0, 3: 0 };
+    for (const employee of employees) {
+        const role = Number(employee?.role ?? employee?.job);
+        if (!isStaffRole(role)) continue;
+        counts[role] += 1;
+        const id = employmentId(employee?.employmentId ?? employee?.employment_id);
+        const rawCanChange = employee?.canChangeJob ?? employee?.can_change_job;
+        items.push({
+            employmentId: id,
+            name: String(employee?.name || employee?.person?.name || `员工 ${id || roleName(role)}`),
+            original: role,
+            assigned: role,
+            movable: !!id && rawCanChange !== false && employee?.expired !== true && allowed.has(role),
+            scores: {
+                1: roleBuffScore(employee?.buffs, 1),
+                2: roleBuffScore(employee?.buffs, 2),
+                3: roleBuffScore(employee?.buffs, 3),
+            },
+        });
+    }
+    if (!items.some(item => item.movable)) return [];
+    const initialCounts = { ...counts };
+
+    for (let guard = 0; guard < 64; guard++) {
+        let best: { item: Item; from: StaffRole; to: StaffRole; gain: number; deficit: number } | null = null;
+        for (const item of items) {
+            if (!item.movable) continue;
+            const from = item.assigned;
+            if (counts[from] <= targets[from]) continue;
+            for (const to of ROLE_IDS) {
+                if (!allowed.has(to) || to === from || counts[to] >= targets[to]) continue;
+                const gain = item.scores[to] - item.scores[from];
+                const deficit = targets[to] - counts[to];
+                if (!best
+                    || gain > best.gain
+                    || (gain === best.gain && deficit > best.deficit)
+                    || (gain === best.gain && deficit === best.deficit && item.employmentId < best.item.employmentId)) {
+                    best = { item, from, to, gain, deficit };
+                }
+            }
+        }
+        if (!best) break;
+        counts[best.from] -= 1;
+        counts[best.to] += 1;
+        best.item.assigned = best.to;
+    }
+
+    const maxOptimizeSteps = Math.max(64, items.length * items.length * 2);
+    for (let guard = 0; guard < maxOptimizeSteps; guard++) {
+        let bestMove: { item: Item; from: StaffRole; to: StaffRole; gain: number } | null = null;
+        for (const item of items) {
+            if (!item.movable) continue;
+            const from = item.assigned;
+            for (const to of ROLE_IDS) {
+                if (!allowed.has(to) || to === from || counts[to] >= targets[to]) continue;
+                const gain = item.scores[to] - item.scores[from];
+                if (gain > 0 && (!bestMove || gain > bestMove.gain
+                    || (gain === bestMove.gain && item.employmentId < bestMove.item.employmentId))) {
+                    bestMove = { item, from, to, gain };
+                }
+            }
+        }
+        let bestSwap: { a: Item; b: Item; gain: number } | null = null;
+        for (let i = 0; i < items.length; i++) {
+            const a = items[i];
+            if (!a.movable) continue;
+            for (let j = i + 1; j < items.length; j++) {
+                const b = items[j];
+                if (!b.movable || a.assigned === b.assigned) continue;
+                const ra = a.assigned;
+                const rb = b.assigned;
+                if (!allowed.has(ra) || !allowed.has(rb)) continue;
+                const gain = (a.scores[rb] + b.scores[ra]) - (a.scores[ra] + b.scores[rb]);
+                if (gain > 0 && (!bestSwap || gain > bestSwap.gain)) bestSwap = { a, b, gain };
+            }
+        }
+        if (bestSwap && (!bestMove || bestSwap.gain > bestMove.gain)) {
+            const fromA = bestSwap.a.assigned;
+            const fromB = bestSwap.b.assigned;
+            bestSwap.a.assigned = fromB;
+            bestSwap.b.assigned = fromA;
+        } else if (bestMove) {
+            counts[bestMove.from] -= 1;
+            counts[bestMove.to] += 1;
+            bestMove.item.assigned = bestMove.to;
+        } else {
+            break;
+        }
+    }
+
+    const pending = items
+        .filter(item => item.movable && item.assigned !== item.original)
+        .map(item => ({ item, from: item.original, to: item.assigned }));
+    if (!pending.length) return [];
+
+    const slots = Array.isArray(state?.employ?.slots) ? state.employ.slots : [];
+    const sim = { ...initialCounts };
+    const ordered: RoleChangePlan[] = [];
+    while (pending.length) {
+        const index = pending.findIndex(move => {
+            const max = quotaMaxOf(slots, move.to);
+            return max === 0 || sim[move.to] < max;
+        });
+        if (index < 0) break;
+        const [move] = pending.splice(index, 1);
+        sim[move.from] -= 1;
+        sim[move.to] += 1;
+        ordered.push({
+            employmentId: move.item.employmentId,
+            name: move.item.name,
+            from: move.from,
+            to: move.to,
+        });
+    }
+    return ordered;
+}
+
+/** 调整前复核官方当前状态，避免对不可换岗、已离岗或目标岗位已满的员工提交请求。 */
+export async function verifyStaffJobChange(staffId: string, job: number, policy: any, rpc: any) {
+    const overview = await rpc('employOverview');
+    const employer = overview?.employer_state;
+    const staffs = Array.isArray(employer?.staffs) ? employer.staffs : [];
+    const staff = staffs.find((s: any) => employmentId(s?.employment_id ?? s?.employmentId) === staffId);
+    if (!staff) throw Error('员工已不在岗，请刷新后重试');
+    if (staff.can_change_job === false) throw Error('该员工当前不可调整岗位');
+    const from = Number(staff.job ?? staff.role);
+    if (!isStaffRole(from)) throw Error('员工当前岗位无法确认');
+    if (from === job) throw Error(`员工已在${roleName(job)}岗位`);
+    if (policy) {
+        const gid = employmentId(getUserState().gid);
+        if (policy.gid !== gid || policy.employmentId !== staffId || Number(policy.to) !== job)
+            throw Error('员工岗位或账号已变化');
+    }
+    const quotas = Array.isArray(employer?.quotas) ? employer.quotas : [];
+    const row = quotas.find((q: any) => Number(q?.job) === job);
+    if (row) {
+        const rawMax = Number(row.max ?? row.field3 ?? 0);
+        const count = staffs.filter((s: any) => Number(s.job ?? s.role) === job).length;
+        if (Number.isSafeInteger(rawMax) && rawMax > 0 && count >= rawMax)
+            throw Error(`${roleName(job)}岗位名额已满`);
+    }
+    return { staff, from: from as StaffRole };
+}
+
+/** 校验 ChangeStaffJob 回执中的员工编号和目标岗位，未确认时标记结果未知。 */
+export function confirmStaffJobChange(staffId: string, job: number, reply: any) {
+    const staff = reply?.staff;
+    if (!staff || employmentId(staff.employment_id ?? staff.employmentId) !== staffId || Number(staff.job) !== job)
+        throw Object.assign(Error('员工岗位调整回执未确认，请核对在岗状态'), { outcomeUnknown: true });
+    return staff;
+}
+
 /** 根据当前在岗空位、灶台配比、已激活特长、候选人特长品阶与岗位对口关系，选出最优的单次雇佣方案。 */
 export function selectBestHirePlan(
     state: any,
@@ -437,10 +688,30 @@ export async function autoHire(auto: any, guard: any) {
     const notices: string[] = [];
     const maxRounds = 10;
     let lastSkip = '没有符合岗位、时长和费用限制的可雇佣员工';
+    let rebalanced = false;
 
     for (let step = 0; step < maxRounds; step++) {
-        const state = await getRestaurantState('work');
-        if (!state?.exists || state.candidateError || !state.employ) {
+        let state = await getRestaurantState('work');
+        if (!state?.exists || !state.employ) {
+            if (notices.length) break;
+            return skipped('人才市场或岗位数据不可用');
+        }
+        if (!rebalanced) {
+            if (planRoleRebalance(state, roles).length) {
+                const rebalance = await operateRestaurant('rebalanceStaffJobs', {
+                    roles,
+                    [AUTO_STAFF]: { gid, roles },
+                });
+                if (rebalance?.completed > 0 && rebalance.notice) notices.push(rebalance.notice);
+                state = await getRestaurantState('work');
+                if (!state?.exists || !state.employ) {
+                    if (notices.length) break;
+                    return skipped('人才市场或岗位数据不可用');
+                }
+            }
+            rebalanced = true;
+        }
+        if (state.candidateError) {
             if (notices.length) break;
             return skipped('人才市场或岗位数据不可用');
         }

@@ -97,6 +97,8 @@ export const RUNTIME_EVENT_LABELS: Record<string, string> = {
   restaurant_restock: '餐厅补货',
   restaurant_clean: '餐厅清理',
   restaurant_hire: '餐厅雇佣',
+  restaurant_change_staff_job: '餐厅调整岗位',
+  restaurant_rebalance_staff: '餐厅按配比调岗',
   restaurant_claim_wage: '餐厅领工资',
   restaurant_resign: '餐厅辞职',
   restaurant_study_dispatch: '餐厅派遣偷师',

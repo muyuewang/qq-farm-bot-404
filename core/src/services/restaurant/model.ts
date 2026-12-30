@@ -396,7 +396,7 @@ function mapEmployee(e: any): any {
         staffCfgId: num(e.cfg_id),
         instanceId: str(e.staff_id),
         employmentId: str(e.employment_id),
-        canChangeJob: !!e.can_change_job,
+        canChangeJob: e.can_change_job !== false,
         trustChecks: (e.trust_checks || []).map(num),
         buffs: mapBuffs(e.buffs),
         quality: 0,
