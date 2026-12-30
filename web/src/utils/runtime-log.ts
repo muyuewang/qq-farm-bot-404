@@ -101,6 +101,7 @@ export const RUNTIME_EVENT_LABELS: Record<string, string> = {
   restaurant_resign: '餐厅辞职',
   restaurant_study_dispatch: '餐厅派遣偷师',
   restaurant_study_recall: '餐厅召回偷师',
+  restaurant_study_pay_tuition: '餐厅结清偷师学费',
   restaurant_trial: '餐厅试配',
   restaurant_reveal: '餐厅配方提示',
   restaurant_research: '餐厅研发',

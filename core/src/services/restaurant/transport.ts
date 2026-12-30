@@ -422,6 +422,7 @@ const ROUTES: Record<string, [string, string, string, string]> = {
     studyCandidates: ['restaurantpb.RestaurantStudyService', 'GetStudyCandidates', 'RestaurantGetStudyCandidatesRequest', 'RestaurantGetStudyCandidatesReply'],
     dispatchStudy: ['restaurantpb.RestaurantStudyService', 'DispatchStudy', 'RestaurantDispatchStudyRequest', 'RestaurantDispatchStudyReply'],
     recallStudy: ['restaurantpb.RestaurantStudyService', 'RecallStudy', 'RestaurantRecallStudyRequest', 'RestaurantRecallStudyReply'],
+    payStudyTuition: ['restaurantpb.RestaurantStudyService', 'PayStudyTuition', 'RestaurantPayStudyTuitionRequest', 'RestaurantPayStudyTuitionReply'],
     studyDispatches: ['restaurantpb.RestaurantStudyService', 'GetStudyDispatches', 'RestaurantGetStudyDispatchesRequest', 'RestaurantGetStudyDispatchesReply'],
     visitorView: ['restaurantpb.RestaurantService', 'GetRestaurantVisitorView', 'RestaurantGetRestaurantVisitorViewRequest', 'RestaurantGetRestaurantVisitorViewReply'],
     cleanTrash: ['restaurantpb.RestaurantSocialService', 'CleanTrash', 'RestaurantCleanTrashRequest', 'RestaurantCleanTrashReply'],

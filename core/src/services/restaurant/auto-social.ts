@@ -3,7 +3,7 @@ import type { StudyHostDishMark, StudyHostMark } from './auto-budget';
 const { getSystemClockMinutes } = require('../../utils/utils');
 const { getUserState, getWs } = require('../../utils/network');
 const { getAmbientSendContext, runWithSendContext } = require('../ranch/context');
-const { currentRound } = require('./round');
+const { currentRound, stopOnGatewayYield } = require('./round');
 const { inScene, rpc } = require('./transport');
 const model = require('./model');
 const catalog = require('./catalog');
@@ -28,12 +28,13 @@ const STUDY_EXHAUSTED_RECHECK_MS = 6 * 60 * 60_000;
 /** 已确认未开放偷师或餐厅未创建的好友复查间隔（毫秒）。 */
 const STUDY_LOCKED_RECHECK_MS = 24 * 60 * 60_000;
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
-const skipped = (detail: string, extra?: { studyEndAtMs?: number; retryAfterMs?: number; incomplete?: boolean }) => ({
+const skipped = (detail: string, extra?: { studyEndAtMs?: number; retryAfterMs?: number; incomplete?: boolean; blocked?: boolean }) => ({
     changed: false,
     detail,
     ...(extra?.studyEndAtMs ? { studyEndAtMs: extra.studyEndAtMs } : {}),
     ...(extra?.retryAfterMs ? { retryAfterMs: extra.retryAfterMs } : {}),
     ...(extra?.incomplete ? { incomplete: true } : {}),
+    ...(extra?.blocked ? { blocked: true } : {}),
 });
 
 function errorCode(cause: any): number {
@@ -47,7 +48,27 @@ const ENTER_SCENE_REFUSED_CODES = new Set([1054003, 1005030, 1000020]);
 const STUDY_HOST_UNAVAILABLE_CODES = new Set([1054106, 1054108]);
 const STUDY_NOT_OPEN_CODE = 1054101;
 const STUDY_ALREADY_DISPATCHED_CODE = 1054105;
+const STUDY_TUITION_DUE_CODE = 1054111;
 const ITEM_USE_BAD_REQUEST_CODE = 1000020;
+// 记录因待缴学费无法自动结清（非金币、服务端拒绝或未返回金额）而进入阻塞终态的派遣，避免每轮无意义重复打 RPC。
+const blockedTuitionDispatches = new Map<string, string>();
+export function clearStudyTuitionBlock(dispatchId?: string): void {
+    if (dispatchId) blockedTuitionDispatches.delete(String(dispatchId));
+    else blockedTuitionDispatches.clear();
+}
+function isTuitionDueError(cause: any): boolean {
+    return errorCode(cause) === STUDY_TUITION_DUE_CODE || String(cause?.message || cause || '').includes('有待缴学费');
+}
+function extractDispatchTuition(record: any): { itemId: number; amount: number; name: string } | null {
+    const t = record?.tuition;
+    if (!t || typeof t !== 'object') return null;
+    const itemId = Number(t.itemId ?? t.id ?? 0);
+    const rawAmount = t.amount ?? t.count;
+    const amount = Number(rawAmount);
+    if (!Number.isSafeInteger(itemId) || itemId <= 0 || !Number.isSafeInteger(amount) || amount <= 0) return null;
+    const name = String(t.name || (itemId === FOOD_COIN ? '美食金币' : `道具 ${itemId}`));
+    return { itemId, amount, name };
+}
 function isFriendUnreachable(cause: any): boolean {
     const msg = String(cause?.message || cause || '');
     return FRIEND_UNREACHABLE_CODES.has(errorCode(cause)) || msg.includes('餐厅未创建') || msg.includes('非双方同玩好友');
@@ -364,6 +385,8 @@ export function extractActiveStudyEndMs(dispatches: any[], now: number = Date.no
         const status = Number(d?.status);
         let endMs = 0;
         if (status === 2) {
+            const id = validId(d?.dispatchId);
+            if (id && blockedTuitionDispatches.has(id)) continue;
             endMs = now;
         } else if (status === 1) {
             const remainingSec = Number(d?.remainingSec);
@@ -926,21 +949,126 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
     });
 }
 
-export async function runRecall(snapshot: any, auto: any) {
+export async function runRecall(snapshot: any, auto: any, guard?: any) {
     if (auto.restaurant_auto_recall_study !== true || snapshot.studyError) return skipped('未开启召回或进度未知');
-    const ids = new Set<string>();
+    const dispatches = new Map<string, any>();
     for (const d of snapshot.studyDispatches || []) {
         const id = validId(d.dispatchId);
-        if (id && Number(d.status) === 2) ids.add(id);
+        if (id && Number(d.status) === 2 && !dispatches.has(id)) dispatches.set(id, d);
     }
-    if (!ids.size) return skipped('暂无已完成待结算的偷师');
+    // 清理已不在待结算列表中的阻塞缓存（例如用户已在游戏内手动结清学费）。
+    for (const cachedId of [...blockedTuitionDispatches.keys()]) {
+        if (!dispatches.has(cachedId)) blockedTuitionDispatches.delete(cachedId);
+    }
+    if (!dispatches.size) return skipped('暂无已完成待结算的偷师');
     return inRestaurant(async () => {
         let done = 0;
-        for (const id of [...ids].slice(0, 3)) {
-            const reply = await rpc('recallStudy', { dispatch_id: id }, true);
-            if (!reply?.gain_result) throw Error('偷师召回结果未确认，请核对');
-            done++;
+        let paidCount = 0;
+        const blockedReasons: string[] = [];
+
+        const settleTuition = async (id: string, dishName: string, feeInfo: { itemId: number; amount: number; name: string } | null) => {
+            if (!feeInfo) {
+                const reason = `偷师「${dishName}」(#${id}) 有待缴学费但未返回金额，请进游戏结清后召回`;
+                blockedTuitionDispatches.set(id, reason);
+                blockedReasons.push(reason);
+                return;
+            }
+            if (feeInfo.itemId !== FOOD_COIN) {
+                const reason = `偷师「${dishName}」(#${id}) 待缴学费为 ${feeInfo.name} ×${feeInfo.amount}（非美食金币），请手动结清`;
+                blockedTuitionDispatches.set(id, reason);
+                blockedReasons.push(reason);
+                return;
+            }
+            if (!guard || typeof guard.perform !== 'function') {
+                const reason = `偷师「${dishName}」(#${id}) 有待缴学费 ${feeInfo.name} ×${feeInfo.amount}，请进游戏或面板结清`;
+                blockedTuitionDispatches.set(id, reason);
+                blockedReasons.push(reason);
+                return;
+            }
+            try {
+                const result = await guard.perform({
+                    key: `study_tuition:${id}`,
+                    label: `结清偷师学费「${dishName}」`,
+                    amount: feeInfo.amount,
+                    currency: FOOD_COIN,
+                }, async () => {
+                    const reply = await rpc('payStudyTuition', { dispatch_id: id }, true);
+                    const costItem = reply?.cost;
+                    const actualId = Number(costItem?.id || 0);
+                    const actualCount = Number(costItem?.count ?? NaN);
+                    const hasValidCost = actualId === FOOD_COIN
+                        && Object.hasOwn(costItem || {}, 'count')
+                        && /^\d+$/.test(String(costItem.count))
+                        && Number.isSafeInteger(actualCount);
+                    if (!reply?.gain_result && !hasValidCost) {
+                        throw Object.assign(Error('偷师学费结清结果未确认，请核对余额'), { outcomeUnknown: true });
+                    }
+                    return {
+                        completed: 1,
+                        costs: [{ itemId: FOOD_COIN, amount: hasValidCost ? actualCount : feeInfo.amount }],
+                        reply,
+                    };
+                });
+                if (!result) {
+                    // 金币余额/保留线/单次或日预算不足时不发 RPC，也不永久锁死，等余额或预算满足后可自动恢复。
+                    blockedReasons.push(`偷师「${dishName}」(#${id}) 待缴学费 ${feeInfo.name} ×${feeInfo.amount} 超出当前可用美食金币或预算限制，请提高预算或手动结清`);
+                    return;
+                }
+                blockedTuitionDispatches.delete(id);
+                done++;
+                paidCount++;
+            } catch (cause: any) {
+                if (cause?.outcomeUnknown || stopOnGatewayYield(cause)) throw cause;
+                const reason = `偷师「${dishName}」(#${id}) 自动结清学费（${feeInfo.name} ×${feeInfo.amount}）失败：${cause?.message || cause}，请进游戏结清`;
+                blockedTuitionDispatches.set(id, reason);
+                blockedReasons.push(reason);
+            }
+        };
+
+        for (const [id, d] of [...dispatches.entries()].slice(0, 3)) {
+            const cachedBlock = blockedTuitionDispatches.get(id);
+            if (cachedBlock) {
+                blockedReasons.push(cachedBlock);
+                continue;
+            }
+            const dishName = String(d?.dish?.name || `#${id}`);
+            const upfrontTuition = extractDispatchTuition(d);
+            if (upfrontTuition) {
+                await settleTuition(id, dishName, upfrontTuition);
+                continue;
+            }
+            try {
+                const reply = await rpc('recallStudy', { dispatch_id: id }, true);
+                if (!reply?.gain_result) throw Error('偷师召回结果未确认，请核对');
+                blockedTuitionDispatches.delete(id);
+                done++;
+            } catch (cause: any) {
+                if (!isTuitionDueError(cause)) throw cause;
+                // 服务端报 1054111（有待缴学费，需先结清）：立即重读一次派遣列表确认最新学费金额后按预算自动结清。
+                let liveTuition: { itemId: number; amount: number; name: string } | null = null;
+                try {
+                    const liveReply = await rpc('studyDispatches');
+                    const liveRecord = (liveReply?.records || []).find((r: any) => validId(r?.dispatch_id) === id);
+                    liveTuition = extractDispatchTuition(liveRecord);
+                } catch { /* 读取失败按未知学费进入阻塞提示 */ }
+                await settleTuition(id, dishName, liveTuition);
+            }
         }
-        return { changed: true, detail: `已召回 ${done} 个偷师任务` };
+
+        if (done > 0) {
+            const parts: string[] = [];
+            if (paidCount > 0) parts.push(`已结清学费并结算 ${paidCount} 个偷师任务`);
+            if (done > paidCount) parts.push(`已召回 ${done - paidCount} 个偷师任务`);
+            if (blockedReasons.length) parts.push(`另有阻塞：${blockedReasons.join('；')}`);
+            return {
+                changed: true,
+                detail: parts.join('，'),
+                ...(blockedReasons.length ? { blocked: true } : {}),
+            };
+        }
+        if (blockedReasons.length > 0) {
+            return skipped(blockedReasons.join('；'), { blocked: true });
+        }
+        return skipped('暂无已完成待结算的偷师');
     });
 }

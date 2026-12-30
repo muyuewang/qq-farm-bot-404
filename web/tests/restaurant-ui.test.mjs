@@ -385,3 +385,11 @@ test('餐厅概览含等级与装修双进度条、美化后的 8 项生涯卡�
   assert.ok(exists('core/src/gameConfig/restaurant/RestaurantFurniture.json'), '缺少官方家具占格配置表')
   assert.match(view, /SKIN_TYPE_ORDER/, '换肤页应按设施部位（桌椅/灶台/地板/墙纸等）细分类目')
 })
+
+test('餐厅偷师横幅支持待缴学费展示与结清结算入口', () => {
+  const view = read('web/src/views/Restaurant.vue')
+  assert.match(view, /function dispatchTuition/)
+  assert.match(view, /待缴学费/)
+  assert.match(view, /payStudyTuition/)
+  assert.match(view, /缴学费结算/)
+})
