@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 // eslint-disable-next-line test/no-import-node-test -- This project uses the Node.js test runner.
 import test from 'node:test'
 import {
+  formatRuntimeEventLabel,
   matchesRuntimeLog,
   matchesRuntimeSubmodule,
   mergeSceneLogs,
@@ -81,9 +82,18 @@ test('场景日志倒扫：按 tag 推出的模块也算本场景，可按原始
 
 test('场景面板不显示页面读取餐厅的成功计时，失败的照常显示', () => {
   const raw = [
-    { ts: 1, msg: '读取餐厅 success', accountId: '1', meta: { module: 'restaurant', event: 'restaurant_read', result: 'success' } },
-    { ts: 2, msg: '读取餐厅 queue_timeout', accountId: '1', meta: { module: 'restaurant', event: 'restaurant_read', result: 'queue_timeout' } },
+    { ts: 1, msg: '读取餐厅成功', accountId: '1', meta: { module: 'restaurant', event: 'restaurant_read', result: 'success' } },
+    { ts: 2, msg: '读取餐厅排队超时', accountId: '1', meta: { module: 'restaurant', event: 'restaurant_read', result: 'queue_timeout' } },
     { ts: 3, msg: '巡检', accountId: '1', meta: { module: 'restaurant', event: 'restaurant_auto' } },
   ]
-  assert.deepEqual(recentSceneLogs(raw, 'restaurant', 10).map(item => item.msg), ['读取餐厅 queue_timeout', '巡检'])
+  assert.deepEqual(recentSceneLogs(raw, 'restaurant', 10).map(item => item.msg), ['读取餐厅排队超时', '巡检'])
+})
+
+test('餐厅与系统英文事件标识统一转为中文展示名，不再裸露英文 key', () => {
+  assert.equal(formatRuntimeEventLabel('restaurant_read'), '读取餐厅')
+  assert.equal(formatRuntimeEventLabel('restaurant_auto_study'), '餐厅自动偷师')
+  assert.equal(formatRuntimeEventLabel('restaurant_auto_recall_study'), '餐厅召回偷师')
+  assert.equal(formatRuntimeEventLabel('antidata_roundtrip'), '安全数据上报')
+  assert.equal(formatRuntimeEventLabel('close_friend_auto'), '密友互动')
+  assert.equal(runtimeLogModule(log({ tag: '餐厅' })), 'restaurant')
 })

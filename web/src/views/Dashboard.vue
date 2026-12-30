@@ -26,7 +26,7 @@ import {
   tickCountdownSlot,
 } from '@/utils/dashboard-countdown'
 import { formatCouponAmount, formatGoldAmount, formatGoldBeanAmount } from '@/utils/number-format'
-import { compactRuntimeLogs, LOG_SUBMODULES, matchesRuntimeLog, matchesRuntimeSubmodule, normalizeRuntimeLog } from '@/utils/runtime-log'
+import { compactRuntimeLogs, formatRuntimeEventLabel, LOG_SUBMODULES, matchesRuntimeLog, matchesRuntimeSubmodule, normalizeRuntimeLog } from '@/utils/runtime-log'
 
 const statusStore = useStatusStore()
 const accountStore = useAccountStore()
@@ -102,6 +102,7 @@ const modules = [
   { label: '全部模块', value: '' },
   { label: '农场', value: 'farm' },
   { label: '牧场', value: 'ranch' },
+  { label: '餐厅', value: 'restaurant' },
   { label: '好友', value: 'friend' },
   { label: '仓库', value: 'warehouse' },
   { label: '商城', value: 'shop' },
@@ -176,6 +177,19 @@ const events = [
   { label: '牧场任务', value: 'ranch_task_claim' },
   { label: '牧场分享礼包', value: 'ranch_daily_share' },
   { label: '牧场每日福利', value: 'ranch_daily_benefit' },
+  // 餐厅事件统一用 restaurant_ 前缀
+  { label: '餐厅巡查', value: 'restaurant_auto' },
+  { label: '读取餐厅', value: 'restaurant_read' },
+  { label: '餐厅自动偷师', value: 'restaurant_auto_study' },
+  { label: '餐厅召回偷师', value: 'restaurant_auto_recall_study' },
+  { label: '餐厅好友巡查', value: 'restaurant_auto_patrol' },
+  { label: '餐厅选菜补货', value: 'restaurant_auto_restock' },
+  { label: '餐厅研发菜谱', value: 'restaurant_auto_research' },
+  { label: '餐厅雇佣员工', value: 'restaurant_auto_hire' },
+  { label: '餐厅领取工资', value: 'restaurant_auto_claim_reward' },
+  { label: '餐厅好友送花', value: 'restaurant_auto_gift_decor' },
+  { label: '餐厅打扫垃圾', value: 'restaurant_auto_clean_trash' },
+  { label: '餐厅清理社交', value: 'restaurant_auto_clean_social' },
 ]
 
 const eventLabelMap: Record<string, string> = Object.fromEntries(
@@ -335,7 +349,7 @@ const filteredOperations = computed(() => {
 })
 
 function getEventLabel(event: string) {
-  return eventLabelMap[event] || event
+  return formatRuntimeEventLabel(event, eventLabelMap)
 }
 
 function formatBucketTime(item: any) {
@@ -492,6 +506,8 @@ function getLogTagClass(tag: string) {
     return 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
   if (tag === '活动')
     return 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300'
+  if (tag === '餐厅')
+    return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
   if (tag === '宠物')
     return 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300'
   if (tag === '警告')
