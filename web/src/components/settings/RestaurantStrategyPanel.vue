@@ -130,7 +130,7 @@ const GROUPS: SwitchGroup[] = [
     items: [
       ['restaurant_auto_study', '自动偷师'],
       ['restaurant_auto_recall_study', '偷师学完自动召回（仅限已完成、未结算）'],
-      ['restaurant_auto_study_fast', '极速偷师（优先主菜，没有时选其他菜系最高等级；学完约 5 秒续偷）'],
+      ['restaurant_auto_study_fast', '极速偷师（优先主菜，主菜学完再看其他菜系最高等级；同等级优先普通好友；学完约 5 秒续偷）'],
     ],
   },
   {

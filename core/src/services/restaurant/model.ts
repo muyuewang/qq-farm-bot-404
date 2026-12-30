@@ -771,6 +771,7 @@ function mapTask(entry: any, sourceGroup?: string): any {
     const target = num(entry?.total_progress ?? entry?.target);
     const isClaimed = !!entry?.is_claimed;
     const isUnlocked = !!entry?.is_unlocked;
+    const params = Array.isArray(entry?.params) ? entry.params.map((value: any) => str(value)).filter(Boolean) : [];
     const idText = String(taskId);
     const groupName = sourceGroup === 'daily' || sourceGroup === '每日任务'
         ? '每日任务'
@@ -783,6 +784,7 @@ function mapTask(entry: any, sourceGroup?: string): any {
         progress,
         target,
         totalProgress: target,
+        params,
         isClaimed,
         isUnlocked,
         claimState: isClaimed ? 1 : 0,

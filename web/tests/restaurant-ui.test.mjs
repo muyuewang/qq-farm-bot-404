@@ -260,10 +260,10 @@ test('餐厅后端协议、场景登录、只读接口白名单和路由接线�
   const switchGroups = read('web/src/utils/restaurant-automation.ts')
   assert.match(switchGroups, /restaurant_auto_study/)
   assert.match(switchGroups, /restaurant_auto_study_fast/)
-  assert.match(switchGroups, /优先主菜，没有时选其他菜系最高等级/)
+  assert.match(switchGroups, /优先主菜，主菜学完再看其他菜系最高等级；同等级优先普通好友/)
   assert.match(switchGroups, /restaurant_auto_gift_decor/)
   assert.match(strategyPanel, /restaurant_auto_study_fast/)
-  assert.match(strategyPanel, /优先主菜，没有时选其他菜系最高等级/)
+  assert.match(strategyPanel, /优先主菜，主菜学完再看其他菜系最高等级；同等级优先普通好友/)
   assert.match(strategyPanel, /restaurant_auto_gift_decor/)
   assert.match(read('web/src/components/restaurant/RestaurantVisitPolicy.vue'), /restaurant_decor_gift_gids/)
   assert.match(read('web/src/utils/bulk-account-settings.mjs'), /restaurant_auto_study_fast/)
@@ -392,4 +392,10 @@ test('餐厅偷师横幅支持待缴学费展示与结清结算入口', () => {
   assert.match(view, /待缴学费/)
   assert.match(view, /payStudyTuition/)
   assert.match(view, /缴学费结算/)
+})
+
+test('餐厅手动查看和派遣偷师会透传机器人 hostType', () => {
+  const view = read('web/src/views/Restaurant.vue')
+  assert.match(view, /function visitFriend[\s\S]*?friend\.hostType[\s\S]*?act\('visitFriend'/)
+  assert.match(view, /function dispatchStudy[\s\S]*?hostType:\s*Number\(visit\.value\?\.hostType \|\| 0\)/)
 })

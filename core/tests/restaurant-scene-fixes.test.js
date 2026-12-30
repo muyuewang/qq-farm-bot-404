@@ -31,12 +31,21 @@ test('core/src/services/restaurant/state.ts 快照里的餐厅任务按餐厅场
         if (method === 'get') return { restaurant: { profile: { name: '泉畔食坊' } } };
         if (method === 'tasks') {
             taskInputs.push(input);
-            return { task_info: { growth_tasks: [{ id: 500001, progress: 1, total_progress: 3 }] } };
+            return { task_info: { growth_tasks: [{
+                id: 500001,
+                progress: 1,
+                total_progress: 3,
+                desc: '在好友 29309 的餐厅偷师「糖醋里脊」',
+                params: ['29309', '1902017'],
+            }] } };
         }
         return {};
     });
-    await loadState().readSnapshot('overview');
-    assert.deepEqual(taskInputs, [{ global_scene_id: 3 }]);
+    const snapshot = await loadState().readSnapshot('overview');
+    const recipeSnapshot = await loadState().readSnapshot('recipes');
+    assert.deepEqual(taskInputs, [{ global_scene_id: 3 }, { global_scene_id: 3 }], '定向偷师召回后读取 recipes 快照时也要保留任务目标');
+    assert.deepEqual(snapshot.tasks[0].params, ['29309', '1902017'], '定向任务参数必须保留，供自动偷师识别机器人和菜谱');
+    assert.deepEqual(recipeSnapshot.tasks[0].params, ['29309', '1902017']);
 });
 
 function mockRestaurantNetwork(t, gid = '1', level = 0) {
@@ -363,6 +372,198 @@ function studyRpc(extra) {
     };
 }
 
+test('core/src/services/restaurant/study-targets.ts 保留任务 params 中的机器人和菜谱，并支持描述回退', () => {
+    const { activeStudyTaskTargets } = require('../dist/services/restaurant/study-targets');
+    assert.deepEqual(activeStudyTaskTargets([{
+        desc: '在好友 29309 的餐厅偷师「糖醋里脊」',
+        params: ['1902017', '29309'],
+        progress: 0,
+        totalProgress: 1,
+        isUnlocked: true,
+    }]), [{ gid: '29309', recipeId: 1902017 }]);
+    assert.deepEqual(activeStudyTaskTargets([{
+        desc: '在好友 29309 的餐厅偷师「糖醋里脊」',
+        params: [],
+        progress: 0,
+        totalProgress: 1,
+        isUnlocked: true,
+    }]), [{ gid: '29309', recipeId: 1902017 }]);
+});
+
+test('core/src/services/restaurant/auto-social.ts 定向任务会进入机器人餐厅、携带 host_type=1 并只偷指定菜谱', async (t) => {
+    const calls = [];
+    const run = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 40 },
+        friends: [{ gid: '1001', name: '普通好友' }, { gid: '29309', name: '机器人好友' }],
+        recipes: [],
+        studyDispatches: [],
+        tasks: [{
+            taskId: 600001,
+            desc: '在好友 29309 的餐厅偷师「糖醋里脊」',
+            params: ['29309', '1902017'],
+            progress: 0,
+            totalProgress: 1,
+            isClaimed: false,
+            isUnlocked: true,
+        }],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, async (method, input) => {
+        calls.push([method, input]);
+        if (method === 'enterFriend' || method === 'leaveFriend') return method === 'enterFriend' ? { global_scene_id: 3 } : {};
+        if (method === 'studyCandidates') {
+            if (input.host_gid === '1001') {
+                return {
+                    candidates: [{
+                        dish_id: 1900417,
+                        total_proficiency: 0,
+                        proficiency_cap: 5,
+                        preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 1800 } },
+                    }],
+                };
+            }
+            return {
+                candidates: [
+                    {
+                        dish_id: 1902018,
+                        total_proficiency: 0,
+                        proficiency_cap: 5,
+                        preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 1800 } },
+                    },
+                    {
+                        dish_id: 1902017,
+                        total_proficiency: 0,
+                        proficiency_cap: 5,
+                        preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 1800 } },
+                    },
+                ],
+            };
+        }
+        if (method === 'dispatchStudy') {
+            return {
+                dispatch_id: '2930901',
+                preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 1800 } },
+            };
+        }
+        return {};
+    });
+
+    const result = await run.automation.runRestaurantAutomation({
+        ...ONLY_STUDY,
+        restaurant_auto_study_fast: true,
+        restaurant_friend_gids: ['1001'],
+        restaurant_study_limit: 5000,
+    });
+
+    assert.equal(result.completed, 1);
+    const dispatches = calls.filter(([method]) => method === 'dispatchStudy');
+    assert.deepEqual(dispatches, [
+        ['dispatchStudy', { host_gid: '29309', dish_id: 1902017, host_type: 1 }],
+    ], '机器人提供主菜时应压过普通好友更高等级的配菜，并只偷任务指定菜谱');
+    assert.ok(calls.filter(([, input]) => input?.host_gid === '29309')
+        .every(([method, input]) => method === 'dispatchStudy' || input.host_type === 1));
+    assert.equal(calls.some(([method, input]) => method === 'dispatchStudy' && input.host_gid === '1001'), false);
+    assert.deepEqual(run.errors, []);
+});
+
+test('core/src/services/restaurant/auto-social.ts 机器人与普通好友同等级时优先普通好友', async (t) => {
+    const dispatches = [];
+    const run = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 40 },
+        friends: [{ gid: '1001', name: '普通好友' }, { gid: '29309', name: '机器人好友' }],
+        recipes: [],
+        studyDispatches: [],
+        tasks: [{
+            taskId: 600003,
+            desc: '在好友 29309 的餐厅偷师「糖醋里脊」',
+            params: ['29309', '1902017'],
+            progress: 0,
+            totalProgress: 1,
+            isClaimed: false,
+            isUnlocked: true,
+        }],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, studyRpc((method, input) => {
+        if (method === 'studyCandidates') {
+            return {
+                candidates: [{
+                    dish_id: 1902017,
+                    total_proficiency: 0,
+                    proficiency_cap: 5,
+                    preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 1800 } },
+                }],
+            };
+        }
+        if (method === 'dispatchStudy') {
+            dispatches.push(input);
+            return {
+                dispatch_id: '1001901',
+                preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 1800 } },
+            };
+        }
+        return {};
+    }));
+
+    await run.automation.runRestaurantAutomation({
+        ...ONLY_STUDY,
+        restaurant_friend_gids: ['1001'],
+        restaurant_study_limit: 5000,
+    });
+
+    assert.deepEqual(dispatches, [{ host_gid: '1001', dish_id: 1902017 }], '同等级必须先选普通好友，不带机器人 host_type');
+    assert.deepEqual(run.errors, []);
+});
+
+test('core/src/services/restaurant/auto-social.ts 定向任务缺少菜谱 ID 参数时按任务描述识别菜名和机器人 GID', async (t) => {
+    const dispatched = [];
+    const run = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 40 },
+        friends: [{ gid: '29309', name: '机器人好友' }],
+        recipes: [],
+        studyDispatches: [],
+        tasks: [{
+            taskId: 600002,
+            desc: '在好友 29309 的餐厅偷师「糖醋里脊」',
+            params: ['29309'],
+            progress: 0,
+            totalProgress: 1,
+            isClaimed: false,
+            isUnlocked: true,
+        }],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, studyRpc((method, input) => {
+        if (method === 'studyCandidates') {
+            return {
+                candidates: [{
+                    dish_id: 1902017,
+                    total_proficiency: 0,
+                    proficiency_cap: 5,
+                    preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 1800 } },
+                }],
+            };
+        }
+        if (method === 'dispatchStudy') {
+            dispatched.push(input);
+            return {
+                dispatch_id: '2930902',
+                preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 1800 } },
+            };
+        }
+        return {};
+    }));
+
+    await run.automation.runRestaurantAutomation({
+        ...ONLY_STUDY,
+        restaurant_friend_gids: [],
+        restaurant_study_limit: 5000,
+    });
+
+    assert.deepEqual(dispatched, [{ host_gid: '29309', dish_id: 1902017, host_type: 1 }]);
+    assert.deepEqual(run.errors, []);
+});
+
 test('core/src/services/restaurant-automation.ts 已有偷师进行中时不再去好友家偷师（服务端同一时间只允许一处）', async (t) => {
     for (const status of [1, 2]) {
         const busy = mockRestaurantAutomation(t, { exists: true, friends: STUDY_FRIENDS, studyDispatches: [{ dispatchId: 9, status }] });
@@ -644,6 +845,70 @@ test('core/src/services/restaurant/actions.ts 手动派遣偷师先进入好友�
     ]);
 });
 
+test('core/src/services/restaurant/actions.ts 手动查看任务机器人餐厅会自动识别 host_type=1 并在查询和离场时透传', async (t) => {
+    const seq = [];
+    const { operate } = mockRestaurantActions(t, async (method, input) => {
+        seq.push([method, input]);
+        if (method === 'tasks') {
+            return {
+                task_info: {
+                    daily_tasks: [{
+                        id: 600009,
+                        desc: '在好友 29309 的餐厅偷师「糖醋里脊」',
+                        params: ['29309', '1902017'],
+                        progress: 0,
+                        total_progress: 1,
+                        is_unlocked: true,
+                    }],
+                },
+            };
+        }
+        if (method === 'enterFriend') return { global_scene_id: 3 };
+        if (method === 'visitorView') return { restaurant: { brief: { name: '机器人餐厅', level: 35 } } };
+        if (method === 'studyCandidates') return { candidates: [] };
+        if (method === 'leaveFriend') return {};
+        return {};
+    });
+
+    const result = await operate('visitFriend', { gid: '29309' });
+
+    assert.deepEqual(seq, [
+        ['tasks', { global_scene_id: 3 }],
+        ['enterFriend', { host_gid: '29309', global_scene_id: 3, host_type: 1, reason: 2 }],
+        ['visitorView', { host_gid: '29309', host_type: 1 }],
+        ['studyCandidates', { host_gid: '29309', host_type: 1 }],
+        ['leaveFriend', { host_gid: '29309', global_scene_id: 3, host_type: 1 }],
+    ]);
+    assert.equal(result.visit.hostType, 1);
+});
+
+test('core/src/services/restaurant/actions.ts 手动向机器人餐厅派遣偷师时进场、派遣和离场都携带 host_type=1', async (t) => {
+    const seq = [];
+    const { operate } = mockRestaurantActions(t, async (method, input) => {
+        seq.push([method, input]);
+        if (method === 'dispatchStudy') {
+            return {
+                dispatch_id: '2930903',
+                preview: { plan_study_sec: 1800, max_tuition: { id: 1034, count: 1800 } },
+            };
+        }
+        return {};
+    });
+
+    const result = await operate('dispatchStudy', {
+        gid: '29309',
+        recipeId: 1902017,
+        hostType: 1,
+    });
+
+    assert.deepEqual(seq, [
+        ['enterFriend', { host_gid: '29309', global_scene_id: 3, host_type: 1, reason: 2 }],
+        ['dispatchStudy', { host_gid: '29309', dish_id: 1902017, host_type: 1 }],
+        ['leaveFriend', { host_gid: '29309', global_scene_id: 3, host_type: 1 }],
+    ]);
+    assert.equal(result.completed, 1);
+});
+
 test('core/src/services/restaurant/auto-social.ts 自身 recipes 全已掌握时仍可偷师其他菜系未收录菜谱', async (t) => {
     const dispatched = [];
     const run = mockRestaurantAutomation(t, {
@@ -679,7 +944,7 @@ test('core/src/services/restaurant/auto-social.ts 自身 recipes 全已掌握时
     assert.deepEqual(dispatched, [{ host_gid: '1001', dish_id: 1903014 }]);
 });
 
-test('core/src/services/restaurant/auto-social.ts 极速偷师优先主菜且无主菜时回退最高等级菜品', async (t) => {
+test('core/src/services/restaurant/auto-social.ts 极速偷师优先主菜，普通模式按最高等级菜品', async (t) => {
     const { DEFAULT_ACCOUNT_CONFIG } = require('../dist/config/account-config-rules');
     assert.equal(DEFAULT_ACCOUNT_CONFIG.automation.restaurant_auto_study_fast, false, '极速偷师默认关闭');
 
@@ -696,7 +961,7 @@ test('core/src/services/restaurant/auto-social.ts 极速偷师优先主菜且无
             if (method === 'studyCandidates') {
                 return {
                     candidates: [
-                        // 配餐等级更高；极速模式优先主菜，普通模式保持按等级优先选配餐。
+                        // 配餐等级更高；极速模式仍先选主菜，普通模式按等级选配餐。
                         { dish_id: 1900405, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 600 } } },
                         { dish_id: 1901003, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1800, expected_proficiency: 5, max_tuition: { id: 1034, count: 600 } } },
                     ],
@@ -750,7 +1015,7 @@ test('core/src/services/restaurant/auto-social.ts 极速偷师优先主菜且无
         restaurant_friend_gids: ['1001', '1002'],
         restaurant_study_limit: 5000,
     });
-    assert.deepEqual(fallbackVisited, ['1001', '1002'], '没有主菜时要继续跨好友寻找最高等级的其他菜品');
+    assert.deepEqual(fallbackVisited, ['1001', '1002'], '跨好友比较时必须继续寻找更高等级的菜品');
     assert.deepEqual(fallbackDispatched, [{ host_gid: '1002', dish_id: 1900410 }]);
 });
 
