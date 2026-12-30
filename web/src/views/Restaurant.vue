@@ -982,7 +982,11 @@ function recallStudy(d: any) {
 function visitFriend(friend: any) {
   if (!friend?.gid)
     return
-  void act('visitFriend', { gid: friend.gid })
+  const hostType = Number(friend.hostType)
+  void act('visitFriend', {
+    gid: friend.gid,
+    ...(Number.isSafeInteger(hostType) ? { hostType } : {}),
+  })
 }
 function cleanFriend(friend: any) {
   if (!friend?.gid)
@@ -993,7 +997,11 @@ function dispatchStudy(candidate: any) {
   const gid = visit.value?.gid
   if (!gid)
     return
-  void act('dispatchStudy', { gid, recipeId: candidate.recipeId })
+  void act('dispatchStudy', {
+    gid,
+    recipeId: candidate.recipeId,
+    hostType: Number(visit.value?.hostType || 0),
+  })
 }
 function chooseFurniture(item: any) {
   selectedFurniture.value = item

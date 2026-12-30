@@ -4,6 +4,7 @@ const { rpc, inScene, error } = require('./transport');
 const { currentRound, stopOnGatewayYield } = require('./round');
 const { readSnapshot } = require('./state');
 const model = require('./model');
+const { activeStudyTaskTargets } = require('./study-targets');
 const { log, logWarn } = require('../../utils/utils');
 
 /**
@@ -66,6 +67,22 @@ function gidValue(value: any): string {
     const gid = String(value ?? '').trim();
     if (!gid || !/^\d{1,20}$/.test(gid)) throw error('RESTAURANT_INVALID_INPUT', '好友 GID 无效');
     return gid;
+}
+
+function hostTypeValue(value: any): number {
+    const n = Number(value ?? 0);
+    return Number.isSafeInteger(n) && n >= 0 && n <= 10 ? n : 0;
+}
+
+/** 手动查看任务机器人时，即使调用方未显式传 host_type，也从当前餐厅任务识别。 */
+async function resolveVisitHostType(payload: any, gid: string): Promise<number> {
+    if (Object.hasOwn(payload, 'hostType') || Object.hasOwn(payload, 'host_type'))
+        return hostTypeValue(payload.hostType ?? payload.host_type);
+    try {
+        const reply = await rpc('tasks', { global_scene_id: 3 });
+        if (activeStudyTaskTargets(model.mapTasks(reply)).some((target: any) => target.gid === gid)) return 1;
+    } catch { /* 任务读取失败不阻断普通好友查看 */ }
+    return 0;
 }
 
 function mergeRewards(list: any[]): any[] {
@@ -674,24 +691,37 @@ async function operate(action: string, input: any = {}): Promise<any> {
         }
         case 'visitFriend': {
             const gid = gidValue(payload.gid);
-            await rpc('enterFriend', { host_gid: gid, global_scene_id: 3, reason: 2 }, true);
+            const hostType = await resolveVisitHostType(payload, gid);
+            const host = {
+                host_gid: gid,
+                global_scene_id: 3,
+                ...(hostType > 0 ? { host_type: hostType } : {}),
+            };
+            await rpc('enterFriend', { ...host, reason: 2 }, true);
             let viewReply: any = null;
             let candidateReply: any = null;
             let leaveError = '';
             try {
-                viewReply = await rpc('visitorView', { host_gid: gid });
+                viewReply = await rpc('visitorView', {
+                    host_gid: gid,
+                    ...(hostType > 0 ? { host_type: hostType } : {}),
+                });
                 try {
-                    candidateReply = await rpc('studyCandidates', { host_gid: gid });
+                    candidateReply = await rpc('studyCandidates', {
+                        host_gid: gid,
+                        ...(hostType > 0 ? { host_type: hostType } : {}),
+                    });
                 } catch { /* 好友可能未开放偷师或没有可偷菜谱 */ }
             } finally {
                 try {
-                    await rpc('leaveFriend', { host_gid: gid, global_scene_id: 3 }, true);
+                    await rpc('leaveFriend', host, true);
                 } catch (cause: any) {
                     leaveError = String(cause?.message || cause || '离开好友餐厅失败');
                 }
             }
             visit = {
                 gid,
+                hostType,
                 ...model.mapVisitor(viewReply?.restaurant),
                 studyCandidates: model.mapStudyCandidates(candidateReply),
             };

@@ -7,9 +7,11 @@ const { currentRound, stopOnGatewayYield } = require('./round');
 const { inScene, rpc } = require('./transport');
 const model = require('./model');
 const catalog = require('./catalog');
+const { activeStudyTaskTargets } = require('./study-targets');
 
 const FOOD_COIN = 1034;
 const RESTAURANT_TRASH = 390001;
+const HOST_TYPE_BOT = 1;
 const STUDY_FAST_SCAN_LIMIT = 8;
 /** 扫描多好友比等级时至少为最终派遣保留的剩余单轮时长（毫秒）。 */
 const STUDY_DISPATCH_RESERVE_MS = 4500;
@@ -176,7 +178,7 @@ function buildCuisineStudyProgress(
 
 interface PlannedStudyHost {
     gid: string;
-    tier: 'learnable' | 'unscanned' | 'busy_learnable' | 'busy_unknown' | 'last_host' | 'stale_recheck';
+    tier: 'task_target' | 'learnable' | 'unscanned' | 'busy_learnable' | 'busy_unknown' | 'last_host' | 'stale_recheck';
     friendLevel: number;
     hostRestaurantLevel: number;
     maxDishLevel: number;
@@ -185,6 +187,8 @@ interface PlannedStudyHost {
     isHigherLevel: boolean;
     isLowerOrEqualKnownLevel: boolean;
     order: number;
+    hostType?: number;
+    taskRecipeId?: number;
 }
 
 function planStudyHosts(
@@ -413,9 +417,14 @@ function exitFailed() {
 async function visit<T>(
     gid: string,
     run: () => Promise<T>,
-    hooks?: { onEnterSent?: () => void; onRefused?: (code: number) => void },
+    hooks?: { onEnterSent?: () => void; onRefused?: (code: number) => void; hostType?: number },
 ): Promise<T | undefined> {
-    const host = { host_gid: gid, global_scene_id: 3 };
+    const hostType = Number(hooks?.hostType || 0);
+    const host = {
+        host_gid: gid,
+        global_scene_id: 3,
+        ...(Number.isSafeInteger(hostType) && hostType > 0 ? { host_type: hostType } : {}),
+    };
     const parent = getAmbientSendContext();
     const socket = getWs();
     let leave = false;
@@ -575,14 +584,24 @@ function tuition(item: any): number | undefined {
     return Number.isSafeInteger(fee) ? fee : undefined;
 }
 
-function compareStudyCandidate(a: any, b: any, preferMain = false): number {
+function compareStudyCandidate(a: any, b: any, preferMain = false, aHostType = 0, bHostType = 0): number {
     const mainRank = preferMain
         ? Number(b.dish?.type === 'main') - Number(a.dish?.type === 'main')
         : 0;
     return mainRank
         || (b.level - a.level)
+        || (aHostType - bHostType)
         || (b.totalProficiency - a.totalProficiency)
         || ((a.fee ?? 0) - (b.fee ?? 0));
+}
+
+function comparePlannedStudyHost(a: PlannedStudyHost, b: PlannedStudyHost, preferMain = false): number {
+    return (preferMain ? Number(b.hasMain) - Number(a.hasMain) : 0)
+        || (b.bestLevel - a.bestLevel)
+        || ((a.hostType || 0) - (b.hostType || 0))
+        || (b.hostRestaurantLevel - a.hostRestaurantLevel)
+        || (b.friendLevel - a.friendLevel)
+        || (a.order - b.order);
 }
 
 export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?: () => void) {
@@ -611,9 +630,36 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
     const myLevel = Number(snapshot.info?.level || 0);
     const now = Date.now();
     const studyHosts: Record<string, StudyHostMark> = guard?.getStudyHosts?.() || {};
+    const blockedTargets = new Set<string>((auto.restaurant_friend_blacklist || []).map(validId));
+    blockedTargets.add(validId(getUserState()?.gid));
+    // 餐厅任务指定的是机器人餐厅；即使它出现在普通好友列表里，也必须使用 host_type=1。
+    const taskTargets = activeStudyTaskTargets(snapshot.tasks || [])
+        .filter(target => !blockedTargets.has(target.gid))
+        .map(target => ({ ...target, hostType: HOST_TYPE_BOT }));
+    const taskQueue: PlannedStudyHost[] = taskTargets.map((target, order) => {
+        const dish: any = catalog.dishes?.[String(target.recipeId)] || {};
+        return {
+            gid: target.gid,
+            tier: 'task_target',
+            friendLevel: 0,
+            hostRestaurantLevel: 0,
+            maxDishLevel: 0,
+            hasMain: dish.type === 'main',
+            bestLevel: Number(dish.level || 0),
+            isHigherLevel: false,
+            isLowerOrEqualKnownLevel: false,
+            order,
+            hostType: target.hostType,
+            taskRecipeId: target.recipeId,
+        };
+    });
     const plan = planStudyHosts(snapshot, auto, lastHost, myLevel, preferMain, studyHosts, isStudyable, now);
-    if (!plan.totalWhitelist) return skipped('暂无白名单内可访问的好友');
-    const queue = [...plan.primary, ...plan.fallback];
+    if (!taskQueue.length && !plan.totalWhitelist) return skipped('暂无白名单内可访问的好友');
+    const hasTaskTargets = taskQueue.length > 0;
+    const primaryQueue = hasTaskTargets
+        ? [...taskQueue, ...plan.primary].sort((a, b) => comparePlannedStudyHost(a, b, preferMain))
+        : plan.primary;
+    const queue = [...primaryQueue, ...plan.fallback];
     if (!queue.length) {
         const parts: string[] = [];
         if (plan.skippedCuisineDone) parts.push(`菜系当前等级已学完 ${plan.skippedCuisineDone} 位`);
@@ -734,20 +780,20 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
         let scanned = 0;
         let attemptedAny = false;
         let dispatchedNow: any = null;
-        const viable: Array<{ gid: string; chosen: any }> = [];
+        const viable: Array<{ gid: string; chosen: any; hostType: number }> = [];
 
-        const recordViable = (gid: string, chosen: any) => {
+        const recordViable = (gid: string, chosen: any, hostType: number) => {
             const idx = viable.findIndex(v => v.gid === gid);
-            if (idx >= 0) viable[idx] = { gid, chosen };
-            else viable.push({ gid, chosen });
-            viable.sort((a, b) => compareStudyCandidate(a.chosen, b.chosen, preferMain));
+            if (idx >= 0) viable[idx] = { gid, chosen, hostType };
+            else viable.push({ gid, chosen, hostType });
+            viable.sort((a, b) => compareStudyCandidate(a.chosen, b.chosen, preferMain, a.hostType, b.hostType));
         };
         const dropViable = (gid: string) => {
             const idx = viable.findIndex(v => v.gid === gid);
             if (idx >= 0) viable.splice(idx, 1);
         };
 
-        const dispatchInCurrentScene = async (gid: string, chosen: any) => {
+        const dispatchInCurrentScene = async (gid: string, chosen: any, hostType = 0) => {
             const label = `偷师「${chosen.dish.name}」（好友 ${gid}）`;
             let durationSec = Number(chosen.durationSec) || 0;
             let result: any = null;
@@ -755,7 +801,11 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                 result = await guard.perform({
                     key: `study:${gid}:${chosen.recipeId}`, label, amount: chosen.fee, currency: FOOD_COIN,
                 }, async () => {
-                    const receipt = await rpc('dispatchStudy', { host_gid: gid, dish_id: chosen.recipeId }, true);
+                    const receipt = await rpc('dispatchStudy', {
+                        host_gid: gid,
+                        dish_id: chosen.recipeId,
+                        ...(Number.isSafeInteger(hostType) && hostType > 0 ? { host_type: hostType } : {}),
+                    }, true);
                     const item = receipt?.preview?.max_tuition;
                     if (!validId(receipt?.dispatch_id) || !positive(Number(item?.id)) || !Object.hasOwn(item, 'count') ||
                         !/^\d+$/.test(String(item.count)) || !Number.isSafeInteger(Number(item.count))) {
@@ -803,15 +853,17 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
             };
         };
 
-        const primaryEnd = plan.primary.length;
+        const primaryEnd = primaryQueue.length;
+        const compareAcrossHosts = fastStudy || hasTaskTargets;
         for (let i = 0; i < queue.length; i++) {
             const entry = queue[i];
             const gid = entry.gid;
+            const hostType = Number(entry.hostType || 0);
             if (quiet(auto) || stopAll) break;
             // 主队列已找到可偷师候选时，不再打扰 lastHost 或刷新已学完的好友。
             if (i >= primaryEnd && viable.length > 0) break;
             // 极速模式下已拿到候选后：达到对比窗口上限，或遇到已知等级不高于咱们的未探明好友时，不盲目乱扫直接落袋。
-            if (fastStudy && viable.length > 0) {
+            if (compareAcrossHosts && viable.length > 0) {
                 if (scanned >= STUDY_FAST_SCAN_LIMIT) break;
                 if (entry.tier !== 'learnable' && entry.isLowerOrEqualKnownLevel) break;
             }
@@ -830,13 +882,16 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
             const nextEntry = queue[i + 1];
             const nextWillStopIfFound = !nextEntry
                 || (i + 1 >= primaryEnd)
-                || (fastStudy && scanned >= STUDY_FAST_SCAN_LIMIT)
-                || (fastStudy && nextEntry.tier !== 'learnable' && nextEntry.isLowerOrEqualKnownLevel);
+                || (compareAcrossHosts && scanned >= STUDY_FAST_SCAN_LIMIT)
+                || (compareAcrossHosts && nextEntry.tier !== 'learnable' && nextEntry.isLowerOrEqualKnownLevel);
 
             await visit(gid, async () => {
                 let candidates: any[] = [];
                 try {
-                    const reply = await rpc('studyCandidates', { host_gid: gid });
+                    const reply = await rpc('studyCandidates', {
+                        host_gid: gid,
+                        ...(Number.isSafeInteger(hostType) && hostType > 0 ? { host_type: hostType } : {}),
+                    });
                     candidates = reply?.candidates || [];
                 } catch (cause: any) {
                     const msg = String(cause?.message || cause || '');
@@ -870,21 +925,25 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                 const eligible = mapped.filter((c: any) => isStudyable(c.recipeId) && positive(c.level) && c.level <= myLevel &&
                     positive(c.proficiencyCap) && c.totalProficiency >= 0 && c.totalProficiency < c.proficiencyCap &&
                     positive(c.expectedProficiency) && positive(c.durationSec) && c.fee !== undefined);
-                const choices = eligible.filter((c: any) =>
+                const selectable = entry.taskRecipeId
+                    ? eligible.filter((c: any) => c.recipeId === entry.taskRecipeId)
+                    : eligible;
+                const choices = selectable.filter((c: any) =>
                     !guard?.isPending?.(`study:${gid}:${c.recipeId}`)
                     && (c.fee === 0 || c.fee <= maxAllowedFee));
-                if (eligible.length > 0 && choices.length === 0) {
+                if (selectable.length > 0 && choices.length === 0) {
                     overBudget += 1;
                     return;
                 }
                 const chosen = choices.sort((a: any, b: any) => compareStudyCandidate(a, b, preferMain))[0];
                 if (!chosen || quiet(auto)) return;
-                recordViable(gid, chosen);
+                recordViable(gid, chosen, hostType);
                 const isBestNow = viable[0]?.gid === gid;
-                // 极速模式跨好友比较；已经找到满级主菜或即将结束对比窗口时趁在场直接派遣。
+                // 跨好友比较；已经找到满级菜品或即将结束对比窗口时趁在场直接派遣。
                 const priorityCapReached = myLevel > 0 && chosen.level >= myLevel && (!preferMain || chosen.dish?.type === 'main');
-                if (!fastStudy || (isBestNow && (priorityCapReached || nextWillStopIfFound))) {
-                    dispatchedNow = await dispatchInCurrentScene(gid, chosen);
+                // 存在机器人目标时不能在普通好友尚未比较完时凭满级短路，否则同等级会错误地先选机器人。
+                if (!compareAcrossHosts || (isBestNow && (nextWillStopIfFound || (!hasTaskTargets && priorityCapReached)))) {
+                    dispatchedNow = await dispatchInCurrentScene(gid, chosen, hostType);
                     if (!dispatchedNow) dropViable(gid);
                 }
             }, {
@@ -893,6 +952,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                     unreachable += 1;
                     markLocked(gid, code);
                 },
+                hostType,
             });
             if (stopAll) {
                 if (attemptedAny) onAttempt?.();
@@ -908,7 +968,11 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
         if (!stopAll && !quiet(auto) && viable.length > 0) {
             for (const target of [...viable]) {
                 if (stopAll || quiet(auto)) break;
-                const outcome = await visit(target.gid, () => dispatchInCurrentScene(target.gid, target.chosen));
+                const outcome = await visit(
+                    target.gid,
+                    () => dispatchInCurrentScene(target.gid, target.chosen, target.hostType),
+                    { hostType: target.hostType },
+                );
                 if (stopAll) {
                     if (attemptedAny) onAttempt?.();
                     return skipped('已在其他好友餐厅偷师，等本次结束后再派');
