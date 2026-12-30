@@ -340,3 +340,11 @@ test('餐厅页暗色模式为 --rest-* 卡片/文字/边框和 Hero 背景提�
   assert.match(decor, /\.dark \.decor-preview \{/)
   assert.match(decor, /\.dark \.decor-editor__dirty \{/)
 })
+
+test('餐厅好友访问范围组件进入即预读好友缓存，空缓存时回退 /api/friends 避免仅显示数字 GID', () => {
+  const visitPolicy = read('web/src/components/restaurant/RestaurantVisitPolicy.vue')
+  assert.match(visitPolicy, /useFriendStore/)
+  assert.match(visitPolicy, /api\.get\('\/api\/friends\/cache'/)
+  assert.match(visitPolicy, /api\.get\('\/api\/friends'/)
+  assert.match(visitPolicy, /watch\(\(\) => props\.accountId,[\s\S]*immediate: true/)
+})
