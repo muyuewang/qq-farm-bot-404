@@ -358,7 +358,7 @@ const slotGroups = computed(() => {
     { key: 'side', label: '配餐', slots: slots.filter((slot: any) => slot.kind === 2) },
   ].filter(group => group.slots.length)
 })
-const activeDispatches = computed(() => (state.value?.studyDispatches || []).filter((d: any) => d.status === 1))
+const activeDispatches = computed(() => (state.value?.studyDispatches || []).filter((d: any) => [1, 2].includes(Number(d.status))))
 const decorCatalogItems = computed(() => (state.value?.build?.items || []).filter((item: any) => decorTab.value === 'skin' ? !!item.isSkin : !item.isSkin))
 const buildItems = computed(() => decorCatalogItems.value.filter((item: any) => buildCategory.value === '全部' || item.category === buildCategory.value))
 const decorPercent = computed(() => {
@@ -881,7 +881,14 @@ function dispatchRemaining(d: any): number {
   const delta = Math.max(0, Math.floor((nowMs.value - Number(state.value?.fetchedAt || nowMs.value)) / 1000))
   return Math.max(0, Number(d.durationSec || 0) - Number(d.elapsedSec || 0) - delta)
 }
+function dispatchStatusText(d: any): string {
+  if (Number(d.status) === 2)
+    return '已完成，待召回'
+  return `剩余 ${fmtRemaining(dispatchRemaining(d))}`
+}
 function dispatchProgress(d: any): number {
+  if (Number(d.status) === 2)
+    return 100
   const total = Number(d.durationSec || 0)
   if (!total)
     return 0
@@ -1082,7 +1089,7 @@ function markImageFailed(key: string) {
                   <img class="dish-icon dish-icon--sm" :src="d.dish.icon" :alt="d.dish.name" @error="markImageFailed(`study-${d.recipeId}`)">
                   <div class="study-banner__body">
                     <b>在 {{ d.hostName }} 的餐厅偷师「{{ d.dish.name }}」</b>
-                    <div class="rest-muted-text">剩余 {{ fmtRemaining(dispatchRemaining(d)) }} · 已积累熟练度 {{ d.pendingMastery }}/{{ d.targetMastery }}</div>
+                    <div class="rest-muted-text">{{ dispatchStatusText(d) }} · 已积累熟练度 {{ d.pendingMastery }}/{{ d.targetMastery }}</div>
                     <div class="decor-progress__bar"><div :style="{ width: `${dispatchProgress(d)}%` }" /></div>
                   </div>
                   <div class="study-banner__actions">
@@ -1442,7 +1449,7 @@ function markImageFailed(key: string) {
               <img class="dish-icon dish-icon--sm" :src="d.dish.icon" :alt="d.dish.name">
               <div class="study-banner__body">
                 <b>在 {{ d.hostName }} 的餐厅偷师「{{ d.dish.name }}」</b>
-                <div class="rest-muted-text">剩余 {{ fmtRemaining(dispatchRemaining(d)) }} · 已积累熟练度 {{ d.pendingMastery }}/{{ d.targetMastery }}</div>
+                <div class="rest-muted-text">{{ dispatchStatusText(d) }} · 已积累熟练度 {{ d.pendingMastery }}/{{ d.targetMastery }}</div>
                 <div class="decor-progress__bar"><div :style="{ width: `${dispatchProgress(d)}%` }" /></div>
               </div>
               <div class="study-banner__actions">
