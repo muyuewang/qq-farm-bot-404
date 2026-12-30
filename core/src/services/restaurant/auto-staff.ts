@@ -226,7 +226,79 @@ export interface HirePlanChoice {
     specialty: string;
 }
 
-/** 根据当前在岗空位、已激活特长、候选人特长品阶与岗位对口关系，选出最优的单次雇佣方案。 */
+export interface RoleTargets {
+    1: number;
+    2: number;
+    3: number;
+    stoveCount: number;
+}
+
+/** 统计餐厅当前布局中已摆放的灶台数量；未读取到布局时返回 null。 */
+export function countStoves(state: any): number | null {
+    const placements = state?.layout?.placements;
+    if (!Array.isArray(placements) || !placements.length) return null;
+    let count = 0;
+    for (const p of placements) {
+        const typeCode = Number(p?.furnitureTypeCode || 0);
+        const typeName = String(p?.furnitureType || '');
+        const baseId = String(p?.baseId || p?.itemId || p?.furnitureCfgId || '');
+        if (typeCode === 2 || typeName === '灶台' || baseId === '18020001' || baseId.startsWith('18020001')) {
+            count += 1;
+        }
+    }
+    return count > 0 ? count : null;
+}
+
+/**
+ * 按餐厅灶台数计算各岗位目标人数：
+ * - 厨师（1）= 灶台数量（不超过总容量及服务端单岗上限）
+ * - 安保（3）= 1 人（允许雇佣安保且总容量 >= 2 时）
+ * - 服务员（2）= 剩余全部名额（同时预留厨师和安保的空位，避免服务员占满或全员厨师）
+ */
+export function computeRoleTargets(state: any, roles: number[]): RoleTargets | null {
+    const capacity = Number(state?.employ?.capacity || 0);
+    if (!positive(capacity)) return null;
+    const stoveCount = countStoves(state);
+    if (stoveCount === null) return null;
+
+    const allowed = new Set(roles.map(Number).filter(r => [1, 2, 3].includes(r)));
+    const employees = Array.isArray(state?.employees) ? state.employees : [];
+    const curChef = employees.filter((s: any) => Number(s?.role ?? s?.job) === 1).length;
+    const curGuard = employees.filter((s: any) => Number(s?.role ?? s?.job) === 3).length;
+
+    const quotas = Array.isArray(state?.employ?.slots) ? state.employ.slots : [];
+    const quotaMax = (role: number): number => {
+        const row = quotas.find((q: any) => Number(q?.role ?? q?.job) === role);
+        if (!row) return 0;
+        const raw = Object.hasOwn(row, 'field3') ? Number(row.field3) : Number(row.max);
+        return Number.isSafeInteger(raw) && raw > 0 ? raw : 0;
+    };
+
+    const guardMax = quotaMax(3);
+    const guardTarget = allowed.has(3) && capacity >= 2
+        ? (guardMax > 0 ? Math.min(1, guardMax) : 1)
+        : 0;
+    const reservedGuard = Math.max(curGuard, guardTarget);
+
+    const chefMax = quotaMax(1);
+    const chefCapByCapacity = Math.max(0, capacity - reservedGuard);
+    let chefTarget = 0;
+    if (allowed.has(1)) {
+        chefTarget = Math.min(stoveCount, chefCapByCapacity);
+        if (chefMax > 0) chefTarget = Math.min(chefTarget, chefMax);
+    }
+    const reservedChef = Math.max(curChef, chefTarget);
+
+    const waiterMax = quotaMax(2);
+    let waiterTarget = allowed.has(2)
+        ? Math.max(0, capacity - reservedChef - reservedGuard)
+        : 0;
+    if (waiterMax > 0) waiterTarget = Math.min(waiterTarget, waiterMax);
+
+    return { 1: chefTarget, 2: waiterTarget, 3: guardTarget, stoveCount };
+}
+
+/** 根据当前在岗空位、灶台配比、已激活特长、候选人特长品阶与岗位对口关系，选出最优的单次雇佣方案。 */
 export function selectBestHirePlan(
     state: any,
     auto: any,
@@ -238,12 +310,14 @@ export function selectBestHirePlan(
     const perAction = auto?.restaurant_coin_limit ?? 0;
     if (![6, 12, 24].includes(hours) || !roles.length || !state?.employ) return null;
 
+    const targets = computeRoleTargets(state, roles);
     const lockedSeats = ctx.lockedSeats || {};
     const openRoles: Array<{ role: number; count: number; seat: string }> = [];
     for (const role of [...new Set(roles)]) {
         if (![1, 2, 3].includes(role)) continue;
         if (!vacancy(state.employees, state.employ.capacity, state.employ.slots, role)) continue;
         const count = (state.employees || []).filter((s: any) => Number(s.role) === role).length;
+        if (targets && count >= targets[role as 1 | 2 | 3]) continue;
         const seat = `seat:${role}:${count}`;
         if (lockedSeats[seat]) continue;
         openRoles.push({ role, count, seat });
@@ -361,7 +435,7 @@ export async function autoHire(auto: any, guard: any) {
     const { getRestaurantState, operateRestaurant } = require('./index');
     const { gid, data, save } = history();
     const notices: string[] = [];
-    const maxRounds = 6;
+    const maxRounds = 10;
     let lastSkip = '没有符合岗位、时长和费用限制的可雇佣员工';
 
     for (let step = 0; step < maxRounds; step++) {
@@ -373,7 +447,15 @@ export async function autoHire(auto: any, guard: any) {
         const availableCoins = await guard.availableCoins();
         const best = selectBestHirePlan(state, auto, { gid, lockedSeats: data, availableCoins });
         if (!best) {
-            if (!notices.length) lastSkip = '没有符合岗位、时长和费用限制的可雇佣员工';
+            if (!notices.length) {
+                const targets = computeRoleTargets(state, roles);
+                const curChef = (state.employees || []).filter((s: any) => Number(s?.role ?? s?.job) === 1).length;
+                if (targets && curChef > targets[1]) {
+                    lastSkip = `当前厨师 ${curChef} 人已超过灶台数（${targets.stoveCount}），已停止继续雇佣厨师`;
+                } else {
+                    lastSkip = '没有符合岗位、时长和费用限制的可雇佣员工';
+                }
+            }
             break;
         }
         const policy = { gid, wage: best.wage, seconds: hours * 3600, end: 0 };
