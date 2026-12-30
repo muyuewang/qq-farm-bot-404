@@ -144,6 +144,13 @@ function normalizePlacementUpdates(raw: any, requireInstance = false): any[] {
     });
 }
 
+function optionalLayoutId(payload: any): number {
+    const raw = payload?.layoutId ?? payload?.layout_id;
+    if (raw === undefined || raw === null || raw === '') return 0;
+    const n = Number(raw);
+    return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+
 function normalizeLayoutChange(payload: any): { change: any, added: number, updated: number, removed: number } {
     const addedRaw = payload.added ?? payload.placements ?? [];
     const updatedRaw = payload.updated ?? [];
@@ -571,13 +578,51 @@ async function operate(action: string, input: any = {}): Promise<any> {
         }
         case 'previewLayout': {
             const normalized = normalizeLayoutChange(payload);
-            const reply = await rpc('previewLayout', { change: normalized.change }, true);
+            const layoutId = optionalLayoutId(payload);
+            const req: any = { change: normalized.change };
+            if (layoutId > 0) req.layout_id = layoutId;
+            const reply = await rpc('previewLayout', req, true);
             layoutPreview = model.mapLayoutPreview(reply);
             return { status: 'confirmed', layoutPreview, notice: '已计算装修评分与消耗', refreshRequired: false };
         }
         case 'saveLayout': {
             const normalized = normalizeLayoutChange(payload);
-            const reply = await rpc('saveLayout', { change: normalized.change }, true);
+            const layoutId = optionalLayoutId(payload);
+            const req: any = { change: normalized.change };
+            if (layoutId > 0) req.layout_id = layoutId;
+            // 官方 SaveLayout 要求服务端先存在与当前布局版本及本次变更一致的预览记录，
+            // 未预览直接保存或预览过期/版本变更会报「缺少有效预览或版本不匹配，需重新预览后保存」。
+            // 在同一场景会话内先执行一次 PreviewSaveLayout，再提交 SaveLayout。
+            const previewReply = await rpc('previewLayout', req, true);
+            layoutPreview = model.mapLayoutPreview(previewReply);
+            const previewCosts = Array.isArray(layoutPreview?.costs) ? layoutPreview.costs : [];
+            const diamondCost = previewCosts.reduce((sum: number, item: any) => (
+                Number(item?.itemId) === 1004 ? sum + Math.abs(Number(item?.amount || 0)) : sum
+            ), 0);
+            if (diamondCost > 0 && payload.allowDiamond !== true) {
+                throw error('RESTAURANT_DIAMOND_PROTECTED', `本次装修需消耗钻石 ×${diamondCost}，请先预览确认后再保存`);
+            }
+            if (Array.isArray(payload.expectedCosts)) {
+                const expectedMap = new Map<number, number>();
+                for (const item of payload.expectedCosts) {
+                    const id = Number(item?.itemId ?? item?.id ?? 0);
+                    const amount = Math.abs(Number(item?.amount ?? item?.count ?? 0));
+                    if (id > 0) expectedMap.set(id, (expectedMap.get(id) || 0) + amount);
+                }
+                for (const item of previewCosts) {
+                    const id = Number(item?.itemId || 0);
+                    const actual = Math.abs(Number(item?.amount || 0));
+                    const expected = expectedMap.get(id) || 0;
+                    if (id > 0 && actual > expected) {
+                        throw error('RESTAURANT_PRICE_CHANGED', `装修消耗已变化（${item.name} ×${actual}），请重新预览后保存`);
+                    }
+                }
+            }
+            const saveReq: any = { change: normalized.change };
+            if (layoutId > 0) saveReq.layout_id = layoutId;
+            const layoutName = String(payload.name ?? '').trim();
+            if (layoutName) saveReq.name = layoutName;
+            const reply = await rpc('saveLayout', saveReq, true);
             costs = model.mapItemChanges(reply?.costs || []);
             const moved = normalized.updated + normalized.added;
             notice = `装修已保存：${moved} 件家具${normalized.removed ? `，回收 ${normalized.removed} 件` : ''}${costs.length ? `，消耗 ${costText(costs)}` : ''}`;

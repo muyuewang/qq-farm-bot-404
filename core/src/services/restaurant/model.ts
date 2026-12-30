@@ -1,5 +1,10 @@
+import restaurantLevelRows from '../../gameConfig/restaurant/RestaurantLevel.json';
+import restaurantFurnitureRows from '../../gameConfig/restaurant/RestaurantFurniture.json';
+
 export {};
 
+const fs = require('node:fs');
+const path = require('node:path');
 const catalog = require('./catalog');
 
 function num(value: any): number {
@@ -47,16 +52,166 @@ const FURNITURE_TYPE_CODES: Record<string, number> = {
     '学艺台': 7, '地毯': 8, '摆件': 9, '墙饰': 10, '招牌': 11,
 };
 const ITEM_ICONS: Record<string, string> = {
+    '1001': '/restaurant-assets/items/1001.png',
     '1004': '/restaurant-assets/items/1004.png',
     '1034': '/restaurant-assets/items/1034.png',
     '1035': '/restaurant-assets/items/1035.png',
     '1036': '/restaurant-assets/items/1036.png',
+    '1060': '/restaurant-assets/items/1060.svg',
+    '1061': '/restaurant-assets/items/1061.svg',
     '1104': '/restaurant-assets/items/1104.png',
     '6020': '/restaurant-assets/items/6020.png',
+    '6021': '/restaurant-assets/items/6021.png',
+    '6022': '/restaurant-assets/items/6022.png',
+    '6023': '/restaurant-assets/items/6023.png',
     '80041': '/restaurant-assets/items/80041.png',
+    '80042': '/restaurant-assets/items/80042.png',
+    '80043': '/restaurant-assets/items/80043.png',
+    '101408': '/restaurant-assets/items/101408.svg',
+    '101409': '/restaurant-assets/items/101408.svg',
+    '101410': '/restaurant-assets/items/101408.svg',
+    '101665': '/restaurant-assets/items/101665.svg',
+    '101666': '/restaurant-assets/items/101665.svg',
+    '101667': '/restaurant-assets/items/101665.svg',
+    '101670': '/restaurant-assets/items/101665.svg',
+    '101671': '/restaurant-assets/items/101665.svg',
     '390001': '/restaurant-assets/items/390001.png',
+    '390002': '/restaurant-assets/items/390002.png',
+    '390003': '/restaurant-assets/items/390003.png',
     '390004': '/restaurant-assets/items/390004.png',
+    '390005': '/restaurant-assets/items/390005.png',
+    '390006': '/restaurant-assets/items/390006.png',
 };
+
+// 仓库中已落盘的独立皮肤 PNG（与 web/public/restaurant-assets/furniture 同步，启动时再扫描目录自动合并新图）。
+const EXISTING_SKIN_ICONS = new Set<string>([
+    '180100010001', '180100010002', '180100010003', '180100010004', '180100010005',
+    '180100010009', '180100010010', '180100010011', '180100010012', '180100010013', '180100010014', '180100010015',
+    '180100010016', '180100010017', '180100010018',
+    '180200010001', '180200010002', '180200010003', '180200010004', '180200010005',
+    '180200010011', '180200010016', '180200010017', '180200010018', '180200010019', '180200010020', '180200010021',
+    '180200010022', '180200010023', '180200010024',
+    '180300010001', '180300010009', '180300010010', '180300010011', '180300010012', '180300010013', '180300010014',
+    '180300010015', '180300010016', '180300010017', '180300010018',
+    '180400010001', '180400010002', '180400010003', '180400010004', '180400010005', '180400010006',
+    '180400010009', '180400010010', '180400010011',
+    '180500010001', '180500010005', '180500010006', '180500010007', '180500010008', '180500010009', '180500010010',
+    '180500010011',
+    '180600010001', '180600010002', '180600010003', '180600010004', '180600010005', '180600010006', '180600010007',
+    '180600010008', '180600010009', '180600010010', '180600010011',
+    '180700010001', '180700010006', '180700010007', '180700010008', '180700010009', '180700010010', '180700010011',
+    '180700010012', '180700010013', '180700010014', '180700010015',
+    '181100010001', '181100010002',
+]);
+try {
+    const furnitureDir = path.resolve(__dirname, '../../../../web/public/restaurant-assets/furniture');
+    if (fs.existsSync(furnitureDir)) {
+        for (const file of fs.readdirSync(furnitureDir)) {
+            const match = /^(\d+)\.(?:png|webp|svg)$/i.exec(file);
+            if (match && match[1].length > 8) EXISTING_SKIN_ICONS.add(match[1]);
+        }
+    }
+} catch { /* 打包或只读环境沿用内置清单 */ }
+
+const SKIN_THEME_PREFIXES = ['面包', '兔子', '星月', '青瓷', '藤编', '青木红砖', '玻璃', '粉绿', '不锈钢', '白花', '南洋', '深蓝', '棕色', '灰绿', '苔雾绿', '奶杏', '深绿', '湖蓝'];
+
+function detectSkinTheme(name: string): string {
+    const text = str(name).trim();
+    if (!text || text.startsWith('基础') || text.startsWith('简易')) return '';
+    return SKIN_THEME_PREFIXES.find(prefix => text.startsWith(prefix)) || '';
+}
+
+const RESTAURANT_LEVEL_TABLE: Map<number, number> = (() => {
+    const map = new Map<number, number>();
+    const rows = Array.isArray(restaurantLevelRows) ? restaurantLevelRows : [];
+    for (const row of rows) {
+        const lv = num((row as any)?.level);
+        const exp = num((row as any)?.exp);
+        if (lv > 0 && Number.isFinite(exp) && exp >= 0) map.set(lv, exp);
+    }
+    return map;
+})();
+
+const DIRECTION_NAME_TO_CODE: Record<string, number> = {
+    '右上': 1,
+    '右下': 2,
+    '左下': 3,
+    '左上': 4,
+};
+
+const FURNITURE_SPEC_MAP: Map<string, {
+    gridWidth: number;
+    gridHeight: number;
+    defaultDirection: number;
+    defaultDirectionName: string;
+    directionMask: number;
+    canDrag: boolean;
+    placeLayer: number;
+}> = (() => {
+    const map = new Map();
+    const rows = Array.isArray(restaurantFurnitureRows) ? restaurantFurnitureRows : [];
+    for (const row of rows as any[]) {
+        const id = str(row?.id);
+        if (!id) continue;
+        const dirName = str(row?.default_direction) || '右上';
+        const defaultDirection = DIRECTION_NAME_TO_CODE[dirName] || 1;
+        const maskRaw = row?.direction_mask;
+        const directionMask = maskRaw === null || maskRaw === undefined
+            ? (1 << (defaultDirection - 1))
+            : num(maskRaw);
+        map.set(id, {
+            gridWidth: Math.max(1, num(row?.grid_size?.width) || 1),
+            gridHeight: Math.max(1, num(row?.grid_size?.height) || 1),
+            defaultDirection,
+            defaultDirectionName: dirName,
+            directionMask: directionMask || (1 << (defaultDirection - 1)),
+            canDrag: row?.canDrag !== false,
+            placeLayer: num(row?.place_layer),
+        });
+    }
+    return map;
+})();
+
+function computeRestaurantLevelProgress(level: number, totalExp: number): any {
+    const lv = num(level);
+    const exp = num(totalExp);
+    const table = RESTAURANT_LEVEL_TABLE;
+    if (!table.size || lv <= 0 || !table.has(lv)) {
+        return {
+            available: false,
+            current: exp,
+            needed: null,
+            currentLevelExp: null,
+            nextLevelExp: null,
+            percent: null,
+            maxLevel: false,
+        };
+    }
+    const startExp = table.get(lv) || 0;
+    const nextExp = table.get(lv + 1);
+    if (nextExp === undefined || nextExp <= startExp) {
+        return {
+            available: true,
+            current: Math.max(0, exp - startExp),
+            needed: null,
+            currentLevelExp: startExp,
+            nextLevelExp: null,
+            percent: 100,
+            maxLevel: true,
+        };
+    }
+    const needed = nextExp - startExp;
+    const current = Math.max(0, Math.min(needed, exp - startExp));
+    return {
+        available: true,
+        current,
+        needed,
+        currentLevelExp: startExp,
+        nextLevelExp: nextExp,
+        percent: Math.min(100, Math.max(0, Math.round(current / needed * 100))),
+        maxLevel: false,
+    };
+}
 
 function cuisineName(id: number): string {
     return CUISINE_NAMES[num(id)] || `菜系 ${id || '未选择'}`;
@@ -100,27 +255,66 @@ function itemName(id: number): string {
     return ITEMS[String(n)]?.name || `道具 ${n}`;
 }
 function itemIcon(id: number): string {
-    return ITEM_ICONS[String(num(id))] || '';
+    const n = num(id);
+    if (!n) return '';
+    const key = String(n);
+    if (ITEM_ICONS[key]) return ITEM_ICONS[key];
+    if (FURNITURE[key]) return furnitureInfo(key).icon;
+    if (DISHES[key]) return `/restaurant-assets/dishes/${key}.png`;
+    try {
+        const gameConfig = require('../../config/gameConfig');
+        if (typeof gameConfig.getItemImageById === 'function') {
+            const img = str(gameConfig.getItemImageById(n));
+            if (img) return img;
+        }
+    } catch { /* 单测或无 gameConfig 时跳过 */ }
+    return '';
 }
 function furnitureInfo(id: any): any {
     const key = str(id);
     const meta = FURNITURE[key];
     if (!meta) {
+        const spec = FURNITURE_SPEC_MAP.get(key);
         return {
             cfgId: key, baseId: key, name: '未知道具', type: '未知', typeCode: 0, category: '基础设施',
-            score: 0, icon: `/restaurant-assets/furniture/${key}.png`, hasIcon: false,
+            score: 0, icon: `/restaurant-assets/furniture/${key}.png`, fallbackIcon: '', iconFallback: false, skinTheme: '', hasIcon: false,
+            gridWidth: spec?.gridWidth || 1,
+            gridHeight: spec?.gridHeight || 1,
+            defaultDirection: spec?.defaultDirection || 1,
+            defaultDirectionName: spec?.defaultDirectionName || '右上',
+            directionMask: spec?.directionMask || 1,
+            canDrag: spec ? spec.canDrag : true,
+            placeLayer: spec?.placeLayer || 0,
         };
     }
+    const baseId = str(meta.baseId) || key;
+    const spec = FURNITURE_SPEC_MAP.get(baseId) || FURNITURE_SPEC_MAP.get(key);
+    const name = str(ITEMS[key]?.name) || str(meta.type);
+    const isSkinKey = key.length > 8 || Boolean(meta.skinId);
+    const baseIcon = baseId ? `/restaurant-assets/furniture/${baseId}.png` : '';
+    const hasDedicatedSkinIcon = !isSkinKey || EXISTING_SKIN_ICONS.has(key);
+    const icon = hasDedicatedSkinIcon ? meta.icon : (baseIcon || meta.icon);
+    const iconFallback = !hasDedicatedSkinIcon && Boolean(baseIcon);
     return {
         cfgId: key,
-        baseId: str(meta.baseId),
-        name: str(ITEMS[key]?.name) || str(meta.type),
+        baseId,
+        name,
         type: meta.type,
         typeCode: FURNITURE_TYPE_CODES[str(meta.type)] || 0,
         category: meta.category,
         score: num(meta.score) + num(meta.skinScore),
-        icon: meta.icon,
-        hasIcon: true,
+        icon,
+        fallbackIcon: baseIcon,
+        iconFallback,
+        skinTheme: iconFallback ? detectSkinTheme(name) : '',
+        hasIcon: Boolean(icon),
+        gridWidth: spec?.gridWidth || 1,
+        gridHeight: spec?.gridHeight || 1,
+        defaultDirection: spec?.defaultDirection || 1,
+        defaultDirectionName: spec?.defaultDirectionName || '右上',
+        directionMask: spec?.directionMask || 1,
+        canDrag: spec ? spec.canDrag : true,
+        placeLayer: spec?.placeLayer || 0,
     };
 }
 function roleName(role: number): string {
@@ -425,12 +619,13 @@ function mapLayout(layout: any): any {
         placements: (layout.furnitures || []).map((f: any) => {
             const itemId = num(f.item_id);
             const skinId = num(f.skin?.skin_id);
+            const baseFurniture = furnitureInfo(itemId);
             const furniture = furnitureInfo(skinId || itemId);
             return {
                 instanceId: num(f.instance_id),
                 furnitureCfgId: itemId,
                 itemId,
-                baseId: furnitureInfo(itemId).baseId,
+                baseId: baseFurniture.baseId,
                 skinId,
                 level: num(f.level),
                 pos: {
@@ -444,12 +639,30 @@ function mapLayout(layout: any): any {
                 uniqueKey: str(f.instance_id),
                 furnitureName: furniture.name,
                 furnitureType: furniture.type,
+                furnitureTypeCode: baseFurniture.typeCode || furniture.typeCode,
                 furnitureCategory: furniture.category,
                 furnitureIcon: furniture.icon,
+                fallbackIcon: furniture.fallbackIcon,
+                iconFallback: furniture.iconFallback,
+                skinTheme: furniture.skinTheme,
                 hasIcon: furniture.hasIcon,
+                gridWidth: baseFurniture.gridWidth,
+                gridHeight: baseFurniture.gridHeight,
+                defaultDirection: baseFurniture.defaultDirection,
+                defaultDirectionName: baseFurniture.defaultDirectionName,
+                directionMask: baseFurniture.directionMask,
+                canDrag: baseFurniture.canDrag,
+                placeLayer: baseFurniture.placeLayer,
             };
         }),
-        covers: (layout.covers || []).map((c: any) => ({ itemId: num(c.item_id), cellCount: (c.cell_ids || []).length })),
+        covers: (layout.covers || []).map((c: any) => {
+            const cellIds = (c.cell_ids || []).map(num).filter((v: number) => v > 0);
+            return {
+                itemId: num(c.item_id),
+                cellCount: cellIds.length,
+                cellIds,
+            };
+        }),
     };
 }
 
@@ -920,7 +1133,7 @@ function mapFurnitureItem(goods: any, reply: any, isSkin: boolean): any {
         owned,
         boughtNum: num(goods?.bought_num),
         itemCount: num(goods?.item_count),
-        unlocked: !!goods?.unlocked,
+        unlocked: !!goods?.unlocked || (isSkin && owned > 0),
         furnitureCfgId: itemId,
         baseId: furniture.baseId,
         category: furniture.category,
@@ -928,7 +1141,17 @@ function mapFurnitureItem(goods: any, reply: any, isSkin: boolean): any {
         furnitureType: furniture.type,
         furnitureTypeCode: typeCode,
         furnitureIcon: furniture.icon,
+        fallbackIcon: furniture.fallbackIcon,
+        iconFallback: furniture.iconFallback,
+        skinTheme: furniture.skinTheme,
         hasIcon: furniture.hasIcon,
+        gridWidth: furniture.gridWidth,
+        gridHeight: furniture.gridHeight,
+        defaultDirection: furniture.defaultDirection,
+        defaultDirectionName: furniture.defaultDirectionName,
+        directionMask: furniture.directionMask,
+        canDrag: furniture.canDrag,
+        placeLayer: furniture.placeLayer,
         isSkin,
         unlockDecorLevel,
         unlockRestaurantLevel,
@@ -942,13 +1165,67 @@ function mapBuildInventory(reply: any): any {
         const mapped = mapFurnitureItem(goods, reply, false);
         if (mapped.furnitureCfgId > 0) items.push(mapped);
     }
+    const seenSkins = new Set<number>();
     for (const goods of reply?.skin_goods || []) {
         const mapped = mapFurnitureItem(goods, reply, true);
-        if (mapped.furnitureCfgId > 0) items.push(mapped);
+        if (mapped.furnitureCfgId > 0) {
+            seenSkins.add(mapped.furnitureCfgId);
+            items.push(mapped);
+        }
+    }
+    // 玩家已拥有（含默认基础皮肤、活动/爆单计划赠送的主题皮肤）但未出现在 skin_goods 商店列表的皮肤，
+    // 同样需要出现在「换肤」目录中，否则装修面板里看不到已有皮肤。
+    const ownedSkinIds = new Set<number>();
+    for (const rawId of reply?.skin_ids || []) {
+        const skinId = num(rawId);
+        if (skinId > 0) ownedSkinIds.add(skinId);
+    }
+    for (const f of reply?.furnitures || []) {
+        const skinId = num(f?.skin?.skin_id);
+        if (skinId > 0) ownedSkinIds.add(skinId);
+    }
+    for (const skinId of ownedSkinIds) {
+        if (seenSkins.has(skinId)) continue;
+        seenSkins.add(skinId);
+        const furniture = furnitureInfo(skinId);
+        items.push({
+            cfgId: skinId,
+            goodsId: 0,
+            price: 0,
+            originalPrice: 0,
+            discountPrice: 0,
+            limit: 1,
+            owned: 1,
+            boughtNum: 0,
+            itemCount: 1,
+            unlocked: true,
+            furnitureCfgId: skinId,
+            baseId: furniture.baseId,
+            category: furniture.category,
+            name: furniture.name,
+            furnitureType: furniture.type,
+            furnitureTypeCode: furniture.typeCode,
+            furnitureIcon: furniture.icon,
+            fallbackIcon: furniture.fallbackIcon,
+            iconFallback: furniture.iconFallback,
+            skinTheme: furniture.skinTheme,
+            hasIcon: furniture.hasIcon,
+            gridWidth: furniture.gridWidth,
+            gridHeight: furniture.gridHeight,
+            defaultDirection: furniture.defaultDirection,
+            defaultDirectionName: furniture.defaultDirectionName,
+            directionMask: furniture.directionMask,
+            canDrag: furniture.canDrag,
+            placeLayer: furniture.placeLayer,
+            isSkin: true,
+            unlockDecorLevel: 0,
+            unlockRestaurantLevel: 0,
+            conds: [],
+        });
     }
     const seen = new Set();
     const deduped = items.filter((x: any) => {
-        const key = `${x.cfgId}:${x.furnitureCfgId}`;
+        const key = `${x.isSkin ? 's' : 'f'}:${x.cfgId}:${x.furnitureCfgId}`;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -966,6 +1243,7 @@ function mapBuildInventory(reply: any): any {
             level: num(f.level),
             ...furnitureInfo(num(f.skin?.skin_id) || num(f.item_id)),
         })),
+        ownedSkinIds: Array.from(ownedSkinIds),
         items: deduped,
         categories,
     };
@@ -1076,12 +1354,15 @@ function mapLearners(list: any): any[] {
 
 function mapRestaurant(raw: any): any {
     const profile = raw?.profile || {};
+    const level = num(profile.level);
+    const exp = num(profile.exp);
     return {
         status: num(raw?.status),
         info: {
             name: str(profile.name),
-            level: num(profile.level),
-            exp: num(profile.exp),
+            level,
+            exp,
+            levelProgress: computeRestaurantLevelProgress(level, exp),
             createdAtMs: tsMs(profile.created_at),
             avatar: num(profile.character_id),
             characterId: num(profile.character_id),

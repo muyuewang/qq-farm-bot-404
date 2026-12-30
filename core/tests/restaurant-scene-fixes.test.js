@@ -1388,3 +1388,140 @@ test('core/src/services/restaurant/auto-social.ts 某菜系低等级菜谱已全
     assert.deepEqual(studyVisited, ['9101'], '对方等级升上来后自动恢复查看');
     assert.deepEqual(dispatched, [{ host_gid: '9101', dish_id: lv7Sichuan.id }]);
 });
+
+test('core/src/services/restaurant/actions.ts saveLayout 保存前自动执行 previewLayout 并校验钻石与费用变化', async (t) => {
+    const ids = ['transport', 'state', 'actions'].map(name => require.resolve(`../dist/services/restaurant/${name}`));
+    const saved = ids.map(id => require.cache[id]);
+    t.after(() => ids.forEach((id, index) => {
+        if (saved[index]) require.cache[id] = saved[index];
+        else delete require.cache[id];
+    }));
+    const calls = [];
+    let previewCosts = [{ id: 1034, count: 36000 }];
+    const mock = (id, exports) => { require.cache[id] = { id, filename: id, loaded: true, exports }; };
+    mock(ids[0], {
+        inScene: async run => run(),
+        error: (code, message) => Object.assign(new Error(message), { code }),
+        rpc: async (method, input) => {
+            calls.push([method, input]);
+            if (method === 'previewLayout') return { change: input.change, costs: previewCosts };
+            if (method === 'saveLayout') return { costs: previewCosts };
+            return {};
+        },
+    });
+    mock(ids[1], { readSnapshot: async view => ({ view }) });
+    delete require.cache[ids[2]];
+    const { operate } = require(ids[2]);
+
+    const payload = {
+        layoutId: 1,
+        updated: [{ instanceId: 12, pos: { zoneId: 102, x: 5, y: 6, direction: 1 }, skinId: 180100010018 }],
+    };
+    const res = await operate('saveLayout', payload);
+    assert.equal(res.status, 'confirmed');
+    assert.deepEqual(calls.map(c => c[0]), ['previewLayout', 'saveLayout'], '保存前必须先在同一会话内刷新服务端预览');
+    assert.equal(calls[0][1].layout_id, 1);
+    assert.equal(calls[1][1].layout_id, 1);
+
+    // 预期费用上涨时应阻断保存
+    calls.length = 0;
+    await assert.rejects(
+        operate('saveLayout', { ...payload, expectedCosts: [{ itemId: 1034, amount: 10000 }] }),
+        { code: 'RESTAURANT_PRICE_CHANGED' },
+    );
+    assert.deepEqual(calls.map(c => c[0]), ['previewLayout']);
+
+    // 涉及钻石消耗且未显式确认时拒绝直接保存
+    calls.length = 0;
+    previewCosts = [{ id: 1004, count: 50 }];
+    await assert.rejects(
+        operate('saveLayout', payload),
+        { code: 'RESTAURANT_DIAMOND_PROTECTED' },
+    );
+    assert.deepEqual(calls.map(c => c[0]), ['previewLayout']);
+
+    // 显式确认钻石后允许保存
+    calls.length = 0;
+    const confirmed = await operate('saveLayout', { ...payload, allowDiamond: true });
+    assert.equal(confirmed.status, 'confirmed');
+    assert.deepEqual(calls.map(c => c[0]), ['previewLayout', 'saveLayout']);
+});
+
+test('core/src/services/restaurant/model.ts 补全已拥有皮肤目录、缺失皮肤图标回退、官方皮肤与仓库道具图标及餐厅等级经验进度', () => {
+    const model = require('../dist/services/restaurant/model');
+
+    // 1. skin_ids 中未出现在 skin_goods 的已拥有皮肤（如面包/基础皮肤）仍进入换肤列表，且已补齐官方 PNG 时直出官方图
+    const build = model.mapBuildInventory({
+        furnitures: [{ instance_id: 1, item_id: 18010001, skin: { skin_id: 180100010018 } }],
+        furniture_goods: [],
+        skin_ids: [180100010001, 180100010018, 180800010001],
+        skin_goods: [],
+    });
+    const breadSkin = build.items.find(x => x.furnitureCfgId === 180100010018);
+    assert.ok(breadSkin, 'skin_ids 中的面包桌椅应出现在换肤列表');
+    assert.equal(breadSkin.isSkin, true);
+    assert.equal(breadSkin.owned, 1);
+    assert.equal(breadSkin.unlocked, true);
+    assert.equal(breadSkin.furnitureIcon, '/restaurant-assets/furniture/180100010018.png');
+    assert.equal(breadSkin.iconFallback, false);
+
+    // 地毯默认皮肤（无独立 PNG）仍安全回退基础地毯图
+    const carpetSkin = build.items.find(x => x.furnitureCfgId === 180800010001);
+    assert.ok(carpetSkin, '地毯默认皮肤应出现在换肤列表');
+    assert.equal(carpetSkin.furnitureIcon, '/restaurant-assets/furniture/18080001.png');
+    assert.equal(carpetSkin.iconFallback, true);
+
+    // 2. 仓库常见餐厅道具均有图标
+    for (const id of [1001, 1004, 1034, 1035, 1036, 1060, 1061, 1104, 6020, 6021, 6022, 6023, 80041, 80042, 80043, 390001, 390002, 390003, 390004, 390005, 390006]) {
+        assert.ok(model.itemIcon(id), `仓库道具 ${id} 应解析出图标路径`);
+    }
+
+    // 3. 官方 100 级 RestaurantLevel.json 精确计算 Lv.31 升级进度（11,520,600 -> 12,637,300）
+    const mapped = model.mapRestaurant({ profile: { name: '食坊', level: 31, exp: 12544182 } });
+    assert.equal(mapped.info.level, 31);
+    assert.equal(mapped.info.exp, 12544182);
+    assert.equal(mapped.info.levelProgress.available, true);
+    assert.equal(mapped.info.levelProgress.current, 1023582);
+    assert.equal(mapped.info.levelProgress.needed, 1116700);
+    assert.equal(mapped.info.levelProgress.percent, 92);
+    assert.equal(mapped.info.levelProgress.maxLevel, false);
+
+    // 满级 100 级时标记 maxLevel=true
+    const maxed = model.mapRestaurant({ profile: { name: '满级食坊', level: 100, exp: 2930429600 } });
+    assert.equal(maxed.info.levelProgress.available, true);
+    assert.equal(maxed.info.levelProgress.maxLevel, true);
+    assert.equal(maxed.info.levelProgress.percent, 100);
+
+    // 4. mapLayout 透传官方家具占格/朝向/可拖拽元数据与 covers.cellIds
+    const layout = model.mapLayout({
+        layout_id: 1,
+        furnitures: [
+            { instance_id: 10, item_id: 18010001, placement: { zone_id: 102, position_x: 8, position_y: 7, direction: 2 }, skin: { skin_id: 180100010018 } },
+            { instance_id: 11, item_id: 18060001, placement: { zone_id: 105, position_x: 8, position_y: 2, direction: 1 }, skin: { skin_id: 180600010011 } },
+            { instance_id: 12, item_id: 18080010, placement: { zone_id: 102, position_x: 10, position_y: 10, direction: 4 } },
+            { instance_id: 13, item_id: 18110001, placement: { zone_id: 105, position_x: 4, position_y: 2, direction: 3 } },
+        ],
+        covers: [
+            { item_id: 180400010011, cell_ids: [30003, 140014] },
+        ],
+    });
+    const chair = layout.placements.find(p => p.instanceId === 10);
+    const door = layout.placements.find(p => p.instanceId === 11);
+    const carpet = layout.placements.find(p => p.instanceId === 12);
+    const sign = layout.placements.find(p => p.instanceId === 13);
+    assert.equal(chair.gridWidth, 1);
+    assert.equal(chair.gridHeight, 2);
+    assert.equal(chair.defaultDirection, 2);
+    assert.equal(chair.directionMask, 15);
+    assert.equal(chair.canDrag, true);
+    assert.equal(door.gridWidth, 2);
+    assert.equal(door.gridHeight, 1);
+    assert.equal(door.directionMask, 1);
+    assert.equal(door.canDrag, false);
+    assert.equal(carpet.gridWidth, 2);
+    assert.equal(carpet.gridHeight, 1);
+    assert.equal(carpet.defaultDirection, 4);
+    assert.equal(sign.gridWidth, 2);
+    assert.equal(sign.directionMask, 6);
+    assert.deepEqual(layout.covers[0].cellIds, [30003, 140014]);
+});
