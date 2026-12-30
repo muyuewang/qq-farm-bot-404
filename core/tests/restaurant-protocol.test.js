@@ -457,6 +457,36 @@ test('餐厅活动子字段 122 内部子字段 wire type 冲突时按字段降�
     }
 });
 
+test('core/src/proto/milk-tea.proto GrowthFundPendingGift.gift_id 为 string，子字段 122 含 f12 实机形态时直接正常解码不降级', async () => {
+    const { loadProto, types } = require('../dist/utils/proto');
+    await loadProto();
+    const ActivityBodyGrowthFund = types.ActivityListReply.root.lookupType('gamepb.activitypb.ActivityBodyGrowthFund');
+
+    // 复现实机日志形态：f12:w2:msg(1:2,5:0,6:2,7:0,8:0,9:0,len=57)，其中 f1 含 'f'(0x66 -> wire type 6)
+    const pendingGiftBytes = protobuf.Writer.create()
+        .uint32((1 << 3) | 2).string('gift_6f1234567890abcdef1234567890')
+        .uint32((5 << 3) | 0).int64(1798650000)
+        .uint32((6 << 3) | 2).string('note')
+        .uint32((7 << 3) | 0).int32(1)
+        .uint32((8 << 3) | 0).int32(1)
+        .uint32((9 << 3) | 0).int64(1220537209)
+        .finish();
+    const fundBytes = protobuf.Writer.create()
+        .uint32((1 << 3) | 0).bool(true)
+        .uint32((5 << 3) | 0).int32(8)
+        .uint32((12 << 3) | 2).bytes(pendingGiftBytes)
+        .finish();
+
+    const decoded = ActivityBodyGrowthFund.decode(fundBytes);
+    assert.equal(decoded.level, 8);
+    assert.equal(decoded.pending_gifts.length, 1);
+    assert.equal(decoded.pending_gifts[0].gift_id, 'gift_6f1234567890abcdef1234567890');
+    assert.equal(Number(decoded.pending_gifts[0].confirm_deadline_at), 1798650000);
+    assert.equal(decoded.pending_gifts[0].gift_rule_id, 1);
+    assert.equal(decoded.pending_gifts[0].state, 1);
+    assert.equal(Number(decoded.pending_gifts[0].receiver_gid), 1220537209);
+});
+
 test('MutantEffect 配置引用的雪乡图标资源 core/src/gameConfig/seed_images_named/mutant/snowSkin.png 存在', () => {
     const fs = require('node:fs');
     const mutantDir = path.join(__dirname, '../src/gameConfig/seed_images_named/mutant');
