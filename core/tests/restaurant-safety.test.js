@@ -59,7 +59,7 @@ function fixture(t, overrides = {}) {
     const types = new Proxy({}, { get: () => ({ encode: obj => ({ finish: () => obj }), fromObject: obj => obj, decode: x => x }) });
     const base = '../dist/services/';
     const files = ['restaurant', 'restaurant-automation', 'restaurant/actions', 'restaurant/state', 'restaurant/transport',
-        'restaurant/budget', 'restaurant/policy', 'restaurant/round', 'restaurant/model'];
+        'restaurant/budget', 'restaurant/auto-budget', 'restaurant/auto-staff', 'restaurant/policy', 'restaurant/round', 'restaurant/model'];
     const mocks = {
         '../models/store': { getAutomation: () => auto }, '../utils/network': network, '../utils/proto': { types },
         '../config/runtime-paths': { getDataDir: () => dir, getDataFile: name => path.join(dir, name) },
@@ -406,6 +406,334 @@ test('autoHire 支持一轮内按智能排班连续雇佣多名好友并严格�
     );
     assert.equal(f.budget().spent, 2700);
     assert.equal(f.budget().paused, false);
+});
+
+test('按灶台数量分配厨师、1 名安保、其余服务员，避免全员厨师', async t => {
+    const staffId = require.resolve('../dist/services/restaurant/auto-staff');
+    const oldStaff = require.cache[staffId];
+    delete require.cache[staffId];
+    t.after(() => { if (oldStaff) require.cache[staffId] = oldStaff; else delete require.cache[staffId]; });
+    const { countStoves, computeRoleTargets, selectBestHirePlan } = require('../dist/services/restaurant/auto-staff');
+
+    const twoStoves = {
+        placements: [
+            { itemId: 18020001, baseId: '18020001', furnitureType: '灶台', furnitureTypeCode: 2 },
+            { itemId: 18020001, baseId: '18020001', furnitureType: '灶台', furnitureTypeCode: 2 },
+            { itemId: 18010001, baseId: '18010001', furnitureType: '桌椅', furnitureTypeCode: 1 },
+        ],
+    };
+    assert.equal(countStoves({ layout: twoStoves }), 2);
+    assert.equal(countStoves({}), null);
+
+    // 2 灶台 + 8 人容量 -> 2 厨师 + 1 安保 + 5 服务员
+    assert.deepEqual(
+        computeRoleTargets({
+            layout: twoStoves,
+            employ: { capacity: 8, slots: [{ role: 1, count: 0, max: 0 }, { role: 2, count: 0, max: 0 }, { role: 3, count: 0, max: 1 }] },
+            employees: [],
+        }, [1, 2, 3]),
+        { 1: 2, 2: 5, 3: 1, stoveCount: 2 },
+    );
+
+    // 已有 4 名厨师（超过 2 个灶台）+ 1 名安保 -> 厨师目标仍为 2（禁止继续招厨师），剩余 3 个名额全部分配给服务员
+    assert.deepEqual(
+        computeRoleTargets({
+            layout: twoStoves,
+            employ: { capacity: 8, slots: [{ role: 1, count: 4, max: 0 }, { role: 2, count: 0, max: 0 }, { role: 3, count: 1, max: 1 }] },
+            employees: [{ role: 1 }, { role: 1 }, { role: 1 }, { role: 1 }, { role: 3 }],
+        }, [1, 2, 3]),
+        { 1: 2, 2: 3, 3: 1, stoveCount: 2 },
+    );
+
+    // 未勾选安保 -> 2 厨师 + 6 服务员
+    assert.deepEqual(
+        computeRoleTargets({
+            layout: twoStoves,
+            employ: { capacity: 8, slots: [{ role: 1, count: 0, max: 0 }, { role: 2, count: 0, max: 0 }, { role: 3, count: 0, max: 1 }] },
+            employees: [],
+        }, [1, 2]),
+        { 1: 2, 2: 6, 3: 0, stoveCount: 2 },
+    );
+
+    // 容量仅 2 且 2 个灶台 -> 预留 1 安保 + 1 厨师，不溢出容量
+    assert.deepEqual(
+        computeRoleTargets({
+            layout: twoStoves,
+            employ: { capacity: 2, slots: [{ role: 1, count: 0, max: 0 }, { role: 2, count: 0, max: 0 }, { role: 3, count: 0, max: 1 }] },
+            employees: [],
+        }, [1, 2, 3]),
+        { 1: 1, 2: 0, 3: 1, stoveCount: 2 },
+    );
+
+    const opt6h = wage => [{ optionId: 1, durationSec: 21600, wage, wagePresent: true }];
+    const baseAuto = {
+        restaurant_hire_roles: [1, 2, 3],
+        restaurant_hire_hours: 6,
+        restaurant_hire_limit: 50000,
+        restaurant_coin_limit: 100000,
+    };
+
+    // 2 个灶台已满 2 名厨师，即使候选人拥有 3 级厨师专长也不会继续雇为厨师，而是安排去服务员空位
+    const pickWaiter = selectBestHirePlan({
+        layout: twoStoves,
+        employ: {
+            capacity: 8,
+            slots: [{ role: 1, count: 2, max: 0 }, { role: 2, count: 1, max: 0 }, { role: 3, count: 1, max: 1 }],
+            activeBuffs: [],
+        },
+        employees: [{ role: 1, staffCfgId: 1 }, { role: 1, staffCfgId: 2 }, { role: 2, staffCfgId: 3 }, { role: 3, staffCfgId: 4 }],
+        candidates: [
+            { type: 2, state: 1, staffCfgId: 0, workingJob: 0, name: '顶级厨神', person: { source: 2, uid: '7001' }, buffs: [{ type: 3, grade: 3, effectValue: 300, name: '厨神降临', scopeKind: 2, scopeRole: 1 }], options: opt6h(3000) },
+        ],
+    }, baseAuto, { gid: '1000', availableCoins: 50000 });
+    assert.equal(pickWaiter?.targetId, '7001');
+    assert.equal(pickWaiter?.role, 2, '厨师人数达到灶台数后不再雇佣厨师，改安排到服务员岗');
+
+    // 服务员已达 5 人上限（8 - 2 厨师 - 1 安保），即使还有空位也不会继续招服务员，而是补厨师或安保
+    const pickReserved = selectBestHirePlan({
+        layout: twoStoves,
+        employ: {
+            capacity: 8,
+            slots: [{ role: 1, count: 1, max: 0 }, { role: 2, count: 5, max: 0 }, { role: 3, count: 0, max: 1 }],
+            activeBuffs: [],
+        },
+        employees: [
+            { role: 1, staffCfgId: 1 },
+            { role: 2, staffCfgId: 2 }, { role: 2, staffCfgId: 3 }, { role: 2, staffCfgId: 4 }, { role: 2, staffCfgId: 5 }, { role: 2, staffCfgId: 6 },
+        ],
+        candidates: [
+            { type: 2, state: 1, staffCfgId: 0, workingJob: 0, name: '服务员专才', person: { source: 2, uid: '7002' }, buffs: [{ type: 4, grade: 3, effectValue: 300, name: '闪电跑堂', scopeKind: 2, scopeRole: 2 }], options: opt6h(3000) },
+        ],
+    }, baseAuto, { gid: '1000', availableCoins: 50000 });
+    assert.notEqual(pickReserved?.role, 2, '服务员达配比上限后不再招服务员，为厨师和安保留出空位');
+});
+
+test('autoHire 按 2 灶台 + 5 人容量一轮合理配齐 2 厨师、1 安保、2 服务员', async t => {
+    const f = fixture(t, {
+        restaurant_auto_hire: true,
+        restaurant_hire_roles: [1, 2, 3],
+        restaurant_hire_hours: 6,
+        restaurant_hire_limit: 50000,
+        restaurant_coin_limit: 50000,
+        restaurant_coin_daily: 100000,
+        restaurant_coin_reserve: 1000,
+        restaurant_max_actions: 10,
+    });
+    f.shop.layout = {
+        layout_id: 1,
+        furnitures: [
+            { instance_id: 1, item_id: 18020001 },
+            { instance_id: 2, item_id: 18020001 },
+            { instance_id: 3, item_id: 18010001 },
+        ],
+    };
+    const employerState = {
+        max_staffs: 5,
+        staffs: [],
+        quotas: [
+            { job: 1, count: 0, max: 0 },
+            { job: 2, count: 0, max: 0 },
+            { job: 3, count: 0, max: 1 },
+        ],
+    };
+    f.shop.staffs = employerState.staffs;
+    const rawCandidates = [
+        { cfg_id: 0, target: { gid: '6001', name: '厨师A', source: 2 }, working_job: 0, state: 1, buffs: [{ type: 3, grade: 3, effect_value: 300, name: '炉火纯青', scope_kind: 2, scope_role: 1 }], hire_costs: [{ tier_id: 1, wage: 1000, hire_sec: 21600 }] },
+        { cfg_id: 0, target: { gid: '6002', name: '厨师B', source: 2 }, working_job: 0, state: 1, buffs: [{ type: 3, grade: 2, effect_value: 200, name: '手脚麻利', scope_kind: 2, scope_role: 1 }], hire_costs: [{ tier_id: 1, wage: 1000, hire_sec: 21600 }] },
+        { cfg_id: 0, target: { gid: '6003', name: '厨师C', source: 2 }, working_job: 0, state: 1, buffs: [{ type: 3, grade: 2, effect_value: 200, name: '手脚麻利', scope_kind: 2, scope_role: 1 }], hire_costs: [{ tier_id: 1, wage: 1000, hire_sec: 21600 }] },
+        { cfg_id: 0, target: { gid: '6004', name: '好友D', source: 2 }, working_job: 0, state: 1, buffs: [{ type: 1, grade: 1, effect_value: 100, name: '招财进宝', scope_kind: 1, scope_role: 0 }], hire_costs: [{ tier_id: 1, wage: 1000, hire_sec: 21600 }] },
+        { cfg_id: 0, target: { gid: '6005', name: '好友E', source: 2 }, working_job: 0, state: 1, buffs: [{ type: 4, grade: 2, effect_value: 200, name: '健步如飞', scope_kind: 2, scope_role: 2 }], hire_costs: [{ tier_id: 1, wage: 1000, hire_sec: 21600 }] },
+    ];
+    const activeBuffs = [];
+    let nextStaffId = 200;
+    f.handlers.bag = () => ({ global_scene_id: 3, virtual_items: [{ id: 1034, count: 50000 }] });
+    f.handlers.employOverview = () => ({ employer_state: employerState, active_buffs: activeBuffs });
+    f.handlers.candidates = () => ({ candidates: rawCandidates });
+    f.handlers.hire = ({ targets }) => {
+        const target = targets[0];
+        const cand = rawCandidates.find(c => String(c.target.gid) === String(target.target_id));
+        const cost = cand.hire_costs.find(x => x.tier_id === target.tier_id);
+        cand.state = 2;
+        cand.working_job = target.job;
+        const staff = {
+            staff_id: ++nextStaffId,
+            employment_id: String(nextStaffId),
+            job: target.job,
+            end_at: 1800000000 + cost.hire_sec,
+            profile: cand.target,
+            buffs: cand.buffs,
+        };
+        employerState.staffs.push(staff);
+        employerState.quotas.find(q => q.job === target.job).count += 1;
+        activeBuffs.push(...cand.buffs);
+        return {
+            results: [{ source: target.source, gid: target.target_id, code: 0, staff }],
+            total_cost: { id: 1034, count: cost.wage },
+        };
+    };
+
+    await f.run();
+    const jobs = f.sent('hire').map(x => x.targets[0].job);
+    assert.equal(jobs.length, 5);
+    assert.equal(jobs.filter(j => j === 1).length, 2, '2 个灶台严格雇佣 2 名厨师');
+    assert.equal(jobs.filter(j => j === 3).length, 1, '雇佣 1 名安保');
+    assert.equal(jobs.filter(j => j === 2).length, 2, '其余 2 个名额全部分配给服务员');
+});
+
+test('当前在岗员工按灶台配比切换到合适岗位，优先保留岗位专长并跳过不可换岗员工', async t => {
+    const staffId = require.resolve('../dist/services/restaurant/auto-staff');
+    const oldStaff = require.cache[staffId];
+    delete require.cache[staffId];
+    t.after(() => { if (oldStaff) require.cache[staffId] = oldStaff; else delete require.cache[staffId]; });
+    const { computeRebalanceTargets, planRoleRebalance } = require('../dist/services/restaurant/auto-staff');
+
+    const layout = {
+        placements: [
+            { itemId: 18020001, baseId: '18020001', furnitureType: '灶台', furnitureTypeCode: 2 },
+            { itemId: 18020001, baseId: '18020001', furnitureType: '灶台', furnitureTypeCode: 2 },
+        ],
+    };
+    const slots = [
+        { role: 1, count: 4, max: 0 },
+        { role: 2, count: 0, max: 0 },
+        { role: 3, count: 1, max: 1 },
+    ];
+    const state = {
+        layout,
+        employ: { capacity: 5, slots },
+        employees: [
+            { employmentId: '101', name: '厨师专才A', role: 1, canChangeJob: true, buffs: [{ type: 3, grade: 3, effectValue: 300, scopeKind: 2, scopeRole: 1 }] },
+            { employmentId: '102', name: '厨师专才B', role: 1, canChangeJob: true, buffs: [{ type: 4, grade: 2, effectValue: 200, scopeKind: 2, scopeRole: 1 }] },
+            { employmentId: '103', name: '普通厨师', role: 1, canChangeJob: true, buffs: [] },
+            { employmentId: '104', name: '跑堂专才', role: 1, canChangeJob: true, buffs: [{ type: 5, grade: 2, effectValue: 200, scopeKind: 2, scopeRole: 2 }] },
+            { employmentId: '105', name: '安保', role: 3, canChangeJob: true, buffs: [{ type: 6, grade: 1, effectValue: 100, scopeKind: 2, scopeRole: 3 }] },
+        ],
+    };
+    assert.deepEqual(computeRebalanceTargets(state, [1, 2, 3]), { 1: 2, 2: 2, 3: 1, stoveCount: 2 });
+    const plans = planRoleRebalance(state, [1, 2, 3]);
+    assert.deepEqual(
+        plans.map(p => ({ id: p.employmentId, from: p.from, to: p.to })),
+        [
+            { id: '103', from: 1, to: 2 },
+            { id: '104', from: 1, to: 2 },
+        ],
+        '保留厨师专才，优先把跑堂专长与无专长的超额厨师转到服务员',
+    );
+
+    const swapState = {
+        layout,
+        employ: {
+            capacity: 4,
+            slots: [
+                { role: 1, count: 2, max: 2 },
+                { role: 2, count: 1, max: 0 },
+                { role: 3, count: 1, max: 1 },
+            ],
+        },
+        employees: [
+            { employmentId: '201', name: '无专长厨师', role: 1, canChangeJob: true, buffs: [] },
+            { employmentId: '202', name: '厨师专长', role: 1, canChangeJob: true, buffs: [{ type: 3, grade: 1, effectValue: 100, scopeKind: 2, scopeRole: 1 }] },
+            { employmentId: '203', name: '安保', role: 3, canChangeJob: true, buffs: [{ type: 6, grade: 1, effectValue: 100, scopeKind: 2, scopeRole: 3 }] },
+            { employmentId: '204', name: '服务员', role: 2, canChangeJob: true, buffs: [{ type: 4, grade: 3, effectValue: 300, scopeKind: 2, scopeRole: 1 }] },
+        ],
+    };
+    const swapped = planRoleRebalance(swapState, [1, 2, 3]);
+    assert.deepEqual(
+        swapped.map(p => ({ id: p.employmentId, from: p.from, to: p.to })),
+        [
+            { id: '201', from: 1, to: 2 },
+            { id: '204', from: 2, to: 1 },
+        ],
+        '在不突破目标人数的前提下交换岗位，让高品阶厨师专长生效',
+    );
+    swapState.employees[0].canChangeJob = false;
+    assert.deepEqual(
+        planRoleRebalance(swapState, [1, 2, 3]).map(p => ({ id: p.employmentId, from: p.from, to: p.to })),
+        [
+            { id: '202', from: 1, to: 2 },
+            { id: '204', from: 2, to: 1 },
+        ],
+        '不可换岗员工不参与重排，仍可在其余可换岗员工间优化岗位特长',
+    );
+
+    const quotaSwap = {
+        ...swapState,
+        employees: swapState.employees.map(e => ({ ...e, canChangeJob: true })),
+    };
+    quotaSwap.employ = {
+        capacity: 4,
+        slots: [
+            { role: 1, count: 2, max: 2 },
+            { role: 2, count: 1, max: 1 },
+            { role: 3, count: 1, max: 1 },
+        ],
+    };
+    assert.deepEqual(planRoleRebalance(quotaSwap, [1, 2, 3]), [], '两个目标岗位都满额时不提交无法落地的互换');
+});
+
+test('autoHire 雇佣前先把在岗超额厨师切换为服务员，再按新岗位配比继续雇佣', async t => {
+    const f = fixture(t, {
+        restaurant_auto_hire: true,
+        restaurant_hire_roles: [1, 2, 3],
+        restaurant_hire_hours: 6,
+        restaurant_hire_limit: 50000,
+        restaurant_coin_limit: 50000,
+        restaurant_coin_daily: 100000,
+        restaurant_coin_reserve: 1000,
+        restaurant_max_actions: 10,
+    });
+    f.shop.layout = {
+        layout_id: 1,
+        furnitures: [
+            { instance_id: 1, item_id: 18020001 },
+            { instance_id: 2, item_id: 18020001 },
+            { instance_id: 3, item_id: 18010001 },
+        ],
+    };
+    const employerState = {
+        max_staffs: 5,
+        staffs: [
+            { staff_id: 1, employment_id: '301', cfg_id: 0, job: 1, can_change_job: true, end_at: 1800000000 + 21600, profile: { source: 2, name: '厨师专才A' }, buffs: [{ type: 3, grade: 3, effect_value: 300, name: '炉火纯青', scope_kind: 2, scope_role: 1 }] },
+            { staff_id: 2, employment_id: '302', cfg_id: 0, job: 1, can_change_job: true, end_at: 1800000000 + 21600, profile: { source: 2, name: '厨师专才B' }, buffs: [{ type: 3, grade: 2, effect_value: 200, name: '手脚麻利', scope_kind: 2, scope_role: 1 }] },
+            { staff_id: 3, employment_id: '303', cfg_id: 0, job: 1, end_at: 1800000000 + 21600, profile: { source: 2, name: '普通厨师' }, buffs: [] },
+            { staff_id: 4, employment_id: '304', cfg_id: 0, job: 1, can_change_job: true, end_at: 1800000000 + 21600, profile: { source: 2, name: '跑堂专才' }, buffs: [{ type: 4, grade: 2, effect_value: 200, name: '健步如飞', scope_kind: 2, scope_role: 2 }] },
+            { staff_id: 5, employment_id: '305', cfg_id: 0, job: 3, can_change_job: true, end_at: 1800000000 + 21600, profile: { source: 2, name: '安保' }, buffs: [{ type: 5, grade: 1, effect_value: 100, name: '明察秋毫', scope_kind: 2, scope_role: 3 }] },
+        ],
+        quotas: [
+            { job: 1, count: 4, max: 0 },
+            { job: 2, count: 0, max: 0 },
+            { job: 3, count: 1, max: 1 },
+        ],
+    };
+    f.shop.staffs = employerState.staffs;
+    f.handlers.bag = () => ({ global_scene_id: 3, virtual_items: [{ id: 1034, count: 50000 }] });
+    f.handlers.employOverview = () => ({ employer_state: employerState, active_buffs: [] });
+    f.handlers.candidates = () => ({ candidates: [] });
+    f.handlers.changeStaffJob = ({ employment_id, job }) => {
+        const staff = employerState.staffs.find(s => String(s.employment_id) === String(employment_id));
+        if (!staff) throw Error('员工不在岗');
+        staff.job = Number(job);
+        for (const quota of employerState.quotas)
+            quota.count = employerState.staffs.filter(s => Number(s.job) === Number(quota.job)).length;
+        return { staff };
+    };
+
+    await f.run();
+    const changes = f.sent('changeStaffJob');
+    assert.equal(f.sent('hire').length, 0, '容量已满时不再额外雇佣');
+    assert.deepEqual(
+        changes.map(c => ({ id: String(c.employment_id), job: Number(c.job) })),
+        [
+            { id: '303', job: 2 },
+            { id: '304', job: 2 },
+        ],
+        '自动雇佣前把无厨师专长和跑堂专长的两名超额厨师调整为服务员',
+    );
+    assert.equal(f.budget().spent, 0, '免费换岗不占用金币预算');
+
+    const manual = await f.operate('changeStaffJob', { employmentId: '303', job: 1 });
+    assert.equal(manual.completed, 1);
+    assert.match(manual.notice, /从服务员调整为厨师/);
 });
 
 test('通知领取只唤醒统一调度，合并重复通知，使用后台班次，不顺带巡查或购买', async t => {

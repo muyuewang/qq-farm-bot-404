@@ -370,6 +370,15 @@ message HireStaffResponse {
     corepb.Item total_cost = 2;
 }
 
+message ChangeStaffJobRequest {
+    int64 employment_id = 1;
+    int32 job = 2;
+}
+
+message ChangeStaffJobResponse {
+    Staff staff = 1;
+}
+
 message PreviewDismissStaffRequest {
     int64 employment_id = 1;
 }

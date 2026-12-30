@@ -700,6 +700,25 @@ async function act(action: string, payload: Record<string, unknown> = {}) {
   }
   return result
 }
+function hasStaffEmploymentId(employee: any): boolean {
+  return /^[1-9]\d{0,18}$/.test(String(employee?.employmentId || ''))
+}
+async function changeStaffJob(employee: any, event: Event) {
+  const select = event.target as HTMLSelectElement | null
+  const current = Number(employee?.role || 0)
+  const job = Number(select?.value || 0)
+  if (!hasStaffEmploymentId(employee) || ![1, 2, 3].includes(job) || job === current) {
+    if (select)
+      select.value = String(current || 0)
+    return
+  }
+  const result = await act('changeStaffJob', { employmentId: employee.employmentId, job })
+  if (!result && select)
+    select.value = String(current || 0)
+}
+function rebalanceStaffJobs() {
+  return act('rebalanceStaffJobs', {})
+}
 function submitCreate() {
   const name = createForm.name.trim()
   if (!name) {
@@ -2093,7 +2112,10 @@ function markImageFailed(key: string) {
         <template v-else-if="section === 'work'">
           <section class="rest-grid">
             <div class="rest-card rest-card--staff">
-              <h3 class="rest-card__title">店铺员工 <small>{{ state.employees.length }}/{{ state.employ.capacity || '—' }}</small></h3>
+              <div class="rest-card__head">
+                <h3 class="rest-card__title">店铺员工 <small>{{ state.employees.length }}/{{ state.employ.capacity || '—' }}</small></h3>
+                <BaseButton variant="secondary" size="sm" :loading="busy" :disabled="!state.employees.length" @click="rebalanceStaffJobs">按配比调整岗位</BaseButton>
+              </div>
               <div v-if="state.employ.slots?.length" class="rest-muted-text">岗位配额：{{ state.employ.slots.map((q: any) => `${q.roleName} ${q.count}/${q.max > 0 ? q.max : '不限'}`).join(' · ') }}</div>
               <div v-if="!state.employees.length" class="rest-empty">暂无员工，可在下方人才市场雇佣</div>
               <div v-for="employee in state.employees" :key="employee.id || employee.instanceId" class="employee-row">
@@ -2101,7 +2123,19 @@ function markImageFailed(key: string) {
                 <div v-else class="employee-avatar">{{ avatarInitial(employee.name) }}</div>
                 <div class="employee-row__body">
                   <b>{{ employee.name }}</b>
-                  <span class="rest-tag">{{ employee.roleName }}</span>
+                  <select
+                    v-if="hasStaffEmploymentId(employee)"
+                    class="employee-role-select"
+                    :value="employee.role"
+                    :disabled="busy || employee.expired || employee.canChangeJob === false"
+                    :title="employee.canChangeJob === false ? '该员工当前不可调整岗位' : '调整岗位'"
+                    @change="changeStaffJob(employee, $event)"
+                  >
+                    <option :value="1">厨师</option>
+                    <option :value="2">服务员</option>
+                    <option :value="3">安保</option>
+                  </select>
+                  <span v-else class="rest-tag">{{ employee.roleName }}</span>
                   <span v-if="employee.sourceName" class="rest-tag rest-tag--muted">{{ employee.sourceName }}</span>
                   <span v-for="b in employee.buffs || []" :key="`${employee.id}:${b.cfgId}:${b.type}`" class="rest-tag rest-tag--muted">{{ b.name }}</span>
                   <div class="rest-muted-text">{{ employee.expireAt ? `到期：${fmtSec(employee.expireAt)}` : '长期雇佣' }}</div>
@@ -2764,6 +2798,7 @@ function markImageFailed(key: string) {
 .rest-card--staff { background-image: linear-gradient(135deg, rgba(255, 253, 247, 0.96), rgba(255, 245, 229, 0.9)), url('/restaurant-assets/ui/bg-staff.png'); background-size: cover; background-position: center; }
 .employee-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--rest-line); }
 .employee-row:first-of-type { border-top: 0; }
+.employee-role-select { height: 26px; padding: 0 6px; border: 1px solid var(--rest-line-strong); border-radius: 8px; background: var(--rest-input); color: var(--rest-ink); font-size: 12px; font-weight: 600; }
 .employee-avatar { width: 38px; height: 38px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(145deg, #f8c47b, #d97932); color: #fff; font-weight: 700; }
 .employee-avatar--candidate { background: linear-gradient(145deg, #8fc89f, #3f8f5b); }
 .employee-row__body { flex: 1 1 auto; min-width: 0; }

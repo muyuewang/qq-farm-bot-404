@@ -33,6 +33,8 @@ const LABELS: Record<string, string> = {
     trial: '菜品试做',
     revealRecipe: '查看试做配方',
     hire: '雇佣员工',
+    changeStaffJob: '调整员工岗位',
+    rebalanceStaffJobs: '按灶台配比调整员工岗位',
     cleanTrash: '清理餐厅垃圾',
     cleanSocialItems: '清理餐厅社交物品',
     processOrders: '处理餐厅订单',
@@ -430,6 +432,83 @@ async function operate(action: string, input: any = {}): Promise<any> {
             notice = `已雇佣 ${name}（${model.roleName(role)}）${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
             event = 'restaurant_hire';
             completed = 1;
+            break;
+        }
+        case 'changeStaffJob': {
+            const staffAuto = require('./auto-staff');
+            const policy = payload[staffAuto.AUTO_STAFF];
+            const staffId = staffAuto.employmentId(payload.employmentId ?? payload.employment_id);
+            if (!staffId) throw error('RESTAURANT_INVALID_INPUT', '员工雇佣编号无效');
+            const job = intValue(payload.job ?? payload.role, '岗位', 1, 3);
+            const before = await staffAuto.verifyStaffJobChange(staffId, job, policy, rpc);
+            const reply = await rpc('changeStaffJob', { employment_id: staffId, job }, true);
+            const updated = staffAuto.confirmStaffJobChange(staffId, job, reply);
+            const name = model.str(updated?.profile?.name) || model.str(before.staff?.profile?.name) || `员工 ${staffId}`;
+            notice = `已将 ${name} 从${model.roleName(before.from)}调整为${model.roleName(job)}`;
+            event = 'restaurant_change_staff_job';
+            completed = 1;
+            break;
+        }
+        case 'rebalanceStaffJobs': {
+            const staffAuto = require('./auto-staff');
+            const policy = payload[staffAuto.AUTO_STAFF];
+            if (policy && policy.gid !== staffAuto.employmentId(require('../../utils/network').getUserState().gid))
+                throw error('RESTAURANT_INVALID_INPUT', '餐厅账号已变化');
+            const rawRoles = payload.roles ?? policy?.roles ?? [1, 2, 3];
+            const roles = [...new Set((Array.isArray(rawRoles) ? rawRoles : []).map(Number).filter((r: number) => [1, 2, 3].includes(r)))];
+            if (!roles.length) throw error('RESTAURANT_INVALID_INPUT', '请至少选择一个岗位');
+
+            const getReply = await rpc('get');
+            const overview = await rpc('employOverview');
+            const mapped = model.mapRestaurant(getReply?.restaurant);
+            if (!getReply?.restaurant || !mapped.info.name) throw error('RESTAURANT_NOT_CREATED', '餐厅尚未创建');
+            const employer = overview?.employer_state;
+            if (!employer || !model.num(employer.max_staffs))
+                throw error('RESTAURANT_EMPLOYEE_UNKNOWN', '员工岗位数据不可用');
+            const snapshot = {
+                exists: true,
+                layout: mapped.layout,
+                employees: mapped.employees,
+                employ: {
+                    capacity: model.num(employer?.max_staffs),
+                    slots: (employer?.quotas || []).map((q: any) => ({
+                        role: model.num(q.job),
+                        roleName: model.roleName(q.job),
+                        count: model.num(q.count),
+                        max: model.num(q.max),
+                        field3: model.num(q.max),
+                    })),
+                },
+            };
+            if (staffAuto.countStoves(snapshot) === null) {
+                notice = '未读取到灶台布局，无法计算岗位配比';
+                break;
+            }
+            const plans = staffAuto.planRoleRebalance(snapshot, roles);
+            if (!plans.length) {
+                notice = '当前员工岗位已符合灶台配比';
+                break;
+            }
+            const details: string[] = [];
+            const failures: string[] = [];
+            for (const plan of plans) {
+                try {
+                    const reply = await rpc('changeStaffJob', { employment_id: plan.employmentId, job: plan.to }, true);
+                    const updated = staffAuto.confirmStaffJobChange(plan.employmentId, plan.to, reply);
+                    const name = model.str(updated?.profile?.name) || plan.name;
+                    details.push(`已将 ${name} 从${model.roleName(plan.from)}调整为${model.roleName(plan.to)}`);
+                    completed += 1;
+                } catch (cause: any) {
+                    const message = String(cause?.message || cause || '');
+                    if (cause?.outcomeUnknown || cause?.name === 'GatewayError' || cause?.code === 'RESTAURANT_STOP'
+                        || message.includes('stage=pending') || stopOnGatewayYield(cause)) throw cause;
+                    failures.push(`${plan.name}：${message || '调整失败'}`);
+                }
+            }
+            if (!completed) throw error('RESTAURANT_STAFF_REBALANCE_FAILED', failures[0] || '员工岗位调整失败');
+            notice = details.length === 1 ? details[0] : `已调整 ${completed} 名员工岗位：${details.join('；')}`;
+            if (failures.length) notice += `；${failures.length} 项失败：${failures.join('；')}`;
+            event = 'restaurant_rebalance_staff';
             break;
         }
         case 'cleanTrash': {
