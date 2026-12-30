@@ -631,12 +631,87 @@ test('core/src/services/restaurant/auto-social.ts 自身 recipes 全已掌握时
     assert.deepEqual(dispatched, [{ host_gid: '1001', dish_id: 1903014 }]);
 });
 
+test('core/src/services/restaurant/auto-social.ts 极速偷师优先主菜且无主菜时回退最高等级菜品', async (t) => {
+    const { DEFAULT_ACCOUNT_CONFIG } = require('../dist/config/account-config-rules');
+    assert.equal(DEFAULT_ACCOUNT_CONFIG.automation.restaurant_auto_study_fast, false, '极速偷师默认关闭');
+
+    for (const [fastStudy, expectedDishId] of [[true, 1901003], [false, 1900405]]) {
+        const dispatched = [];
+        const run = mockRestaurantAutomation(t, {
+            exists: true,
+            info: { level: 29 },
+            friends: [{ gid: '1001', name: '主配菜都有' }],
+            recipes: [],
+            studyDispatches: [],
+            bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+        }, studyRpc((method, input) => {
+            if (method === 'studyCandidates') {
+                return {
+                    candidates: [
+                        // 配餐等级更高；极速模式优先主菜，普通模式保持按等级优先选配餐。
+                        { dish_id: 1900405, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 600 } } },
+                        { dish_id: 1901003, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1800, expected_proficiency: 5, max_tuition: { id: 1034, count: 600 } } },
+                    ],
+                };
+            }
+            if (method === 'dispatchStudy') {
+                dispatched.push(input);
+                return { dispatch_id: '97', preview: { plan_study_sec: 1800, max_tuition: { id: 1034, count: 600 } } };
+            }
+            return {};
+        }));
+        await run.automation.runRestaurantAutomation({
+            ...ONLY_STUDY,
+            restaurant_auto_study_fast: fastStudy,
+            restaurant_friend_gids: ['1001'],
+            restaurant_study_limit: 5000,
+        });
+        assert.deepEqual(dispatched, [{ host_gid: '1001', dish_id: expectedDishId }], `fastStudy=${fastStudy}`);
+    }
+
+    const fallbackVisited = [];
+    const fallbackDispatched = [];
+    const fallbackRun = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 29 },
+        friends: [{ gid: '1001', name: '低等级配餐' }, { gid: '1002', name: '高等级配餐' }],
+        recipes: [],
+        studyDispatches: [],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, studyRpc((method, input) => {
+        if (method === 'studyCandidates') {
+            fallbackVisited.push(input.host_gid);
+            return {
+                candidates: [{
+                    dish_id: input.host_gid === '1001' ? 1900405 : 1900410, // 绿茶 Lv.10 / 可乐 Lv.20
+                    total_proficiency: 0,
+                    proficiency_cap: 5,
+                    preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 600 } },
+                }],
+            };
+        }
+        if (method === 'dispatchStudy') {
+            fallbackDispatched.push(input);
+            return { dispatch_id: '98', preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 600 } } };
+        }
+        return {};
+    }));
+    await fallbackRun.automation.runRestaurantAutomation({
+        ...ONLY_STUDY,
+        restaurant_auto_study_fast: true,
+        restaurant_friend_gids: ['1001', '1002'],
+        restaurant_study_limit: 5000,
+    });
+    assert.deepEqual(fallbackVisited, ['1001', '1002'], '没有主菜时要继续跨好友寻找最高等级的其他菜品');
+    assert.deepEqual(fallbackDispatched, [{ host_gid: '1002', dish_id: 1900410 }]);
+});
+
 // 覆盖极速偷师开关配置与类型路径：
 // core/src/types/config.ts
 // core/src/config/account-config-rules.ts
-test('core/src/services/restaurant/auto-social.ts 极速偷师开关默认关闭，开启后跨好友优先偷最高等级并命中上限短路', async (t) => {
+test('core/src/services/restaurant/auto-social.ts 极速偷师默认关闭，关闭后保持固定好友顺序，开启后跨好友优先最高等级', async (t) => {
     const { DEFAULT_ACCOUNT_CONFIG } = require('../dist/config/account-config-rules');
-    assert.equal(DEFAULT_ACCOUNT_CONFIG.automation.restaurant_auto_study_fast, false, '极速偷师默认关闭以保持保守策略');
+    assert.equal(DEFAULT_ACCOUNT_CONFIG.automation.restaurant_auto_study_fast, false, '极速偷师默认关闭');
 
     // 关闭极速偷师：遇到首位可偷好友（1001 的 Lv.5 菜）即直接派遣，不再扫描后面的 1002
     const normalVisited = [];

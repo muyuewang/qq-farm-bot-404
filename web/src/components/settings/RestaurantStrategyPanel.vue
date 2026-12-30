@@ -128,9 +128,9 @@ const GROUPS: SwitchGroup[] = [
     icon: 'i-carbon-education',
     tone: 'violet',
     items: [
-      ['restaurant_auto_study', '按等级优先学习未掌握的主菜'],
+      ['restaurant_auto_study', '自动偷师'],
       ['restaurant_auto_recall_study', '偷师学完自动召回（仅限已完成、未结算）'],
-      ['restaurant_auto_study_fast', '极速偷师（学完约 5 秒无缝续偷、跨好友优先最高等级、空扫 5 分钟重试）'],
+      ['restaurant_auto_study_fast', '极速偷师（优先主菜，没有时选其他菜系最高等级；学完约 5 秒续偷）'],
     ],
   },
   {

@@ -216,8 +216,12 @@ function tuition(item: any): number | undefined {
     return Number.isSafeInteger(fee) ? fee : undefined;
 }
 
-function compareStudyCandidate(a: any, b: any): number {
-    return (b.level - a.level)
+function compareStudyCandidate(a: any, b: any, preferMain = false): number {
+    const mainRank = preferMain
+        ? Number(b.dish?.type === 'main') - Number(a.dish?.type === 'main')
+        : 0;
+    return mainRank
+        || (b.level - a.level)
         || (b.totalProficiency - a.totalProficiency)
         || ((a.fee ?? 0) - (b.fee ?? 0));
 }
@@ -243,6 +247,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
     };
     const limit = positive(auto.restaurant_study_limit) ? auto.restaurant_study_limit : 0;
     const fastStudy = auto.restaurant_auto_study_fast === true;
+    const preferMain = fastStudy;
     const myLevel = Number(snapshot.info?.level || 0);
     const ids = hosts(snapshot, auto, 'study', validId(lastHost), fastStudy);
     if (!ids.length) return skipped('暂无白名单内可访问的好友');
@@ -345,12 +350,13 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                     positive(c.proficiencyCap) && c.totalProficiency >= 0 && c.totalProficiency < c.proficiencyCap &&
                     positive(c.expectedProficiency) && positive(c.durationSec) && c.fee !== undefined &&
                     (c.fee === 0 || (c.fee <= limit && c.fee <= coins)));
-                const chosen = choices.sort(compareStudyCandidate)[0];
+                const chosen = choices.sort((a: any, b: any) => compareStudyCandidate(a, b, preferMain))[0];
                 if (!chosen || quiet(auto)) return;
-                const betterThanBest = !best || compareStudyCandidate(chosen, best.chosen) < 0;
+                const betterThanBest = !best || compareStudyCandidate(chosen, best.chosen, preferMain) < 0;
                 if (betterThanBest) best = { gid, chosen };
-                // 普通模式沿用“遇到首位可偷好友立即派遣”；极速模式跨好友挑最高等级（命中自身等级上限或最后一位时趁在场直接派遣）。
-                if (!fastStudy || (best && best.gid === gid && ((myLevel > 0 && chosen.level >= myLevel) || isLastScan))) {
+                // 极速模式跨好友比较；已经找到满级主菜或扫完名单时趁在场直接派遣。
+                const priorityCapReached = myLevel > 0 && chosen.level >= myLevel && (!preferMain || chosen.dish?.type === 'main');
+                if (!fastStudy || (best && best.gid === gid && (priorityCapReached || isLastScan))) {
                     dispatchedNow = await dispatchInCurrentScene(gid, chosen);
                 }
             }, {
