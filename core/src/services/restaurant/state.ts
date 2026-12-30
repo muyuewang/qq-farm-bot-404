@@ -141,7 +141,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
                 role: model.num(q.job),
                 roleName: model.roleName(q.job),
                 count: model.num(q.count),
-                max: model.num(q.max) || model.num(q.count),
+                max: model.num(q.max),
                 field3: model.num(q.max),
             })),
             selfJob: selfEmployment,

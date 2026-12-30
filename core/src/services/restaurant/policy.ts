@@ -42,7 +42,7 @@ export function hirePlan(snapshot: any) {
         const targetId = c.person?.uid && c.person.uid !== '0' ? Number(c.person.uid) : 0;
         if (c.type !== 1 && !(Number.isSafeInteger(targetId) && targetId > 0)) continue;
         for (const quota of job.slots) {
-            if (!quota.role || quota.max <= quota.count || c.workingJob && c.workingJob !== quota.role) continue;
+            if (!quota.role || (quota.max > 0 && quota.max <= quota.count) || c.workingJob && c.workingJob !== quota.role) continue;
             for (const opt of c.options) {
                 if (opt.optionId <= 0 || opt.durationSec <= 0 || !Number.isSafeInteger(opt.wage) || opt.wage <= 0) continue;
                 plans.push({ staffCfgId: c.staffCfgId, source: c.type, targetId, role: quota.role, optionId: opt.optionId,

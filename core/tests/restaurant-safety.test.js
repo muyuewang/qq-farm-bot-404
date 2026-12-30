@@ -202,6 +202,210 @@ test('员工兼职编号保留完整精度，员工报价或岗位变化时拒�
     await verifyOffer({ cfg_id: 8, job: 2, tier_id: 1 }, { wage: 12, seconds: 21600, gid: '1' }, rpc);
     await assert.rejects(verifyOffer({ cfg_id: 8, job: 2, tier_id: 1 }, { wage: 13, seconds: 21600, gid: '1' }, rpc), /报价或候选已变化/);
     await assert.rejects(verifyOffer({ cfg_id: 8, job: 2, tier_id: 2 }, { wage: 12, seconds: 21600, gid: '1' }, rpc), /报价或候选已变化/);
+
+    const friendCandidates = [{
+        cfg_id: 0,
+        target: { source: 2, gid: '1284555326', name: '乔' },
+        working_job: 0,
+        state: 1,
+        hire_costs: [{ tier_id: 1, hire_sec: 21600, wage: 759 }],
+    }];
+    const friendRpc = async method => method === 'employOverview'
+        ? { employer_state: { staffs: [], max_staffs: 4, quotas: [{ job: 3, count: 0, max: 1 }] } }
+        : { candidates: friendCandidates };
+    await verifyOffer({ source: 2, target_id: '1284555326', job: 3, tier_id: 1 }, { wage: 759, seconds: 21600, gid: '1' }, friendRpc);
+    await assert.rejects(
+        verifyOffer({ source: 2, target_id: '1284555326', job: 3, tier_id: 1 }, { wage: 800, seconds: 21600, gid: '1' }, friendRpc),
+        /报价或候选已变化/,
+    );
+});
+
+// 覆盖本次智能排班相关源码路径：
+// core/src/services/restaurant/auto-staff.ts
+// core/src/services/restaurant/actions.ts
+// core/src/services/restaurant/model.ts
+// core/src/services/restaurant/state.ts
+// core/src/services/restaurant/policy.ts
+// web/src/views/Restaurant.vue
+test('智能排班优先特长品阶、岗位对口、跨空岗最优分配，并兼容 max=0 不限单岗配额', async t => {
+    const staffId = require.resolve('../dist/services/restaurant/auto-staff');
+    const oldStaff = require.cache[staffId];
+    delete require.cache[staffId];
+    t.after(() => { if (oldStaff) require.cache[staffId] = oldStaff; else delete require.cache[staffId]; });
+    const { selectBestHirePlan } = require('../dist/services/restaurant/auto-staff');
+
+    const opt6h = wage => [{ optionId: 1, durationSec: 21600, wage, wagePresent: true }];
+    const baseAuto = {
+        restaurant_hire_roles: [1, 2, 3],
+        restaurant_hire_hours: 6,
+        restaurant_hire_limit: 50000,
+        restaurant_coin_limit: 100000,
+        restaurant_friend_blacklist: ['999999'],
+    };
+
+    const state1 = {
+        employ: {
+            capacity: 7,
+            slots: [
+                { role: 1, count: 2, max: 2 },
+                { role: 2, count: 4, max: 4 },
+                { role: 3, count: 0, max: 1 },
+            ],
+            activeBuffs: [
+                { type: 1, grade: 1, effectValue: 100, scopeKind: 1, scopeRole: 0 },
+                { type: 3, grade: 2, effectValue: 200, scopeKind: 2, scopeRole: 1 },
+                { type: 4, grade: 2, effectValue: 200, scopeKind: 2, scopeRole: 2 },
+            ],
+        },
+        employees: [
+            { role: 1, staffCfgId: 1 }, { role: 1, staffCfgId: 2 },
+            { role: 2, staffCfgId: 3 }, { role: 2, staffCfgId: 4 }, { role: 2, staffCfgId: 5 }, { role: 2, staffCfgId: 6 },
+        ],
+        candidates: [
+            { type: 1, state: 1, staffCfgId: 12, workingJob: 3, name: '唐糖', person: { source: 1, uid: '0' }, buffs: [], options: opt6h(5000) },
+            { type: 2, state: 1, staffCfgId: 0, workingJob: 0, name: '错配闪电', person: { source: 2, uid: '2001' }, buffs: [{ type: 4, grade: 3, effectValue: 300, name: '闪电跑堂', scopeKind: 2, scopeRole: 2 }], options: opt6h(7784) },
+            { type: 2, state: 1, staffCfgId: 0, workingJob: 0, name: '明察好友', person: { source: 2, uid: '2002' }, buffs: [{ type: 5, grade: 1, effectValue: 10000, name: '明察秋毫', scopeKind: 2, scopeRole: 3 }], options: opt6h(6586) },
+            { type: 2, state: 1, staffCfgId: 0, workingJob: 0, name: '火眼好友', person: { source: 2, uid: '2003' }, buffs: [{ type: 5, grade: 2, effectValue: 20000, name: '火眼金睛', scopeKind: 2, scopeRole: 3 }], options: opt6h(7185) },
+            { type: 2, state: 1, staffCfgId: 0, workingJob: 0, name: '黑名单大佬', person: { source: 2, uid: '999999' }, buffs: [{ type: 1, grade: 3, effectValue: 500, name: '日进斗金', scopeKind: 1, scopeRole: 0 }], options: opt6h(7784) },
+        ],
+    };
+    const pick1 = selectBestHirePlan(state1, baseAuto, { gid: '1000', availableCoins: 50000 });
+    assert.equal(pick1?.targetId, '2003');
+    assert.equal(pick1?.role, 3);
+    assert.equal(pick1?.specialty, '火眼金睛');
+
+    const state2 = {
+        employ: {
+            capacity: 4,
+            slots: [
+                { role: 1, count: 0, max: 0, field3: 0 },
+                { role: 2, count: 1, max: 0, field3: 0 },
+                { role: 3, count: 0, max: 1, field3: 1 },
+            ],
+            activeBuffs: [],
+        },
+        employees: [{ role: 2, staffCfgId: 2 }],
+        candidates: [
+            { type: 2, state: 1, staffCfgId: 0, workingJob: 0, name: '厨师专才', person: { source: 2, uid: '3001' }, buffs: [{ type: 3, grade: 1, effectValue: 100, name: '手脚麻利', scopeKind: 2, scopeRole: 1 }], options: opt6h(6586) },
+            { type: 2, state: 1, staffCfgId: 0, workingJob: 0, name: '全局富豪', person: { source: 2, uid: '3002' }, buffs: [{ type: 1, grade: 3, effectValue: 500, name: '日进斗金', scopeKind: 1, scopeRole: 0 }], options: opt6h(7784) },
+        ],
+    };
+    const pick2a = selectBestHirePlan(state2, baseAuto, { gid: '1000', availableCoins: 50000 });
+    assert.equal(pick2a?.targetId, '3002');
+    assert.equal(pick2a?.role, 3, '全局特长优先放到缺少专岗候选的安保岗，为厨师专才保留厨师空位');
+
+    const pick3 = selectBestHirePlan(state2, baseAuto, { gid: '1000', availableCoins: 7000 });
+    assert.equal(pick3?.targetId, '3001');
+    assert.equal(pick3?.role, 1);
+
+    const state5 = {
+        employ: {
+            capacity: 8,
+            slots: [
+                { role: 1, count: 4, max: 0, field3: 0 },
+                { role: 2, count: 2, max: 0, field3: 0 },
+                { role: 3, count: 1, max: 1, field3: 1 },
+            ],
+            activeBuffs: [
+                { type: 1, grade: 1, effectValue: 100, scopeKind: 1, scopeRole: 0 },
+                { type: 3, grade: 2, effectValue: 200, scopeKind: 2, scopeRole: 1 },
+                { type: 4, grade: 2, effectValue: 200, scopeKind: 2, scopeRole: 2 },
+                { type: 5, grade: 1, effectValue: 10000, scopeKind: 2, scopeRole: 3 },
+            ],
+        },
+        employees: [
+            { role: 1, staffCfgId: 1 }, { role: 1, person: { uid: '11' } }, { role: 1, person: { uid: '12' } }, { role: 1, person: { uid: '13' } },
+            { role: 2, staffCfgId: 2 }, { role: 2, person: { uid: '21' } },
+            { role: 3, person: { uid: '31' } },
+        ],
+        candidates: [
+            { type: 1, state: 1, staffCfgId: 13, workingJob: 1, name: '郝人', person: { source: 1, uid: '0' }, buffs: [], options: opt6h(5988) },
+            { type: 2, state: 1, staffCfgId: 0, workingJob: 0, name: '锋', person: { source: 2, uid: '1303566303' }, buffs: [{ type: 2, grade: 1, effectValue: 100, name: '言传身教', scopeKind: 1, scopeRole: 0 }], options: opt6h(6586) },
+        ],
+    };
+    const pick5 = selectBestHirePlan(state5, baseAuto, { gid: '1284555326', availableCoins: 50000 });
+    assert.equal(pick5?.targetId, '1303566303', 'max=0 的厨师/服务员岗位在总人数 7/8 未满时可正常雇佣');
+    assert.equal(pick5?.role, 2, '同等增益下优先补进人数更少的服务员岗（2 < 4）');
+});
+
+test('autoHire 支持一轮内按智能排班连续雇佣多名好友并严格校验金币扣费', async t => {
+    const f = fixture(t, {
+        restaurant_auto_hire: true,
+        restaurant_hire_roles: [1, 2, 3],
+        restaurant_hire_hours: 6,
+        restaurant_hire_limit: 50000,
+        restaurant_coin_limit: 50000,
+        restaurant_coin_daily: 100000,
+        restaurant_coin_reserve: 1000,
+    });
+    const employerState = {
+        max_staffs: 4,
+        staffs: [{ staff_id: 10, cfg_id: 2, job: 2, profile: { source: 1, name: '小果' }, end_at: 0 }],
+        quotas: [
+            { job: 1, count: 0, max: 0 },
+            { job: 2, count: 1, max: 0 },
+            { job: 3, count: 0, max: 1 },
+        ],
+    };
+    const rawCandidates = [
+        {
+            cfg_id: 0,
+            target: { gid: '5001', name: '厨神好友', source: 2 },
+            working_job: 0,
+            state: 1,
+            buffs: [{ type: 3, grade: 2, effect_value: 200, name: '炉火纯青', scope_kind: 2, scope_role: 1 }],
+            hire_costs: [{ tier_id: 1, wage: 1200, hire_sec: 21600 }],
+        },
+        {
+            cfg_id: 0,
+            target: { gid: '5002', name: '招财好友', source: 2 },
+            working_job: 0,
+            state: 1,
+            buffs: [{ type: 1, grade: 3, effect_value: 500, name: '日进斗金', scope_kind: 1, scope_role: 0 }],
+            hire_costs: [{ tier_id: 1, wage: 1500, hire_sec: 21600 }],
+        },
+    ];
+    const activeBuffs = [];
+    let nextStaffId = 100;
+    f.handlers.bag = () => ({ global_scene_id: 3, virtual_items: [{ id: 1034, count: 20000 }] });
+    f.handlers.employOverview = () => ({ employer_state: employerState, active_buffs: activeBuffs });
+    f.handlers.candidates = () => ({ candidates: rawCandidates });
+    f.handlers.hire = ({ targets }) => {
+        const target = targets[0];
+        const cand = rawCandidates.find(c => String(c.target.gid) === String(target.target_id));
+        const cost = cand.hire_costs.find(x => x.tier_id === target.tier_id);
+        cand.state = 2;
+        cand.working_job = target.job;
+        const staff = {
+            staff_id: ++nextStaffId,
+            employment_id: String(nextStaffId),
+            job: target.job,
+            end_at: 1800000000 + cost.hire_sec,
+            profile: cand.target,
+            buffs: cand.buffs,
+        };
+        employerState.staffs.push(staff);
+        employerState.quotas.find(q => q.job === target.job).count += 1;
+        activeBuffs.push(...cand.buffs);
+        return {
+            results: [{ source: target.source, gid: target.target_id, code: 0, staff }],
+            total_cost: { id: 1034, count: cost.wage },
+        };
+    };
+
+    await f.run();
+    const sentHires = f.sent('hire').map(x => x.targets[0]);
+    assert.equal(sentHires.length, 2, '一轮内把两个空位都按最优特长填满');
+    assert.deepEqual(
+        sentHires.map(x => ({ source: x.source, target_id: String(x.target_id), job: x.job })),
+        [
+            { source: 2, target_id: '5002', job: 3 },
+            { source: 2, target_id: '5001', job: 1 },
+        ],
+        '先将全局 3 级特长放入安保 3，再将厨师 2 级专才放入厨师 1',
+    );
+    assert.equal(f.budget().spent, 2700);
+    assert.equal(f.budget().paused, false);
 });
 
 test('通知领取只唤醒统一调度，合并重复通知，使用后台班次，不顺带巡查或购买', async t => {

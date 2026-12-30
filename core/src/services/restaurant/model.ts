@@ -523,7 +523,7 @@ function mapCandidate(c: any): any {
         workingJob,
         buffs: mapBuffs(c.buffs),
         options: (c.hire_costs || []).map(mapHireOption),
-        hireable: state === 1 && num(c.cfg_id) > 0,
+        hireable: state === 1 && (source === 1 ? num(c.cfg_id) > 0 : Boolean(person?.uid && person.uid !== '0')),
     };
 }
 

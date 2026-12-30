@@ -82,7 +82,18 @@ const isOnline = computed(() => currentStatusReady.value && !!status.value?.conn
 const createForm = reactive({ name: '', cuisineId: 2, avatar: 1 })
 const restockCounts = reactive<Record<number, string>>({})
 const replaceSelection = reactive<Record<number, number>>({})
-const hireRoles = reactive<Record<number, number>>({})
+const hireRoles = reactive<Record<string, number>>({})
+function candidateRoleKey(candidate: any): string {
+  if (Number(candidate?.staffCfgId) > 0)
+    return `cfg:${candidate.staffCfgId}`
+  return `uid:${String(candidate?.person?.uid || candidate?.name || '')}`
+}
+function defaultCandidateRole(candidate: any): number {
+  const scopeRole = Number((candidate?.buffs || []).find((b: any) => Number(b?.scopeRole) > 0)?.scopeRole || 0)
+  if ([1, 2, 3].includes(scopeRole))
+    return scopeRole
+  return Number(candidate?.workingJob || 2)
+}
 const failedAvatars = reactive<Record<string, boolean>>({})
 const failedImages = reactive<Record<string, boolean>>({})
 
@@ -506,8 +517,9 @@ watch(state, (next) => {
   if (!next)
     return
   for (const candidate of next.candidates || []) {
-    if (candidate.hireable && !(candidate.staffCfgId in hireRoles))
-      hireRoles[candidate.staffCfgId] = Number(candidate.workingJob || 2)
+    const key = candidateRoleKey(candidate)
+    if (candidate.hireable && !(key in hireRoles))
+      hireRoles[key] = defaultCandidateRole(candidate)
   }
   if (Array.isArray(next.mall?.tabs) && next.mall.tabs.length && !next.mall.tabs.some((tab: any) => Number(tab.slotType) === Number(mallSlot.value)))
     mallSlot.value = Number(next.mall.tabs[0].slotType || 8)
@@ -685,8 +697,8 @@ function replaceRecipe(recipe: any) {
   void act('replaceDish', { slotId, dishId: recipe.recipeId })
 }
 function hire(candidate: any, option: any) {
-  const role = Number(hireRoles[candidate.staffCfgId] || candidate.workingJob || 2)
-  const targetId = candidate.person?.uid && candidate.person.uid !== '0' ? Number(candidate.person.uid) : 0
+  const role = Number(hireRoles[candidateRoleKey(candidate)] || defaultCandidateRole(candidate))
+  const targetId = candidate.person?.uid && candidate.person.uid !== '0' ? String(candidate.person.uid) : ''
   void act('hire', { staffCfgId: candidate.staffCfgId, optionId: option.optionId, role, source: candidate.type || 1, targetId })
 }
 function selectedIngredients(recipe: any): number[] {
@@ -1723,7 +1735,7 @@ function markImageFailed(key: string) {
           <section class="rest-grid">
             <div class="rest-card rest-card--staff">
               <h3 class="rest-card__title">店铺员工 <small>{{ state.employees.length }}/{{ state.employ.capacity || '—' }}</small></h3>
-              <div v-if="state.employ.slots?.length" class="rest-muted-text">岗位配额：{{ state.employ.slots.map((q: any) => `${q.roleName} ${q.count}/${q.max}`).join(' · ') }}</div>
+              <div v-if="state.employ.slots?.length" class="rest-muted-text">岗位配额：{{ state.employ.slots.map((q: any) => `${q.roleName} ${q.count}/${q.max > 0 ? q.max : '不限'}`).join(' · ') }}</div>
               <div v-if="!state.employees.length" class="rest-empty">暂无员工，可在下方人才市场雇佣</div>
               <div v-for="employee in state.employees" :key="employee.id || employee.instanceId" class="employee-row">
                 <img v-if="employee.avatar && !avatarFailed(`employee-${employee.id || employee.instanceId}`)" class="employee-avatar employee-avatar--img" :src="employee.avatar" :alt="employee.name" @error="markAvatarFailed(`employee-${employee.id || employee.instanceId}`)">
@@ -1798,7 +1810,7 @@ function markImageFailed(key: string) {
                   </div>
                 </div>
                 <div v-if="candidate.hireable" class="candidate-card__hire">
-                  <select :value="hireRoles[candidate.staffCfgId] ?? candidate.workingJob ?? 2" @change="hireRoles[candidate.staffCfgId] = Number(($event.target as HTMLSelectElement).value)">
+                  <select :value="hireRoles[candidateRoleKey(candidate)] ?? defaultCandidateRole(candidate)" @change="hireRoles[candidateRoleKey(candidate)] = Number(($event.target as HTMLSelectElement).value)">
                     <option :value="1">厨师</option>
                     <option :value="2">服务员</option>
                     <option :value="3">安保</option>

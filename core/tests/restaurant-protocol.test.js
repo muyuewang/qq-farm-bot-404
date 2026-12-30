@@ -42,6 +42,12 @@ test('餐厅协议按本机客户端 schema 编码创建、补货、雇佣和清
     assert.equal(Number(replace.dish_id), 1902002);
 
     assert.equal(hex(ns, 'HireStaffRequest', { targets: [{ source: 1, tier_id: 1, job: 1, cfg_id: 19 }] }), '0a080801180120013013');
+    const hireFriend = roundTrip(ns, 'HireStaffRequest', { targets: [{ source: 2, target_id: '1284555326', tier_id: 1, job: 3 }] });
+    assert.equal(Number(hireFriend.targets[0].source), 2);
+    assert.equal(String(hireFriend.targets[0].target_id), '1284555326');
+    assert.equal(Number(hireFriend.targets[0].tier_id), 1);
+    assert.equal(Number(hireFriend.targets[0].job), 3);
+    assert.equal(Number(hireFriend.targets[0].cfg_id || 0), 0);
     assert.equal(hex(ns, 'CleanTrashRequest', { trash_ids: Buffer.alloc(0) }), '1200');
     assert.equal(hex(ns, 'CleanTrashRequest', { host_gid: '1218027757' }).startsWith('08'), true);
 });
