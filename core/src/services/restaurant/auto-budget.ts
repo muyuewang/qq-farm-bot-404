@@ -1,6 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import type { RecipeTrials } from './auto-recipes';
 
+export interface StudyHostDishMark {
+    recipeId: number;
+    level: number;
+    isMain: boolean;
+}
+export interface StudyHostMark {
+    status: 'learnable' | 'exhausted' | 'locked' | 'busy';
+    checkedAt: number;
+    myLevel: number;
+    cuisineId?: number;
+    hostRestaurantLevel?: number;
+    hostFarmLevel?: number;
+    learnableDishes?: StudyHostDishMark[];
+    nextUnlockLevel?: number;
+    maxDishLevel?: number;
+    hasLearnableSide?: boolean;
+    lastCode?: number;
+    busyUntil?: number;
+}
+
 const { readJsonFileStrict, writeJsonFileAtomic } = require('../json-db');
 const { getAmbientSendContext, runWithSendContext } = require('../ranch/context');
 
@@ -36,6 +56,7 @@ interface State {
     pending: Reservation[];
     waitForSellout?: Record<number, number>;
     trials?: Record<number, RecipeTrials>;
+    studyHosts?: Record<string, StudyHostMark>;
 }
 const nonnegative = (n: number) => Number.isSafeInteger(n) && n >= 0;
 
@@ -76,7 +97,7 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
     });
     const save = () => writeJsonFileAtomic(file, state);
     function report() {
-        const { trials: _trials, waitForSellout: _wait, ...visible } = state;
+        const { trials: _trials, waitForSellout: _wait, studyHosts: _studyHosts, ...visible } = state;
         return { ...visible, pending: state.pending.map(({ id, label, createdAt, message, currency, amount }) => ({ id, label, createdAt, message, currency, amount })) };
     }
     function saveTrials(recipeId: number, trials: RecipeTrials) {
@@ -85,6 +106,13 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
         save();
     }
     const getTrials = (recipeId: number) => state.trials?.[recipeId];
+    const getStudyHosts = (): Record<string, StudyHostMark> => (state.studyHosts && typeof state.studyHosts === 'object' ? state.studyHosts : {});
+    function saveStudyHost(hostGid: string, mark: StudyHostMark) {
+        if (!hostGid) return;
+        state.studyHosts ??= {};
+        state.studyHosts[hostGid] = mark;
+        save();
+    }
     const isPending = (key: string) => state.pending.some(r => r.key === key);
     const isSlotPending = (slotId: number) => state.pending.some(r =>
         r.key.startsWith(`restock:${slotId}:`) || r.key.startsWith(`replaceDish:${slotId}:`));
@@ -239,7 +267,7 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
         save();
     }
     return { perform, availableCoins, takeoutLeft, report, acknowledge, finish, isPending, isSlotPending, mustSellOut,
-        getTrials, saveTrials };
+        getTrials, saveTrials, getStudyHosts, saveStudyHost };
 }
 
 export function automationReport(id?: string) {

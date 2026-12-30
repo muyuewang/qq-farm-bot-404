@@ -126,9 +126,14 @@ function resolveModuleTag(moduleName: string): string {
     const moduleMap: Record<string, string> = {
         farm: '农场',
         ranch: '牧场',
+        restaurant: '餐厅',
         friend: '好友',
+        'close-friend': '好友',
         warehouse: '仓库',
         task: '任务',
+        activity: '活动',
+        pet: '宠物',
+        dog: '宠物',
         system: '系统',
     };
     const m = String(moduleName || '').trim();
@@ -140,12 +145,15 @@ function inferModuleFromTag(tag: string): string {
     const tagMap: Record<string, string> = {
         农场: 'farm',
         牧场: 'ranch',
+        餐厅: 'restaurant',
         商店: 'warehouse',
         购买: 'warehouse',
         仓库: 'warehouse',
         好友: 'friend',
         任务: 'task',
         活跃: 'task',
+        活动: 'activity',
+        宠物: 'pet',
         系统: 'system',
         错误: 'system',
         WS: 'system',

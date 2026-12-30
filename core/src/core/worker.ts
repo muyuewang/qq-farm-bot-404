@@ -149,7 +149,9 @@ let ranchDeferredUntil = 0;
 
 let restaurantDeferredUntil = 0;
 function restaurantNextRunAt(): number {
-    if (!unifiedSchedulerRunning || !initialFarmCheckDone || !initialFriendCheckDone || farmTaskRunning || friendTaskRunning
+    // 只需等首轮自家农场巡查结束即可运行；不死等 5–10 分钟的首轮好友巡查，
+    // restaurantHasTime 已保证不会打断正在进行或即将到期的好友任务。
+    if (!unifiedSchedulerRunning || !initialFarmCheckDone || farmTaskRunning || friendTaskRunning
         || !getAutomation().restaurant_auto_enabled) return Infinity;
     return Math.max(restaurantDeferredUntil, require('../services/restaurant-automation').nextRunAt());
 }

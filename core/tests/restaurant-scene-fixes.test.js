@@ -1,4 +1,7 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const test = require('node:test');
 
 /** 用固定回包替换餐厅网络层，返回每次重新加载的 state 模块。 */
@@ -36,14 +39,14 @@ test('core/src/services/restaurant/state.ts 快照里的餐厅任务按餐厅场
     assert.deepEqual(taskInputs, [{ global_scene_id: 3 }]);
 });
 
-function mockRestaurantNetwork(t, gid = '1') {
+function mockRestaurantNetwork(t, gid = '1', level = 0) {
     const networkId = require.resolve('../dist/utils/network');
     const saved = require.cache[networkId];
     t.after(() => { if (saved) require.cache[networkId] = saved; else delete require.cache[networkId]; });
     const socket = { connected: true };
     require.cache[networkId] = {
         id: networkId, filename: networkId, loaded: true,
-        exports: { getWs: () => socket, getUserState: () => ({ gid }), networkEvents: new (require('node:events').EventEmitter)() },
+        exports: { getWs: () => socket, getUserState: () => ({ gid, level }), networkEvents: new (require('node:events').EventEmitter)() },
     };
 }
 
@@ -287,45 +290,58 @@ test('core/src/services/restaurant/state.ts getState 透传交互 deadline 给 i
 });
 
 /** 同时替换餐厅服务与网络层，记录自动化发出的 rpc 与操作。 */
-function mockRestaurantAutomation(t, snapshot, rpcImpl, autoCfg) {
-    mockRestaurantNetwork(t);
-    const ids = ['../dist/services/restaurant', '../dist/services/restaurant/transport', '../dist/services/restaurant/auto-social', '../dist/services/restaurant/auto-staff', '../dist/services/restaurant/auto-dishes', '../dist/services/restaurant/auto-recipes', '../dist/services/restaurant/auto-budget', '../dist/services/restaurant-automation']
+function mockRestaurantAutomation(t, snapshot, rpcImpl, autoCfg, options = {}) {
+    mockRestaurantNetwork(t, options.gid || '1', options.userLevel || 0);
+    const ids = ['../dist/services/automation-lock', '../dist/services/restaurant', '../dist/services/restaurant/transport', '../dist/services/restaurant/auto-social', '../dist/services/restaurant/auto-staff', '../dist/services/restaurant/auto-dishes', '../dist/services/restaurant/auto-recipes', '../dist/services/restaurant/auto-budget', '../dist/services/restaurant-automation']
         .map(name => require.resolve(name));
     const storeId = require.resolve('../dist/models/store');
+    const pathsId = require.resolve('../dist/config/runtime-paths');
     const savedStore = require.cache[storeId];
+    const savedPaths = require.cache[pathsId];
     const saved = ids.map(id => require.cache[id]);
+    const ownDataDir = !options.dataDir;
+    const dataDir = options.dataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'qq-farm-rest-test-'));
     const utils = require('../dist/utils/utils');
     const errors = [];
-    utils.setLogHook((tag, msg, isWarn, meta) => { if (meta?.result === 'error') errors.push(msg); });
+    const skips = [];
+    utils.setLogHook((tag, msg, isWarn, meta) => {
+        if (meta?.result === 'error') errors.push(msg);
+        if (meta?.result === 'skip') skips.push(msg);
+    });
     t.after(() => {
         utils.setLogHook(null);
         if (savedStore) require.cache[storeId] = savedStore;
         else delete require.cache[storeId];
+        if (savedPaths) require.cache[pathsId] = savedPaths;
+        else delete require.cache[pathsId];
         ids.forEach((id, index) => {
             if (saved[index]) require.cache[id] = saved[index];
             else delete require.cache[id];
         });
+        if (ownDataDir) fs.rmSync(dataDir, { recursive: true, force: true });
     });
     ids.forEach(id => delete require.cache[id]);
     const operations = [];
     const rpcCalls = [];
     const mock = (id, exports) => { require.cache[id] = { id, filename: id, loaded: true, exports }; };
+    const realPaths = require(pathsId);
+    mock(pathsId, { ...realPaths, getDataFile: (filename) => path.join(dataDir, filename) });
     if (autoCfg) {
         const realStore = require(storeId);
         mock(storeId, { ...realStore, getAutomation: () => autoCfg });
     }
-    mock(ids[0], {
+    mock(ids[1], {
         isRestaurantUnlocked: () => true, inRestaurantScene: run => run(),
         getRestaurantState: async () => (typeof snapshot === 'function' ? snapshot() : structuredClone(snapshot)),
         operateRestaurant: async (action, input) => { operations.push([action, input]); return { completed: 1 }; },
     });
-    mock(ids[1], {
+    mock(ids[2], {
         inScene: async run => run(),
         rpc: async (method, input) => { rpcCalls.push(method); return rpcImpl ? rpcImpl(method, input) : {}; },
         error: (code, message) => Object.assign(new Error(message), { code }),
     });
     delete require.cache[ids.at(-1)];
-    return { automation: require(ids.at(-1)), operations, rpcCalls, errors };
+    return { automation: require(ids.at(-1)), operations, rpcCalls, errors, skips, dataDir };
 }
 
 const ONLY_STUDY = {
@@ -419,26 +435,58 @@ test('core/src/services/restaurant/state.ts 个人页显示真实菜系：菜系
     assert.equal(failed.cuisineName, '—', '读取失败不能误报「未选择菜系」');
 });
 
-test('core/src/services/restaurant-automation.ts 好友接待位已满或上次刚偷过时静默跳过，继续找下一位，且预先跳过上次的店主', async (t) => {
+test('core/src/services/restaurant-automation.ts 好友接待位已满或上次刚偷过时静默跳过，继续找下一位，且优先跳过上次的店主并在全员不可偷时兜底尝试', async (t) => {
     const friends = ['1001', '1002', '1003', '1004', '1005'].map(gid => ({ gid, name: `好友${gid}` }));
-    const asked = [];
-    const run = mockRestaurantAutomation(t, {
+    // 场景 1：1002 满位、1003 刚偷过、1004 有可偷菜品时，优先跳过上次店主 1001 直接在 1004 派遣
+    const askedFound = [];
+    const dispatchedFound = [];
+    const runFound = mockRestaurantAutomation(t, {
         exists: true,
+        info: { level: 29 },
+        friends,
+        recipes: [],
+        studyDispatches: [{ dispatchId: 3, status: 3, hostGid: '1001', startMs: 100 }],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, studyRpc((method, input) => {
+        if (method === 'studyCandidates') {
+            askedFound.push(input.host_gid);
+            if (input.host_gid === '1002') throw new Error('GetStudyCandidates 错误: code=1054106 店主接待位已满');
+            if (input.host_gid === '1003') throw new Error('GetStudyCandidates 错误: code=1054108 上次已在该好友处偷师');
+            if (input.host_gid === '1004') {
+                return { candidates: [{ dish_id: 1901003, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 600 } } }] };
+            }
+            return { candidates: [] };
+        }
+        if (method === 'dispatchStudy') {
+            dispatchedFound.push(input);
+            return { dispatch_id: '88', preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 600 } } };
+        }
+        return {};
+    }));
+    await runFound.automation.runRestaurantAutomation({ ...ONLY_STUDY, restaurant_study_limit: 5000 });
+    assert.deepEqual(askedFound, ['1002', '1003', '1004'], '有其他可偷好友时不打扰上次店主 1001');
+    assert.deepEqual(dispatchedFound, [{ host_gid: '1004', dish_id: 1901003 }]);
+    assert.deepEqual(runFound.errors, []);
+
+    // 场景 2：其余所有好友（含第 5 位 1005）均无可偷菜时，扫完全部其他好友后兜底尝试上次店主 1001，防止死锁
+    const askedFallback = [];
+    const runFallback = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 29 },
         friends,
         recipes: STUDY_RECIPES,
-        // 上次（已结算）在 1001 偷过，提前跳过省一轮进出场景。
         studyDispatches: [{ dispatchId: 3, status: 3, hostGid: '1001', startMs: 100 }],
     }, studyRpc((method, input) => {
         if (method !== 'studyCandidates') return {};
-        asked.push(input.host_gid);
+        askedFallback.push(input.host_gid);
         if (input.host_gid === '1002') throw new Error('GetStudyCandidates 错误: code=1054106 店主接待位已满');
         if (input.host_gid === '1003') throw new Error('GetStudyCandidates 错误: code=1054108 上次已在该好友处偷师');
-        if (input.host_gid === '1004') return { candidates: [] };
-        return {};
+        if (input.host_gid === '1001') throw new Error('GetStudyCandidates 错误: code=1054108 上次已在该好友处偷师');
+        return { candidates: [] };
     }));
-    await run.automation.runRestaurantAutomation(ONLY_STUDY);
-    assert.deepEqual(asked, ['1002', '1003', '1004']);
-    assert.deepEqual(run.errors, [], '对方条件不满足不算失败');
+    await runFallback.automation.runRestaurantAutomation(ONLY_STUDY);
+    assert.deepEqual(askedFallback, ['1002', '1003', '1004', '1005', '1001'], '其余好友都无果时继续扫完 1005 并兜底尝试 1001');
+    assert.deepEqual(runFallback.errors, [], '对方条件不满足不算失败');
 });
 
 test('core/src/services/restaurant-automation.ts 放置互动道具遇到 1000020 后当天不再重复请求', async (t) => {
@@ -903,4 +951,440 @@ test('core/src/services/restaurant/actions.ts 与 autoGiftDecorToFriends 给指�
     }, { fetchWeeklyIntimacy: async () => { throw new Error('非法的密友目标'); } });
     assert.equal(outErr.changed, false);
     assert.equal(runErr.operations.length, 0);
+});
+
+test('core/src/services/restaurant/auto-social.ts 白名单仅有一位好友且正好是上次店主时不会死锁，可继续成功偷师', async (t) => {
+    const dispatched = [];
+    const run = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 10 },
+        friends: [{ gid: '1284555326', name: '乔（jooe）', level: 58 }],
+        recipes: [],
+        studyDispatches: [{ dispatchId: 12, status: 3, hostGid: '1284555326', startMs: 1_700_000_000_000 }],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, studyRpc((method, input) => {
+        if (method === 'studyCandidates') {
+            return {
+                candidates: [{
+                    dish_id: 1901003,
+                    total_proficiency: 0,
+                    proficiency_cap: 5,
+                    preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 1000 } },
+                }],
+            };
+        }
+        if (method === 'dispatchStudy') {
+            dispatched.push(input);
+            return { dispatch_id: '101', preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 1000 } } };
+        }
+        return {};
+    }), undefined, { userLevel: 9 });
+
+    await run.automation.runRestaurantAutomation({
+        ...ONLY_STUDY,
+        restaurant_auto_study_fast: true,
+        restaurant_friend_gids: ['1284555326'],
+        restaurant_study_limit: 50000,
+    });
+    assert.deepEqual(dispatched, [{ host_gid: '1284555326', dish_id: 1901003 }], '单好友白名单不能因 lastHost 过滤而永久死锁');
+});
+
+test('core/src/services/restaurant/auto-social.ts 优先查看比自己等级高的好友，且做好可学/已学完/未开放标记后只去能学习的人家，升级后自动解锁重查', async (t) => {
+    const visited = [];
+    const dispatched = [];
+    let myLevel = 10;
+    let learned1901003 = false;
+    const friends = [
+        { gid: '4001', name: '低级小号', level: 5 },
+        { gid: '4002', name: '平级好友', level: 50 },
+        { gid: '4003', name: '高等级已学完但有高阶菜', level: 180 },
+        { gid: '4004', name: '高等级有可学菜', level: 190 },
+        { gid: '4005', name: '高等级未开放', level: 170 },
+    ];
+    const autoCfg = {
+        ...ONLY_STUDY,
+        restaurant_auto_study_fast: true,
+        restaurant_friend_gids: ['4001', '4002', '4003', '4004', '4005'],
+        restaurant_study_limit: 50000,
+    };
+    const makeSnapshot = () => ({
+        exists: true,
+        info: { level: myLevel },
+        friends,
+        recipes: learned1901003 ? [{ recipeId: 1901003, notMastered: false, mastered: true, levelLocked: false }] : [],
+        studyDispatches: [],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    });
+    const run = mockRestaurantAutomation(t, makeSnapshot, studyRpc((method, input) => {
+        if (method === 'studyCandidates') {
+            visited.push(input.host_gid);
+            if (input.host_gid === '4005') {
+                throw Object.assign(new Error('GetStudyCandidates 错误: code=1054101 偷师未开放'), { code: 1054101 });
+            }
+            if (input.host_gid === '4004') {
+                // 两道当前等级可学的菜（1901003 Lv.5 + 1901004 Lv.7）
+                return {
+                    candidates: [
+                        { dish_id: 1901003, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 600 } } },
+                        { dish_id: 1901004, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 600 } } },
+                    ],
+                };
+            }
+            if (input.host_gid === '4003') {
+                // 只有 Lv.27 菜（1903014），当前 Lv.10 学不了，升到 Lv.27 后自动解锁
+                return {
+                    candidates: [
+                        { dish_id: 1903014, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1800, expected_proficiency: 5, max_tuition: { id: 1034, count: 1500 } } },
+                    ],
+                };
+            }
+            return { candidates: [] };
+        }
+        if (method === 'dispatchStudy') {
+            dispatched.push(input);
+            return { dispatch_id: '201', preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 600 } } };
+        }
+        return {};
+    }), autoCfg, { userLevel: 58 });
+
+    // 第 1 轮：按等级优先扫比自己（Lv.58）高的 4004(190)、4003(180)、4005(170)；拿到 4004 候选后不盲扫低等级 4001/4002
+    await run.automation.runRestaurantAutomation(autoCfg);
+    assert.deepEqual(visited, ['4004', '4003', '4005'], '优先看比自己等级高的好友，有可学候选时不盲扫低等级未探明好友');
+    assert.deepEqual(dispatched, [{ host_gid: '4004', dish_id: 1901004 }]);
+
+    // 第 2 轮（同等级，4004 仍有另一道可学菜）：只去已知能学的 4004，绝不再打扰已标记的 4003/4005，也不盲扫 4001/4002
+    visited.length = 0;
+    dispatched.length = 0;
+    let now = Date.now() + 10 * 60_000;
+    t.mock.method(Date, 'now', () => now);
+    await run.automation.runRestaurantAutomation(autoCfg);
+    assert.deepEqual(visited, ['4004'], '已标记完毕后只去能学习的人家，不重复打扰已学完和未开放的好友');
+    assert.deepEqual(dispatched, [{ host_gid: '4004', dish_id: 1901004 }]);
+
+    // 第 3 轮：餐厅升到 Lv.27，原本在 4003 被标记 nextUnlockLevel=27 的菜自动解锁并优先偷到
+    myLevel = 27;
+    visited.length = 0;
+    dispatched.length = 0;
+    now += 10 * 60_000;
+    await run.automation.runRestaurantAutomation(autoCfg);
+    assert.deepEqual(visited, ['4004', '4003'], '升级到 27 级后自动重查 4003，仍跳过未开放的 4005 与低等级好友');
+    assert.deepEqual(dispatched, [{ host_gid: '4003', dish_id: 1903014 }], '解锁后优先偷到更高等级的 1903014（Lv.27）');
+});
+
+test('core/src/services/restaurant/auto-social.ts 超过 8 位白名单且前 10 位全无菜时继续扫完直到找到可偷师好友，且二次进场遇满位自动回退次优好友', async (t) => {
+    // 场景 A：12 位白名单，前 10 位无菜，第 11 位有菜——不能在第 8 位停下空手而归
+    const manyFriends = Array.from({ length: 12 }, (_, idx) => ({ gid: String(5001 + idx), name: `好友${idx + 1}`, level: 100 }));
+    const scannedA = [];
+    const dispatchedA = [];
+    const runA = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 29 },
+        friends: manyFriends,
+        recipes: [],
+        studyDispatches: [],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, studyRpc((method, input) => {
+        if (method === 'studyCandidates') {
+            scannedA.push(input.host_gid);
+            if (input.host_gid === '5011') {
+                return { candidates: [{ dish_id: 1901003, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 600 } } }] };
+            }
+            return { candidates: [] };
+        }
+        if (method === 'dispatchStudy') {
+            dispatchedA.push(input);
+            return { dispatch_id: '301', preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 600 } } };
+        }
+        return {};
+    }), undefined, { userLevel: 58 });
+    await runA.automation.runRestaurantAutomation({
+        ...ONLY_STUDY,
+        restaurant_auto_study_fast: true,
+        restaurant_friend_gids: manyFriends.map(f => f.gid),
+        restaurant_study_limit: 50000,
+    });
+    assert.equal(scannedA.length, 11, '前 10 位全空时必须越过 8 人上限继续扫到第 11 位');
+    assert.deepEqual(dispatchedA, [{ host_gid: '5011', dish_id: 1901003 }], '只要有人能偷就一定要偷出去');
+
+    // 场景 B：最优目标二次进场派遣时突遇 1054106 满位，自动回退派遣次优好友
+    const dispatchedB = [];
+    const runB = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 29 },
+        friends: [{ gid: '6001', name: '最优但刚满位' }, { gid: '6002', name: '次优可用' }],
+        recipes: [],
+        studyDispatches: [],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, studyRpc((method, input) => {
+        if (method === 'studyCandidates') {
+            const dishId = input.host_gid === '6001' ? 1903014 : 1901003; // Lv.27 vs Lv.5
+            return { candidates: [{ dish_id: dishId, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 1500 } } }] };
+        }
+        if (method === 'dispatchStudy') {
+            if (input.host_gid === '6001') {
+                throw Object.assign(new Error('DispatchStudy 错误: code=1054106 店主接待位已满'), { code: 1054106 });
+            }
+            dispatchedB.push(input);
+            return { dispatch_id: '302', preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 1500 } } };
+        }
+        return {};
+    }));
+    await runB.automation.runRestaurantAutomation({
+        ...ONLY_STUDY,
+        restaurant_auto_study_fast: true,
+        restaurant_friend_gids: ['6001', '6002'],
+        restaurant_study_limit: 50000,
+    });
+    assert.deepEqual(dispatchedB, [{ host_gid: '6002', dish_id: 1901003 }], '最优目标二次进场满位时应自动回退到次优好友成功偷师');
+    assert.deepEqual(runB.errors, []);
+});
+
+test('core/src/services/restaurant-automation.ts 极速偷师因接待位满未派出时安排 5 分钟补醒并记录清晰跳过原因，不沿用召回前旧快照误排 5 秒空跑', async (t) => {
+    let studyStatus = 1;
+    let remainingSec = 20;
+    let recalled = false;
+    const state = () => ({
+        exists: true,
+        info: { level: 29 },
+        friends: [{ gid: '7001', name: '刚偷过' }, { gid: '7002', name: '暂时满位' }],
+        recipes: [],
+        studyDispatches: [{ dispatchId: '99', hostGid: '7001', recipeId: 1901003, status: recalled ? 3 : studyStatus, startMs: 1_999_999_000_000, remainingSec }],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    });
+    const autoCfg = {
+        ...ONLY_STUDY,
+        restaurant_auto_study_fast: true,
+        restaurant_auto_recall_study: true,
+        restaurant_friend_gids: ['7001', '7002'],
+        restaurant_study_limit: 50000,
+        restaurant_interval_minutes: 30,
+    };
+    const run = mockRestaurantAutomation(t, state, studyRpc((method) => {
+        if (method === 'recallStudy') {
+            recalled = true;
+            return { gain_result: { gained_proficiency: 5, total_proficiency: 5, proficiency_full: true } };
+        }
+        if (method === 'studyCandidates') {
+            throw Object.assign(new Error('GetStudyCandidates 错误: code=1054106 店主接待位已满'), { code: 1054106 });
+        }
+        return {};
+    }), autoCfg);
+
+    let now = 2_000_000_000_000;
+    t.mock.method(Date, 'now', () => now);
+    run.automation.startRestaurantTimer(null, () => true);
+    // 先跑完首次完整巡查（此时偷师仍在进行中，nextFull 推进到 30 分钟后，同时安排 25 秒后准点唤醒）
+    now = run.automation.nextRunAt();
+    await run.automation.runRestaurantTick();
+    // 偷师到期翻为 status=2，准点唤醒召回后尝试派遣全员满位
+    studyStatus = 2;
+    remainingSec = 0;
+    now = run.automation.nextRunAt();
+    await run.automation.runRestaurantTick();
+    assert.equal(recalled, true);
+    const retryAt = run.automation.nextRunAt();
+    assert.ok(retryAt >= now + 4 * 60_000 && retryAt <= now + 6 * 60_000, '应按 5 分钟补醒重试，不再因旧快照 5 秒空跑也不干等 30 分钟');
+    assert.ok(run.skips.some(m => m.includes('接待位已满')), '暂未派出时应输出明确跳过原因日志');
+});
+
+test('core/src/services/restaurant/auto-social.ts 关闭极速偷师时同样记录可学/已学完/未开放标记，优先看高等级好友且后续只去能学习的人家', async (t) => {
+    const visited = [];
+    const dispatched = [];
+    const friends = [
+        { gid: '8001', name: '低级小号', level: 8 },
+        { gid: '8002', name: '高等级已学完', level: 185 },
+        { gid: '8003', name: '高等级未开放', level: 175 },
+        { gid: '8004', name: '高等级有可学菜', level: 165 },
+    ];
+    const autoCfg = {
+        ...ONLY_STUDY,
+        restaurant_auto_study_fast: false,
+        restaurant_friend_gids: ['8001', '8002', '8003', '8004'],
+        restaurant_study_limit: 50000,
+    };
+    const run = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 15 },
+        friends,
+        recipes: [],
+        studyDispatches: [],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, studyRpc((method, input) => {
+        if (method === 'studyCandidates') {
+            visited.push(input.host_gid);
+            if (input.host_gid === '8002') return { candidates: [] };
+            if (input.host_gid === '8003') {
+                throw Object.assign(new Error('GetStudyCandidates 错误: code=1054101 偷师未开放'), { code: 1054101 });
+            }
+            if (input.host_gid === '8004') {
+                return {
+                    candidates: [{
+                        dish_id: 1901003,
+                        total_proficiency: 0,
+                        proficiency_cap: 5,
+                        preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 600 } },
+                    }],
+                };
+            }
+            return { candidates: [] };
+        }
+        if (method === 'dispatchStudy') {
+            dispatched.push(input);
+            return { dispatch_id: '401', preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 600 } } };
+        }
+        return {};
+    }), autoCfg, { userLevel: 58 });
+
+    // 第 1 轮（关闭极速）：按等级降序先扫高等级 8002(已学完) -> 8003(未开放) -> 8004(命中并直接派遣)，完全没碰低级 8001
+    await run.automation.runRestaurantAutomation(autoCfg);
+    assert.deepEqual(visited, ['8002', '8003', '8004'], '关闭极速同样优先扫比自己等级高的好友，命中首位可偷好友立刻派遣');
+    assert.deepEqual(dispatched, [{ host_gid: '8004', dish_id: 1901003 }]);
+
+    // 第 2 轮（冷却结束后）：已知 8004 可学、8002 已学完、8003 未开放，直接直奔 8004，不再重复扫 8002/8003
+    visited.length = 0;
+    dispatched.length = 0;
+    const now = Date.now() + 31 * 60_000;
+    t.mock.method(Date, 'now', () => now);
+    await run.automation.runRestaurantAutomation(autoCfg);
+    assert.deepEqual(visited, ['8004'], '关闭极速在做好标记后同样只去能学习的人家，不重复打扰已学完/未开放好友');
+    assert.deepEqual(dispatched, [{ host_gid: '8004', dish_id: 1901003 }]);
+});
+
+test('core/src/services/restaurant/auto-social.ts 某菜系当前等级全部学完后不再看该菜系好友，自身升级解锁新菜谱后自动恢复偷师', async (t) => {
+    const catalog = require('../dist/services/restaurant/catalog');
+    const allDishes = Object.entries(catalog.dishes || {}).map(([id, d]) => ({ id: Number(id), ...d }));
+    // 准备：川菜（cuisineId=1）Lv.5 及以下全部主菜 + Lv.5 及以下全部配餐均已掌握；Lv.7 川菜主菜尚未掌握
+    const masteredUpToLv5 = allDishes
+        .filter(d => d.level <= 5 && (d.type === 'side' || d.cuisineId === 1))
+        .map(d => ({ recipeId: d.id, notMastered: false, mastered: true, levelLocked: false }));
+    const lv7Sichuan = allDishes.find(d => d.type === 'main' && d.cuisineId === 1 && d.level === 7);
+    assert.ok(lv7Sichuan, '目录中应存在 Lv.7 川菜主菜');
+
+    let myLevel = 5;
+    const studyVisited = [];
+    const dispatched = [];
+    const autoCfg = {
+        ...ONLY_STUDY,
+        restaurant_auto_patrol: true,
+        restaurant_auto_study_fast: true,
+        restaurant_friend_gids: ['9001'],
+        restaurant_study_limit: 50000,
+    };
+    const run = mockRestaurantAutomation(t, () => ({
+        exists: true,
+        info: { level: myLevel },
+        friends: [{ gid: '9001', name: '川菜大佬', level: 120 }],
+        recipes: masteredUpToLv5,
+        studyDispatches: [],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }), studyRpc((method, input) => {
+        if (method === 'visitorView') {
+            return { restaurant: { brief: { level: 30, cuisine_id: 1 }, social: {} } };
+        }
+        if (method === 'studyCandidates') {
+            studyVisited.push(input.host_gid);
+            return {
+                candidates: [{
+                    dish_id: lv7Sichuan.id,
+                    total_proficiency: 0,
+                    proficiency_cap: 5,
+                    preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 600 } },
+                }],
+            };
+        }
+        if (method === 'dispatchStudy') {
+            dispatched.push(input);
+            return { dispatch_id: '501', preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 600 } } };
+        }
+        return {};
+    }), autoCfg, { userLevel: 58 });
+
+    // 第 1 轮（我餐厅 Lv.5）：巡查先获知 9001 是川菜 Lv.30；我 Lv.5 及以下川菜和配餐已全学完，0 次调用 studyCandidates
+    await run.automation.runRestaurantAutomation(autoCfg);
+    assert.deepEqual(studyVisited, [], '该菜系在当前等级已全部学完，升级前绝不去看该菜系的人');
+    assert.deepEqual(dispatched, []);
+
+    // 第 2 轮（即使过了 8 小时，我仍停在 Lv.5）：依然 0 次调用 studyCandidates
+    let now = Date.now() + 8 * 60 * 60_000;
+    t.mock.method(Date, 'now', () => now);
+    await run.automation.runRestaurantAutomation(autoCfg);
+    assert.deepEqual(studyVisited, [], '自身等级未升上去前，即使跨过普通刷新周期也不盲扫该菜系');
+
+    // 第 3 轮：我餐厅升到 Lv.7，川菜解锁新菜谱 -> 自动查看 9001 并成功偷到 Lv.7 川菜
+    myLevel = 7;
+    now += 10 * 60_000;
+    await run.automation.runRestaurantAutomation(autoCfg);
+    assert.deepEqual(studyVisited, ['9001'], '自身升级有新菜谱后自动重新查看该菜系好友');
+    assert.deepEqual(dispatched, [{ host_gid: '9001', dish_id: lv7Sichuan.id }]);
+});
+
+test('core/src/services/restaurant/auto-social.ts 某菜系低等级菜谱已全学完时不再看低于未学门槛的好友，直到对方等级升上来后自动恢复偷师', async (t) => {
+    const catalog = require('../dist/services/restaurant/catalog');
+    const allDishes = Object.entries(catalog.dishes || {}).map(([id, d]) => ({ id: Number(id), ...d }));
+    // 我餐厅 Lv.10：川菜 Lv.1/3/5 主菜 + Lv.10 及以下全部配餐均已掌握，未学最低川菜主菜门槛为 Lv.7
+    const mastered = allDishes
+        .filter(d => (d.type === 'side' && d.level <= 10) || (d.type === 'main' && d.cuisineId === 1 && d.level <= 5))
+        .map(d => ({ recipeId: d.id, notMastered: false, mastered: true, levelLocked: false }));
+    const lv7Sichuan = allDishes.find(d => d.type === 'main' && d.cuisineId === 1 && d.level === 7);
+    assert.ok(lv7Sichuan);
+
+    let hostRestLevel = 5;
+    let hostFarmLevel = 20;
+    const studyVisited = [];
+    const dispatched = [];
+    const autoCfg = {
+        ...ONLY_STUDY,
+        restaurant_auto_patrol: true,
+        restaurant_auto_study_fast: true,
+        restaurant_friend_gids: ['9101'],
+        restaurant_study_limit: 50000,
+    };
+    const run = mockRestaurantAutomation(t, () => ({
+        exists: true,
+        info: { level: 10 },
+        friends: [{ gid: '9101', name: '川菜萌新', level: hostFarmLevel }],
+        recipes: mastered,
+        studyDispatches: [],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }), studyRpc((method, input) => {
+        if (method === 'visitorView') {
+            return { restaurant: { brief: { level: hostRestLevel, cuisine_id: 1 }, social: {} } };
+        }
+        if (method === 'studyCandidates') {
+            studyVisited.push(input.host_gid);
+            if (hostRestLevel < 7) return { candidates: [] };
+            return {
+                candidates: [{
+                    dish_id: lv7Sichuan.id,
+                    total_proficiency: 0,
+                    proficiency_cap: 5,
+                    preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 600 } },
+                }],
+            };
+        }
+        if (method === 'dispatchStudy') {
+            dispatched.push(input);
+            return { dispatch_id: '502', preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 600 } } };
+        }
+        return {};
+    }), autoCfg, { userLevel: 58 });
+
+    // 第 1 轮：巡查获知 9101 是川菜 Lv.5（低于未学门槛 Lv.7），直接跳过不查 studyCandidates
+    await run.automation.runRestaurantAutomation(autoCfg);
+    assert.deepEqual(studyVisited, [], '好友餐厅 Lv.5 低于川菜未学门槛 Lv.7，直接跳过不看');
+    assert.deepEqual(dispatched, []);
+
+    // 第 2 轮：对方等级没涨，依然跳过
+    let now = Date.now() + 8 * 60 * 60_000;
+    t.mock.method(Date, 'now', () => now);
+    await run.automation.runRestaurantAutomation(autoCfg);
+    assert.deepEqual(studyVisited, [], '对方等级未升上来前不重复打扰');
+
+    // 第 3 轮：对方餐厅升到了 Lv.7 -> 自动解除跳过并成功偷到 Lv.7 川菜
+    hostRestLevel = 7;
+    hostFarmLevel = 21;
+    now += 10 * 60_000;
+    await run.automation.runRestaurantAutomation(autoCfg);
+    assert.deepEqual(studyVisited, ['9101'], '对方等级升上来后自动恢复查看');
+    assert.deepEqual(dispatched, [{ host_gid: '9101', dish_id: lv7Sichuan.id }]);
 });
