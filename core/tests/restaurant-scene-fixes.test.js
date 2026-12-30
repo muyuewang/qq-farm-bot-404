@@ -1388,3 +1388,176 @@ test('core/src/services/restaurant/auto-social.ts 某菜系低等级菜谱已全
     assert.deepEqual(studyVisited, ['9101'], '对方等级升上来后自动恢复查看');
     assert.deepEqual(dispatched, [{ host_gid: '9101', dish_id: lv7Sichuan.id }]);
 });
+
+test('偷师待缴学费（1054111）协议编解码、预算保护自动结清、阻塞终态防空转及手动动作钻石保护', async (t) => {
+    const { loadProto, types } = require('../dist/utils/proto');
+    await loadProto();
+    const reqBuf = types.RestaurantPayStudyTuitionRequest.encode(
+        types.RestaurantPayStudyTuitionRequest.fromObject({ dispatch_id: 98765 }),
+    ).finish();
+    const decodedReq = types.RestaurantPayStudyTuitionRequest.decode(reqBuf);
+    assert.equal(Number(decodedReq.dispatch_id), 98765);
+
+    const repBuf = types.RestaurantPayStudyTuitionReply.encode(
+        types.RestaurantPayStudyTuitionReply.fromObject({
+            cost: { id: 1034, count: 300 },
+            gain_result: { gained_proficiency: 4, total_proficiency: 10, proficiency_full: false },
+            abandoned_proficiency: 1,
+        }),
+    ).finish();
+    const decodedRep = types.RestaurantPayStudyTuitionReply.decode(repBuf);
+    assert.equal(Number(decodedRep.cost.id), 1034);
+    assert.equal(Number(decodedRep.cost.count), 300);
+    assert.equal(Number(decodedRep.gain_result.gained_proficiency), 4);
+    assert.equal(Number(decodedRep.abandoned_proficiency), 1);
+
+    const transportId = require.resolve('../dist/services/restaurant/transport');
+    const stateId = require.resolve('../dist/services/restaurant/state');
+    const actionsId = require.resolve('../dist/services/restaurant/actions');
+    const socialId = require.resolve('../dist/services/restaurant/auto-social');
+    const saved = new Map([transportId, stateId, actionsId, socialId].map(id => [id, require.cache[id]]));
+    t.after(() => {
+        for (const [id, entry] of saved) {
+            if (entry) require.cache[id] = entry;
+            else delete require.cache[id];
+        }
+    });
+
+    const calls = [];
+    let rpcHandler = async () => ({});
+    const mock = (id, exports) => { require.cache[id] = { id, filename: id, loaded: true, exports }; };
+    mock(transportId, {
+        inScene: async run => run(),
+        error: (code, message) => Object.assign(new Error(message), { code }),
+        rpc: async (method, input) => {
+            calls.push([method, input]);
+            return rpcHandler(method, input);
+        },
+    });
+    mock(stateId, { readSnapshot: async view => ({ view }) });
+    delete require.cache[socialId];
+    delete require.cache[actionsId];
+    const social = require(socialId);
+    const { operate } = require(actionsId);
+
+    const makeMockGuard = (allow = true) => {
+        const performed = [];
+        return {
+            performed,
+            perform: async (quote, run) => {
+                if (!allow) return null;
+                performed.push(quote);
+                return run();
+            },
+        };
+    };
+
+    // 1. 快照已带待缴美食金币学费：runRecall 直接走预算保护调用 payStudyTuition，不调用 recallStudy
+    social.clearStudyTuitionBlock();
+    calls.length = 0;
+    rpcHandler = async (method) => {
+        if (method === 'payStudyTuition') {
+            return { cost: { id: 1034, count: 300 }, gain_result: { gained_proficiency: 5, total_proficiency: 10, proficiency_full: true } };
+        }
+        return {};
+    };
+    const g1 = makeMockGuard(true);
+    const r1 = await social.runRecall({
+        studyDispatches: [{
+            dispatchId: '701', status: 2, dish: { name: '麻婆豆腐' },
+            tuition: { itemId: 1034, name: '美食金币', amount: 300 },
+        }],
+    }, { restaurant_auto_recall_study: true }, g1);
+    assert.equal(r1.changed, true);
+    assert.match(r1.detail, /结清学费/);
+    assert.deepEqual(calls.map(c => c[0]), ['payStudyTuition']);
+    assert.equal(g1.performed.length, 1);
+    assert.equal(g1.performed[0].amount, 300);
+
+    // 2. 快照未带学费，RecallStudy 报 1054111 -> 自动重查 studyDispatches 并走预算保护调用 payStudyTuition 恢复
+    social.clearStudyTuitionBlock();
+    calls.length = 0;
+    rpcHandler = async (method) => {
+        if (method === 'recallStudy') {
+            throw Object.assign(new Error('gamepb.restaurantpb.RestaurantStudyService.RecallStudy 错误: code=1054111 有待缴学费，需先结清'), { code: 1054111 });
+        }
+        if (method === 'studyDispatches') {
+            return { records: [{ dispatch_id: '702', state: 2, tuition: { id: 1034, count: 250 } }] };
+        }
+        if (method === 'payStudyTuition') {
+            return { cost: { id: 1034, count: 250 }, gain_result: { gained_proficiency: 3, total_proficiency: 8, proficiency_full: false } };
+        }
+        return {};
+    };
+    const g2 = makeMockGuard(true);
+    const r2 = await social.runRecall({
+        studyDispatches: [{ dispatchId: '702', status: 2, dish: { name: '水煮鱼' } }],
+    }, { restaurant_auto_recall_study: true }, g2);
+    assert.equal(r2.changed, true);
+    assert.deepEqual(calls.map(c => c[0]), ['recallStudy', 'studyDispatches', 'payStudyTuition']);
+    assert.equal(g2.performed[0].amount, 250);
+
+    // 3. 预算/金币不足时（guard.perform 返回 null）不发 payStudyTuition，返回 blocked 清晰提示
+    social.clearStudyTuitionBlock();
+    calls.length = 0;
+    const g3 = makeMockGuard(false);
+    const r3 = await social.runRecall({
+        studyDispatches: [{
+            dispatchId: '703', status: 2, dish: { name: '回锅肉' },
+            tuition: { itemId: 1034, name: '美食金币', amount: 90000 },
+        }],
+    }, { restaurant_auto_recall_study: true }, g3);
+    assert.equal(r3.changed, false);
+    assert.equal(r3.blocked, true);
+    assert.match(r3.detail, /超出当前可用美食金币或预算限制/);
+    assert.deepEqual(calls, []);
+
+    // 4. 非金币学费进入阻塞终态：下一轮不再发任何 RPC，且 extractActiveStudyEndMs 不再高频唤醒
+    social.clearStudyTuitionBlock();
+    calls.length = 0;
+    const diamondDispatch = {
+        dispatchId: '704', status: 2, dish: { name: '佛跳墙' },
+        tuition: { itemId: 1004, name: '钻石', amount: 20 },
+    };
+    const r4a = await social.runRecall({ studyDispatches: [diamondDispatch] }, { restaurant_auto_recall_study: true }, g1);
+    assert.equal(r4a.changed, false);
+    assert.equal(r4a.blocked, true);
+    assert.match(r4a.detail, /非美食金币/);
+    assert.equal(social.extractActiveStudyEndMs([diamondDispatch]), 0, '学费阻塞终态不应触发快速唤醒循环');
+    const r4b = await social.runRecall({ studyDispatches: [diamondDispatch] }, { restaurant_auto_recall_study: true }, g1);
+    assert.equal(r4b.blocked, true);
+    assert.deepEqual(calls, []);
+
+    // 5. 手动 actions：recallStudy 遇 1054111 自动转 payStudyTuition；涉及钻石且未确认则拒绝
+    calls.length = 0;
+    rpcHandler = async (method) => {
+        if (method === 'recallStudy') {
+            throw Object.assign(new Error('code=1054111 有待缴学费，需先结清'), { code: 1054111 });
+        }
+        if (method === 'studyDispatches') {
+            return { records: [{ dispatch_id: '705', state: 2, tuition: { id: 1034, count: 150 } }] };
+        }
+        if (method === 'payStudyTuition') {
+            return { cost: { id: 1034, count: 150 }, gain_result: { gained_proficiency: 2, total_proficiency: 6 } };
+        }
+        return {};
+    };
+    const manualCoin = await operate('recallStudy', { dispatchId: '705' });
+    assert.equal(manualCoin.status, 'confirmed');
+    assert.deepEqual(calls.map(c => c[0]), ['recallStudy', 'studyDispatches', 'payStudyTuition']);
+    assert.equal(manualCoin.costs[0].amount, 150);
+
+    calls.length = 0;
+    rpcHandler = async (method) => {
+        if (method === 'studyDispatches') {
+            return { records: [{ dispatch_id: '706', state: 2, tuition: { id: 1004, count: 10 } }] };
+        }
+        return {};
+    };
+    await assert.rejects(
+        operate('payStudyTuition', { dispatchId: '706' }),
+        { code: 'RESTAURANT_DIAMOND_PROTECTED' },
+    );
+    assert.deepEqual(calls.map(c => c[0]), ['studyDispatches']);
+    social.clearStudyTuitionBlock();
+});

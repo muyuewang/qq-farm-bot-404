@@ -40,6 +40,7 @@ const LABELS: Record<string, string> = {
     claimTask: '领取任务奖励',
     dispatchStudy: '派遣偷师',
     recallStudy: '召回偷师',
+    payStudyTuition: '结清偷师学费',
     visitFriend: '查看好友餐厅',
     previewLayout: '预览装修布局',
     saveLayout: '保存装修布局',
@@ -527,20 +528,62 @@ async function operate(action: string, input: any = {}): Promise<any> {
             completed = 1;
             break;
         }
+        case 'payStudyTuition':
         case 'recallStudy': {
             const value = payload.dispatchId ?? payload.dispatch_id;
             const dispatchId = String(value ?? '');
             if ((typeof value === 'number' && !Number.isSafeInteger(value)) ||
                 !/^[1-9]\d{0,18}$/.test(dispatchId) || BigInt(dispatchId) > 9223372036854775807n)
                 throw error('RESTAURANT_INVALID_INPUT', '偷师任务编号无效');
-            const reply = await rpc('recallStudy', { dispatch_id: dispatchId }, true);
-            const gain = reply.gain_result || {};
-            const gained = model.num(gain.gained_proficiency);
-            const total = model.num(gain.total_proficiency);
-            try { require('../restaurant-automation').notifyStudyRecalled?.(); } catch { /* 调度通知不影响已完成的手动召回 */ }
-            notice = `已召回偷师任务 #${dispatchId}${gained ? `，获得熟练度 +${gained}（当前 ${total}）` : ''}${gain.proficiency_full ? '，熟练度已满' : ''}`;
-            event = 'restaurant_study_recall';
-            completed = 1;
+
+            const isTuitionDue = (cause: any): boolean => {
+                const code = Number(cause?.code) || Number(String(cause?.message || cause || '').match(/code=(\d+)/)?.[1] || 0);
+                return code === 1054111 || String(cause?.message || cause || '').includes('有待缴学费');
+            };
+            const settleByTuition = async (autoFallback: boolean) => {
+                try {
+                    const listReply = await rpc('studyDispatches');
+                    const match = (listReply?.records || []).find((r: any) => String(r?.dispatch_id ?? '') === dispatchId);
+                    const tuitionItem = match?.tuition;
+                    if (tuitionItem && model.num(tuitionItem.id) === 1004 && model.num(tuitionItem.count) > 0 && payload.allowDiamond !== true) {
+                        throw error('RESTAURANT_DIAMOND_PROTECTED', `结清偷师学费需消耗钻石 ×${model.num(tuitionItem.count)}，请确认后再结清`);
+                    }
+                } catch (cause: any) {
+                    if (cause?.code === 'RESTAURANT_DIAMOND_PROTECTED') throw cause;
+                    // 仅用于前置钻石保护；读取列表失败时不阻断非钻石结清
+                }
+                const payReply = await rpc('payStudyTuition', { dispatch_id: dispatchId }, true);
+                const cost = payReply?.cost && model.num(payReply.cost.id) > 0 && model.num(payReply.cost.count) > 0
+                    ? model.mapItemChanges([payReply.cost])[0] : null;
+                if (cost) costs = [cost];
+                const gain = payReply?.gain_result || {};
+                const gained = model.num(gain.gained_proficiency);
+                const total = model.num(gain.total_proficiency);
+                try { require('./auto-social').clearStudyTuitionBlock?.(dispatchId); } catch { /* 清理阻塞缓存不影响已确认结果 */ }
+                try { require('../restaurant-automation').notifyStudyRecalled?.(); } catch { /* 调度通知不影响已完成的手动结算 */ }
+                notice = `${autoFallback ? '已自动结清待缴学费并结算' : '已结清偷师学费'} #${dispatchId}${cost ? `（消耗 ${cost.name} ×${cost.amount}）` : ''}${gained ? `，获得熟练度 +${gained}（当前 ${total}）` : ''}${gain.proficiency_full ? '，熟练度已满' : ''}`;
+                event = 'restaurant_study_pay_tuition';
+                completed = 1;
+            };
+
+            if (action === 'payStudyTuition') {
+                await settleByTuition(false);
+                break;
+            }
+            try {
+                const reply = await rpc('recallStudy', { dispatch_id: dispatchId }, true);
+                const gain = reply.gain_result || {};
+                const gained = model.num(gain.gained_proficiency);
+                const total = model.num(gain.total_proficiency);
+                try { require('./auto-social').clearStudyTuitionBlock?.(dispatchId); } catch { /* 清理阻塞缓存不影响已确认结果 */ }
+                try { require('../restaurant-automation').notifyStudyRecalled?.(); } catch { /* 调度通知不影响已完成的手动召回 */ }
+                notice = `已召回偷师任务 #${dispatchId}${gained ? `，获得熟练度 +${gained}（当前 ${total}）` : ''}${gain.proficiency_full ? '，熟练度已满' : ''}`;
+                event = 'restaurant_study_recall';
+                completed = 1;
+            } catch (cause: any) {
+                if (!isTuitionDue(cause)) throw cause;
+                await settleByTuition(true);
+            }
             break;
         }
         case 'visitFriend': {

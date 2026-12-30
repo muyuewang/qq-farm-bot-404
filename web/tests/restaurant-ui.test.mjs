@@ -358,3 +358,10 @@ test('餐厅好友访问范围组件进入即预读好友缓存，空缓存时�
   assert.match(visitPolicy, /api\.get\('\/api\/friends'/)
   assert.match(visitPolicy, /watch\(\(\) => props\.accountId,[\s\S]*immediate: true/)
 })
+test('餐厅偷师横幅支持待缴学费展示与结清结算入口', () => {
+  const view = read('web/src/views/Restaurant.vue')
+  assert.match(view, /function dispatchTuition/)
+  assert.match(view, /待缴学费/)
+  assert.match(view, /payStudyTuition/)
+  assert.match(view, /缴学费结算/)
+})

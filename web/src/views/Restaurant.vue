@@ -810,7 +810,26 @@ function productIcon(product: any): string {
     return pic
   return product?.rewards?.[0]?.icon || ''
 }
+function dispatchTuition(d: any): { itemId: number, name: string, amount: number } | null {
+  const t = d?.tuition
+  const amount = Number(t?.amount || 0)
+  const itemId = Number(t?.itemId || 0)
+  if (itemId <= 0 || amount <= 0)
+    return null
+  return { itemId, name: String(t?.name || `道具 ${itemId}`), amount }
+}
 function recallStudy(d: any) {
+  const tuition = dispatchTuition(d)
+  if (tuition) {
+    if (tuition.itemId === 1004) {
+      if (typeof window !== 'undefined' && !window.confirm(`结清该偷师学费需消耗钻石 ×${tuition.amount}，确认支付并结算吗？`))
+        return
+      void act('payStudyTuition', { dispatchId: d.dispatchId, allowDiamond: true })
+      return
+    }
+    void act('payStudyTuition', { dispatchId: d.dispatchId })
+    return
+  }
   void act('recallStudy', { dispatchId: d.dispatchId })
 }
 function visitFriend(friend: any) {
@@ -882,6 +901,9 @@ function dispatchRemaining(d: any): number {
   return Math.max(0, Number(d.durationSec || 0) - Number(d.elapsedSec || 0) - delta)
 }
 function dispatchStatusText(d: any): string {
+  const tuition = dispatchTuition(d)
+  if (Number(d.status) === 2 && tuition)
+    return `待缴学费 ${tuition.name} ×${tuition.amount}`
   if (Number(d.status) === 2)
     return '已完成，待召回'
   return `剩余 ${fmtRemaining(dispatchRemaining(d))}`
@@ -1093,7 +1115,7 @@ function markImageFailed(key: string) {
                     <div class="decor-progress__bar"><div :style="{ width: `${dispatchProgress(d)}%` }" /></div>
                   </div>
                   <div class="study-banner__actions">
-                    <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="recallStudy(d)">召回</BaseButton>
+                    <BaseButton :variant="dispatchTuition(d) ? 'primary' : 'secondary'" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="recallStudy(d)">{{ dispatchTuition(d) ? '缴学费结算' : '召回' }}</BaseButton>
                     <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" @click="detailDish = d.dish">查看</BaseButton>
                   </div>
                 </div>
@@ -1453,7 +1475,7 @@ function markImageFailed(key: string) {
                 <div class="decor-progress__bar"><div :style="{ width: `${dispatchProgress(d)}%` }" /></div>
               </div>
               <div class="study-banner__actions">
-                <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="recallStudy(d)">召回</BaseButton>
+                <BaseButton :variant="dispatchTuition(d) ? 'primary' : 'secondary'" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="recallStudy(d)">{{ dispatchTuition(d) ? '缴学费结算' : '召回' }}</BaseButton>
                 <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" @click="detailDish = d.dish">查看</BaseButton>
               </div>
             </div>
