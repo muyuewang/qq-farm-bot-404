@@ -1,5 +1,6 @@
 export {};
 
+const { currentRound, stopOnGatewayYield } = require('./round');
 const { rpc, inScene } = require('./transport');
 const model = require('./model');
 const { getRestaurantCareerInfo } = require('../career');
@@ -10,6 +11,7 @@ async function optional(label: string, run: () => Promise<any>): Promise<{ ok: b
     try {
         return { ok: true, data: await run() };
     } catch (cause: any) {
+        if (currentRound() && stopOnGatewayYield(cause)) throw cause;
         logWarn('餐厅', `${label}读取失败：${cause?.message || cause}`, { module: 'restaurant', event: 'restaurant_read_failed', result: 'error' });
         return { ok: false, error: String(cause?.message || cause || '读取失败') };
     }

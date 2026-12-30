@@ -1,3 +1,4 @@
+import { verifyFeedReceipt } from './feed-receipt';
 import type { RanchFeedStage } from '../../config/ranch-automation';
 import { RANCH_FEED_STAGES, RANCH_NEAR_HARVEST_MS } from '../../config/ranch-automation';
 export {};
@@ -632,10 +633,7 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
                     }
                     completed = 1;
                 } else if (action === 'feed') {
-                    const used = BigInt(quantity(reply.deduct_secs));
-                    const cap = BigInt(plan.costItems[0].count);
-                    if (used <= 0n || used > cap || BigInt(quantity(reply.bucket_remain_secs)) !== BigInt(balance(before.bag, plan.bucketId).total) - used) unknown(action, '罐头消耗或余量不匹配');
-                    actualCosts = [itemDto({ id: plan.bucketId, count: used })];
+                    // 先复用下方的背包回读，再核对罐头回执，避免因回包余量缺失而误锁。
                     // 留下本次回包的动物行，喂养后自动生产只针对这几只。
                     fedResults = reply.op_results;
                 } else if (action === 'activateShed' || action === 'activateFacility') {
@@ -709,6 +707,15 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
                 // 好友赠送回包只含牧草机状态，读取当前账号背包确认实际扣量。
                 after = before.recipient ? { ...before, bag: await loadBag() } : await loadRaw(receiptCells);
             } catch { /* Confirmed receipts remain useful if the view refresh fails. */ }
+            let bucketRemainingSeconds: string | undefined;
+            if (action === 'feed') {
+                const receipt = verifyFeedReceipt(plan, reply, before.bag, after?.bag, balance);
+                if (receipt.ok === false) unknown(action, receipt.reason);
+                bucketRemainingSeconds = receipt.remaining;
+                actualCosts = receipt.used ? [itemDto({ id: plan.bucketId, count: receipt.used })] : [];
+                if (!receipt.used) return { status: 'skipped', completed: 0, costs: [], rewards: [],
+                    snapshot: snapshot(after), bucketRemainingSeconds, notice: '没有喂养目标生效，罐头桶余量未变' };
+            }
             if (plan.autoPlaceAnimalId) {
                 if (!after) unknown(action, '自动放养后的栏位状态未能读取');
                 const previous = new Set(before.cells.facilities.flatMap((f: any) => (f.ranch?.animals || []).map((animal: any) => `${quantity(f.instance_id)}:${animal.animal_inst_id}`)));
@@ -775,7 +782,7 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
                 refreshRequired: !after || !!before.recipient, costs: actualCosts, notice,
                 rewards: sumItems(rewards), completed,
                 // 喂养直接执行时，界面要显示罐头桶剩余时长，否则用户不知道还能喂多久。
-                bucketRemainingSeconds: action === 'feed' ? quantity(reply.bucket_remain_secs) : undefined,
+                bucketRemainingSeconds,
                 // 收获里 kind=1 是成熟动物：腾栏后可能达成新的图鉴奖励，交给自动化补领。
                 harvestedAnimals: action === 'harvest' ? (reply.op_results ?? []).filter((entry: any) => entry.kind === 1).length : 0,
                 // 本次收获里若含巨大动物，说明巨大图鉴可能新增条目，直接触发补领巡查。

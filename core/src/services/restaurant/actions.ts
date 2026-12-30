@@ -1,6 +1,7 @@
 export {};
 
 const { rpc, inScene, error } = require('./transport');
+const { currentRound, stopOnGatewayYield } = require('./round');
 const { readSnapshot } = require('./state');
 const model = require('./model');
 const { log, logWarn } = require('../../utils/utils');
@@ -581,7 +582,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 let reply: any;
                 try {
                     reply = await rpc('mallList', { slot_type: slotType, is_manual_open: true, global_scene_id: 3 });
-                } catch {
+                } catch (cause) {
+                    if (currentRound() && stopOnGatewayYield(cause)) throw cause;
                     continue;
                 }
                 const list = model.mapMallList(reply, slotType);
@@ -663,7 +665,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
                     const awardRaw = target.kind === 'task' ? reply?.task_claim?.awards : reply?.task_tier_claim?.awards;
                     rewards.push(...model.mapItemChanges(awardRaw || []));
                     claimed += 1;
-                } catch (err) {
+                } catch (err: any) {
+                    if (err?.outcomeUnknown || (currentRound() && stopOnGatewayYield(err))) throw err;
                     lastError = err;
                     if (targets.length === 1) throw err;
                 }
@@ -715,7 +718,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
                     operate_type: 76,
                 }, true);
                 claimed += countClaimed(reply);
-            } catch (err) {
+            } catch (err: any) {
+                if (err?.outcomeUnknown || (currentRound() && stopOnGatewayYield(err))) throw err;
                 lastError = err;
             }
             let remainingClaimable: any[] = before;
@@ -727,7 +731,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
                     remainingClaimable = fresh && fresh.activityId === battlePass.activityId
                         ? (fresh.tiers || []).filter((tier: any) => tier.canClaim)
                         : [];
-                } catch (err) {
+                } catch (err: any) {
+                    if (err?.outcomeUnknown || (currentRound() && stopOnGatewayYield(err))) throw err;
                     lastError = err;
                     remainingClaimable = [];
                 }
@@ -747,7 +752,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
                             }, true);
                             const confirmed = countClaimed(reply);
                             if (confirmed) claimed += Math.max(1, confirmed);
-                        } catch (err) {
+                        } catch (err: any) {
+                            if (err?.outcomeUnknown || (currentRound() && stopOnGatewayYield(err))) throw err;
                             lastError = err;
                         }
                     }
@@ -911,12 +917,13 @@ async function operate(action: string, input: any = {}): Promise<any> {
         }
 
         let snapshot: any = null;
-        let refreshRequired = false;
-        try {
-            snapshot = await readSnapshot(String(payload.view || 'overview'));
-        } catch {
-            refreshRequired = true;
+        // 自动化只消费动作回执。单步成功后不再逐次加载整套界面快照。
+        if (!currentRound()) {
+            try {
+                snapshot = await readSnapshot(String(payload.view || 'overview'));
+            } catch { /* 手动动作已确认，页面可另行刷新。 */ }
         }
+        const refreshRequired = !snapshot;
         // 一键领取无可领奖励时不写 info 日志，避免通知驱动的轻量轮次刷屏。
         if (event && !(action === 'claimBattlePassAll' && completed === 0)) logEvent(event, notice);
         return {
