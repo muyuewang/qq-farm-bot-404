@@ -180,7 +180,23 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     return state;
 }
 
+async function ensureFriendsCached(): Promise<void> {
+    try {
+        const friendSvc = require('../friend');
+        const cached = typeof friendSvc.getFriendsListCacheOnly === 'function'
+            ? friendSvc.getFriendsListCacheOnly()
+            : [];
+        if (Array.isArray(cached) && cached.length > 0) return;
+        if (typeof friendSvc.getFriendsList === 'function') {
+            await friendSvc.getFriendsList(false);
+        }
+    } catch {
+        // 好友列表预热失败不阻断餐厅快照读取
+    }
+}
+
 async function getState(view: string = 'overview', deadline?: number): Promise<any> {
+    await ensureFriendsCached();
     return inScene(() => readSnapshot(view), Number.isFinite(deadline) ? { deadline: Number(deadline) } : undefined);
 }
 
