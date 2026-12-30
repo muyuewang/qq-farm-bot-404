@@ -162,6 +162,8 @@ test('餐厅页面沿用本地组件与分区页签，不引入 Naive UI 或农�
   const overviewBlock = view.slice(view.indexOf('<!-- 概览 -->'), view.indexOf('<!-- 开业大吉 -->'))
   assert.match(overviewBlock, /偷师进行中/)
   assert.match(overviewBlock, /已积累熟练度 \{\{ d\.pendingMastery \}\}/, '进行中的偷师应展示待结算的累计熟练度')
+  assert.match(view, /\[1, 2\]\.includes\(Number\(d\.status\)\)/, '已完成待召回的偷师仍占用偷师位，必须继续展示')
+  assert.match(view, /function dispatchStatusText[\s\S]*?return '已完成，待召回'/, '待召回状态应明确展示，不能显示成没有偷师')
   assert.equal(
     (view.match(/已积累熟练度 \{\{ d\.pendingMastery \}\}\/{{ d\.targetMastery }}/g) || []).length,
     2,
