@@ -18,17 +18,28 @@ const error = ref('')
 const nowMs = ref(Date.now())
 
 const ITEM_META: Record<string, { name: string, icon: string, tone: string }> = {
+  1001: { name: '金币', icon: '/restaurant-assets/items/1001.png', tone: 'gold' },
   1004: { name: '钻石', icon: '/restaurant-assets/items/1004.png', tone: 'blue' },
   1034: { name: '美食金币', icon: '/restaurant-assets/items/1034.png', tone: 'gold' },
   1035: { name: '时钟', icon: '/restaurant-assets/items/1035.png', tone: 'purple' },
   1036: { name: '厨神券', icon: '/restaurant-assets/items/1036.png', tone: 'green' },
-  1061: { name: '爆单积分', icon: '', tone: 'sky' },
+  1060: { name: '爆单计划礼券', icon: '/restaurant-assets/items/1060.svg', tone: 'amber' },
+  1061: { name: '爆单积分', icon: '/restaurant-assets/items/1061.svg', tone: 'sky' },
   1104: { name: '餐厅经验', icon: '/restaurant-assets/items/1104.png', tone: 'amber' },
   6001: { name: '餐厅经验', icon: '/restaurant-assets/items/1104.png', tone: 'amber' },
+  6020: { name: '摸鱼牌', icon: '/restaurant-assets/items/6020.png', tone: 'pink' },
+  6021: { name: '大麦', icon: '/restaurant-assets/items/6021.png', tone: 'amber' },
+  6022: { name: '满堂红', icon: '/restaurant-assets/items/6022.png', tone: 'pink' },
+  6023: { name: '彩蝶迎宾', icon: '/restaurant-assets/items/6023.png', tone: 'purple' },
   80041: { name: '小份外卖', icon: '/restaurant-assets/items/80041.png', tone: 'orange' },
-  6020: { name: '餐厅装饰', icon: '/restaurant-assets/items/6020.png', tone: 'pink' },
-  390001: { name: '惊喜道具', icon: '/restaurant-assets/items/390001.png', tone: 'pink' },
-  390004: { name: '惊喜道具', icon: '/restaurant-assets/items/390004.png', tone: 'pink' },
+  80042: { name: '中份外卖', icon: '/restaurant-assets/items/80042.png', tone: 'orange' },
+  80043: { name: '大份外卖', icon: '/restaurant-assets/items/80043.png', tone: 'orange' },
+  390001: { name: '餐厅垃圾', icon: '/restaurant-assets/items/390001.png', tone: 'pink' },
+  390002: { name: '钱包', icon: '/restaurant-assets/items/390002.png', tone: 'amber' },
+  390003: { name: '手机', icon: '/restaurant-assets/items/390003.png', tone: 'sky' },
+  390004: { name: '名牌手表', icon: '/restaurant-assets/items/390004.png', tone: 'pink' },
+  390005: { name: '大钻戒', icon: '/restaurant-assets/items/390005.png', tone: 'blue' },
+  390006: { name: '头等彩票', icon: '/restaurant-assets/items/390006.png', tone: 'orange' },
 }
 
 const growthTasks = computed<any[]>(() => data.value?.growthTasks || [])

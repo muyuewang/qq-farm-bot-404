@@ -1,0 +1,1233 @@
+[
+  {
+    "id": 18010001,
+    "furniture_type": "桌椅",
+    "score": 56,
+    "default_skins": "180100010001;180100010002;180100010003;180100010004;180100010005",
+    "default_direction": "右下",
+    "direction_mask": 15,
+    "canDrag": true,
+    "isNoraml": false,
+    "place_layer": 1,
+    "stateMap": "{\"601\":601,\"602\":602,\"604\":604,\"605\":605,\"606\":606}",
+    "grid_size": {
+      "width": 1,
+      "height": 2
+    },
+    "default_block_mask": 3,
+    "points": "7:3:0:0;6:3:0:1"
+  },
+  {
+    "id": 18020001,
+    "furniture_type": "灶台",
+    "score": 44,
+    "default_skins": "180200010001;180200010002;180200010003;180200010004;180200010005",
+    "default_direction": "右上",
+    "direction_mask": 15,
+    "canDrag": true,
+    "isNoraml": false,
+    "place_layer": 6,
+    "stateMap": "{\"401\":401,\"402\":402,\"403\":403}",
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3,
+    "points": "2:3:-1:0"
+  },
+  {
+    "id": 18030001,
+    "furniture_type": "出餐台",
+    "score": 0,
+    "default_skins": 180300010001,
+    "default_direction": "右上",
+    "direction_mask": 1,
+    "canDrag": false,
+    "isNoraml": false,
+    "place_layer": 7,
+    "stateMap": "{\"501\":501,\"502\":502,\"503\":503}",
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3,
+    "points": "1:0:1:0"
+  },
+  {
+    "id": 18040001,
+    "furniture_type": "地板",
+    "score": 0,
+    "default_skins": 180400010001,
+    "default_direction": "右上",
+    "direction_mask": 1,
+    "canDrag": false,
+    "isNoraml": true,
+    "place_layer": 4,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18050001,
+    "furniture_type": "墙纸",
+    "score": 0,
+    "default_skins": 180500010001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": false,
+    "isNoraml": true,
+    "place_layer": 2,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18060001,
+    "furniture_type": "门",
+    "score": 0,
+    "default_skins": 180600010001,
+    "default_direction": "右上",
+    "direction_mask": 1,
+    "canDrag": false,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18070001,
+    "furniture_type": "学艺台",
+    "score": 0,
+    "default_skins": 180700010001,
+    "default_direction": "右上",
+    "direction_mask": 1,
+    "canDrag": false,
+    "isNoraml": false,
+    "place_layer": 6,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3,
+    "points": "11:2:0:-1"
+  },
+  {
+    "id": 18080010,
+    "furniture_type": "地毯",
+    "score": 48,
+    "default_skins": 180800100001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080011,
+    "furniture_type": "地毯",
+    "score": 48,
+    "default_skins": 180800110001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080012,
+    "furniture_type": "地毯",
+    "score": 2,
+    "default_skins": 180800120001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080013,
+    "furniture_type": "地毯",
+    "score": 6,
+    "default_skins": 180800130001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080014,
+    "furniture_type": "地毯",
+    "score": 10,
+    "default_skins": 180800140001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080015,
+    "furniture_type": "地毯",
+    "score": 14,
+    "default_skins": 180800150001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080016,
+    "furniture_type": "地毯",
+    "score": 18,
+    "default_skins": 180800160001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080017,
+    "furniture_type": "地毯",
+    "score": 22,
+    "default_skins": 180800170001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080018,
+    "furniture_type": "地毯",
+    "score": 26,
+    "default_skins": 180800180001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080001,
+    "furniture_type": "地毯",
+    "score": 2,
+    "default_skins": 180800010001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080002,
+    "furniture_type": "地毯",
+    "score": 6,
+    "default_skins": 180800020001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080008,
+    "furniture_type": "地毯",
+    "score": 30,
+    "default_skins": 180800080001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 3,
+      "height": 2
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080009,
+    "furniture_type": "地毯",
+    "score": 63,
+    "default_skins": 180800090001,
+    "default_direction": "右上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 3,
+      "height": 3
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080019,
+    "furniture_type": "地毯",
+    "score": 36,
+    "default_skins": 180800190001,
+    "default_direction": "右上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 2
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080020,
+    "furniture_type": "地毯",
+    "score": 44,
+    "default_skins": 180800200001,
+    "default_direction": "右上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 2
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080021,
+    "furniture_type": "地毯",
+    "score": 52,
+    "default_skins": 180800210001,
+    "default_direction": "右上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 2
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080022,
+    "furniture_type": "地毯",
+    "score": 135,
+    "default_skins": 180800220001,
+    "default_direction": "右上",
+    "direction_mask": 15,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 3,
+      "height": 3
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080023,
+    "furniture_type": "地毯",
+    "score": 102,
+    "default_skins": 180800230001,
+    "default_direction": "右上",
+    "direction_mask": 15,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 3,
+      "height": 2
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080024,
+    "furniture_type": "地毯",
+    "score": 304,
+    "default_skins": 180800240001,
+    "default_direction": "右上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 4,
+      "height": 4
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18080025,
+    "furniture_type": "地毯",
+    "score": 16,
+    "default_skins": 180800250001,
+    "default_direction": "右上",
+    "direction_mask": null,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 4,
+      "height": 4
+    },
+    "default_block_mask": 2,
+    "points": null
+  },
+  {
+    "id": 18080026,
+    "furniture_type": "地毯",
+    "score": 216,
+    "default_skins": 180800260001,
+    "default_direction": "右上",
+    "direction_mask": 15,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 3,
+      "height": 3
+    },
+    "default_block_mask": 2,
+    "points": null
+  },
+  {
+    "id": 18080027,
+    "furniture_type": "地毯",
+    "score": 48,
+    "default_skins": 180800270001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 5,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2,
+    "points": null
+  },
+  {
+    "id": 18090012,
+    "furniture_type": "摆件",
+    "score": 96,
+    "default_skins": 180900120001,
+    "default_direction": "右上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 2
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090013,
+    "furniture_type": "摆件",
+    "score": 48,
+    "default_skins": 180900130001,
+    "default_direction": "右上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 2
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090014,
+    "furniture_type": "摆件",
+    "score": 24,
+    "default_skins": 180900140001,
+    "default_direction": "右上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090015,
+    "furniture_type": "摆件",
+    "score": 1,
+    "default_skins": 180900150001,
+    "default_direction": "右上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090016,
+    "furniture_type": "摆件",
+    "score": 3,
+    "default_skins": 180900160001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090017,
+    "furniture_type": "摆件",
+    "score": 5,
+    "default_skins": 180900170001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090018,
+    "furniture_type": "摆件",
+    "score": 7,
+    "default_skins": 180900180001,
+    "default_direction": "右上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090019,
+    "furniture_type": "摆件",
+    "score": 11,
+    "default_skins": 180900190001,
+    "default_direction": "右上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090003,
+    "furniture_type": "摆件",
+    "score": 1,
+    "default_skins": 180900030001,
+    "default_direction": "右上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090004,
+    "furniture_type": "摆件",
+    "score": 6,
+    "default_skins": 180900040001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090005,
+    "furniture_type": "摆件",
+    "score": 5,
+    "default_skins": 180900050001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090006,
+    "furniture_type": "摆件",
+    "score": 14,
+    "default_skins": 180900060001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090007,
+    "furniture_type": "摆件",
+    "score": 18,
+    "default_skins": 180900070001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090008,
+    "furniture_type": "摆件",
+    "score": 22,
+    "default_skins": 180900080001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090020,
+    "furniture_type": "摆件",
+    "score": 13,
+    "default_skins": 180900200001,
+    "default_direction": "右上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090021,
+    "furniture_type": "摆件",
+    "score": 15,
+    "default_skins": 180900210001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090022,
+    "furniture_type": "摆件",
+    "score": 17,
+    "default_skins": 180900220001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090023,
+    "furniture_type": "摆件",
+    "score": 19,
+    "default_skins": 180900230001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18090024,
+    "furniture_type": "摆件",
+    "score": 10,
+    "default_skins": 180900240001,
+    "default_direction": "左上",
+    "direction_mask": 9,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 1,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 3
+  },
+  {
+    "id": 18100001,
+    "furniture_type": "墙饰",
+    "score": 2,
+    "default_skins": 181000010001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100013,
+    "furniture_type": "墙饰",
+    "score": 24,
+    "default_skins": 181000130001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100014,
+    "furniture_type": "墙饰",
+    "score": 48,
+    "default_skins": 181000140001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100015,
+    "furniture_type": "墙饰",
+    "score": 48,
+    "default_skins": 181000150001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100016,
+    "furniture_type": "墙饰",
+    "score": 24,
+    "default_skins": 181000160001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100017,
+    "furniture_type": "墙饰",
+    "score": 24,
+    "default_skins": 181000170001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100018,
+    "furniture_type": "墙饰",
+    "score": 24,
+    "default_skins": 181000180001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100019,
+    "furniture_type": "墙饰",
+    "score": 3,
+    "default_skins": 181000190001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100020,
+    "furniture_type": "墙饰",
+    "score": 5,
+    "default_skins": 181000200001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100021,
+    "furniture_type": "墙饰",
+    "score": 7,
+    "default_skins": 181000210001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100022,
+    "furniture_type": "墙饰",
+    "score": 9,
+    "default_skins": 181000220001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100023,
+    "furniture_type": "墙饰",
+    "score": 9,
+    "default_skins": 181000230001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100024,
+    "furniture_type": "墙饰",
+    "score": 11,
+    "default_skins": 181000240001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100025,
+    "furniture_type": "墙饰",
+    "score": 13,
+    "default_skins": 181000250001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100026,
+    "furniture_type": "墙饰",
+    "score": 26,
+    "default_skins": 181000260001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100009,
+    "furniture_type": "墙饰",
+    "score": 1,
+    "default_skins": 181000090001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100012,
+    "furniture_type": "墙饰",
+    "score": 1,
+    "default_skins": 181000120001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100027,
+    "furniture_type": "墙饰",
+    "score": 3,
+    "default_skins": 181000270001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100028,
+    "furniture_type": "墙饰",
+    "score": 5,
+    "default_skins": 181000280001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100029,
+    "furniture_type": "墙饰",
+    "score": 7,
+    "default_skins": 181000290001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100030,
+    "furniture_type": "墙饰",
+    "score": 9,
+    "default_skins": 181000300001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100031,
+    "furniture_type": "墙饰",
+    "score": 11,
+    "default_skins": 181000310001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18100032,
+    "furniture_type": "墙饰",
+    "score": 13,
+    "default_skins": 181000320001,
+    "default_direction": "右上",
+    "direction_mask": 3,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 1,
+      "height": 1
+    },
+    "default_block_mask": 2
+  },
+  {
+    "id": 18110001,
+    "furniture_type": "招牌",
+    "score": 2,
+    "default_skins": 181100010001,
+    "default_direction": "右上",
+    "direction_mask": 6,
+    "canDrag": true,
+    "isNoraml": true,
+    "place_layer": 3,
+    "stateMap": null,
+    "grid_size": {
+      "width": 2,
+      "height": 1
+    },
+    "default_block_mask": 2
+  }
+]
