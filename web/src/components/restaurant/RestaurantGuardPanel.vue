@@ -10,6 +10,8 @@ interface Pending {
   label: string
   message: string
   createdAt: number
+  currency?: number
+  amount?: number
 }
 interface Report {
   day: string
@@ -40,6 +42,13 @@ let controller: AbortController | undefined
 
 function fmt(n: number) {
   return Number.isFinite(n) ? n.toLocaleString('zh-CN') : '--'
+}
+
+function reserved(item: Pending) {
+  const names: Record<number, string> = { 1034: '美食金币', 1036: '厨神券', 1004: '钻石' }
+  if (item.amount === undefined || !item.currency || !names[item.currency])
+    return ''
+  return item.amount > 0 ? `预留 ${fmt(item.amount)} ${names[item.currency]}` : '仅防重复提交，未预留金额'
 }
 
 function time(ms: number) {
@@ -155,6 +164,9 @@ onBeforeUnmount(reset)
         <div v-for="item in report.pending" :key="item.id" class="guard-row">
           <div class="min-w-0 flex-1 basis-48 break-words">
             <strong>{{ item.label }}</strong>
+            <div v-if="reserved(item)" class="text-sm">
+              {{ reserved(item) }}
+            </div>
             <div class="muted text-xs">
               {{ time(item.createdAt) }} · {{ item.message }}
             </div>
@@ -191,7 +203,7 @@ onBeforeUnmount(reset)
     <ConfirmModal
       :show="!!pending"
       title="已核对这项操作？"
-      :message="`请先在游戏中核对「${pending?.label || ''}」的实际结果。确认仅解除这项操作的重复提交保护，不会退款、恢复今日额度或立即重试。下轮巡查可能再次执行。`"
+      :message="`请先在游戏中核对「${pending?.label || ''}」的实际结果。${pending && reserved(pending) ? reserved(pending) + '。' : ''}确认仅解除这项操作的重复提交保护，不会退款、恢复今日额度或立即重试。下轮巡查可能再次执行。`"
       confirm-text="已核对，解除保护"
       cancel-text="暂不解除"
       :loading="busy === 'review'"

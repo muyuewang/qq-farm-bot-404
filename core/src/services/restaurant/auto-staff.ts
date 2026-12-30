@@ -21,8 +21,13 @@ export function employmentId(value: unknown): string {
 function history() {
     const gid = employmentId(getUserState().gid);
     if (!gid) throw Error('餐厅账号未确认');
-    const file = getDataFile('restaurant-staff', gid + '.json');
-    const data: Record<string, number> = readJsonFileStrict(file, () => ({}));
+    const file = getDataFile(`restaurant-staff-${gid}.json`);
+    const data: Record<string, number> = readJsonFileStrict(file, () => {
+        const legacy = readJsonFileStrict(getDataFile('restaurant-staff'), () => ({}));
+        // 继承旧冷却记录，但不能把其他账号的手动雇佣报价视为当前账号已授权。
+        if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) throw Error('餐厅雇佣记录无效，请核对');
+        return Object.fromEntries(Object.entries(legacy).filter(([key]) => !key.startsWith('price:')));
+    });
     if (!data || Array.isArray(data) || typeof data !== 'object' || !Object.values(data).every(positive))
         throw Error('餐厅雇佣记录无效，请核对');
     const now = getServerTimeSec() * 1000;

@@ -42,15 +42,26 @@ const nonnegative = (n: number) => Number.isSafeInteger(n) && n >= 0;
 function currentAccount() {
     const gid = String(require('../../utils/network').getUserState().gid || '');
     if (!/^[1-9]\d*$/.test(gid)) throw Error('餐厅账号未连接');
-    return { file: require('../../config/runtime-paths').getDataFile('restaurant-auto', gid + '.json'),
+    const { getDataFile } = require('../../config/runtime-paths');
+    return { file: getDataFile(`restaurant-auto-${gid}.json`), legacy: getDataFile('restaurant-auto'),
         day: require('../../utils/utils').getSystemDateKey() };
 }
 
 export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
     const { day, file } = scope;
-    const state: State = readJsonFileStrict(file, () => ({
-        day, spent: 0, vouchers: 0, diamonds: 0, voucherSpent: 0, diamondSpent: 0, runs: 0, lastRunAt: 0, lastMessage: '', paused: false, pending: [],
-    }));
+    const state: State = readJsonFileStrict(file, () => {
+        // 旧 getDataFile 只接收一个参数，历史账本没有归属信息。各账号保守继承
+        // 限额和保护，核对只写本账号文件，不覆盖旧文件或泄露其他账号的操作详情。
+        const previous = scope.legacy && readJsonFileStrict(scope.legacy, () => undefined);
+        if (previous === undefined) return {
+            day, spent: 0, vouchers: 0, diamonds: 0, voucherSpent: 0, diamondSpent: 0, runs: 0, lastRunAt: 0, lastMessage: '', paused: false, pending: [],
+        };
+        if (!Array.isArray(previous?.pending)) throw Error('餐厅历史账本异常，请核对');
+        return { ...previous, lastMessage: '', lastRunAt: 0, runs: 0,
+            pending: previous.pending.map((row: Reservation) => ({
+                ...row, label: '旧版账本待核对操作', message: '历史记录无法区分账号，请核对游戏内库存与余额',
+            })) };
+    });
     if (!state || !Array.isArray(state.pending) || ![state.spent, state.vouchers, state.diamonds, state.runs].every(nonnegative)
         || state.pending.some(r => !r?.id || !r.key)) throw Error('餐厅自动化账本异常，请核对');
     // 旧账本没有按购买路分列的份数，按货币维度补齐，避免升级后当天额度被重复计算。
@@ -66,7 +77,7 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
     const save = () => writeJsonFileAtomic(file, state);
     function report() {
         const { trials: _trials, waitForSellout: _wait, ...visible } = state;
-        return { ...visible, pending: state.pending.map(({ id, label, createdAt, message }) => ({ id, label, createdAt, message })) };
+        return { ...visible, pending: state.pending.map(({ id, label, createdAt, message, currency, amount }) => ({ id, label, createdAt, message, currency, amount })) };
     }
     function saveTrials(recipeId: number, trials: RecipeTrials) {
         state.trials ??= {};
@@ -140,7 +151,10 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
                     const info = await require('../pay').getRechargeInfo();
                     const liveBalance = Number(info?.recharge_infos?.[0]?.balance);
                     if (Number.isSafeInteger(liveBalance) && liveBalance >= 0) balance = liveBalance;
-                } catch { /* 余额未确认时沿用仓库快照，不足则拒绝购买 */ }
+                } catch (cause) {
+                    if (require('./round').stopOnGatewayYield(cause)) throw cause;
+                    // 余额未确认时沿用仓库快照，不足则拒绝购买。
+                }
             }
             if (!nonnegative(reserve) || !nonnegative(daily) || balance - reserve < amount) return null;
             if (daily <= 0 || used + amount > daily) return null;
@@ -200,7 +214,9 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
                 state.pending = state.pending.filter(r => r.id !== entry.id);
             } else {
                 if (hint || cause?.outcomeUnknown) state.paused = true;
-                entry.message = String(cause?.message || '结果未知').slice(0, 160);
+                if (cause instanceof Error) Object.assign(cause, { outcomeUnknown: true });
+                const reason = String(cause?.message || '结果未知').slice(0, 160);
+                entry.message = returned ? reason : '已发送，结果未确认：' + reason;
                 if (amount) amounts.set(currency, Math.max(0, (amounts.get(currency) || 0) - amount));
             }
             save();

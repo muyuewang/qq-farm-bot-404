@@ -62,7 +62,7 @@ function fixture(t, overrides = {}) {
         'restaurant/budget', 'restaurant/policy', 'restaurant/round', 'restaurant/model'];
     const mocks = {
         '../models/store': { getAutomation: () => auto }, '../utils/network': network, '../utils/proto': { types },
-        '../config/runtime-paths': { getDataDir: () => dir, getDataFile: (name, file) => require('node:path').join(dir, name + '-' + file) },
+        '../config/runtime-paths': { getDataDir: () => dir, getDataFile: name => path.join(dir, name) },
         '../utils/utils': {
             getServerTimeSec: () => now,
             getSystemDateKey: timestamp => new Date(timestamp ?? now * 1000).toISOString().slice(0, 10),
@@ -202,4 +202,165 @@ test('员工兼职编号保留完整精度，员工报价或岗位变化时拒�
     await verifyOffer({ cfg_id: 8, job: 2, tier_id: 1 }, { wage: 12, seconds: 21600, gid: '1' }, rpc);
     await assert.rejects(verifyOffer({ cfg_id: 8, job: 2, tier_id: 1 }, { wage: 13, seconds: 21600, gid: '1' }, rpc), /报价或候选已变化/);
     await assert.rejects(verifyOffer({ cfg_id: 8, job: 2, tier_id: 2 }, { wage: 12, seconds: 21600, gid: '1' }, rpc), /报价或候选已变化/);
+});
+
+test('通知领取只唤醒统一调度，合并重复通知，使用后台班次，不顺带巡查或购买', async t => {
+    const f = fixture(t, { restaurant_auto_task: true, restaurant_auto_restock: true, restaurant_auto_clean_trash: true });
+    const ctx = require('../dist/utils/request-context');
+    let now = 100000;
+    t.mock.method(Date, 'now', () => now);
+    let wakes = 0;
+    f.service.startRestaurantTimer(null, () => true, () => wakes++);
+    const notify = scene => f.network.networkEvents.emit('taskInfoNotify', f.handlers.tasks(), { globalSceneId: scene });
+    notify(1);
+    assert.equal(f.service.nextRunAt(), 130000);
+    notify(3);
+    now += 500;
+    notify(3);
+    f.network.networkEvents.emit('activitiesChanged');
+    assert.equal(f.service.nextRunAt(), 101000);
+    assert.equal(wakes, 2);
+    await f.service.runRestaurantTick();
+    assert.equal(f.calls.length, 0);
+    const classes = [];
+    f.handlers.claimTask = () => {
+        classes.push(ctx.getAmbientRequestClass());
+        return { items: [{ id: 1034, count: 1 }] };
+    };
+    now = 101000;
+    await Promise.all([f.service.runRestaurantTick(), f.service.runRestaurantTick()]);
+    assert.deepEqual(classes, ['background']);
+    assert.deepEqual(f.sent('scene'), [3, 1]);
+    for (const key of ['get', 'cleanTrash', 'restock', 'mallBuy']) assert.equal(f.sent(key).length, 0);
+    assert.equal(f.service.nextRunAt(), 130000, '保留原有巡查时间');
+    now = 130000;
+    await f.service.runRestaurantTick();
+    notify(3);
+    assert.equal(f.service.nextRunAt(), now + 60000);
+    f.service.resetSchedule();
+    notify(3);
+    assert.equal(f.service.nextRunAt(), Infinity);
+});
+
+test('通知领取遵循写入上限和优先级变化，保持场景恢复', async t => {
+    const f = fixture(t, { restaurant_auto_task: true, restaurant_max_actions: 1 });
+    const tasks = [600001, 600002].map(id => ({ id, is_unlocked: true, progress: 1, total_progress: 1 }));
+    f.handlers.tasks = () => ({ task_info: { tasks } });
+    const limited = await f.service.runRestaurantClaimPass();
+    assert.equal(limited.failed, 0);
+    assert.match(limited.interrupted, /动作上限/);
+    assert.equal(f.sent('claimTask').length, 1);
+    let allowed = true;
+    f.service.startRestaurantTimer(null, () => true, noop, () => allowed);
+    f.handlers.tasks = () => { allowed = false; return { task_info: { tasks } }; };
+    const yielded = await f.service.runRestaurantClaimPass();
+    assert.match(yielded.interrupted, /优先级/);
+    assert.equal(f.sent('claimTask').length, 1);
+    assert.deepEqual(f.sent('scene'), [3, 1, 3, 1]);
+});
+
+test('初始快照、可选快照及进场遇到网关让路时停止整轮，真实快照错误仍上报', async t => {
+    const f = fixture(t, { restaurant_auto_clean_trash: true });
+    const busy = () => { throw Object.assign(new Error('网关繁忙'), { name: 'GatewayBusyError' }); };
+    const original = f.handlers.get;
+    f.handlers.get = busy;
+    let result = await f.run();
+    assert.equal(result.skipped, 'yield');
+    assert.equal(result.failed, 0);
+    f.handlers.get = original;
+    f.handlers.recipeAll = busy;
+    result = await f.run();
+    assert.equal(result.skipped, 'yield');
+    assert.equal(f.sent('tasks').length, 0);
+    assert.equal(f.sent('cleanTrash').length, 0);
+    f.handlers.get = () => { throw Error('请求超时: Get stage=pending'); };
+    result = await f.run();
+    assert.equal(result.ok, false);
+    assert.equal(result.failed, 1);
+    f.network.loginGameScene = n => n === 3 ? busy() : undefined;
+    assert.equal((await f.run()).skipped, 'yield');
+});
+
+test('未发送的消费释放预留，已发送但回包丢失时保持核对保护且不重发', async t => {
+    const f = fixture(t, { restaurant_auto_restock: true, restaurant_coin_daily: 50, restaurant_coin_limit: 10 });
+    const send = f.network.sendMsgAsync;
+    f.network.sendMsgAsync = (s, m, ...args) => {
+        if (m === 'RestockDish') throw Object.assign(Error('队列已满'), { name: 'GatewayBusyError' });
+        return send(s, m, ...args);
+    };
+    const first = await f.run();
+    assert.equal(first.failed, 0);
+    assert.equal(f.budget().spent, 0);
+    assert.equal(f.budget().pending.length, 0);
+    f.network.sendMsgAsync = send;
+    f.handlers.restock = () => { throw Error('请求已中断 stage=pending'); };
+    const second = await f.run();
+    assert.equal(second.failed, 1);
+    assert.equal(f.budget().spent, 10);
+    assert.equal(f.budget().pending.length, 1);
+    const { automationReport } = require('../dist/services/restaurant/auto-budget');
+    const report = await automationReport();
+    assert.equal(report.pending[0].amount, 10);
+    assert.equal(report.pending[0].currency, 1034);
+    await f.run();
+    assert.equal(f.sent('restock').length, 1);
+    const current = f.network.getUserState;
+    f.network.getUserState = () => ({ ...current(), gid: '99999' });
+    assert.equal((await automationReport()).pending.length, 0);
+    await assert.rejects(automationReport(report.pending[0].id), /不存在/);
+    f.network.getUserState = current;
+    assert.equal((await automationReport()).pending.length, 1);
+    assert.equal((await automationReport(report.pending[0].id)).spent, 10);
+});
+
+test('旧共享账本独立继承保护，只在本账号人工确认，原文件保持不变', async t => {
+    const f = fixture(t, { restaurant_auto_restock: true, restaurant_coin_daily: 50, restaurant_coin_limit: 10 });
+    const file = path.join(dir, 'restaurant-auto');
+    const legacy = JSON.stringify({ day: new Date(1800000000000).toISOString().slice(0, 10), spent: 5,
+        diamonds: 0, vouchers: 0, runs: 0, pending: [{ id: 'p1', key: 'restock:2:1900001', label: '旧账号', amount: 5, currency: 1034 }] });
+    fs.writeFileSync(file, legacy);
+    t.after(() => fs.unlinkSync(file));
+    await f.run();
+    assert.equal(f.sent('restock').length, 0);
+    const { automationReport } = require('../dist/services/restaurant/auto-budget');
+    assert.equal((await automationReport('p1')).spent, 5);
+    assert.equal((await automationReport()).pending.length, 0);
+    f.network.getUserState = () => ({ gid: '88888' });
+    const other = await automationReport();
+    assert.equal(other.pending.length, 1);
+    assert.doesNotMatch(other.pending[0].label, /旧账号/);
+    assert.equal(fs.readFileSync(file, 'utf8'), legacy);
+});
+
+test('达到写入上限不提前重启完整巡查，网关拥堵后才短暂延后', async t => {
+    const f = fixture(t, { restaurant_auto_task: true, restaurant_auto_clean_trash: true, restaurant_max_actions: 1 });
+    let now = 100000;
+    t.mock.method(Date, 'now', () => now);
+    f.service.startRestaurantTimer(null, () => true);
+    now = f.service.nextRunAt();
+    await f.service.runRestaurantTick();
+    assert.equal(f.sent('claimTask').length, 1);
+    assert.equal(f.service.nextRunAt(), now + 1800000);
+    f.handlers.get = () => { throw Error('请求超时: Get stage=queued'); };
+    now = f.service.nextRunAt();
+    await f.service.runRestaurantTick();
+    assert.equal(f.service.nextRunAt(), now + 30000);
+    now += 30000;
+    await f.service.runRestaurantTick();
+    assert.equal(f.service.nextRunAt(), now + 30000);
+});
+
+test('明确拒绝的消费不留待核对，不同接口的错误不能解除已发送的预留', async t => {
+    const f = fixture(t, { restaurant_auto_restock: true, restaurant_coin_daily: 50, restaurant_coin_limit: 10 });
+    const refuse = methodName => () => { throw Object.assign(Error('拒绝'), {
+        name: 'GatewayError', serviceName: 'gamepb.restaurantpb.RestaurantRecipeService', methodName,
+    }); };
+    f.handlers.restock = refuse('RestockDish');
+    await f.run();
+    assert.equal(f.budget().spent, 0);
+    assert.equal(f.budget().pending.length, 0);
+    f.handlers.restock = refuse('Other');
+    await f.run();
+    assert.equal(f.budget().spent, 10);
+    assert.equal(f.budget().pending.length, 1);
 });
