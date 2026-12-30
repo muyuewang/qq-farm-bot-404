@@ -1,13 +1,22 @@
 const { getSystemClockMinutes } = require('../../utils/utils');
 const { getUserState, getWs } = require('../../utils/network');
 const { getAmbientSendContext, runWithSendContext } = require('../ranch/context');
+const { currentRound } = require('./round');
 const { inScene, rpc } = require('./transport');
 const model = require('./model');
 
 const FOOD_COIN = 1034;
 const RESTAURANT_TRASH = 390001;
+const STUDY_SCAN_LIMIT = 4;
+const STUDY_FAST_SCAN_LIMIT = 8;
+/** 扫描多好友比等级时至少为最终派遣保留的剩余单轮时长（毫秒）。 */
+const STUDY_DISPATCH_RESERVE_MS = 4500;
+/** 偷师状态仍为 1 但剩余秒数为 0 时，等待服务端翻态的重试延迟（毫秒）。 */
+const STUDY_PENDING_FLIP_RETRY_MS = 10_000;
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
-const skipped = (detail: string) => ({ changed: false, detail });
+const skipped = (detail: string, extra?: { studyEndAtMs?: number }) => (
+    extra?.studyEndAtMs ? { changed: false, detail, studyEndAtMs: extra.studyEndAtMs } : { changed: false, detail }
+);
 
 function errorCode(cause: any): number {
     const direct = Number(cause?.code);
@@ -52,16 +61,45 @@ function quiet(auto: any): boolean {
 
 // Each account worker rotates visiting and studying independently, including failed visits.
 const cursor = { patrol: '', study: '' };
-function hosts(snapshot: any, auto: any, kind: keyof typeof cursor): string[] {
+function hosts(snapshot: any, auto: any, kind: keyof typeof cursor, excludeGid = '', fastStudy = false): string[] {
     if (!Array.isArray(auto.restaurant_friend_gids) || !Array.isArray(snapshot.friends)) return [];
     const blocked = new Set((auto.restaurant_friend_blacklist || []).map(validId));
     blocked.add(validId(getUserState()?.gid));
+    if (fastStudy && excludeGid) blocked.add(validId(excludeGid));
     const known = new Set(snapshot.friends.map((f: any) => validId(f.gid)));
     const list = [...new Set<string>(auto.restaurant_friend_gids.map(validId))]
         .filter(id => id && known.has(id) && !blocked.has(id));
     const offset = list.indexOf(cursor[kind]) + 1;
-    const limit = kind === 'study' ? 4 : 3;
-    return [...list.slice(offset), ...list.slice(0, offset)].slice(0, limit);
+    const limit = kind === 'study' ? (fastStudy ? STUDY_FAST_SCAN_LIMIT : STUDY_SCAN_LIMIT) : 3;
+    const sliced = [...list.slice(offset), ...list.slice(0, offset)].slice(0, limit);
+    return !fastStudy && excludeGid ? sliced.filter(id => id !== validId(excludeGid)) : sliced;
+}
+
+/** 从偷师派驻列表中计算最早需要唤醒结算的时间戳（毫秒）；无进行中/待结算任务返回 0。 */
+export function extractActiveStudyEndMs(dispatches: any[], now: number = Date.now()): number {
+    if (!Array.isArray(dispatches)) return 0;
+    let earliest = 0;
+    for (const d of dispatches) {
+        const status = Number(d?.status);
+        let endMs = 0;
+        if (status === 2) {
+            endMs = now;
+        } else if (status === 1) {
+            const remainingSec = Number(d?.remainingSec);
+            const startMs = Number(d?.startMs);
+            const durationSec = Number(d?.durationSec);
+            if (Number.isFinite(remainingSec) && remainingSec > 0) {
+                endMs = now + remainingSec * 1000;
+            } else if (Number.isFinite(startMs) && startMs > 0 && Number.isFinite(durationSec) && durationSec > 0) {
+                const plannedEnd = startMs + durationSec * 1000;
+                endMs = plannedEnd > now ? plannedEnd : now + STUDY_PENDING_FLIP_RETRY_MS;
+            } else {
+                endMs = now + STUDY_PENDING_FLIP_RETRY_MS;
+            }
+        }
+        if (endMs > 0 && (earliest === 0 || endMs < earliest)) earliest = endMs;
+    }
+    return earliest;
 }
 
 function exitFailed() {
@@ -178,13 +216,21 @@ function tuition(item: any): number | undefined {
     return Number.isSafeInteger(fee) ? fee : undefined;
 }
 
+function compareStudyCandidate(a: any, b: any): number {
+    return (b.level - a.level)
+        || (b.totalProficiency - a.totalProficiency)
+        || ((a.fee ?? 0) - (b.fee ?? 0));
+}
+
 export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?: () => void) {
     if (auto.restaurant_auto_study !== true || quiet(auto)) return skipped('偷师未开启或处于好友静默时段');
     if (snapshot.studyError || snapshot.recipeError || !Array.isArray(snapshot.studyDispatches) ||
         !Array.isArray(snapshot.recipes)) return skipped('偷师或菜谱进度未确认');
     const active = snapshot.studyDispatches.filter((d: any) => [1, 2].includes(Number(d.status)));
-    // 服务端同一时间只允许在一家偷师（否则回 1054105），有派驻未结算就不再派。
-    if (active.length > 0) return skipped('已有偷师进行中，等待结束');
+    // 服务端同一时间只允许在一家偷师（否则回 1054105），有派驻未结算就不再派，但把结束时间回传用于准点唤醒。
+    if (active.length > 0) {
+        return skipped('已有偷师进行中，等待结束', { studyEndAtMs: extractActiveStudyEndMs(active) });
+    }
     const lastHost = snapshot.studyDispatches.slice()
         .sort((a: any, b: any) => Number(b.startMs || 0) - Number(a.startMs || 0))[0]?.hostGid;
     // 未学过的其他菜系菜谱不会出现在自己的 recipeAll 列表里，不能因为 recipes 里没有 notMastered 就跳过偷师。
@@ -196,19 +242,78 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
         return existing.notMastered === true && !existing.mastered && !existing.levelLocked;
     };
     const limit = positive(auto.restaurant_study_limit) ? auto.restaurant_study_limit : 0;
-    const ids = hosts(snapshot, auto, 'study')
-        .filter((gid: string) => !lastHost || gid !== validId(lastHost));
+    const fastStudy = auto.restaurant_auto_study_fast === true;
+    const myLevel = Number(snapshot.info?.level || 0);
+    const ids = hosts(snapshot, auto, 'study', validId(lastHost), fastStudy);
     if (!ids.length) return skipped('暂无白名单内可访问的好友');
     const coins = limit ? await guard.availableCoins() : 0;
     return inRestaurant(async () => {
         let unreachable = 0;
         let unavailable = 0;
         let locked = 0;
-        for (const gid of ids) {
-            if (quiet(auto)) break;
+        let stopAll = false;
+        let best: { gid: string; chosen: any } | null = null;
+        let dispatchedNow: any = null;
+
+        const dispatchInCurrentScene = async (gid: string, chosen: any) => {
+            const label = `偷师「${chosen.dish.name}」（好友 ${gid}）`;
+            let durationSec = Number(chosen.durationSec) || 0;
+            let result: any = null;
+            try {
+                result = await guard.perform({
+                    key: `study:${gid}:${chosen.recipeId}`, label, amount: chosen.fee, currency: FOOD_COIN,
+                }, async () => {
+                    const receipt = await rpc('dispatchStudy', { host_gid: gid, dish_id: chosen.recipeId }, true);
+                    const item = receipt?.preview?.max_tuition;
+                    if (!validId(receipt?.dispatch_id) || !positive(Number(item?.id)) || !Object.hasOwn(item, 'count') ||
+                        !/^\d+$/.test(String(item.count)) || !Number.isSafeInteger(Number(item.count))) {
+                        throw Object.assign(Error('派遣编号或学费未确认，请核对'), { outcomeUnknown: true });
+                    }
+                    const planSec = Number(receipt?.preview?.plan_study_sec);
+                    if (Number.isFinite(planSec) && planSec > 0) durationSec = planSec;
+                    // Preserve the actual currency and amount: the shared budget guard handles mismatches.
+                    const costs = tuition(item) === 0 ? [] : [{ itemId: Number(item.id), amount: Number(item.count) }];
+                    return { completed: 1, costs };
+                });
+            } catch (cause: any) {
+                const code = errorCode(cause);
+                const msg = String(cause?.message || cause || '');
+                if (code === STUDY_ALREADY_DISPATCHED_CODE || msg.includes('正在其他好友家偷师')) {
+                    stopAll = true;
+                    return undefined;
+                }
+                if (code === STUDY_NOT_OPEN_CODE || msg.includes('偷师未开放')) {
+                    locked += 1;
+                    return undefined;
+                }
+                if (STUDY_HOST_UNAVAILABLE_CODES.has(code)) {
+                    unavailable += 1;
+                    return undefined;
+                }
+                if (isFriendUnreachable(cause)) {
+                    unreachable += 1;
+                    return undefined;
+                }
+                throw cause;
+            }
+            if (!result) return skipped('偷师被预算或重复提交保护拦截');
+            const studyEndAtMs = durationSec > 0 ? Date.now() + durationSec * 1000 : 0;
+            return {
+                changed: true,
+                detail: `已派遣${label}（Lv.${chosen.level}），预计最多 ${chosen.fee} 美食金币`,
+                ...(studyEndAtMs ? { studyEndAtMs } : {}),
+            };
+        };
+
+        for (let i = 0; i < ids.length; i++) {
+            const gid = ids[i];
+            if (quiet(auto) || stopAll) break;
+            // 若已找到候选且本轮剩余时长不足以继续扫更多好友再二次进场派遣，提前落袋。
+            const round = currentRound();
+            if (best && round && round.deadline - Date.now() < STUDY_DISPATCH_RESERVE_MS) break;
             cursor.study = gid;
-            let stopAll = false;
-            const outcome = await visit(gid, async () => {
+            const isLastScan = i === ids.length - 1;
+            await visit(gid, async () => {
                 let candidates: any[] = [];
                 try {
                     const reply = await rpc('studyCandidates', { host_gid: gid });
@@ -216,78 +321,50 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                 } catch (cause: any) {
                     const msg = String(cause?.message || cause || '');
                     const code = errorCode(cause);
-                    // 快照可能滞后于刚发生的派驻；占位是账号级的，换好友也一样，直接收手。
                     if (code === STUDY_ALREADY_DISPATCHED_CODE || msg.includes('正在其他好友家偷师')) {
                         stopAll = true;
-                        return undefined;
+                        return;
                     }
-                    // 偷师未开放（餐厅等级不足）：可能是自身或对方等级不足，按跳过处理，不记失败也不触发退避。
                     if (code === STUDY_NOT_OPEN_CODE || msg.includes('偷师未开放')) {
                         locked += 1;
-                        return undefined;
+                        return;
                     }
                     if (STUDY_HOST_UNAVAILABLE_CODES.has(code)) {
                         unavailable += 1;
-                        return undefined;
+                        return;
                     }
                     if (isFriendUnreachable(cause)) {
                         unreachable += 1;
-                        return undefined;
+                        return;
                     }
                     throw cause;
                 }
                 const choices = candidates.map((c: any) => ({
                     ...model.mapStudyCandidate(c), fee: tuition(c.preview?.max_tuition),
-                })).filter((c: any) => isStudyable(c.recipeId) && positive(c.level) && c.level <= Number(snapshot.info?.level) &&
+                })).filter((c: any) => isStudyable(c.recipeId) && positive(c.level) && c.level <= myLevel &&
                     positive(c.proficiencyCap) && c.totalProficiency >= 0 && c.totalProficiency < c.proficiencyCap &&
                     positive(c.expectedProficiency) && positive(c.durationSec) && c.fee !== undefined &&
                     (c.fee === 0 || (c.fee <= limit && c.fee <= coins)));
-                const chosen = choices.sort((a: any, b: any) => b.level - a.level || b.totalProficiency - a.totalProficiency)[0];
+                const chosen = choices.sort(compareStudyCandidate)[0];
                 if (!chosen || quiet(auto)) return;
-                const label = `偷师「${chosen.dish.name}」（好友 ${gid}）`;
-                let result: any = null;
-                try {
-                    result = await guard.perform({
-                        key: `study:${gid}:${chosen.recipeId}`, label, amount: chosen.fee, currency: FOOD_COIN,
-                    }, async () => {
-                        const receipt = await rpc('dispatchStudy', { host_gid: gid, dish_id: chosen.recipeId }, true);
-                        const item = receipt?.preview?.max_tuition;
-                        if (!validId(receipt?.dispatch_id) || !positive(Number(item?.id)) || !Object.hasOwn(item, 'count') ||
-                            !/^\d+$/.test(String(item.count)) || !Number.isSafeInteger(Number(item.count))) {
-                            throw Object.assign(Error('派遣编号或学费未确认，请核对'), { outcomeUnknown: true });
-                        }
-                        // Preserve the actual currency and amount: the shared budget guard handles mismatches.
-                        const costs = tuition(item) === 0 ? [] : [{ itemId: Number(item.id), amount: Number(item.count) }];
-                        return { completed: 1, costs };
-                    });
-                } catch (cause: any) {
-                    const code = errorCode(cause);
-                    const msg = String(cause?.message || cause || '');
-                    if (code === STUDY_ALREADY_DISPATCHED_CODE || msg.includes('正在其他好友家偷师')) {
-                        stopAll = true;
-                        return undefined;
-                    }
-                    if (code === STUDY_NOT_OPEN_CODE || msg.includes('偷师未开放')) {
-                        locked += 1;
-                        return undefined;
-                    }
-                    if (STUDY_HOST_UNAVAILABLE_CODES.has(code)) {
-                        unavailable += 1;
-                        return undefined;
-                    }
-                    if (isFriendUnreachable(cause)) {
-                        unreachable += 1;
-                        return undefined;
-                    }
-                    throw cause;
+                const betterThanBest = !best || compareStudyCandidate(chosen, best.chosen) < 0;
+                if (betterThanBest) best = { gid, chosen };
+                // 普通模式沿用“遇到首位可偷好友立即派遣”；极速模式跨好友挑最高等级（命中自身等级上限或最后一位时趁在场直接派遣）。
+                if (!fastStudy || (best && best.gid === gid && ((myLevel > 0 && chosen.level >= myLevel) || isLastScan))) {
+                    dispatchedNow = await dispatchInCurrentScene(gid, chosen);
                 }
-                return result ? { changed: true, detail: `已派遣${label}，预计最多 ${chosen.fee} 美食金币` }
-                    : skipped('偷师被预算或重复提交保护拦截');
             }, {
                 onEnterSent: () => { onAttempt?.(); },
                 onRefused: () => { unreachable += 1; },
             });
             onAttempt = undefined;
+            if (stopAll) return skipped('已在其他好友餐厅偷师，等本次结束后再派');
+            if (dispatchedNow) return dispatchedNow;
+        }
+
+        if (best && !quiet(auto)) {
+            const target = best as { gid: string; chosen: any };
+            const outcome = await visit(target.gid, () => dispatchInCurrentScene(target.gid, target.chosen));
             if (stopAll) return skipped('已在其他好友餐厅偷师，等本次结束后再派');
             if (outcome) return outcome;
         }

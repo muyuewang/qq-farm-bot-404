@@ -26,6 +26,39 @@ function ids(values: unknown): string[] {
 
 const blocked = computed(() => ids(automation.value.restaurant_friend_blacklist))
 const allowed = computed(() => ids(automation.value.restaurant_friend_gids).filter(id => !blocked.value.includes(id)))
+const decorGiftGids = computed(() => ids(automation.value.restaurant_decor_gift_gids).filter(id => !blocked.value.includes(id)))
+const decorGiftOptions = computed(() => {
+  const options = new Map(labels.value)
+  for (const id of decorGiftGids.value) {
+    if (!options.has(id))
+      options.set(id, `GID ${id}`)
+  }
+  return Array.from(options, ([value, label]) => ({
+    value,
+    label,
+    disabled: blocked.value.includes(value) || (decorGiftGids.value.length >= limit && !decorGiftGids.value.includes(value)),
+  }))
+})
+
+function updateDecorGift(values: string[]) {
+  if (props.disabled)
+    return
+  const next = ids(values).filter(id => !blocked.value.includes(id)).slice(0, limit)
+  automation.value = { ...automation.value, restaurant_decor_gift_gids: next }
+}
+
+function toggleDecorGift(value: string, checked: boolean) {
+  updateDecorGift(checked ? [...decorGiftGids.value, value] : decorGiftGids.value.filter(id => id !== value))
+}
+
+function addDecorGiftFromInput(event: Event) {
+  const input = event.target as HTMLInputElement
+  const id = input.value.trim()
+  if (validId(id) && !blocked.value.includes(id) && decorGiftGids.value.length < limit) {
+    updateDecorGift([...decorGiftGids.value, id])
+    input.value = ''
+  }
+}
 const lists = computed(() => [
   { title: '白名单', blacklist: false, values: allowed.value },
   { title: '黑名单', blacklist: true, values: blocked.value },
@@ -120,7 +153,7 @@ async function loadCache() {
     const choices = new Map<string, string>()
     // Preserve labels for saved IDs, not stale unselected candidates, on a partial refresh.
     if (data.partial) {
-      for (const gid of [...allowed.value, ...blocked.value]) {
+      for (const gid of [...allowed.value, ...blocked.value, ...decorGiftGids.value]) {
         const previous = labels.value.get(gid)
         if (previous)
           choices.set(gid, previous)
@@ -231,6 +264,43 @@ function onToggle(event: Event) {
           </BaseButton>
         </li>
       </ol>
+    </details>
+    <details :key="`decor-gift-${accountId}`" class="mt-3" @toggle="onToggle">
+      <summary class="cursor-pointer font-medium">
+        餐厅送花目标好友 · 已选 {{ decorGiftGids.length }} 人
+      </summary>
+      <div class="my-2 flex flex-wrap items-center justify-between gap-2">
+        <span class="text-xs text-gray-500 dark:text-gray-400">仅当开启「自动将餐厅鲜花送给指定好友」时生效；目标为空、每周亲密度已满或非密友无法加亲密时不送花。</span>
+        <BaseButton variant="ghost" size="sm" :disabled="disabled || !accountId" :loading="loading" @click="loadCache">
+          <span class="i-carbon-renew mr-1" />重读好友缓存
+        </BaseButton>
+      </div>
+      <div class="visit-picker">
+        <input
+          type="search"
+          class="visit-hour mb-2 w-full"
+          placeholder="按 Enter 输入好友 GID 添加送花目标"
+          :disabled="disabled"
+          @keydown.enter.prevent="addDecorGiftFromInput($event)"
+        >
+        <div class="visit-options">
+          <label
+            v-for="opt in decorGiftOptions"
+            :key="opt.value"
+            class="visit-option"
+            :class="{ 'visit-option--disabled': opt.disabled }"
+          >
+            <input
+              type="checkbox"
+              :checked="decorGiftGids.includes(String(opt.value))"
+              :disabled="disabled || (opt.disabled && !decorGiftGids.includes(String(opt.value)))"
+              @change="toggleDecorGift(String(opt.value), ($event.target as HTMLInputElement).checked)"
+            >
+            <span>{{ opt.label }}</span>
+          </label>
+          <span v-if="!decorGiftOptions.length" class="text-xs text-gray-500">暂无好友选项</span>
+        </div>
+      </div>
     </details>
   </div>
 </template>

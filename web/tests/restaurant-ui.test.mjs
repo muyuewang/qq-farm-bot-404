@@ -250,6 +250,13 @@ test('餐厅后端协议、场景登录、只读接口白名单和路由接线�
   assert.doesNotMatch(read('web/src/components/RestaurantTaskPanel.vue'), /i-carbon-progress\b/, '避免使用不存在的 carbon-progress 图标')
   const switchGroups = read('web/src/utils/restaurant-automation.ts')
   assert.match(switchGroups, /restaurant_auto_study/)
+  assert.match(switchGroups, /restaurant_auto_study_fast/)
+  assert.match(switchGroups, /restaurant_auto_gift_decor/)
+  assert.match(strategyPanel, /restaurant_auto_study_fast/)
+  assert.match(strategyPanel, /restaurant_auto_gift_decor/)
+  assert.match(read('web/src/components/restaurant/RestaurantVisitPolicy.vue'), /restaurant_decor_gift_gids/)
+  assert.match(read('web/src/utils/bulk-account-settings.mjs'), /restaurant_auto_study_fast/)
+  assert.match(read('web/src/utils/bulk-account-settings.mjs'), /restaurant_auto_gift_decor/)
   assert.match(switchGroups, /restaurant_auto_mall_opening_share/)
   // 面板只编辑账号设置传入的 automation，由卡片统一「保存并关闭」，不再自己读写配置，
   // 否则两份副本互相覆盖：先存餐厅、再存别的卡片时会把餐厅开关写回旧值。

@@ -43,7 +43,7 @@ function mockRestaurantNetwork(t, gid = '1') {
     const socket = { connected: true };
     require.cache[networkId] = {
         id: networkId, filename: networkId, loaded: true,
-        exports: { getWs: () => socket, getUserState: () => ({ gid }) },
+        exports: { getWs: () => socket, getUserState: () => ({ gid }), networkEvents: new (require('node:events').EventEmitter)() },
     };
 }
 
@@ -287,16 +287,20 @@ test('core/src/services/restaurant/state.ts getState 透传交互 deadline 给 i
 });
 
 /** 同时替换餐厅服务与网络层，记录自动化发出的 rpc 与操作。 */
-function mockRestaurantAutomation(t, snapshot, rpcImpl) {
+function mockRestaurantAutomation(t, snapshot, rpcImpl, autoCfg) {
     mockRestaurantNetwork(t);
     const ids = ['../dist/services/restaurant', '../dist/services/restaurant/transport', '../dist/services/restaurant/auto-social', '../dist/services/restaurant/auto-staff', '../dist/services/restaurant/auto-dishes', '../dist/services/restaurant/auto-recipes', '../dist/services/restaurant/auto-budget', '../dist/services/restaurant-automation']
         .map(name => require.resolve(name));
+    const storeId = require.resolve('../dist/models/store');
+    const savedStore = require.cache[storeId];
     const saved = ids.map(id => require.cache[id]);
     const utils = require('../dist/utils/utils');
     const errors = [];
     utils.setLogHook((tag, msg, isWarn, meta) => { if (meta?.result === 'error') errors.push(msg); });
     t.after(() => {
         utils.setLogHook(null);
+        if (savedStore) require.cache[storeId] = savedStore;
+        else delete require.cache[storeId];
         ids.forEach((id, index) => {
             if (saved[index]) require.cache[id] = saved[index];
             else delete require.cache[id];
@@ -306,9 +310,13 @@ function mockRestaurantAutomation(t, snapshot, rpcImpl) {
     const operations = [];
     const rpcCalls = [];
     const mock = (id, exports) => { require.cache[id] = { id, filename: id, loaded: true, exports }; };
+    if (autoCfg) {
+        const realStore = require(storeId);
+        mock(storeId, { ...realStore, getAutomation: () => autoCfg });
+    }
     mock(ids[0], {
         isRestaurantUnlocked: () => true, inRestaurantScene: run => run(),
-            getRestaurantState: async () => structuredClone(snapshot),
+        getRestaurantState: async () => (typeof snapshot === 'function' ? snapshot() : structuredClone(snapshot)),
         operateRestaurant: async (action, input) => { operations.push([action, input]); return { completed: 1 }; },
     });
     mock(ids[1], {
@@ -621,4 +629,203 @@ test('core/src/services/restaurant/auto-social.ts 自身 recipes 全已掌握时
         restaurant_study_limit: 2000,
     });
     assert.deepEqual(dispatched, [{ host_gid: '1001', dish_id: 1903014 }]);
+});
+
+// 覆盖极速偷师开关配置与类型路径：
+// core/src/types/config.ts
+// core/src/config/account-config-rules.ts
+test('core/src/services/restaurant/auto-social.ts 极速偷师开关默认关闭，开启后跨好友优先偷最高等级并命中上限短路', async (t) => {
+    const { DEFAULT_ACCOUNT_CONFIG } = require('../dist/config/account-config-rules');
+    assert.equal(DEFAULT_ACCOUNT_CONFIG.automation.restaurant_auto_study_fast, false, '极速偷师默认关闭以保持保守策略');
+
+    // 关闭极速偷师：遇到首位可偷好友（1001 的 Lv.5 菜）即直接派遣，不再扫描后面的 1002
+    const normalVisited = [];
+    const normalDispatched = [];
+    const runNormal = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 29 },
+        friends: [{ gid: '1001', name: '低级菜好友' }, { gid: '1002', name: '高级菜好友' }],
+        recipes: [],
+        studyDispatches: [],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, studyRpc((method, input) => {
+        if (method === 'studyCandidates') {
+            normalVisited.push(input.host_gid);
+            const dishId = input.host_gid === '1001' ? 1901003 : 1903014; // Lv.5 vs Lv.27
+            return { candidates: [{ dish_id: dishId, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 600 } } }] };
+        }
+        if (method === 'dispatchStudy') {
+            normalDispatched.push(input);
+            return { dispatch_id: '93', preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 600 } } };
+        }
+        return {};
+    }));
+    await runNormal.automation.runRestaurantAutomation({
+        ...ONLY_STUDY,
+        restaurant_auto_study_fast: false,
+        restaurant_friend_gids: ['1001', '1002'],
+        restaurant_study_limit: 5000,
+    });
+    assert.deepEqual(normalVisited, ['1001']);
+    assert.deepEqual(normalDispatched, [{ host_gid: '1001', dish_id: 1901003 }]);
+
+    // 开启极速偷师：跨好友扫描 1001(Lv.5)、1002(Lv.27)，跳过未达上限的继续对比，最终选 Lv.27；若先命中满级 Lv.29 则当场短路不再扫后面的好友
+    const fastVisited = [];
+    const fastDispatched = [];
+    const runFast = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 29 },
+        friends: [
+            { gid: '2001', name: '低级菜' },
+            { gid: '2002', name: '满级菜' },
+            { gid: '2003', name: '不会扫到的好友' },
+        ],
+        recipes: [],
+        studyDispatches: [],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, studyRpc((method, input) => {
+        if (method === 'studyCandidates') {
+            fastVisited.push(input.host_gid);
+            const dishId = input.host_gid === '2001' ? 1901003 : 1901015; // Lv.5 vs Lv.29(回锅肉)
+            return { candidates: [{ dish_id: dishId, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1800, expected_proficiency: 5, max_tuition: { id: 1034, count: 1500 } } }] };
+        }
+        if (method === 'dispatchStudy') {
+            fastDispatched.push(input);
+            return { dispatch_id: '94', preview: { plan_study_sec: 1800, max_tuition: { id: 1034, count: 1500 } } };
+        }
+        return {};
+    }));
+    await runFast.automation.runRestaurantAutomation({
+        ...ONLY_STUDY,
+        restaurant_auto_study_fast: true,
+        restaurant_friend_gids: ['2001', '2002', '2003'],
+        restaurant_study_limit: 5000,
+    });
+    assert.deepEqual(fastVisited, ['2001', '2002'], '命中自身餐厅等级上限 Lv.29 后立即短路，不再浪费请求扫 2003');
+    assert.deepEqual(fastDispatched, [{ host_gid: '2002', dish_id: 1901015 }]);
+});
+
+test('core/src/services/restaurant-automation.ts 开启极速偷师后到期准点唤醒、召回并无缝续偷且不跑无关巡查', async (t) => {
+    let recalled = false;
+    const dispatched = [];
+    const patrolVisited = [];
+    const state = () => ({
+        exists: true,
+        info: { level: 29 },
+        friends: [{ gid: '3001', name: '刚偷过' }, { gid: '3002', name: '下一位' }],
+        recipes: [],
+        studyDispatches: [{ dispatchId: '95', hostGid: '3001', recipeId: 1901003, status: recalled ? 3 : 2, startMs: 1_999_999_000_000, remainingSec: 0 }],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    });
+    const autoCfg = {
+        ...ONLY_STUDY,
+        restaurant_auto_study_fast: true,
+        restaurant_auto_recall_study: true,
+        restaurant_auto_patrol: true,
+        restaurant_friend_gids: ['3001', '3002'],
+        restaurant_study_limit: 5000,
+        restaurant_interval_minutes: 30,
+    };
+    const run = mockRestaurantAutomation(t, state, studyRpc((method, input) => {
+        if (method === 'recallStudy') {
+            recalled = true;
+            return { gain_result: { gained_proficiency: 5, total_proficiency: 5, proficiency_full: true } };
+        }
+        if (method === 'visitorView') {
+            patrolVisited.push(input.host_gid);
+            return { restaurant: { social: {} } };
+        }
+        if (method === 'studyCandidates') {
+            return { candidates: [{ dish_id: 1903014, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1800, expected_proficiency: 5, max_tuition: { id: 1034, count: 1500 } } }] };
+        }
+        if (method === 'dispatchStudy') {
+            dispatched.push(input);
+            return { dispatch_id: '96', preview: { plan_study_sec: 1800, max_tuition: { id: 1034, count: 1500 } } };
+        }
+        return {};
+    }), autoCfg);
+
+    let now = 2_000_000_000_000;
+    t.mock.method(Date, 'now', () => now);
+    run.automation.startRestaurantTimer(null, () => true);
+    // 模拟已有偷师 10 秒后结束：notifyStudyDispatched 应把 nextRunAt 提前到约 15 秒后（远早于 30 分钟主巡查）
+    run.automation.notifyStudyDispatched(10);
+    const wakeAt = run.automation.nextRunAt();
+    assert.ok(wakeAt > now && wakeAt <= now + 20_000, '极速偷师到期应安排准点唤醒');
+    now = wakeAt;
+    await run.automation.runRestaurantTick();
+    assert.equal(recalled, true, '准点唤醒后立刻召回已完成偷师');
+    assert.deepEqual(dispatched, [{ host_gid: '3002', dish_id: 1903014 }], '召回后无缝派遣下一道');
+    assert.deepEqual(patrolVisited, [], '偷师接力唤醒不顺带跑好友巡查');
+});
+
+// 覆盖餐厅自动送花与配额策略路径：
+// core/src/config/restaurant-policy.ts
+test('core/src/services/restaurant/actions.ts 与 autoGiftDecorToFriends 给指定好友餐厅送花时先入场、带 host_gid 并在结束后离场', async (t) => {
+    const { normalizeOption } = require('../dist/config/restaurant-policy');
+    assert.deepEqual(normalizeOption('restaurant_decor_gift_gids', ['1284555326', '1284555326'], []), ['1284555326']);
+    assert.deepEqual(normalizeOption('restaurant_decor_gift_gids', ['invalid'], ['99']), ['99']);
+
+    const seq = [];
+    const { operate } = mockRestaurantActions(t, async (method, input) => {
+        seq.push([method, input]);
+        if (method === 'enterFriend') return { global_scene_id: 3 };
+        if (method === 'useItem') return { used_items: [{ id: 6021, count: 1 }], restaurant: { social_items: [{ item_id: 6021 }] } };
+        return {};
+    });
+    const r = await operate('useItem', { itemId: 6021, count: 1, uid: '555', hostGid: '1284555326' });
+    assert.equal(r.completed, 1);
+    assert.match(r.notice, /好友 1284555326 餐厅摆放/);
+    assert.deepEqual(seq, [
+        ['enterFriend', { host_gid: '1284555326', global_scene_id: 3, reason: 2 }],
+        ['useItem', { item: { id: 6021, uid: '555', count: 1 }, target: { host_gid: '1284555326', use_config_id: 602106 } }],
+        ['leaveFriend', { host_gid: '1284555326', global_scene_id: 3 }],
+    ]);
+
+    const snapshot = {
+        exists: true,
+        bag: {
+            bagType: 3,
+            allItems: [
+                { itemId: 6021, name: '大麦', uid: '101', canUse: true, locked: false, count: 2, realCount: 2 },
+                { itemId: 6022, name: '满堂红', uid: '102', canUse: true, locked: false, count: 1, realCount: 1 },
+            ],
+        },
+    };
+    const run = mockRestaurantAutomation(t, snapshot);
+    let remaining = 20;
+    const out = await run.automation.autoGiftDecorToFriends(snapshot, {
+        restaurant_auto_gift_decor: true,
+        restaurant_decor_gift_gids: ['1284555326', '1'], // 1 是自己，应被自动跳过
+        restaurant_friend_blacklist: [],
+    }, {
+        fetchWeeklyIntimacy: async () => {
+            const cur = remaining;
+            remaining = Math.max(0, remaining - 20);
+            return { remaining: cur, limit: 500 };
+        },
+    });
+    assert.equal(out.changed, true);
+    assert.equal(run.operations.length, 1, '第 1 朵送完后亲密度余量归零，立即停止不再浪费第 2 朵');
+    assert.deepEqual(run.operations.map(([, p]) => [p.itemId, p.hostGid]), [[6021, '1284555326']]);
+
+    // 亲密度已满（remaining=0）时一朵也不送
+    const runFull = mockRestaurantAutomation(t, snapshot);
+    const outFull = await runFull.automation.autoGiftDecorToFriends(snapshot, {
+        restaurant_auto_gift_decor: true,
+        restaurant_decor_gift_gids: ['1284555326'],
+        restaurant_friend_blacklist: [],
+    }, { fetchWeeklyIntimacy: async () => ({ remaining: 0, limit: 500 }) });
+    assert.equal(outFull.changed, false);
+    assert.equal(runFull.operations.length, 0);
+
+    // 非密友导致无法查到亲密度余量时保守跳过，不浪费鲜花
+    const runErr = mockRestaurantAutomation(t, snapshot);
+    const outErr = await runErr.automation.autoGiftDecorToFriends(snapshot, {
+        restaurant_auto_gift_decor: true,
+        restaurant_decor_gift_gids: ['1284555326'],
+        restaurant_friend_blacklist: [],
+    }, { fetchWeeklyIntimacy: async () => { throw new Error('非法的密友目标'); } });
+    assert.equal(outErr.changed, false);
+    assert.equal(runErr.operations.length, 0);
 });

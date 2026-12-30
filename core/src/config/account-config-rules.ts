@@ -130,6 +130,8 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_auto_clean_social_items: false,
         restaurant_auto_use_items: false,
         restaurant_auto_use_decor: false,
+        restaurant_auto_gift_decor: false,
+        restaurant_decor_gift_gids: [] as string[],
         /** 自动购买外卖（厨神券 / 钻石拆分为独立开关与份数，默认关闭、每类 1 份） */
         restaurant_auto_buy_takeout: false,
         restaurant_auto_buy_takeout_count: 1,
@@ -174,6 +176,7 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_decor_budget: 0,
         restaurant_auto_reveal_hint: false,
         restaurant_auto_study: false,
+        restaurant_auto_study_fast: false,
         restaurant_auto_recall_study: false,
         restaurant_auto_research_recipe: false,
         restaurant_auto_select_dish: false,

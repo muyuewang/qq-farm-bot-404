@@ -161,6 +161,8 @@ export interface AutomationConfig extends RanchAutomationConfig {
   restaurant_auto_clean_social_items: boolean;
   restaurant_auto_use_items: boolean;
   restaurant_auto_use_decor: boolean;
+  restaurant_auto_gift_decor: boolean;
+  restaurant_decor_gift_gids: string[];
   restaurant_auto_buy_takeout: boolean;
   restaurant_auto_buy_takeout_count: number;
   restaurant_auto_buy_takeout_voucher: boolean;
@@ -192,6 +194,7 @@ export interface AutomationConfig extends RanchAutomationConfig {
   restaurant_decor_budget: number;
   restaurant_auto_reveal_hint: boolean;
   restaurant_auto_study: boolean;
+  restaurant_auto_study_fast: boolean;
   restaurant_auto_recall_study: boolean;
   restaurant_auto_research_recipe: boolean;
   restaurant_auto_select_dish: boolean;

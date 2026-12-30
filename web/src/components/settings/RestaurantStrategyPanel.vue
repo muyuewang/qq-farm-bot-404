@@ -82,7 +82,8 @@ const GROUPS: SwitchGroup[] = [
     tone: 'amber',
     items: [
       ['restaurant_auto_use_items', '仓库有外卖道具时自动使用'],
-      ['restaurant_auto_use_decor', '仓库有餐厅装饰道具时自动摆放（大麦 / 满堂红 / 彩蝶迎宾）'],
+      ['restaurant_auto_use_decor', '仓库有餐厅装饰道具时自动摆放到自家餐厅（大麦 / 满堂红 / 彩蝶迎宾）'],
+      ['restaurant_auto_gift_decor', '自动将餐厅鲜花送给指定好友（大麦 / 满堂红 / 彩蝶迎宾，在下方选定目标）'],
     ],
   },
   {
@@ -123,12 +124,13 @@ const GROUPS: SwitchGroup[] = [
   {
     id: 'restaurant-study',
     title: '偷师学习',
-    subtitle: '每 30 分钟最多尝试一次派遣，学费和访问名单在「巡查与清洁」中设置。',
+    subtitle: '默认每 30 分钟最多尝试一次派遣；开启极速偷师后学完准点续偷。学费和访问名单在「巡查与清洁」中设置。',
     icon: 'i-carbon-education',
     tone: 'violet',
     items: [
       ['restaurant_auto_study', '按等级优先学习未掌握的主菜'],
       ['restaurant_auto_recall_study', '偷师学完自动召回（仅限已完成、未结算）'],
+      ['restaurant_auto_study_fast', '极速偷师（学完约 5 秒无缝续偷、跨好友优先最高等级、空扫 5 分钟重试）'],
     ],
   },
   {
