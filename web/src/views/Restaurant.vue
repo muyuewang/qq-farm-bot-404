@@ -1082,7 +1082,7 @@ function markImageFailed(key: string) {
                   <img class="dish-icon dish-icon--sm" :src="d.dish.icon" :alt="d.dish.name" @error="markImageFailed(`study-${d.recipeId}`)">
                   <div class="study-banner__body">
                     <b>在 {{ d.hostName }} 的餐厅偷师「{{ d.dish.name }}」</b>
-                    <div class="rest-muted-text">剩余 {{ fmtRemaining(dispatchRemaining(d)) }} · 已获得熟练度 {{ d.gainedMastery }}/{{ d.targetMastery }}</div>
+                    <div class="rest-muted-text">剩余 {{ fmtRemaining(dispatchRemaining(d)) }} · 已积累熟练度 {{ d.pendingMastery }}/{{ d.targetMastery }}</div>
                     <div class="decor-progress__bar"><div :style="{ width: `${dispatchProgress(d)}%` }" /></div>
                   </div>
                   <div class="study-banner__actions">
@@ -1442,7 +1442,7 @@ function markImageFailed(key: string) {
               <img class="dish-icon dish-icon--sm" :src="d.dish.icon" :alt="d.dish.name">
               <div class="study-banner__body">
                 <b>在 {{ d.hostName }} 的餐厅偷师「{{ d.dish.name }}」</b>
-                <div class="rest-muted-text">剩余 {{ fmtRemaining(dispatchRemaining(d)) }} · 已获得熟练度 {{ d.gainedMastery }}/{{ d.targetMastery }}</div>
+                <div class="rest-muted-text">剩余 {{ fmtRemaining(dispatchRemaining(d)) }} · 已积累熟练度 {{ d.pendingMastery }}/{{ d.targetMastery }}</div>
                 <div class="decor-progress__bar"><div :style="{ width: `${dispatchProgress(d)}%` }" /></div>
               </div>
               <div class="study-banner__actions">

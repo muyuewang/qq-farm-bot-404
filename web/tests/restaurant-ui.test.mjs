@@ -161,6 +161,13 @@ test('餐厅页面沿用本地组件与分区页签，不引入 Naive UI 或农�
   assert.match(view, /api\.get\('\/api\/restaurant\/bag'/)
   const overviewBlock = view.slice(view.indexOf('<!-- 概览 -->'), view.indexOf('<!-- 开业大吉 -->'))
   assert.match(overviewBlock, /偷师进行中/)
+  assert.match(overviewBlock, /已积累熟练度 \{\{ d\.pendingMastery \}\}/, '进行中的偷师应展示待结算的累计熟练度')
+  assert.equal(
+    (view.match(/已积累熟练度 \{\{ d\.pendingMastery \}\}\/{{ d\.targetMastery }}/g) || []).length,
+    2,
+    '概览与菜谱页的偷师横幅都应展示待结算的累计熟练度',
+  )
+  assert.doesNotMatch(view, /已获得熟练度 \{\{ d\.gainedMastery \}\}/, 'gained_proficiency 在召回结算前恒为 0，不能作为进行中进度')
   assert.doesNotMatch(overviewBlock, /claimOpeningAll|claimBattlePassAll/, '开业大吉与爆单计划不应再堆在概览里')
   assert.match(view, /template v-else-if="section === 'opening'"/)
   assert.match(view, /template v-else-if="section === 'battlePass'"/)
