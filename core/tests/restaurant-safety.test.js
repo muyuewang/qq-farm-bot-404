@@ -23,6 +23,7 @@ function fixture(t, overrides = {}) {
         restaurant_auto_mall_daily_welfare: false, ...overrides,
     };
     const calls = [];
+    const logs = [];
     let now = 1800000000;
     const shop = {
         profile: { name: '模拟' }, dish_slots: { side_slot: [rawSlot] },
@@ -66,7 +67,7 @@ function fixture(t, overrides = {}) {
         '../utils/utils': {
             getServerTimeSec: () => now,
             getSystemDateKey: timestamp => new Date(timestamp ?? now * 1000).toISOString().slice(0, 10),
-            log: noop, logWarn: noop,
+            log: (tag, msg, meta) => logs.push({ tag, msg, meta }), logWarn: noop,
         },
         'automation-lock': { runExclusiveAutomationTask: (_name, fn) => fn() },
         friend: { getFriendsListCacheOnly: () => [] }, career: {},
@@ -82,7 +83,7 @@ function fixture(t, overrides = {}) {
     const transport = require(base + 'restaurant/transport');
     const service = require(base + 'restaurant-automation');
     return {
-        calls, handlers, auto, shop, network, service, operate: require(base + 'restaurant').operateRestaurant,
+        calls, logs, handlers, auto, shop, network, service, operate: require(base + 'restaurant').operateRestaurant,
         run: config => service.runRestaurantAutomation(config), summary: require(base + 'restaurant/budget').summary,
         advance: seconds => { now += seconds; },
         budget: () => JSON.parse(fs.readFileSync(path.join(dir, 'restaurant-auto-' + gid + '.json'), 'utf8')),
@@ -895,4 +896,181 @@ test('明确拒绝的消费不留待核对，不同接口的错误不能解除�
     await f.run();
     assert.equal(f.budget().spent, 10);
     assert.equal(f.budget().pending.length, 1);
+});
+
+test('领取兼职工资：顶层 pending_rewards 为空或刚到期未过缓冲期时不发起 ClaimWage', async t => {
+    const f = fixture(t, { restaurant_auto_claim_reward: true });
+    let pendingRewards = [];
+    let endAt = 1800000000 - 30;
+    f.handlers.records = () => ({
+        records: [{
+            employment_id: '5001',
+            end_at: endAt,
+            claimed_at: 0,
+            claimable_rewards: [{ id: 1034, count: 6600 }],
+        }],
+        pending_rewards: pendingRewards,
+    });
+    f.handlers.claimWage = ({ employment_ids }) => ({
+        employment_ids,
+        wage: { id: 1034, count: 6600 },
+    });
+
+    const r1 = await f.run();
+    assert.equal(r1.ok, true);
+    assert.equal(r1.failed, 0);
+    assert.equal(f.sent('claimWage').length, 0, 'pending_rewards 为空时跳过，不盲目调用 ClaimWage');
+
+    pendingRewards = [{ id: 1034, count: 6600 }];
+    const r2 = await f.run();
+    assert.equal(r2.ok, true);
+    assert.equal(f.sent('claimWage').length, 0, '刚到期不足 60 秒结算缓冲期时暂不调用 ClaimWage');
+
+    f.advance(60);
+    const r3 = await f.run();
+    assert.equal(r3.ok, true);
+    assert.equal(r3.completed, 1);
+    assert.equal(f.sent('claimWage').length, 1, '超过结算缓冲期且存在待领奖励后正常领取');
+    assert.deepEqual(f.sent('claimWage')[0], { employment_ids: ['5001'] });
+});
+
+test('领取兼职工资：遇 code=1054321 不计失败不退避、续领后续记录并分级冷却至长屏蔽', async t => {
+    const f = fixture(t, { restaurant_auto_claim_reward: true });
+    const make1054321 = () => Object.assign(
+        new Error('gamepb.restaurantpb.RestaurantStaffService.ClaimWage 错误: code=1054321 无待领工资（未结算/已领取/辞职）'),
+        {
+            name: 'GatewayError',
+            code: 1054321,
+            serviceName: 'gamepb.restaurantpb.RestaurantStaffService',
+            methodName: 'ClaimWage',
+        },
+    );
+    let secondClaimed = false;
+    f.handlers.records = () => ({
+        records: [
+            {
+                employment_id: '6001',
+                end_at: 1800000000 - 120,
+                claimed_at: 0,
+                reason: 2,
+                claimable_rewards: [{ id: 1034, count: 5000 }],
+            },
+            ...(secondClaimed ? [] : [{
+                employment_id: '6002',
+                end_at: 1800000000 - 120,
+                claimed_at: 0,
+                reason: 1,
+                claimable_rewards: [{ id: 1034, count: 3200 }],
+            }]),
+        ],
+        pending_rewards: [{ id: 1034, count: secondClaimed ? 5000 : 8200 }],
+    });
+    f.handlers.claimWage = ({ employment_ids }) => {
+        if (String(employment_ids[0]) === '6001') throw make1054321();
+        secondClaimed = true;
+        return { employment_ids, wage: { id: 1034, count: 3200 } };
+    };
+
+    // 第 1 轮：6001 报 1054321 进入 30 分钟冷却，不计失败，并继续成功领取 6002
+    const r1 = await f.run();
+    assert.equal(r1.ok, true);
+    assert.equal(r1.failed, 0);
+    assert.equal(r1.completed, 1);
+    assert.deepEqual(f.sent('claimWage').map(x => String(x.employment_ids[0])), ['6001', '6002']);
+    assert.equal(f.budget().pending.length, 0, '明确业务拒绝不残留 pending 预留');
+
+    // 第 2 轮（10 分钟后）：6001 仍在 30 分钟冷却中，不再发请求
+    f.advance(600);
+    const r2 = await f.run();
+    assert.equal(r2.ok, true);
+    assert.equal(r2.failed, 0);
+    assert.equal(f.sent('claimWage').length, 2, '冷却期内不重复请求 6001');
+
+    // 第 3 轮（再过 25 分钟，满 35 分钟）：复查一次仍报 1054321，升级为 7 天屏蔽且不计失败
+    f.advance(25 * 60);
+    const r3 = await f.run();
+    assert.equal(r3.ok, true);
+    assert.equal(r3.failed, 0);
+    assert.equal(f.sent('claimWage').length, 3, '冷却到期后复查 1 次 6001');
+
+    // 第 4 轮（再过 3 小时）：已被长屏蔽，不再发请求
+    f.advance(3 * 3600);
+    const r4 = await f.run();
+    assert.equal(r4.ok, true);
+    assert.equal(r4.failed, 0);
+    assert.equal(f.sent('claimWage').length, 3, '二次 1054321 后长屏蔽不再重撞');
+});
+
+test('领取兼职工资：首次遇 1054321 冷却复查时若已结算可正常领出', async t => {
+    const f = fixture(t, { restaurant_auto_claim_reward: true });
+    let settled = false;
+    f.handlers.records = () => ({
+        records: [{
+            employment_id: '7001',
+            end_at: 1800000000 - 120,
+            claimed_at: 0,
+            claimable_rewards: [{ id: 1034, count: 4000 }],
+        }],
+        pending_rewards: [{ id: 1034, count: 4000 }],
+    });
+    f.handlers.claimWage = ({ employment_ids }) => {
+        if (!settled) {
+            throw Object.assign(
+                new Error('gamepb.restaurantpb.RestaurantStaffService.ClaimWage 错误: code=1054321 无待领工资（未结算/已领取/辞职）'),
+                {
+                    name: 'GatewayError',
+                    code: 1054321,
+                    serviceName: 'gamepb.restaurantpb.RestaurantStaffService',
+                    methodName: 'ClaimWage',
+                },
+            );
+        }
+        return { employment_ids, wage: { id: 1034, count: 4000 } };
+    };
+
+    const r1 = await f.run();
+    assert.equal(r1.ok, true);
+    assert.equal(r1.failed, 0);
+    assert.equal(r1.completed, 0);
+    assert.equal(f.sent('claimWage').length, 1);
+
+    settled = true;
+    f.advance(31 * 60);
+    const r2 = await f.run();
+    assert.equal(r2.ok, true);
+    assert.equal(r2.failed, 0);
+    assert.equal(r2.completed, 1);
+    assert.equal(f.sent('claimWage').length, 2);
+});
+
+test('餐厅自动化汇总日志在存在失败步骤时直接标明失败步骤与错误码', async t => {
+    const f = fixture(t, { restaurant_auto_claim_reward: true });
+    f.handlers.records = () => ({
+        records: [{
+            employment_id: '8001',
+            end_at: 1800000000 - 120,
+            claimed_at: 0,
+            claimable_rewards: [{ id: 1034, count: 4000 }],
+        }],
+        pending_rewards: [{ id: 1034, count: 4000 }],
+    });
+    f.handlers.claimWage = () => {
+        throw Object.assign(
+            new Error('gamepb.restaurantpb.RestaurantStaffService.ClaimWage 错误: code=1054999 服务异常'),
+            {
+                name: 'GatewayError',
+                code: 1054999,
+                serviceName: 'gamepb.restaurantpb.RestaurantStaffService',
+                methodName: 'ClaimWage',
+            },
+        );
+    };
+
+    const r = await f.run();
+    assert.equal(r.ok, false);
+    assert.equal(r.failed, 1);
+    const summaryLog = f.logs.find(entry => entry.meta?.event === 'restaurant_auto' && entry.msg.startsWith('餐厅自动化本轮结束'));
+    assert.ok(summaryLog, '输出本轮汇总日志');
+    assert.match(summaryLog.msg, /失败 1 项（领取兼职工资 code=1054999）/);
+    assert.deepEqual(summaryLog.meta.failedStepsDetail, ['领取兼职工资 code=1054999']);
 });
