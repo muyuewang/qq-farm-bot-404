@@ -73,7 +73,7 @@ function research(animal: any) {
       class="flex flex-wrap items-start justify-between gap-3 rounded-lg border px-4 py-3 text-sm"
       :class="labAuto.status === 'goal_complete'
         ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/25 dark:text-emerald-300'
-        : labAuto.status === 'waiting_reset'
+        : labAuto.status === 'waiting_reset' || labAuto.status === 'inactive'
           ? 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/25 dark:text-amber-300'
           : 'border-gray-200 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200'"
     >
@@ -84,6 +84,9 @@ function research(animal: any) {
         </div>
         <p v-if="labAuto.status === 'goal_complete'" class="mt-1 text-xs leading-5">
           目标已完成/休眠：已选闪耀动物五色全部极曜，已停止自动培育，也不再查询闪耀图鉴与培育所。切换方案、修改参与动物或点券设置后会重新评估。
+        </p>
+        <p v-else-if="labAuto.status === 'inactive'" class="mt-1 text-xs leading-5">
+          动物培育所尚未解锁或激活（牧场 26 级开放），已暂停查询培育所与闪耀图鉴；下次检查 {{ labAutoNextText }}，激活培育所或修改配置后会自动恢复。
         </p>
         <p v-else-if="labAuto.status === 'waiting_reset'" class="mt-1 text-xs leading-5">
           次数已用完，已暂停查询培育所与闪耀图鉴；下次检查 {{ labAutoNextText }}（含每账号 1~15 分钟随机延迟）。

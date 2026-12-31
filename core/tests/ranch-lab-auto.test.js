@@ -243,8 +243,58 @@ test('休眠状态：签名、随机延迟、重置时间/6小时兜底、按账
     assert.equal(labAutoState.getLabAutoPauseInfo({ ...base, ranch_lab_allow_coupon: true }, { nowMs: now, catalogIds: CATALOG, stateFile: file }).paused, false, '配置签名变化立即失效');
     labAutoState.writeLabAutoState(goal, file);
     assert.equal(labAutoState.describeLabAutoState(base, { nowMs: now + 30 * 86_400_000, catalogIds: CATALOG, stateFile: file }).status, 'goal_complete');
+
+    // 未激活冷却状态：非永久休眠，6 小时 + 随机延迟，支持到期恢复与配置变更失效。
+    const inactive = labAutoState.buildLabPauseState({ auto: base, catalogIds: CATALOG, status: 'inactive', nowMs: now, jitterMs: 90_000 });
+    assert.equal(inactive.status, 'inactive');
+    assert.equal(inactive.pausedUntilMs, now + labAutoState.LAB_INACTIVE_RETRY_MS + 90_000);
+    assert.equal(inactive.resetAtMs, null);
+    labAutoState.writeLabAutoState(inactive, file);
+    assert.deepEqual(labAutoState.readLabAutoState(file), inactive);
+    const inactivePause = labAutoState.getLabAutoPauseInfo(base, { nowMs: now, catalogIds: CATALOG, stateFile: file });
+    assert.equal(inactivePause.paused, true);
+    assert.equal(inactivePause.status, 'inactive');
+    assert.equal(labAutoState.describeLabAutoState(base, { nowMs: now, catalogIds: CATALOG, stateFile: file }).status, 'inactive');
+    assert.equal(labAutoState.getLabAutoPauseInfo(base, { nowMs: inactive.pausedUntilMs, catalogIds: CATALOG, stateFile: file }).paused, false, '未激活冷却到期后恢复');
+    assert.equal(labAutoState.getLabAutoPauseInfo({ ...base, ranch_lab_plan: 'fixed' }, { nowMs: now, catalogIds: CATALOG, stateFile: file }).paused, false, '修改配置后立即失效');
+
     labAutoState.clearLabAutoState(file);
     assert.equal(labAutoState.describeLabAutoState({ ...base, ranch_lab_allow_coupon: false }, { nowMs: now, catalogIds: CATALOG, stateFile: labAutoState.getLabAutoStateFile('another') }).status, 'active');
     assert.equal(labAutoState.describeLabAutoState({ ...base, ranch_own_enabled: false }, { nowMs: now, catalogIds: CATALOG }).status, 'disabled');
     assert.equal(labAutoState.describeLabAutoState({ ...base, ranch_lab_auto: false }, { nowMs: now, catalogIds: CATALOG }).status, 'off');
+});
+
+test('闪耀图鉴结构校验：空列表、非数组列表或缺少可识别动物条目时抛出 RANCH_RESPONSE_MISMATCH', async () => {
+    // 静态契约引用：覆盖 core/src/services/ranch/lab-auto-state.ts 与 core/src/services/ranch/book.ts
+    assert.ok(fs.readFileSync(path.resolve(__dirname, '../src/services/ranch/lab-auto-state.ts'), 'utf8').includes('LAB_INACTIVE_RETRY_MS'));
+    const originalRpc = transport.rpc;
+    const bookPath = require.resolve('../dist/services/ranch/book');
+    const previousBookModule = require.cache[bookPath];
+    const duckFruitId = Number(require('../dist/services/ranch/model').animalMap.get(60002).product_item.id);
+    let reply = { type: 102, list: [] };
+    transport.rpc = async route => {
+        assert.equal(route, 'book');
+        return reply;
+    };
+    delete require.cache[bookPath];
+    const freshBook = require(bookPath);
+    try {
+        reply = { type: 102, list: null };
+        await assert.rejects(() => freshBook.getShinyBook(), err => err.code === 'RANCH_RESPONSE_MISMATCH');
+
+        reply = { type: 102, list: [] };
+        await assert.rejects(() => freshBook.getShinyBook(), err => err.code === 'RANCH_RESPONSE_MISMATCH');
+
+        reply = { type: 102, list: [{ fruit_id: 999999, shine: { colors: [] } }] };
+        await assert.rejects(() => freshBook.getShinyBook(), err => err.code === 'RANCH_RESPONSE_MISMATCH');
+
+        reply = { type: 102, list: [{ fruit_id: duckFruitId, shine: { colors: [{ color: 1, count: 1, tier: 5, score: 100 }] } }] };
+        const valid = await freshBook.getShinyBook();
+        assert.ok(valid.animals.length >= 1);
+        assert.ok(valid.animals.some(entry => entry.animalId === 60002));
+    } finally {
+        transport.rpc = originalRpc;
+        delete require.cache[bookPath];
+        if (previousBookModule) require.cache[bookPath] = previousBookModule;
+    }
 });

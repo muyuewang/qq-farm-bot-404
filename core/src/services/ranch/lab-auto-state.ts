@@ -12,6 +12,8 @@ const LAB_JITTER_MIN_MS = 60_000;
 const LAB_JITTER_MAX_MS = 15 * 60_000;
 /** 服务端未下发 resetTimeMs 时的兜底重查间隔：6 小时 + 随机延迟。 */
 const LAB_MISSING_RESET_RETRY_MS = 6 * 60 * 60_000;
+/** 培育所未解锁/未激活时的冷却重查间隔：6 小时 + 随机延迟。 */
+const LAB_INACTIVE_RETRY_MS = 6 * 60 * 60_000;
 
 function getLabAutoStateFile(accountId = process.env.FARM_ACCOUNT_ID) {
     if (!accountId) return null;
@@ -55,7 +57,7 @@ function readLabAutoState(stateFile = getLabAutoStateFile()): any | null {
         if (!fs.existsSync(stateFile)) return null;
         const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
         if (!state || state.version !== LAB_AUTO_STATE_VERSION || typeof state.signature !== 'string'
-            || !['exhausted', 'goal_complete'].includes(state.status)) return null;
+            || !['exhausted', 'goal_complete', 'inactive'].includes(state.status)) return null;
         return state;
     } catch {
         return null;
@@ -80,12 +82,13 @@ function clearLabAutoState(stateFile = getLabAutoStateFile()): void {
 /**
  * 生成暂停状态：
  * - goal_complete：无到期时间，仅当配置签名变化（切换方案/参与动物/点券设置/新增动物等）才恢复。
+ * - inactive：培育所未解锁/未激活，非永久休眠，冷却 6 小时 + 随机延迟，激活或修改配置时立即恢复。
  * - exhausted：有 resetTimeMs 时等到该时刻 + 随机延迟；缺失或已过期时改为 6 小时 + 随机延迟。
  */
 function buildLabPauseState(input: {
     auto: Record<string, any>;
     catalogIds?: number[];
-    status: 'exhausted' | 'goal_complete';
+    status: 'exhausted' | 'goal_complete' | 'inactive';
     nowMs?: number;
     serverNowMs?: number;
     resetTimeMs?: number;
@@ -106,12 +109,23 @@ function buildLabPauseState(input: {
             updatedAt: nowMs,
         };
     }
-    const resetMs = Number(input.resetTimeMs) || 0;
-    const resetValid = resetMs > serverNowMs;
-    const baseLocalMs = resetValid ? nowMs + (resetMs - serverNowMs) : nowMs + LAB_MISSING_RESET_RETRY_MS;
     const jitter = input.jitterMs !== undefined && Number.isFinite(Number(input.jitterMs))
         ? Math.max(0, Math.floor(Number(input.jitterMs)))
         : randomLabJitterMs(input.random);
+    if (input.status === 'inactive') {
+        return {
+            version: LAB_AUTO_STATE_VERSION,
+            signature,
+            status: 'inactive',
+            pausedUntilMs: Math.ceil(nowMs + LAB_INACTIVE_RETRY_MS) + jitter,
+            resetAtMs: null,
+            jitterMs: jitter,
+            updatedAt: nowMs,
+        };
+    }
+    const resetMs = Number(input.resetTimeMs) || 0;
+    const resetValid = resetMs > serverNowMs;
+    const baseLocalMs = resetValid ? nowMs + (resetMs - serverNowMs) : nowMs + LAB_MISSING_RESET_RETRY_MS;
     return {
         version: LAB_AUTO_STATE_VERSION,
         signature,
@@ -140,6 +154,9 @@ function getLabAutoPauseInfo(auto: Record<string, any>, options: {
     if (state.status === 'goal_complete') {
         return { status: 'goal_complete', paused: true, pausedUntilMs: null, resetAtMs: null };
     }
+    if (state.status === 'inactive' && Number(state.pausedUntilMs) > nowMs) {
+        return { status: 'inactive', paused: true, pausedUntilMs: Number(state.pausedUntilMs), resetAtMs: null };
+    }
     if (state.status === 'exhausted' && Number(state.pausedUntilMs) > nowMs) {
         return { status: 'exhausted', paused: true, pausedUntilMs: Number(state.pausedUntilMs), resetAtMs: Number(state.resetAtMs || 0) || null };
     }
@@ -165,6 +182,9 @@ function describeLabAutoState(auto: Record<string, any>, options: {
     } else if (pause.status === 'goal_complete') {
         status = 'goal_complete';
         label = '目标已完成/休眠';
+    } else if (pause.status === 'inactive') {
+        status = 'inactive';
+        label = '培育所未解锁/未激活 · 暂停查询';
     } else if (pause.status === 'exhausted') {
         status = 'waiting_reset';
         label = '本轮培育已暂停 · 等待刷新';
@@ -195,6 +215,7 @@ module.exports = {
     LAB_JITTER_MIN_MS,
     LAB_JITTER_MAX_MS,
     LAB_MISSING_RESET_RETRY_MS,
+    LAB_INACTIVE_RETRY_MS,
     getLabAutoStateFile,
     randomLabJitterMs,
     getLabConfigSignature,
