@@ -1,3 +1,4 @@
+import type { AccountToggleAction } from '@/stores/account'
 import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
@@ -11,7 +12,13 @@ export function useAccountSettings(showAlert: (message: string, type?: AlertType
   const router = useRouter()
   const accountStore = useAccountStore()
   const userStore = useUserStore()
-  const { accounts, loading: accountsLoading, currentAccountId } = storeToRefs(accountStore)
+  const {
+    accounts,
+    loading: accountsLoading,
+    currentAccountId,
+    transitionStates: accountTransitionStates,
+    cooldownUntil: accountCooldownUntil,
+  } = storeToRefs(accountStore)
 
   const showModal = ref(false)
   const showDeleteConfirm = ref(false)
@@ -46,7 +53,14 @@ export function useAccountSettings(showAlert: (message: string, type?: AlertType
     return ''
   })
 
-  const stoppedAccounts = computed(() => (accounts.value || []).filter((acc: any) => !acc.running))
+  // 排除正在启动中的账号，避免「一键清理已停止账号」误删启动过渡态账号。
+  const stoppedAccounts = computed(() =>
+    (accounts.value || []).filter((acc: any) => {
+      if (acc.running)
+        return false
+      return accountStore.getAccountTransitionState(acc.id) !== 'starting'
+    }),
+  )
   const stoppedAccountsCount = computed(() => stoppedAccounts.value.length)
   const currentAccountName = computed(() => {
     const acc = (accounts.value || []).find((item: any) => item.id === currentAccountId.value)
@@ -83,6 +97,8 @@ export function useAccountSettings(showAlert: (message: string, type?: AlertType
   }
 
   function handleDelete(account: any) {
+    if (!account?.id || accountStore.isAccountTransitioning(account.id))
+      return
     accountToDelete.value = account
     showDeleteConfirm.value = true
   }
@@ -101,12 +117,24 @@ export function useAccountSettings(showAlert: (message: string, type?: AlertType
     }
   }
 
-  async function toggleAccount(account: any) {
-    if (account.running) {
-      await accountStore.stopAccount(account.id)
+  async function toggleAccount(account: any, expectedAction?: AccountToggleAction) {
+    if (!account || !account.id)
+      return
+    const accountId = String(account.id)
+    if (accountStore.isAccountTransitioning(accountId) || accountStore.isAccountInCooldown(accountId))
+      return
+
+    const targetAction: AccountToggleAction = expectedAction || (account.running ? 'stop' : 'start')
+    if (targetAction === 'start' && isAccountOpsDisabled.value)
+      return
+
+    try {
+      await accountStore.toggleAccount(accountId, targetAction)
     }
-    else {
-      await accountStore.startAccount(account.id)
+    catch (error: any) {
+      const fallback = targetAction === 'start' ? '启动账号失败，请稍后重试' : '停止账号失败，请稍后重试'
+      const message = error?.response?.data?.error || error?.message || fallback
+      showAlert(message, 'danger')
     }
   }
 
@@ -157,6 +185,8 @@ export function useAccountSettings(showAlert: (message: string, type?: AlertType
     accountsLoading,
     currentAccountId,
     currentAccountName,
+    accountTransitionStates,
+    accountCooldownUntil,
     userIsAdmin,
     showModal,
     showDeleteConfirm,

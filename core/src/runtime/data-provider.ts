@@ -63,6 +63,8 @@ function createDataProvider(options: DataProviderOptions) {
 
     // 启动/重启需要先异步换 Code；每次操作带序号，等待期间用户停止时迟到结果不得覆盖停止意图。
     const startIntent = new Map<string, number>();
+    // 同账号在途启动复用同一个 Promise，防止双击或并发请求重复换 Code 或误触重建。
+    const inflightStarts = new Map<string, { intent: number; promise: Promise<boolean> }>();
 
     function nextIntent(accountId: string): number {
         const key = String(accountId || '');
@@ -73,6 +75,31 @@ function createDataProvider(options: DataProviderOptions) {
 
     function isCurrentIntent(accountId: string, value: number): boolean {
         return (startIntent.get(String(accountId || '')) || 0) === value;
+    }
+
+    function isWorkerActive(worker: any): boolean {
+        return !!(worker && !worker.stopping && !worker.terminalHandled);
+    }
+
+    function waitForWorkerExit(worker: any, timeoutMs = 1200): Promise<void> {
+        const proc = worker && worker.process;
+        if (!proc || typeof proc.once !== 'function' || typeof proc.exitCode === 'number' || proc.signalCode) {
+            return Promise.resolve();
+        }
+        return new Promise((resolve) => {
+            let done = false;
+            let timer: ReturnType<typeof setTimeout> | null = null;
+            const finish = () => {
+                if (done) return;
+                done = true;
+                if (timer !== null) clearTimeout(timer);
+                if (typeof proc.off === 'function') proc.off('exit', finish);
+                else if (typeof proc.removeListener === 'function') proc.removeListener('exit', finish);
+                resolve();
+            };
+            timer = setTimeout(finish, timeoutMs);
+            proc.once('exit', finish);
+        });
     }
 
     async function prepareForStart(account: any, accountId: string, freshCode: boolean, failureMessage: string): Promise<any> {
@@ -627,7 +654,7 @@ function createDataProvider(options: DataProviderOptions) {
             const data = getAccounts();
             data.accounts.forEach((a: any) => {
                 const worker = workers[a.id];
-                a.running = !!worker;
+                a.running = isWorkerActive(worker);
                 if (worker && worker.status && worker.status.status && worker.status.status.name) {
                     a.nick = worker.status.status.name;
                 }
@@ -646,24 +673,61 @@ function createDataProvider(options: DataProviderOptions) {
             const acc = findAccountByAnyRef(accountId || accountRef);
             if (!acc) return false;
             const targetId = accountId || String(acc.id || '');
-            const intent = nextIntent(targetId);
-            // 先完成启动前准备再落盘状态：准备失败时账号不应被误标记为自动启动，
-            // 也不应提前取消已经排好的自动连回。
-            const prepared = await prepareForStart(
-                acc,
-                targetId,
-                startOptions.freshCode === true,
-                '微信账号启动前自动换 Code 失败，请检查网络或重新扫码一次',
-            );
-            if (!isCurrentIntent(targetId, intent) || workers[targetId]) return true;
-            if (typeof onManualStart === 'function') onManualStart(targetId);
-            // 只有 Worker 真正拉起后才落盘自动启动标记；startWorker 抛错或返回 false 时
-            // 账号保持未启用，避免下次服务重启按错误状态自动恢复。
-            const started = startWorker(prepared);
-            if (started !== false && typeof store.addOrUpdateAccount === 'function') {
-                store.addOrUpdateAccount({ id: targetId, autoStart: true });
+
+            // 已处于正常运行态时直接幂等返回，不重复换 Code、不中断或重建已有 worker。
+            if (isWorkerActive(workers[targetId])) return true;
+
+            // 同账号已在启动准备中时复用在途 Promise，避免并发点击重复换 Code 或彼此覆盖。
+            const existingStart = inflightStarts.get(targetId);
+            if (existingStart && isCurrentIntent(targetId, existingStart.intent)) {
+                return existingStart.promise;
             }
-            return true;
+
+            const intent = nextIntent(targetId);
+            const startPromise = (async (): Promise<boolean> => {
+                // 先完成启动前准备再落盘状态：准备失败时账号不应被误标记为自动启动，
+                // 也不应提前取消已经排好的自动连回。
+                const prepared = await prepareForStart(
+                    acc,
+                    targetId,
+                    startOptions.freshCode === true,
+                    '微信账号启动前自动换 Code 失败，请检查网络或重新扫码一次',
+                );
+                if (!isCurrentIntent(targetId, intent)) return true;
+                if (isWorkerActive(workers[targetId])) return true;
+
+                // 若旧 worker 正在停止退出中，先等它退出再拉起新 worker，避免被残留占位误跳过。
+                if (workers[targetId]) {
+                    await waitForWorkerExit(workers[targetId]);
+                    if (!isCurrentIntent(targetId, intent)) return true;
+                    if (isWorkerActive(workers[targetId])) return true;
+                }
+
+                if (typeof onManualStart === 'function') onManualStart(targetId);
+                if (workers[targetId]) {
+                    restartWorker(prepared);
+                    if (typeof store.addOrUpdateAccount === 'function') {
+                        store.addOrUpdateAccount({ id: targetId, autoStart: true });
+                    }
+                    return true;
+                }
+                // 只有 Worker 真正拉起后才落盘自动启动标记；startWorker 抛错或返回 false 时
+                // 账号保持未启用，避免下次服务重启按错误状态自动恢复。
+                const started = startWorker(prepared);
+                if (started !== false && typeof store.addOrUpdateAccount === 'function') {
+                    store.addOrUpdateAccount({ id: targetId, autoStart: true });
+                }
+                return true;
+            })();
+
+            inflightStarts.set(targetId, { intent, promise: startPromise });
+            try {
+                return await startPromise;
+            } finally {
+                if (inflightStarts.get(targetId)?.intent === intent) {
+                    inflightStarts.delete(targetId);
+                }
+            }
         },
 
         stopAccount: (accountRef: string) => {
@@ -672,6 +736,7 @@ function createDataProvider(options: DataProviderOptions) {
             if (!acc) return false;
             const targetId = accountId || String(acc.id || '');
             nextIntent(targetId);
+            inflightStarts.delete(targetId);
             if (typeof store.addOrUpdateAccount === 'function') {
                 store.addOrUpdateAccount({ id: targetId, autoStart: false });
             }
@@ -686,6 +751,7 @@ function createDataProvider(options: DataProviderOptions) {
             if (!acc) return false;
             const targetId = accountId || String(acc.id || '');
             const intent = nextIntent(targetId);
+            inflightStarts.delete(targetId);
             // 与手动启动一致：重启微信账号同样要用长凭据换全新 Code，绝不重放旧 Code。
             const prepared = await prepareForStart(
                 acc,
@@ -721,7 +787,7 @@ function createDataProvider(options: DataProviderOptions) {
 
         isAccountRunning: (accountRef: string) => {
             const accountId = resolveAccountRefId(accountRef);
-            return !!(accountId && workers[accountId]);
+            return !!(accountId && isWorkerActive(workers[accountId]));
         },
 
         getSchedulerStatus: async (accountRef: string) => {

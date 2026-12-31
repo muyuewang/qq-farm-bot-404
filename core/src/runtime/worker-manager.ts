@@ -219,7 +219,20 @@ function createWorkerManager(options: WorkerManagerOptions) {
         return true;
     }
 
-    function stopWorker(accountId: string): void {
+    const workerOpSeq = new Map<string, number>();
+
+    function nextWorkerOpSeq(accountId: string): number {
+        const key = String(accountId || '');
+        const next = (workerOpSeq.get(key) || 0) + 1;
+        workerOpSeq.set(key, next);
+        return next;
+    }
+
+    function getWorkerOpSeq(accountId: string): number {
+        return workerOpSeq.get(String(accountId || '')) || 0;
+    }
+
+    function requestWorkerStop(accountId: string): void {
         const worker = workers[accountId];
         if (!worker || worker.stopping) return;
 
@@ -235,15 +248,26 @@ function createWorkerManager(options: WorkerManagerOptions) {
         });
     }
 
+    function stopWorker(accountId: string): void {
+        // 即使 worker 已处于 stopping 或不存在，也要递增代际并清理重启回调，
+        // 防止正在等待旧进程退出的 restartWorker 在退出后把已停止的账号重新拉起。
+        nextWorkerOpSeq(accountId);
+        managerScheduler.clear(`restart_fallback_${accountId}`);
+        requestWorkerStop(accountId);
+    }
+
     function restartWorker(account: any): void {
         if (!account) return;
         const accountId = account.id;
+        const seq = nextWorkerOpSeq(accountId);
+        managerScheduler.clear(`restart_fallback_${accountId}`);
         const worker = workers[accountId];
         if (!worker) { startWorker(account); return; }
         const proc = worker.process;
         let started = false;
         const startOnce = () => {
             if (started) return;
+            if (getWorkerOpSeq(accountId) !== seq) return;
             started = true;
             managerScheduler.clear(`restart_fallback_${accountId}`);
             const current = workers[accountId];
@@ -266,9 +290,9 @@ function createWorkerManager(options: WorkerManagerOptions) {
             return;
         }
         proc.once('exit', startOnce);
-        stopWorker(accountId);
+        requestWorkerStop(accountId);
         managerScheduler.setTimeoutTask(`restart_fallback_${accountId}`, 1500, () => {
-            if (started) return;
+            if (started || getWorkerOpSeq(accountId) !== seq) return;
             killIfStale();
             startOnce();
         });
