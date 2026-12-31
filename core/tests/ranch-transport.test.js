@@ -22,7 +22,7 @@ function loadTransport({ unlocked = true, globalSceneId = 1, restoreFails = fals
         getGatewayLoad: () => gatewayLoad,
         invalidateGameScene: reason => events.push({ kind: 'invalidate', reason }),
         sendMsgAsync: async (service, method, body, options = {}) => {
-            events.push({ kind: 'attempt', service, method, options });
+            events.push({ kind: 'attempt', service, method, expectedErrorCodes: options.expectedErrorCodes });
             // 与 network.sendMsg 一致：beforeSend 返回错误即拒绝，包发出后才回调 onSent。
             const blocked = options.beforeSend?.();
             if (blocked) throw blocked;
@@ -42,8 +42,6 @@ function loadTransport({ unlocked = true, globalSceneId = 1, restoreFails = fals
             RanchSceneData: { decode: () => ({ homestead_cells: CELL_FIXTURE }) },
             RanchHarvestRanchRequest: request,
             RanchHarvestRanchReply: { decode: () => ({ ret: 0 }) },
-            RanchUseRequest: request,
-            RanchUseReply: { decode: () => ({ ret: 0 }) },
         },
     });
     mock('utils/utils', { logWarn: (tag, message) => events.push({ kind: 'warn', message }) });
@@ -56,7 +54,6 @@ function loadTransport({ unlocked = true, globalSceneId = 1, restoreFails = fals
             check: () => contextChecks.shift() || null,
             onSent: () => events.push({ kind: 'onSent' }),
         }, () => rpc(route, input, true)),
-        runRpc: (route, input, rpcOptions) => rpc(route, input, true, undefined, rpcOptions),
         enterScene: async (hook) => {
             let cells;
             const result = await inScene(async value => {
@@ -188,10 +185,13 @@ test('并发巡查串行执行，第二个任务等第一个恢复场景后才�
     assert.deepEqual(h.events.map(e => [e.kind, e.id]), [['login', 2], ['login', 1], ['login', 2], ['login', 1]]);
 });
 
-test('牧场 rpc 透传 expectedErrorCodes，useCan 的 1003002 不再触发系统告警', async () => {
-    const h = loadTransport();
-    await h.runRpc('useCan', { item: { id: 80021, uid: 11, count: 1 } }, { expectedErrorCodes: [1003002] });
-    const attempt = h.events.find(event => event.kind === 'attempt' && event.method === 'Use');
-    assert.ok(attempt, '应发起 Use 请求');
-    assert.deepEqual(attempt.options.expectedErrorCodes, [1003002]);
+test('rpc 透传 expectedErrorCodes 给底层 sendMsgAsync，未传时不污染 options', async () => {
+    const h = loadTransport({ globalSceneId: 2 });
+    const { rpc } = require('../dist/services/ranch/transport');
+    await rpc('harvest', { all: true }, true);
+    await rpc('harvest', { all: true }, true, undefined, { expectedErrorCodes: [1003002] });
+    const attempts = h.events.filter(e => e.kind === 'attempt');
+    assert.equal(attempts.length, 2);
+    assert.equal(attempts[0].expectedErrorCodes, undefined);
+    assert.deepEqual(attempts[1].expectedErrorCodes, [1003002]);
 });

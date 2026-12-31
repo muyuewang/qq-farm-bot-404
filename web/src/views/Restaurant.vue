@@ -1530,7 +1530,7 @@ function markImageFailed(key: string) {
                 <div class="ov-stock-embed">
                   <div v-if="!lowStockSlots.length" class="ov-stock-embed__ok">
                     <span class="i-carbon-checkmark-outline text-emerald-500" aria-hidden="true" />
-                    <span>库存充足，菜品暂无需补货</span>
+                    <span>菜品库存充足，暂时不需要补货</span>
                   </div>
                   <template v-else>
                     <div class="ov-stock-embed__head">
@@ -1538,8 +1538,11 @@ function markImageFailed(key: string) {
                         <span class="i-carbon-inventory-management text-amber-500" aria-hidden="true" />
                         库存预警
                       </span>
-                      <span class="rest-tag rest-tag--warn">{{ lowStockSlots.length }} 个槽位待补货</span>
+                      <span class="rest-tag rest-tag--warn">{{ lowStockSlots.length }} 个槽位未满</span>
                     </div>
+                    <p class="rest-muted-text text-xs">
+                      展示所有库存低于 100% 的在售槽位；自动补货按策略中的补货阈值与美食金币预算执行。
+                    </p>
                     <div class="ov-stock-embed__list">
                       <div v-for="slot in lowStockSlots" :key="slot.slotId" class="rest-row rest-row--compact">
                         <div class="rest-row__dish flex-1">

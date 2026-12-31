@@ -92,7 +92,7 @@ async function rpc(route: string, input: any = {}, writing = false, attribution?
     if (attribution) {
         options.ledgerAttribution = { ...attribution, method: `${String(service).split('.').pop()}.${method}` };
     }
-    if (rpcOptions?.expectedErrorCodes?.length) {
+    if (Array.isArray(rpcOptions?.expectedErrorCodes) && rpcOptions.expectedErrorCodes.length > 0) {
         options.expectedErrorCodes = rpcOptions.expectedErrorCodes;
     }
     const reply = await network.sendMsgAsync(`gamepb.${service}`, method, body, options);

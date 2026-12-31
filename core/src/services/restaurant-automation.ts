@@ -711,13 +711,14 @@ async function runRestaurantAutomationInner(automation: any, options: RunOptions
         const { getWs, getUserState } = require('../utils/network');
         const { withRound } = require('./restaurant/round');
         const socket = getWs(), gid = String(getUserState().gid), day = todayKey();
-        const configKeys = Object.keys(auto).filter(key => key.startsWith('restaurant_'));
+        const rawAuto = { ...auto };
+        const configKeys = Object.keys(rawAuto).filter(key => key.startsWith('restaurant_'));
         const current = () => {
             if (halted || day !== todayKey() || socket !== getWs() || String(getUserState().gid) !== gid) return false;
             if (revision !== revisionAtStart || !ready() || !checkPriority()) return false;
             if (provided) return true;
             const actual = getAutomation();
-            return configKeys.every(key => JSON.stringify(auto[key]) === JSON.stringify(actual[key]));
+            return configKeys.every(key => JSON.stringify(rawAuto[key]) === JSON.stringify(actual[key]));
         };
         let halted = false;
         const problems: string[] = [];

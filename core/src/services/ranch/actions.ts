@@ -5,7 +5,7 @@ export {};
 
 const { rpc, inScene } = require('./transport');
 const { loadBag, loadRaw, snapshot, balance, taskList, catalog, market, canCatalog, ranchMallCatalog, canLockRanchItem, resourceBalance, salePrices, shedAwaitingActivation, facilityAwaitingActivation } = require('./state');
-const { animalMap, cubMap, canMap, facilityMap, itemMap, taskMap, error, positiveId, positiveCount, quantity, itemDto, sumItems, signature, canBucketCapacity } = require('./model');
+const { animalMap, cubMap, canMap, facilityMap, itemMap, taskMap, error, positiveId, positiveCount, quantity, itemDto, sumItems, signature } = require('./model');
 const reservations = require('./operation-state');
 const { recordOperation } = require('../stats');
 const { getServerTimeSec } = require('../../utils/utils');
@@ -200,14 +200,9 @@ async function planAction(action: string, input: any, raw: any, produceTargets?:
         const item = raw.bag.physical_items.find((entry: any) => quantity(entry.uid) === uid);
         const config = item && canMap.get(Number(item.id));
         if (!config || item.is_locked || BigInt(quantity(item.count)) < BigInt(count)) throw error('RANCH_CAN_UNAVAILABLE', '罐头库存不足或已锁定');
-        const bucketId = config.feed_type === '有机罐头' ? 7004 : 7003;
-        const bucketCapacity = canBucketCapacity(bucketId);
-        if (bucketCapacity > 0n && BigInt(balance(raw.bag, bucketId).total) >= bucketCapacity) {
-            throw error('RANCH_CAN_BUCKET_FULL', '罐头容器已满，等动物消耗后再添加');
-        }
         plan.payload = { item: { id: quantity(item.id), uid, count } };
         plan.costItems = [itemDto({ id: item.id, count })];
-        plan.bucketId = bucketId;
+        plan.bucketId = config.feed_type === '有机罐头' ? 7004 : 7003;
         plan.marker = { uid, bucketId: plan.bucketId, seconds: config.speed_up_secs };
         plan.expectedSeconds = BigInt(config.speed_up_secs) * BigInt(count);
     } else if (action === 'useItem') {
@@ -613,8 +608,9 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
                     if (count <= 0) return { status: 'skipped', snapshot: null, refreshRequired: true, costs: [], rewards: [], notice: '已到升级时间，请刷新完成升级' };
                     payload = { ...payload, count };
                 }
-                reply = await rpc(plan.route, payload, true, undefined,
-                    action === 'useCan' ? { expectedErrorCodes: [1003002] } : undefined);
+                // 罐头容器满（1003002）属于可预期的正常上限状态，透传给网络层抑制底层 WARN 刷屏。
+                const rpcOptions = action === 'useCan' ? { expectedErrorCodes: [1003002] } : undefined;
+                reply = await rpc(plan.route, payload, true, undefined, rpcOptions);
                 if (before.recipient) {
                     const filled = reply.detail?.feed_count;
                     if (filled === undefined || filled < plan.count || filled > plan.marker.capacity) unknown(action, '好友牧草机回包不匹配');
