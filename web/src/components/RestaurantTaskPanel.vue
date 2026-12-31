@@ -915,6 +915,10 @@ onBeforeUnmount(() => {
 .dark .task-page .task-row--done {
   background: color-mix(in srgb, var(--rest-card, #1c232e) 70%, var(--rest-soft, #232b36));
 }
+.dark .task-page .task-row--locked {
+  opacity: 1;
+}
+.dark .task-page .task-row--locked .task-row__title,
 .dark .task-page .task-row--done .task-row__title {
   color: var(--rest-muted, #b4bdcb);
 }
@@ -926,6 +930,7 @@ onBeforeUnmount(() => {
   background: var(--rest-ok-bg, rgba(74, 222, 128, 0.13));
   color: var(--rest-green, #6fd08c);
 }
+.dark .task-page .task-row--locked .task-row__state-icon,
 .dark .task-page .task-row--done .task-row__state-icon {
   background: var(--rest-track, #333c49);
   color: var(--rest-muted, #b4bdcb);
@@ -933,12 +938,19 @@ onBeforeUnmount(() => {
 .dark .task-page .task-progress {
   background: var(--rest-track, #333c49);
 }
+.dark .task-page .task-progress__fill {
+  background: var(--rest-green, #6fd08c);
+}
 .dark .task-page .task-row--done .task-progress__fill {
-  background: #5b6472;
+  background: var(--rest-muted, #b4bdcb);
 }
 .dark .task-page .task-reward {
   background: var(--rest-input, #1a202a);
   border-color: var(--rest-line, rgba(255, 255, 255, 0.09));
+  color: var(--rest-ink, #e8ecf3);
+}
+.dark .task-page .task-reward__fallback {
+  background: var(--rest-track, #333c49);
   color: var(--rest-ink, #e8ecf3);
 }
 .dark .task-page .task-reward--gold {
