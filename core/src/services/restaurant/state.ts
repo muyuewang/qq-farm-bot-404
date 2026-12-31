@@ -117,6 +117,24 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const selfEmployment = (employeeState?.active || []).map(model.mapEmployment).filter(Boolean)[0] || null;
     const candidates = candidateResult.ok ? (candidateResult.data?.candidates || []).map(model.mapCandidate) : [];
     const tasks = taskResult.ok ? model.mapTasks(taskResult.data) : [];
+    // GetStudyDispatches 是服务端权威的偷师主机列表：NPC 餐厅与已不在好友列表里的旧好友
+    // 都只出现在这里。补进好友视图后，页面与自动偷师队列才能按官方 host_type 访问它们。
+    const knownFriendGids = new Set<string>(friends.map((f: any) => String(f.gid)));
+    for (const record of (studyResult.ok ? studyResult.data?.records || [] : [])) {
+        const gid = model.str(record?.host_gid);
+        if (!gid || knownFriendGids.has(gid)) continue;
+        const hostType = model.num(record?.host_type);
+        friends.push({
+            gid,
+            name: hostType > 0 ? `NPC 餐厅 ${gid}` : `好友 ${gid}`,
+            avatarUrl: '',
+            level: 0,
+            closeFriendLevel: 0,
+            virtual: true,
+            ...(hostType > 0 ? { hostType } : {}),
+        });
+        knownFriendGids.add(gid);
+    }
     const taskRobotGids = new Set<string>(activeStudyTaskTargets(tasks).map((target: any) => target.gid));
     for (const friend of friends) {
         if (taskRobotGids.has(String(friend.gid)) || isBotAvatarUrl(friend.avatarUrl)) friend.hostType = 1;

@@ -433,6 +433,12 @@ test('餐厅手动查看和派遣偷师会透传机器人 hostType', () => {
   assert.match(view, /function dispatchStudy[\s\S]*?hostType:\s*Number\(visit\.value\?\.hostType \|\| 0\)/)
 })
 
+test('好友餐厅列表把派驻记录里的 NPC 标为机器人且不提供打扫入口', () => {
+  const view = read('web/src/views/Restaurant.vue')
+  assert.match(view, /Number\(friend\.hostType \|\| 0\) > 0[\s\S]*?NPC 餐厅/)
+  assert.match(view, /<BaseButton v-if="Number\(friend\.hostType \|\| 0\) <= 0"[^>]*@click="cleanFriend\(friend\)"/)
+})
+
 test('餐厅概览当前订单支持三态展示、子因细化、最近离线结算摘要与绿色徽标暗色适配', () => {
   const view = read('web/src/views/Restaurant.vue')
   const store = read('web/src/stores/restaurant.ts')

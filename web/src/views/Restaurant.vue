@@ -2482,12 +2482,13 @@ function markImageFailed(key: string) {
                 <div class="friend-card__body">
                   <b>{{ friend.name }}</b>
                   <div class="rest-muted-text">农场 Lv.{{ friend.level || '—' }}</div>
-                  <span v-if="friend.closeFriendLevel" class="rest-tag">密友 Lv.{{ friend.closeFriendLevel }}</span>
+                  <span v-if="Number(friend.hostType || 0) > 0" class="rest-tag">NPC 餐厅</span>
+                  <span v-else-if="friend.closeFriendLevel" class="rest-tag">密友 Lv.{{ friend.closeFriendLevel }}</span>
                   <span v-else class="rest-tag rest-tag--muted">普通好友</span>
                 </div>
                 <div class="friend-card__actions">
                   <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="visitFriend(friend)">查看餐厅</BaseButton>
-                  <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="cleanFriend(friend)">
+                  <BaseButton v-if="Number(friend.hostType || 0) <= 0" variant="secondary" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="cleanFriend(friend)">
                     <img src="/restaurant-assets/ui/icon-clean.png" alt="" class="btn-icon">帮忙打扫
                   </BaseButton>
                 </div>
