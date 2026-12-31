@@ -274,7 +274,6 @@ function summaryTags(key: ModuleKey) {
       automation.value.automation.rare_shop_auto_refresh === true ? '自动刷新并购买' : '未开启自动购买',
       automation.value.automation.rare_shop_only_locked_mutant_illustrated === true && '仅未解锁超变图鉴',
       currencies.join('、') || '未选货币',
-      automation.value.automation.rare_shop_auto_refresh === true && automation.value.automation.rare_shop_purchase_notify === true && '消息推送',
     ].filter(Boolean)
   }
   if (key === 'restaurant') {
@@ -1020,12 +1019,6 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
                 </div>
               </section>
 
-              <section class="border border-gray-100 rounded-lg p-4 dark:border-gray-700">
-                <BaseSwitch v-model="automation.automation.rare_shop_purchase_notify" label="消息推送" />
-                <p class="mt-2 text-xs text-gray-500 leading-5 dark:text-gray-400">
-                  购买完成后是否推送通知。
-                </p>
-              </section>
             </div>
 
             <RestaurantStrategyPanel v-else-if="activeModule === 'restaurant'" v-model="automation.automation" />

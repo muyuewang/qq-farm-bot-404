@@ -9,6 +9,7 @@ import AccountFeatureSettings from '@/components/settings/AccountFeatureSettings
 import AccountSettingsTab from '@/components/settings/AccountSettingsTab.vue'
 import OfflineReminderCard from '@/components/settings/OfflineReminderCard.vue'
 import PasswordSettingsCard from '@/components/settings/PasswordSettingsCard.vue'
+import PushSettingsCard from '@/components/settings/PushSettingsCard.vue'
 import WxKickoutReloginCard from '@/components/settings/WxKickoutReloginCard.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
@@ -59,7 +60,7 @@ const tabs = [
   // 口令兑换不属于任何游戏场景，也不属于单个账号的存档配置：一次可以只兑一个账号，
   // 也可以全选所有账号，所以从个人页挪到设置里单列一个分区。
   { key: 'giftcode', label: '口令兑换', icon: 'i-carbon-gift' },
-  { key: 'notification', label: '离线设置', icon: 'i-carbon-notification' },
+  { key: 'notification', label: '推送提醒', icon: 'i-carbon-notification' },
   { key: 'system', label: '系统配置', icon: 'i-carbon-settings-services' },
 ] as const
 
@@ -106,8 +107,13 @@ const {
   channelOptions,
   currentChannelDocUrl,
   openChannelDocs,
+  pushChannelConfigured,
+  pushMethodCollapsed,
+  resetPushMethodCollapseState,
+  togglePushMethodCollapse,
   syncLocalOfflineSettings,
-  handleSaveOffline,
+  handleSavePushChannel,
+  handleSavePushContent,
   handleTestOffline,
 } = useUserSettings(showAlert)
 
@@ -278,6 +284,7 @@ async function saveSystemSettings() {
 watch(currentAccountId, async () => {
   settingStore.clearSettingsState()
   resetStrategyState()
+  resetPushMethodCollapseState()
   if (currentAccountId.value) {
     await loadStrategyData()
     syncLocalAutomationSettings()
@@ -290,6 +297,7 @@ onMounted(async () => {
   await fetchAccounts()
   selectFirstAccountIfNeeded()
   await loadWxKickoutRelogin()
+  resetPushMethodCollapseState()
   if (currentAccountId.value) {
     await loadStrategyData()
     syncLocalAutomationSettings()
@@ -371,18 +379,13 @@ onMounted(async () => {
         <GiftCodeRedeemPanel v-else-if="activeTab === 'giftcode'" />
 
         <div v-else-if="activeTab === 'notification'" class="space-y-4">
-          <div class="flex items-center justify-between">
-            <div>
-              <h3 class="t-section-title">
-                离线设置
-              </h3>
-              <p class="mt-1 text-[var(--text-meta)] text-[var(--text-3)]">
-                配置账号离线后的通知渠道、消息内容与自动连回策略。
-              </p>
-            </div>
-            <BaseButton size="sm" :loading="offlineSaving" :disabled="offlineTesting" @click="handleSaveOffline">
-              保存离线设置
-            </BaseButton>
+          <div>
+            <h3 class="t-section-title">
+              推送提醒
+            </h3>
+            <p class="mt-1 text-[var(--text-meta)] text-[var(--text-3)]">
+              先配置推送方式，保存后再设置推送内容；推送开关对当前实例内所有账号生效。
+            </p>
           </div>
           <OfflineReminderCard
             v-model:config="localOffline"
@@ -390,17 +393,49 @@ onMounted(async () => {
             :current-channel-doc-url="currentChannelDocUrl"
             :saving="offlineSaving"
             :testing="offlineTesting"
-            :show-save="false"
+            :configured="pushChannelConfigured"
+            :collapsed="pushMethodCollapsed"
             @open-docs="openChannelDocs"
             @test="handleTestOffline"
+            @save="handleSavePushChannel"
+            @toggle="togglePushMethodCollapse"
           />
-          <WxKickoutReloginCard
-            v-model:config="wxKickoutReloginConfig"
-            :status="wxKickoutReloginStatus"
-            :error="wxKickoutReloginError"
-            :saving="wxKickoutReloginSaving"
-            @save="saveWxKickoutRelogin"
-          />
+
+          <div
+            v-if="!pushChannelConfigured"
+            class="border border-gray-200 rounded-lg bg-white p-4 opacity-70 dark:border-gray-700 dark:bg-gray-800"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2">
+                <div class="i-carbon-locked text-gray-400" />
+                <div>
+                  <h4 class="text-base text-gray-900 font-bold dark:text-gray-100">
+                    推送内容
+                  </h4>
+                  <p class="mt-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
+                    请先完成推送方式设置并保存，保存后自动展开。
+                  </p>
+                </div>
+              </div>
+              <span class="i-carbon-chevron-down text-gray-300" />
+            </div>
+          </div>
+          <PushSettingsCard
+            v-else
+            v-model:config="localOffline"
+            :saving="offlineSaving"
+            @save="handleSavePushContent"
+          >
+            <template #offline-extra>
+              <WxKickoutReloginCard
+                v-model:config="wxKickoutReloginConfig"
+                :status="wxKickoutReloginStatus"
+                :error="wxKickoutReloginError"
+                :saving="wxKickoutReloginSaving"
+                @save="saveWxKickoutRelogin"
+              />
+            </template>
+          </PushSettingsCard>
         </div>
 
         <div v-else-if="activeTab === 'system'" class="space-y-5">

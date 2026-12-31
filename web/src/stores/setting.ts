@@ -176,11 +176,21 @@ export interface FriendQuietHoursConfig {
   end?: string
 }
 
+export interface NotificationTypesConfig {
+  offline: boolean
+  mysteryArrival: boolean
+  mysteryPurchase: boolean
+  rareShopPurchase: boolean
+}
+
 export interface OfflineConfig {
+  notificationTypes: NotificationTypesConfig
+  params: Record<string, string>
   channel: string
   reloginUrlMode: string
   endpoint: string
   token: string
+  secret: string
   title: string
   msg: string
   offlineDeleteSec: number
@@ -193,7 +203,7 @@ export interface OfflineConfig {
   emailContent: string
 }
 
-export interface OfflineConfigSavePayload extends OfflineConfig {
+export interface OfflineConfigSavePayload extends Partial<OfflineConfig> {
   confirmed?: boolean
   confirmText?: string
 }
@@ -232,12 +242,20 @@ export interface SettingsState {
 
 function createDefaultOfflineReminder(): OfflineConfig {
   return {
+    notificationTypes: {
+      offline: true,
+      mysteryArrival: false,
+      mysteryPurchase: false,
+      rareShopPurchase: false,
+    },
+    params: {},
     channel: 'smtp',
     reloginUrlMode: 'none',
     endpoint: '',
     token: '',
-    title: '账号下线提醒',
-    msg: '账号下线',
+    secret: '',
+    title: '',
+    msg: '',
     offlineDeleteSec: 0,
     smtpHost: '',
     smtpPort: 465,
@@ -250,9 +268,17 @@ function createDefaultOfflineReminder(): OfflineConfig {
 }
 
 function normalizeOfflineReminder(input: Partial<OfflineConfig> | null | undefined): OfflineConfig {
+  const defaults = createDefaultOfflineReminder()
   return {
-    ...createDefaultOfflineReminder(),
+    ...defaults,
     ...(input || {}),
+    notificationTypes: {
+      ...defaults.notificationTypes,
+      ...(input?.notificationTypes || {}),
+    },
+    params: {
+      ...(input?.params || {}),
+    },
   }
 }
 
@@ -412,7 +438,7 @@ export const useSettingStore = defineStore('setting', () => {
     try {
       const { data } = await api.post('/api/settings/offline-reminder', config)
       if (data && data.ok) {
-        settings.value.offlineReminder = normalizeOfflineReminder(config)
+        settings.value.offlineReminder = normalizeOfflineReminder(data.data || config)
         return { ok: true }
       }
       return { ok: false, error: '保存失败' }

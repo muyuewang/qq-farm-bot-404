@@ -22,6 +22,7 @@ const { isRanchMarketEnabled, isRanchActionActive, isRanchMarketCurrencyEnabled,
 const { createScheduler, getSchedulerRegistrySnapshot } = require('../services/scheduler');
 const { checkDailyShareStatus, getShareDailyState } = require('../services/share');
 const { refreshActivityWindows } = require('../services/activity-windows');
+const { normalizeNotificationTypes, DEFAULT_NOTIFICATION_TYPES, withNotificationAutomation } = require('../config/notification-types');
 const { startTravelTimer } = require('../services/travel-auto');
 const { startPetCareTimer } = require('../services/pet-care-auto');
 const { createQingMeiAutomation, isQingMeiAutomationEnabled, QINGMEI_CHECK_INTERVAL_MS } = require('../services/qingmei-auto');
@@ -142,6 +143,7 @@ let onWsError: ((payload: any) => void) | null = null;
 let onDisconnected: ((payload: any) => void) | null = null;
 let wsErrorHandledAt: number = 0;
 let lastDailyRunDate: string = '';
+let notificationTypes: any = { ...DEFAULT_NOTIFICATION_TYPES };
 let ranchRoutineQueued = false;
 let initialFarmCheckDone = false;
 let initialFriendCheckDone = false;
@@ -624,11 +626,13 @@ function runMysteryShopTick(): Promise<void> {
         isMysteryShopWatchEnabled,
         checkMysteryShopTick,
     } = require('../services/mystery-shop-auto');
-    if (!isMysteryShopWatchEnabled(getAutomation())) return Promise.resolve();
-    return runWithLedgerSource('神秘商人自动', () => checkMysteryShopTick()).then((result: any) => {
-        if (result?.push?.title && result?.push?.content) {
-            sendToMaster({ type: 'push_notify', title: result.push.title, content: result.push.content });
-        }
+    const automation = getNotificationAwareAutomation();
+    if (!isMysteryShopWatchEnabled(automation)) return Promise.resolve();
+    return runWithLedgerSource('神秘商人自动', () => checkMysteryShopTick({ getAutomation: () => automation })).then((result: any) => {
+        const candidates = Array.isArray(result?.notifications) && result.notifications.length
+            ? result.notifications
+            : (result?.push?.title && result?.push?.content ? [{ title: result.push.title, content: result.push.content }] : []);
+        if (candidates.length) sendToMaster({ type: 'push_notify', candidates });
     });
 }
 
@@ -638,7 +642,7 @@ function startMysteryShopTimer(): void {
         AUTO_BUY_CHECK_INTERVAL_MS,
     } = require('../services/mystery-shop-auto');
     stopMysteryShopTimer();
-    if (!session.loginReady || !isMysteryShopWatchEnabled(getAutomation())) return;
+    if (!session.loginReady || !isMysteryShopWatchEnabled(getNotificationAwareAutomation())) return;
     // 登录或商店配置变化时立即检查，避免等到下一周期时商人已离开。
     // 检查走 runExclusiveAutomationTask 串行队列，不会与农场/好友任务并发。
     workerScheduler.setIntervalTask('mystery_shop_interval', AUTO_BUY_CHECK_INTERVAL_MS, () => {
@@ -654,9 +658,12 @@ function runRareShopTick(): Promise<void> {
     if (!session.loginReady) return Promise.resolve();
     const { checkRareShopTick } = require('../services/rare-shop-auto');
     if (!isRareShopAutomationEnabled(getAutomation())) return Promise.resolve();
-    return runWithLedgerSource('稀有商店自动', () => checkRareShopTick()).then((result: any) => {
+    return runWithLedgerSource('稀有商店自动', () => checkRareShopTick({ automation: getNotificationAwareAutomation() })).then((result: any) => {
         if (result?.push?.title && result?.push?.content) {
-            sendToMaster({ type: 'push_notify', title: result.push.title, content: result.push.content });
+            sendToMaster({
+                type: 'push_notify',
+                candidates: [{ type: 'rareShopPurchase', title: result.push.title, content: result.push.content }],
+            });
         }
     });
 }
@@ -670,6 +677,10 @@ function startRareShopTimer(): void {
     workerScheduler.setIntervalTask('rare_shop_interval', RARE_SHOP_CHECK_INTERVAL_MS, () => {
         queuePeriodicCheck('rare_shop', runRareShopTick);
     }, { runImmediately: true, phaseMs: RARE_SHOP_CHECK_PHASE_MS });
+}
+
+function getNotificationAwareAutomation(): any {
+    return withNotificationAutomation(getAutomation() || {}, notificationTypes);
 }
 
 // 节令窗口通常 6~7 天，半小时查一次足够；开启后先等 20 秒，让登录序列把场景稳定下来。
@@ -869,6 +880,11 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
     }
 
     const prevAuto = getAutomation();
+    const prevNotificationTypes = { ...notificationTypes };
+    if (snapshot && snapshot.notificationTypes && typeof snapshot.notificationTypes === 'object') {
+        notificationTypes = normalizeNotificationTypes(snapshot.notificationTypes);
+    }
+    const notificationTypesChanged = JSON.stringify(prevNotificationTypes) !== JSON.stringify(notificationTypes);
     const accountId = process.env.FARM_ACCOUNT_ID || '';
     if (snapshot && snapshot.systemTimeZone !== undefined) {
         updateRuntimeConfig({ timeZone: snapshot.systemTimeZone });
@@ -980,6 +996,10 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
             }
             startTravelTimer(workerScheduler, () => session.loginReady);
             startPetCareTimer(workerScheduler, () => session.loginReady);
+        }
+        if (notificationTypesChanged) {
+            // 商人到货可在未开启自动购买时单独开启；通知开关变化后重启神秘商人定时器以立即生效。
+            startMysteryShopTimer();
         }
     }
 

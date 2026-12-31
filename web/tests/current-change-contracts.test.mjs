@@ -11,14 +11,16 @@ function read(relative) {
   return fs.readFileSync(path.join(ROOT, relative), 'utf8')
 }
 
-test('离线设置最终文案、顺序与错误状态接线', () => {
+test('推送提醒最终文案、顺序与错误状态接线', () => {
   const settings = read('web/src/views/Settings.vue')
-  assert.match(settings, /label:\s*'离线设置'/)
-  assert.match(settings, /保存离线设置/)
+  assert.match(settings, /label:\s*'推送提醒'/)
+  assert.doesNotMatch(settings, /label:\s*'(离线设置|通知提醒)'/)
+  assert.match(settings, /PushSettingsCard/)
   assert.match(settings, /wxKickoutReloginError/)
-  const offline = settings.indexOf('<OfflineReminderCard')
+  const channel = settings.indexOf('<OfflineReminderCard')
+  const content = settings.indexOf('<PushSettingsCard')
   const relogin = settings.indexOf('<WxKickoutReloginCard')
-  assert.ok(offline >= 0 && relogin > offline, 'WxKickoutReloginCard must be below OfflineReminderCard')
+  assert.ok(channel >= 0 && content > channel && relogin > content, '推送方式、推送内容与离线处理顺序不完整')
 })
 
 test('自动连回卡片优先展示服务端状态，并明确 UTC 日切含义', () => {

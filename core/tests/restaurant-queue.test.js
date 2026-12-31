@@ -64,6 +64,7 @@ test('无关配置同步不重置商店定时器，变更只启动对应商店�
     const modules = {
         'node:worker_threads': {},
         '../config/config': { CONFIG: {} },
+        '../config/notification-types': require('../dist/config/notification-types'),
         '../models/store': {
             getAutomation: () => automation,
             applyConfigSnapshot(snapshot) { automation = snapshot.automation; return snapshot; },

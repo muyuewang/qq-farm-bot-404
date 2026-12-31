@@ -67,7 +67,7 @@ const operations: OperationsMap = {
 
 let currentDateKey: string | null = null;
 
-/** 牧场操作单独计数：农场侧的 harvest/steal 是农作物，混在一起会让日报失去意义。 */
+/** 牧场操作单独计数：农场侧的 harvest/steal 是农作物，混在一起会让统计失去意义。 */
 const ranchOperations: Record<string, number> = {
     harvest: 0,
     produce: 0,
