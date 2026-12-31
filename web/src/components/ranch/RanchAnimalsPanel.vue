@@ -123,6 +123,8 @@ const grassBlockedCount = computed(() => ranches.value
 
 <template>
   <div class="space-y-3">
+    <RanchCareerPanel v-if="state?.career" :career="state.career" />
+
     <div v-if="!state" class="rounded-lg bg-gray-50 px-6 py-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
       尚未读到牧场数据，请先点击上方「刷新」。
     </div>
@@ -259,7 +261,5 @@ const grassBlockedCount = computed(() => ranches.value
         该{{ facility.name }}为空，可在同一页的「我的背包」里选中幼崽后放养。
       </div>
     </div>
-
-    <RanchCareerPanel v-if="state?.career" :career="state.career" />
   </div>
 </template>
