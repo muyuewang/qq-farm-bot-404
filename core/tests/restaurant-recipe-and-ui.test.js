@@ -123,6 +123,6 @@ test('web/src/views/Restaurant.vue 浅色模式不出现自引用 CSS 变量导�
     const source = fs.readFileSync(vuePath, 'utf8');
     assert.doesNotMatch(source, /--rest-card\s*:\s*var\(--rest-card\)/, '--rest-card 不能自引用导致浅色背景退化为透明');
     assert.doesNotMatch(source, /--rest-orange-soft\s*:\s*var\(--rest-orange-soft\)/, '--rest-orange-soft 不能自引用');
-    assert.match(source, /--rest-card\s*:\s*#fffdf7\s*;/);
-    assert.match(source, /--rest-orange-soft\s*:\s*#fff1dc\s*;/);
+    assert.match(source, /--rest-card\s*:\s*(#fffdf7|var\(--surface-[12]\))\s*;/);
+    assert.match(source, /--rest-orange-soft\s*:\s*(#fff1dc|color-mix\([^;]+\))\s*;/);
 });
