@@ -246,17 +246,17 @@ onUnmounted(() => {
     class="space-y-4"
     :class="{ 'farm-panel-modal-open': confirmVisible }"
   >
-    <div class="rounded-lg bg-white shadow dark:bg-gray-800">
+    <div class="ui-card overflow-hidden">
       <!-- Header with Title and Actions -->
-      <div class="flex flex-col items-stretch justify-between gap-3 border-b border-gray-100 p-4 sm:flex-row sm:items-center dark:border-gray-700">
+      <div class="flex flex-col items-stretch justify-between gap-3 border-b border-[var(--surface-border)] p-4 sm:flex-row sm:items-center">
         <div class="flex flex-wrap items-center justify-between gap-2 sm:justify-start sm:gap-3">
-          <h3 class="flex items-center gap-2 text-lg font-bold">
-            <div class="i-carbon-grid text-xl" />
+          <h3 class="flex items-center gap-2 text-base text-[var(--text-1)] font-bold">
+            <div class="i-carbon-grid text-lg text-[var(--theme-primary)]" />
             土地详情
           </h3>
           <button
             type="button"
-            class="flex flex-none items-center gap-1 border border-gray-200 rounded px-2 py-1 text-xs text-gray-600 transition dark:border-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700"
+            class="flex flex-none items-center gap-1 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] px-2.5 py-1 text-xs text-[var(--text-2)] transition hover:border-[color-mix(in_srgb,var(--theme-primary)_30%,var(--surface-border))] hover:text-[var(--text-1)]"
             :aria-pressed="viewMode === 'list'"
             :title="viewMode === 'scene' ? '切换为详情视图' : '切换为场景视图'"
             @click="toggleViewMode"
@@ -269,7 +269,7 @@ onUnmounted(() => {
           <button
             v-for="op in operations"
             :key="op.type"
-            class="flex items-center justify-center gap-1.5 rounded px-3 py-2 text-sm text-white transition disabled:cursor-not-allowed disabled:opacity-50"
+            class="flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm text-white font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
             :class="op.color"
             :disabled="operating"
             @click="handleOperate(op.type)"
@@ -279,7 +279,7 @@ onUnmounted(() => {
             <span class="sm:hidden">{{ op.type === 'clear' ? '务农' : op.label.replace('一键', '') }}</span>
           </button>
           <button
-            class="flex items-center justify-center gap-1.5 rounded bg-lime-600 px-3 py-2 text-sm text-white transition disabled:cursor-not-allowed hover:bg-lime-700 disabled:opacity-50"
+            class="flex items-center justify-center gap-1.5 rounded-lg bg-lime-600 px-3 py-2 text-sm text-white font-medium transition disabled:cursor-not-allowed hover:bg-lime-700 disabled:opacity-50"
             :disabled="operating"
             title="对全部生长中的作物使用有机肥料催熟"
             @click="handleFertilizeAllClick"
@@ -300,7 +300,7 @@ onUnmounted(() => {
           待拾取同气连枝礼包 ×{{ dogSkillGiftPendingCount }}
         </div>
         <button
-          class="rounded bg-amber-600 px-3 py-1.5 text-white hover:bg-amber-700 disabled:opacity-50"
+          class="rounded-lg bg-amber-600 px-3 py-1.5 text-white font-medium hover:bg-amber-700 disabled:opacity-50"
           :disabled="dogSkillGiftLoading"
           @click="claimDogSkillGifts"
         >
@@ -312,20 +312,20 @@ onUnmounted(() => {
       </div>
 
       <!-- Summary -->
-      <div class="grid grid-cols-4 gap-2 border-b border-gray-100 bg-gray-50 p-3 text-xs sm:flex sm:flex-wrap sm:gap-4 dark:border-gray-700 dark:bg-gray-900/50 sm:p-4 sm:text-sm">
-        <div class="flex items-center gap-1.5 rounded-full bg-orange-100 px-3 py-1 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400">
+      <div class="grid grid-cols-4 gap-2 border-b border-[var(--surface-border)] bg-[var(--surface-inset)] p-3 text-xs sm:flex sm:flex-wrap sm:gap-3 sm:p-3.5 sm:text-sm">
+        <div class="flex items-center gap-1.5 rounded-full bg-orange-100 px-3 py-1 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 tabular-nums">
           <div class="i-carbon-clean" />
           <span class="font-medium">可收: {{ summary?.harvestable || 0 }}</span>
         </div>
-        <div class="flex items-center gap-1.5 rounded-full bg-green-100 px-3 py-1 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+        <div class="flex items-center gap-1.5 rounded-full bg-green-100 px-3 py-1 text-green-700 dark:bg-green-900/30 dark:text-green-400 tabular-nums">
           <div class="i-carbon-sprout" />
           <span class="font-medium">生长: {{ summary?.growing || 0 }}</span>
         </div>
-        <div class="flex items-center gap-1.5 rounded-full bg-gray-100 px-3 py-1 text-gray-700 dark:bg-gray-800 dark:text-gray-400">
+        <div class="flex items-center gap-1.5 rounded-full bg-[var(--surface-1)] px-3 py-1 text-[var(--text-2)] tabular-nums">
           <div class="i-carbon-checkbox" />
           <span class="font-medium">空闲: {{ summary?.empty || 0 }}</span>
         </div>
-        <div class="flex items-center gap-1.5 rounded-full bg-red-100 px-3 py-1 text-red-700 dark:bg-red-900/30 dark:text-red-400">
+        <div class="flex items-center gap-1.5 rounded-full bg-red-100 px-3 py-1 text-red-700 dark:bg-red-900/30 dark:text-red-400 tabular-nums">
           <div class="i-carbon-warning" />
           <span class="font-medium">枯萎: {{ summary?.dead || 0 }}</span>
         </div>

@@ -209,7 +209,7 @@ onUnmounted(() => {
 
       <div class="flex flex-wrap items-center gap-2">
         <SegmentedTabs v-model="daysModel" :options="DAY_OPTIONS" aria-label="时间范围" />
-        <label class="flex cursor-pointer items-center gap-1 text-xs text-gray-500 dark:text-gray-400" title="页面可见时货币每 30 秒、农/牧场每 60 秒自动刷新一次">
+        <label class="flex cursor-pointer items-center gap-1.5 text-xs text-[var(--text-2)]" title="页面可见时货币每 30 秒、农/牧场每 60 秒自动刷新一次">
           <input v-model="autoRefreshEnabled" type="checkbox" class="accent-[var(--theme-primary)]">
           自动刷新
         </label>

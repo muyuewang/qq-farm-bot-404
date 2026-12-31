@@ -328,11 +328,11 @@ async function handleAccountSaved() {
             <div
               v-for="acc in accounts"
               :key="acc.id || acc.uin"
-              class="w-full flex items-center gap-3 px-4 py-2 transition-colors hover:bg-gray-100/60 dark:hover:bg-gray-700/50"
+              class="w-full flex items-center gap-3 px-4 py-2 transition-colors hover:bg-[var(--surface-2)]"
               :style="{ backgroundColor: currentAccount?.id === acc.id ? 'color-mix(in srgb, var(--theme-primary) 10%, transparent)' : undefined }"
             >
               <button type="button" class="min-w-0 flex flex-1 items-center gap-3 text-left" :aria-label="`选择账号 ${accountDisplayName(acc)}`" :aria-pressed="currentAccount?.id === acc.id" @click="selectAccount(acc)">
-                <div class="h-7 w-7 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 dark:bg-gray-600">
+                <div class="h-7 w-7 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--surface-3)] ring-1 ring-[var(--surface-border)]">
                   <img
                     v-if="shouldShowAvatar(acc)"
                     :src="avatarSource(acc)"
@@ -340,12 +340,12 @@ async function handleAccountSaved() {
                     class="h-full w-full object-cover"
                     @error="markAvatarFailed(acc)"
                   >
-                  <span v-else class="text-xs text-gray-500 font-semibold dark:text-gray-300">
+                  <span v-else class="text-xs text-[var(--text-2)] font-semibold">
                     {{ avatarInitial(acc) }}
                   </span>
                 </div>
                 <div class="min-w-0 flex flex-1 flex-col items-start">
-                  <span class="w-full truncate text-left text-sm font-medium">
+                  <span class="w-full truncate text-left text-sm text-[var(--text-1)] font-medium">
                     {{ accountDisplayName(acc) }}
                   </span>
                   <div class="flex items-center gap-1.5">
@@ -356,7 +356,7 @@ async function handleAccountSaved() {
                     >
                       {{ getPlatformLabel(acc.platform) }}
                     </span>
-                    <span v-if="accountSubtitle(acc)" class="text-xs text-gray-500 dark:text-gray-300">{{ accountSubtitle(acc) }}</span>
+                    <span v-if="accountSubtitle(acc)" class="tabular text-xs text-[var(--text-3)]">{{ accountSubtitle(acc) }}</span>
                   </div>
                 </div>
               </button>
@@ -372,17 +372,17 @@ async function handleAccountSaved() {
               <div v-if="currentAccount?.id === acc.id" class="i-carbon-checkmark shrink-0" :style="{ color: 'var(--theme-primary)' }" />
             </div>
           </template>
-          <div v-else class="px-4 py-3 text-center text-sm text-gray-400">
+          <div v-else class="px-4 py-3 text-center text-sm text-[var(--text-3)]">
             暂无账号
           </div>
         </div>
-        <button v-if="currentAccount" type="button" class="min-h-11 w-full flex items-center gap-2 px-4 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700" @click="openCareer">
-          <span class="i-carbon-user-profile" aria-hidden="true" />
+        <button v-if="currentAccount" type="button" class="min-h-11 w-full flex items-center gap-2 px-4 py-2 text-sm text-[var(--text-1)] transition-colors hover:bg-[var(--surface-2)]" @click="openCareer">
+          <span class="i-carbon-user-profile text-[var(--text-2)]" aria-hidden="true" />
           查看角色生涯
         </button>
-        <div class="mt-1 border-t border-gray-100 pt-1 dark:border-gray-700">
+        <div class="mt-1 border-t border-[var(--surface-border)] pt-1">
           <button
-            class="w-full flex items-center gap-2 px-4 py-2 text-sm transition-colors hover:bg-gray-100/50 dark:hover:bg-gray-700/50"
+            class="w-full flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors hover:bg-[var(--surface-2)]"
             :style="{ color: 'var(--theme-primary)' }"
             @click="openAddAccount"
           >
@@ -391,7 +391,7 @@ async function handleAccountSaved() {
           </button>
           <router-link
             to="/settings"
-            class="w-full flex items-center gap-2 px-4 py-2 text-sm transition-colors hover:bg-gray-100/50 dark:hover:bg-gray-700/50"
+            class="w-full flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors hover:bg-[var(--surface-2)]"
             :style="{ color: 'var(--theme-primary)' }"
             @click="closeDropdown"
           >

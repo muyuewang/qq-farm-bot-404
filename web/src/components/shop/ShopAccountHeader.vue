@@ -26,45 +26,50 @@ const resourcePills = [
     icon: '/game-config/resource-icons/gold.png',
     value: () => props.gold,
     currency: 'gold' as ResourceCurrency,
-    class: 'text-[var(--text-1)]',
+    tone: 'ui-currency-pill__icon--gold',
   },
   {
     label: L.coupon,
     icon: '/game-config/resource-icons/coupon.png',
     value: () => props.coupon,
     currency: 'coupon' as ResourceCurrency,
-    class: 'text-[var(--text-1)]',
+    tone: 'ui-currency-pill__icon--coupon',
   },
   {
     label: L.diamond,
     icon: '/game-config/resource-icons/diamond.png',
     value: () => props.diamond,
     currency: 'coupon' as ResourceCurrency,
-    class: 'text-[var(--text-1)]',
+    tone: 'ui-currency-pill__icon--diamond',
   },
   {
     label: L.goldBean,
     icon: '/game-config/resource-icons/gold-bean.png',
     value: () => props.goldBean,
     currency: 'goldBean' as ResourceCurrency,
-    class: 'text-[var(--text-1)]',
+    tone: 'ui-currency-pill__icon--bean',
   },
 ]
 </script>
 
 <template>
-  <div class="min-w-0 flex flex-wrap items-center gap-2">
+  <div class="ui-asset-bar min-w-0">
     <div
       v-for="item in resourcePills"
       :key="item.label"
-      class="h-8 flex items-center gap-2 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] px-2.5 text-xs"
-      :class="item.class"
+      class="ui-currency-pill"
     >
-      <img :src="item.icon" :alt="item.label" class="h-4.5 w-4.5 shrink-0 object-contain">
-      <span>{{ item.label }} {{ item.value() === null ? L.unknown : formatCurrencyAmount(item.value(), item.currency) }}</span>
+      <span class="ui-currency-pill__icon" :class="item.tone">
+        <img :src="item.icon" :alt="item.label">
+      </span>
+      <span class="ui-currency-pill__body">
+        <span class="ui-currency-pill__label">{{ item.label }}</span>
+        <strong class="ui-currency-pill__value">{{ item.value() === null ? L.unknown : formatCurrencyAmount(item.value(), item.currency) }}</strong>
+      </span>
     </div>
-    <div class="h-8 flex items-center rounded-lg bg-[var(--surface-2)] px-2.5 text-xs text-[var(--text-2)]">
-      Lv.{{ level }} {{ accountName || L.none }}
+    <div class="ui-account-pill">
+      <span class="ui-account-pill__lv">Lv.{{ level }}</span>
+      <span class="ui-account-pill__name" :title="accountName || L.none">{{ accountName || L.none }}</span>
     </div>
   </div>
 </template>

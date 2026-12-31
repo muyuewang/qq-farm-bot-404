@@ -187,6 +187,8 @@ onUnmounted(() => {
   min-height: 0;
   flex: 1;
   overflow-y: auto;
+  /* 预留固定滚动条槽位，避免在「无滚动条」与「出现滚动条」之间切换时内容区发生 8px 横向抖动 */
+  scrollbar-gutter: stable;
   /* overflow-y:auto 会让浏览器把 overflow-x 也算成 auto；内容一旦超宽就能横向拖动。
      显式关掉横向滚动，避免手机上误触左右滑。内部需要横滑的 tab 栏自己带 overflow-x:auto，不受影响。 */
   overflow-x: hidden;
@@ -196,6 +198,9 @@ onUnmounted(() => {
 }
 
 .app-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
   max-width: var(--content-max);
   margin: 0 auto;
   padding: 1.25rem max(var(--shell-gutter), env(safe-area-inset-right, 0px)) calc(1.5rem + env(safe-area-inset-bottom, 0px)) max(var(--shell-gutter), env(safe-area-inset-left, 0px));

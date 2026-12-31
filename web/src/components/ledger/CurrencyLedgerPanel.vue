@@ -2,6 +2,7 @@
 import type { LedgerCurrency, LedgerEntry } from '@/stores/currency-ledger'
 import type { MetricBucket } from '@/utils/currency-ledger-view'
 import { computed, onUnmounted, ref, watch } from 'vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { useCurrencyLedgerStore } from '@/stores/currency-ledger'
 import { formatWanAmount } from '@/utils/number-format'
 import {
@@ -41,9 +42,13 @@ function currencyIcon(c: string) {
 
 // ===== 原因筛选与关键字 =====
 const reasonChoices = computed(() => reasonOptionsFor(store.reasonOptions, store.currency))
+const reasonSelectOptions = computed(() => [
+  { label: '全部原因', value: '' },
+  ...reasonChoices.value,
+])
 
-function onReasonChange(event: Event) {
-  store.setReason((event.target as HTMLSelectElement).value)
+function onReasonSelect(value: string | number | undefined) {
+  store.setReason(String(value ?? ''))
 }
 
 function onKeywordInput(event: Event) {
@@ -169,24 +174,18 @@ onUnmounted(() => {
             type="search"
             placeholder="搜索原因 / 商品 / 方法…"
             aria-label="搜索流水"
-            class="h-8 w-56 border border-gray-300 rounded-lg bg-white pl-8 pr-3 text-sm dark:border-gray-600 dark:bg-gray-800 focus:border-[var(--theme-primary)] focus:outline-none"
+            class="h-8 w-56 border border-gray-300 rounded-lg bg-white pl-8 pr-3 text-sm dark:border-gray-600 dark:bg-gray-800 focus:border-[var(--theme-primary)] focus:outline-none focus:shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-primary)_24%,transparent)]"
             @input="onKeywordInput"
           >
         </div>
-        <label class="sr-only" for="currency-ledger-reason">按原因筛选</label>
-        <select
-          id="currency-ledger-reason"
-          :value="store.reason"
-          class="h-8 max-w-64 border border-gray-300 rounded-lg bg-white px-2 text-sm dark:border-gray-600 dark:bg-gray-800 focus:border-[var(--theme-primary)] focus:outline-none"
-          @change="onReasonChange"
-        >
-          <option value="">
-            全部原因
-          </option>
-          <option v-for="opt in reasonChoices" :key="opt.value" :value="opt.value">
-            {{ opt.label }}
-          </option>
-        </select>
+        <BaseSelect
+          size="sm"
+          class="min-w-[140px] max-w-64"
+          placeholder="全部原因"
+          :model-value="store.reason"
+          :options="reasonSelectOptions"
+          @update:model-value="onReasonSelect"
+        />
         <button
           v-if="store.hasFilter"
           class="h-8 rounded-lg px-2 text-xs text-gray-500 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200"

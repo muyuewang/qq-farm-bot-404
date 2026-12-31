@@ -51,7 +51,7 @@ function formatDateTime(seconds?: number) {
             <span class="inline-flex items-center gap-1.5 font-medium"><span class="i-carbon-events" />限时天气活动</span>
             <span v-if="activity?.endTime" class="text-white/55">至 {{ formatDateTime(activity.endTime) }}</span>
           </div>
-          <h2 class="mt-1 text-2xl font-semibold">
+          <h2 class="mt-1 text-2xl text-white font-semibold drop-shadow-sm">
             {{ activity?.title || '雨落成诗' }}
           </h2>
         </div>

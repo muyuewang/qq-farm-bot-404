@@ -111,7 +111,7 @@ function milestoneState(state: number) {
           <div class="mt-3 flex items-center gap-3">
             <span class="h-11 w-11 flex shrink-0 items-center justify-center rounded-2xl bg-white/15 text-2xl backdrop-blur-sm" :class="isWish ? 'i-carbon-sun' : 'i-carbon-share'" />
             <div>
-              <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">
+              <h1 class="text-2xl text-white font-semibold tracking-tight drop-shadow-sm sm:text-3xl">
                 {{ title }}
               </h1>
               <p class="mt-1 text-sm text-white/80">

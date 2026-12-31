@@ -18,6 +18,7 @@ const props = defineProps<{
   options?: { label: string, value: string | number, disabled?: boolean }[]
   disabled?: boolean
   placeholder?: string
+  size?: 'sm' | 'md'
 }>()
 
 const emit = defineEmits<{
@@ -248,7 +249,7 @@ onUnmounted(() => {
 
 <template>
   <div ref="containerRef" class="flex flex-col gap-1.5" @focusout="onFocusout">
-    <label v-if="label" :id="`${selectId}-label`" :for="selectId" class="text-sm text-gray-700 font-medium dark:text-gray-300">
+    <label v-if="label" :id="`${selectId}-label`" :for="selectId" class="text-sm text-[var(--text-1)] font-medium">
       {{ label }}
     </label>
     <div class="relative">
@@ -265,16 +266,22 @@ onUnmounted(() => {
         :aria-labelledby="label ? `${selectId}-label` : undefined"
         :aria-label="!label ? placeholder || '请选择' : undefined"
         :aria-activedescendant="isOpen && activeIndex >= 0 ? `${selectId}-option-${activeIndex}` : undefined"
-        class="base-select-trigger w-full flex cursor-pointer items-center justify-between border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] px-3 py-2 text-sm text-[var(--text-1)] outline-none transition-colors duration-150"
-        :class="{
-          'bg-[var(--surface-2)] text-[var(--text-3)] cursor-not-allowed': disabled,
-          'is-open': isOpen,
-        }"
+        class="base-select-trigger w-full flex cursor-pointer items-center justify-between gap-1.5 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] text-[var(--text-1)] outline-none transition-colors duration-150"
+        :class="[
+          size === 'sm' ? 'base-select-trigger--sm h-[34px] min-h-[34px] px-2.5 py-1 text-xs' : 'px-3 py-2 text-sm',
+          {
+            'bg-[var(--surface-2)] text-[var(--text-3)] cursor-not-allowed': disabled,
+            'is-open': isOpen,
+          },
+        ]"
         @keydown="onKeydown"
         @click="toggleDropdown"
       >
         <span class="truncate">{{ selectedLabel }}</span>
-        <div class="i-carbon-chevron-down text-lg text-gray-400 transition-transform duration-200" :class="{ 'rotate-180': isOpen }" />
+        <div
+          class="i-carbon-chevron-down shrink-0 text-[var(--text-3)] transition-transform duration-200"
+          :class="[size === 'sm' ? 'text-sm' : 'text-lg', { 'rotate-180': isOpen }]"
+        />
       </button>
 
       <!-- Dropdown Menu：挂到 body，避免被弹窗卡片的 overflow-hidden 裁掉 -->
@@ -299,12 +306,12 @@ onUnmounted(() => {
                 role="option"
                 :aria-selected="model === opt.value"
                 :aria-disabled="!!opt.disabled"
-                class="cursor-pointer px-3 py-2 text-sm transition-colors hover:bg-gray-100 dark:hover:bg-gray-700/50"
+                class="cursor-pointer px-3 py-2 text-sm transition-colors hover:bg-[var(--surface-2)]"
                 :class="{
-                  'text-primary': model === opt.value,
+                  'text-primary font-medium': model === opt.value,
                   'is-active': activeIndex === index,
-                  'text-gray-400 cursor-not-allowed hover:bg-transparent dark:text-gray-500': opt.disabled,
-                  'text-gray-700 dark:text-gray-200': model !== opt.value && !opt.disabled,
+                  'text-[var(--text-3)] cursor-not-allowed hover:bg-transparent': opt.disabled,
+                  'text-[var(--text-1)]': model !== opt.value && !opt.disabled,
                 }"
                 @mouseenter="!opt.disabled && (activeIndex = index)"
                 @click="!opt.disabled && selectOption(opt.value)"
@@ -314,7 +321,7 @@ onUnmounted(() => {
                 </slot>
               </div>
             </template>
-            <div v-else class="px-3 py-2 text-center text-sm text-gray-400">
+            <div v-else class="px-3 py-2 text-center text-sm text-[var(--text-3)]">
               暂无选项
             </div>
           </div>
@@ -350,19 +357,26 @@ onUnmounted(() => {
 
 .base-select-trigger:focus-visible,
 .base-select-trigger.is-open {
+  outline: none;
   border-color: var(--theme-primary);
   box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--theme-primary) 18%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--theme-primary) 24%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.32);
 }
 
 .is-active {
-  outline: 2px solid var(--theme-primary);
-  outline-offset: -2px;
+  outline: none;
+  background: color-mix(in srgb, var(--theme-primary) 10%, var(--surface-2));
 }
 
 .text-primary {
   background: color-mix(in srgb, var(--theme-primary) 10%, transparent);
+  color: var(--theme-primary);
+}
+
+.text-primary.is-active {
+  outline: none;
+  background: color-mix(in srgb, var(--theme-primary) 16%, var(--surface-2));
   color: var(--theme-primary);
 }
 </style>

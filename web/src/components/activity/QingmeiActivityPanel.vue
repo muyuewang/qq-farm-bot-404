@@ -233,7 +233,7 @@ onUnmounted(() => {
             <p class="text-xs text-white/70">
               QQ 农场限时活动
             </p>
-            <h1 class="mt-0.5 text-xl font-bold sm:text-2xl">
+            <h1 class="mt-0.5 text-xl text-white font-bold drop-shadow-sm sm:text-2xl">
               {{ activity?.name || '琼酿换万金' }}
             </h1>
           </div>

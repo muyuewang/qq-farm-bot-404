@@ -176,25 +176,25 @@ onMounted(() => {
         后端未返回操作后的藏品快照，请点击刷新确认星级与分数，不要重复提交同一条操作。
       </div>
 
-      <div class="border border-gray-200 rounded-xl px-4 py-3 dark:border-gray-700">
-        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+      <div class="ui-card px-4 py-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-[var(--text-2)]">
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span class="text-gray-700 font-semibold dark:text-gray-200">收藏分数进度</span>
-            <span>{{ snapshot?.nextRewardScore === null ? '全部档位已达成' : `下一档 ${snapshot?.nextRewardScore ?? '—'} 分` }}</span>
-            <span v-if="milestoneSummary.total" class="text-gray-400 dark:text-gray-500">
+            <span class="text-[var(--text-1)] font-semibold">收藏分数进度</span>
+            <span class="tabular-nums">{{ snapshot?.nextRewardScore === null ? '全部档位已达成' : `下一档 ${snapshot?.nextRewardScore ?? '—'} 分` }}</span>
+            <span v-if="milestoneSummary.total" class="text-[var(--text-3)] tabular-nums">
               已达 {{ milestoneSummary.reached }}/{{ milestoneSummary.total }} 档<template v-if="milestoneSummary.claimable"> · 可领 {{ milestoneSummary.claimable }} 档</template>
             </span>
           </div>
           <button
             v-if="milestoneSummary.total"
-            class="shrink-0 rounded px-1.5 py-0.5 text-[12px] text-gray-500 transition hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"
+            class="shrink-0 rounded-md px-2 py-0.5 text-[12px] text-[var(--text-2)] transition hover:bg-[var(--surface-2)] hover:text-[var(--text-1)]"
             @click="milestonesOpen = !milestonesOpen"
           >
             档位明细 {{ milestonesOpen ? '▴' : '▾' }}
           </button>
         </div>
-        <div class="mt-2 h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-900/50">
-          <div class="h-full rounded-full bg-blue-500 transition-all" :style="{ width: `${progress?.percent ?? 0}%` }" />
+        <div class="ui-progress-track mt-2.5">
+          <div class="ui-progress-bar" :style="{ width: `${progress?.percent ?? 0}%` }" />
         </div>
 
         <!-- 档位明细默认收起，展开才铺开整排卡片，保证两本书首屏高度一致 -->
@@ -255,7 +255,7 @@ onMounted(() => {
       <section
         v-for="series in visibleSeries"
         :key="series.id"
-        class="border border-gray-200 rounded-xl bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+        class="ui-card p-4"
       >
         <button class="w-full flex items-start justify-between gap-3 text-left" @click="toggleSeries(series.id)">
           <div class="min-w-0">

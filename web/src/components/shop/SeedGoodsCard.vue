@@ -28,8 +28,8 @@ const L = {
 </script>
 
 <template>
-  <article class="min-h-[216px] min-w-0 flex flex-col overflow-hidden border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
-    <div class="relative grid h-24 place-items-center bg-gray-50 dark:bg-gray-900/40">
+  <article class="ui-card-interactive min-h-[216px] min-w-0 flex flex-col overflow-hidden border border-[var(--surface-border-strong)] rounded-xl bg-[var(--surface-1)] shadow-[var(--shadow-1)]">
+    <div class="relative grid h-24 place-items-center border-b border-[var(--surface-border)] bg-[var(--surface-inset)]">
       <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">
         #{{ item.itemId }}
       </span>

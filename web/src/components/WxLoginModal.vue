@@ -177,15 +177,15 @@ useModalFocus(() => props.show, modalSurface, close)
 </script>
 
 <template>
-  <div v-if="show" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-    <div ref="modalSurface" role="dialog" aria-modal="true" :aria-labelledby="`${modalId}-title`" tabindex="-1" class="max-w-md w-full overflow-hidden rounded-lg shadow-xl" :style="{ background: 'var(--theme-bg)' }">
+  <div v-if="show" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div ref="modalSurface" role="dialog" aria-modal="true" :aria-labelledby="`${modalId}-title`" tabindex="-1" class="max-w-md w-full overflow-hidden border border-[var(--surface-border)] rounded-2xl bg-[var(--surface-1)] shadow-xl">
       <!-- Header -->
-      <div class="flex items-center justify-between border-b p-4" :style="{ borderColor: 'color-mix(in srgb, var(--theme-text) 10%, transparent)' }">
-        <h3 :id="`${modalId}-title`" class="text-lg font-semibold" :style="{ color: 'var(--theme-text)' }">
+      <div class="flex items-center justify-between border-b border-[var(--surface-border)] p-4">
+        <h3 :id="`${modalId}-title`" class="text-base text-[var(--text-1)] font-semibold">
           微信扫码登录
         </h3>
         <BaseButton variant="ghost" aria-label="关闭弹窗" class="!p-1" @click="close">
-          <div class="i-carbon-close text-xl" :style="{ color: 'var(--theme-text)' }" />
+          <div class="i-carbon-close text-xl text-[var(--text-2)]" />
         </BaseButton>
       </div>
 

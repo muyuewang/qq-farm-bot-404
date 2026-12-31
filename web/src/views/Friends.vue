@@ -756,28 +756,28 @@ async function handleBatchAddKnownFriendGids() {
           </div>
 
           <template v-else>
-            <div class="flex flex-wrap items-center gap-2 rounded-lg bg-white p-3 shadow dark:bg-gray-800">
+            <div class="ui-card flex flex-wrap items-center gap-2 p-3">
               <button
                 v-for="filter in petFilters"
                 :key="filter.key"
-                class="rounded-full px-3 py-1 text-xs transition"
+                class="rounded-full px-3 py-1 text-xs font-medium transition"
                 :class="petFilter === filter.key
-                  ? 'text-white'
-                  : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'"
+                  ? 'text-[var(--on-primary)]'
+                  : 'bg-[var(--surface-inset)] text-[var(--text-2)] hover:text-[var(--text-1)]'"
                 :style="petFilter === filter.key ? { backgroundColor: 'var(--theme-primary)' } : {}"
                 @click="petFilter = filter.key"
               >
                 {{ filter.label }}
-                <span v-if="hasPetState && filter.key !== 'all'" class="ml-1 opacity-75">
+                <span v-if="hasPetState && filter.key !== 'all'" class="ml-1 opacity-80 tabular-nums">
                   {{ filter.key === 'protect' ? protectDogCount : noGuardDogCount }}
                 </span>
               </button>
-              <span v-if="!hasPetState" class="text-xs text-gray-400">
+              <span v-if="!hasPetState" class="text-xs text-[var(--text-3)]">
                 好友狗状态要等每日同步或进过对方农场后才会确认
               </span>
               <div class="flex-1" />
               <button
-                class="rounded bg-gray-100 px-3 py-1.5 text-sm text-gray-600 transition dark:bg-gray-700 hover:bg-gray-200 dark:text-gray-300 disabled:opacity-50 dark:hover:bg-gray-600"
+                class="border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] px-3 py-1.5 text-sm text-[var(--text-2)] transition hover:border-[color-mix(in_srgb,var(--theme-primary)_30%,var(--surface-border))] hover:text-[var(--text-1)] disabled:opacity-50"
                 :disabled="loading"
                 @click="handleRefreshFriends"
               >
@@ -1017,23 +1017,23 @@ async function handleBatchAddKnownFriendGids() {
             <button
               v-for="item in interactFilters"
               :key="item.key"
-              class="rounded-full px-3 py-1 text-xs transition"
+              class="rounded-full px-3 py-1 text-xs font-medium transition"
               :class="interactFilter === item.key
-                ? 'text-white'
-                : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'"
+                ? 'text-[var(--on-primary)]'
+                : 'bg-[var(--surface-inset)] text-[var(--text-2)] hover:text-[var(--text-1)]'"
               :style="interactFilter === item.key ? { backgroundColor: 'var(--theme-primary)' } : {}"
               @click="interactFilter = item.key"
             >
               {{ item.label }}
             </button>
             <button
-              class="rounded bg-gray-100 px-3 py-1.5 text-xs text-gray-600 transition disabled:cursor-not-allowed dark:bg-gray-700 hover:bg-gray-200 dark:text-gray-300 disabled:opacity-60 dark:hover:bg-gray-600"
+              class="border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] px-3 py-1.5 text-xs text-[var(--text-2)] transition disabled:cursor-not-allowed hover:border-[color-mix(in_srgb,var(--theme-primary)_30%,var(--surface-border))] hover:text-[var(--text-1)] disabled:opacity-60"
               :disabled="interactLoading"
               @click="refreshInteractRecords"
             >
               {{ interactLoading ? '刷新中...' : '刷新' }}
             </button>
-            <div class="text-xs text-gray-400">
+            <div class="text-xs text-[var(--text-3)]">
               仅展示最近 50 条访客记录
             </div>
           </div>
@@ -1125,28 +1125,28 @@ async function handleBatchAddKnownFriendGids() {
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         @click.self="showBatchAddGidModal = false"
       >
-        <div class="max-w-lg w-full rounded-lg bg-white p-6 shadow-xl dark:bg-gray-800">
-          <h3 class="mb-4 text-lg text-gray-800 font-semibold dark:text-gray-100">
+        <div class="max-w-lg w-full border border-[var(--surface-border)] rounded-xl bg-[var(--surface-1)] p-6 shadow-xl">
+          <h3 class="mb-3 text-lg text-[var(--text-1)] font-semibold">
             批量新增 GID
           </h3>
-          <p class="mb-3 text-sm text-gray-500 dark:text-gray-400">
+          <p class="mb-3 text-sm text-[var(--text-2)]">
             支持一行一个或用逗号/空格分隔，自动去重
           </p>
           <textarea
             v-model="batchGidInput"
             rows="8"
             placeholder="每行一个 GID，或用逗号、空格分隔&#10;例如：&#10;12345678&#10;87654321&#10;或&#10;12345678, 87654321, 11111111"
-            class="mb-4 w-full border border-gray-300 rounded-lg bg-white p-3 text-sm dark:border-gray-600 focus:border-[var(--theme-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--theme-primary)]"
+            class="mb-4 w-full border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] p-3 text-sm text-[var(--text-1)] focus:border-[var(--theme-primary)] focus:outline-none focus:shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-primary)_24%,transparent)]"
           />
           <div class="flex justify-end gap-3">
             <button
-              class="border border-gray-300 rounded-lg bg-white px-4 py-2 text-sm text-gray-700 transition dark:border-gray-600 dark:bg-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-600"
+              class="border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] px-4 py-2 text-sm text-[var(--text-2)] transition hover:text-[var(--text-1)]"
               @click="showBatchAddGidModal = false"
             >
               取消
             </button>
             <button
-              class="rounded-lg px-4 py-2 text-sm text-white transition disabled:opacity-50"
+              class="rounded-lg px-4 py-2 text-sm text-[var(--on-primary)] font-medium transition disabled:opacity-50"
               :disabled="knownFriendSettingsSaving || !batchGidInput.trim()"
               :style="{ backgroundColor: 'var(--theme-primary)' }"
               @click="handleBatchAddKnownFriendGids"
@@ -1163,33 +1163,33 @@ async function handleBatchAddKnownFriendGids() {
         class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         @click.self="showGidListModal = false"
       >
-        <div class="max-h-[80vh] max-w-2xl w-full flex flex-col rounded-lg bg-white shadow-xl dark:bg-gray-800">
-          <div class="flex shrink-0 items-center justify-between border-b border-gray-200 p-4 dark:border-gray-700">
+        <div class="max-h-[80vh] max-w-2xl w-full flex flex-col border border-[var(--surface-border)] rounded-xl bg-[var(--surface-1)] shadow-xl">
+          <div class="flex shrink-0 items-center justify-between border-b border-[var(--surface-border)] p-4">
             <div>
-              <h3 class="text-lg text-gray-800 font-semibold dark:text-gray-100">
+              <h3 class="text-lg text-[var(--text-1)] font-semibold">
                 已导入的 GID 列表
               </h3>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              <p class="mt-1 text-sm text-[var(--text-2)] tabular-nums">
                 共 {{ knownFriendGidCount }} 个 GID，
                 <span class="text-yellow-600 dark:text-yellow-400">已同步 {{ syncedGidCount }} 个</span>，
                 <span class="text-red-600 dark:text-red-400">未同步 {{ unsyncedGidCount }} 个</span>
               </p>
             </div>
             <button
-              class="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 dark:hover:bg-gray-700"
+              class="rounded-lg p-2 text-[var(--text-3)] transition hover:bg-[var(--surface-inset)] hover:text-[var(--text-1)]"
               @click="showGidListModal = false"
             >
               <div class="i-carbon-close text-xl" />
             </button>
           </div>
 
-          <div class="shrink-0 border-b border-gray-200 p-4 dark:border-gray-700">
+          <div class="shrink-0 border-b border-[var(--surface-border)] p-4">
             <div class="flex gap-2">
               <input
                 v-model="gidSearchKeyword"
                 type="text"
                 placeholder="搜索 GID..."
-                class="flex-1 border border-gray-300 rounded-lg bg-white px-3 py-2 text-sm dark:border-gray-600 focus:border-[var(--theme-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--theme-primary)]"
+                class="flex-1 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text-1)] focus:border-[var(--theme-primary)] focus:outline-none focus:shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-primary)_24%,transparent)]"
               >
               <button
                 class="shrink-0 rounded-lg bg-red-100 px-3 py-2 text-sm text-red-700 transition dark:bg-red-900/30 hover:bg-red-200 dark:text-red-400 disabled:opacity-50 dark:hover:bg-red-900/50"
