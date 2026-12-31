@@ -433,7 +433,10 @@ async function operate(action: string, input: any = {}): Promise<any> {
             if (!ingredientIds.length) throw error('RESTAURANT_INVALID_INPUT', '请填写食材 ID');
             const reply = await rpc('trial', { dish_id: recipeId, ingredient_ids: ingredientIds }, true);
             const matched = !!reply.matched;
-            trialResult = { recipeId, matched, slots: reply.slots || [], researchCost: reply.research_cost || null };
+            const researchCost = reply.research_cost
+                ? { id: model.num(reply.research_cost.id), count: model.num(reply.research_cost.count) }
+                : null;
+            trialResult = { recipeId, matched, slots: reply.slots || [], researchCost };
             const slotsText = (reply.slots || []).map((s: any) => `${model.itemName(model.num(s.ingredient_id))}${s.match ? '✓' : '✗'}`).join('、');
             notice = `${model.dishName(recipeId)} 试做${matched ? '成功，配方匹配' : '未匹配'}${slotsText ? `（${slotsText}）` : ''}`;
             rewards = reply.trial_progress ? [{ failCount: model.num(reply.trial_progress.fail_count), canReveal: !!reply.trial_progress.can_reveal }] as any : [];

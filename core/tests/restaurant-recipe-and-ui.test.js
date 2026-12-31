@@ -126,3 +126,54 @@ test('web/src/views/Restaurant.vue 浅色模式不出现自引用 CSS 变量导�
     assert.match(source, /--rest-card\s*:\s*(#fffdf7|var\(--surface-[12]\))\s*;/);
     assert.match(source, /--rest-orange-soft\s*:\s*(#fff1dc|color-mix\([^;]+\))\s*;/);
 });
+
+test('core/src/services/restaurant/auto-recipes.ts 兼容 Long low/high 报价与 int64 ingredient_id 并在试配超 5 次后继续组合命中', async t => {
+    const { autoResearchRecipes } = require('../dist/services/restaurant/auto-recipes');
+    const trialsStore = new Map();
+    // 模拟旧策略已经失败 6 次、命中了食材 2 但还未匹配成功的历史
+    trialsStore.set(1903006, { failed: [[1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8]], matches: [], requiredCount: 2, lastTrialAt: 1 });
+    const guard = {
+        isPending: () => false,
+        getTrials: id => trialsStore.get(id),
+        saveTrials: (id, data) => trialsStore.set(id, JSON.parse(JSON.stringify(data))),
+        perform: async (q, run) => {
+            assert.equal(q.amount, 8800, 'Long low/high 报价应被解析为具体数字 8800');
+            return await run();
+        },
+    };
+    let triedBad = 0;
+    const sentResearches = [];
+    const operate = async (action, payload) => {
+        if (action === 'trial') {
+            const ids = payload.ingredientIds;
+            const ans = new Set([2, 6]);
+            const matched = ids.length === 2 && ids.every(x => ans.has(x));
+            if (!matched) triedBad++;
+            return {
+                trialResult: {
+                    recipeId: payload.recipeId,
+                    matched,
+                    slots: ids.map(id => ({ ingredient_id: { low: id, high: 0 }, match: ans.has(id) })),
+                    researchCost: matched ? { mutant_types: [], id: { low: 1034, high: 0 }, count: { low: 8800, high: 0 } } : null,
+                },
+            };
+        }
+        if (action === 'research') {
+            sentResearches.push(payload.recipeId);
+            return { completed: 1, costs: [{ itemId: 1034, amount: 8800 }] };
+        }
+        throw new Error('unexpected action ' + action);
+    };
+    const snapshot = {
+        recipes: [{
+            recipeId: 1903006, name: '广式萝卜糕', level: 11, status: 1, canResearch: true, isSide: false, proficiency: 0,
+            ingredients: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+            trialProgress: { failCount: 6, canReveal: false, ingredientIds: [3, 4] },
+        }],
+    };
+    const res = await autoResearchRecipes(snapshot, { restaurant_auto_reveal_hint: false }, guard, operate);
+    assert.equal(res.changed, true);
+    assert.match(res.detail, /研发广式萝卜糕\(Lv\.11\)/);
+    assert.ok(triedBad > 5, `历史失败已超 5 次仍应继续试配直到命中（本次额外失败 ${triedBad} 次）`);
+    assert.deepEqual(sentResearches, [1903006]);
+});
