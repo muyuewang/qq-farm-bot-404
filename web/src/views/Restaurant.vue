@@ -17,6 +17,7 @@ import { useRestaurantStore } from '@/stores/restaurant'
 import { useStatusStore } from '@/stores/status'
 import { useToastStore } from '@/stores/toast'
 import { groupOpeningTasksByDay } from '@/utils/restaurant-opening'
+import { createRestaurantOverviewLogSync } from '@/utils/restaurant-overview-sync'
 import { resolveRestaurantCurrencyCounts } from '@/utils/restaurant-currency'
 import { formatRuntimeLogClock, runtimeLogRowClass } from '@/utils/runtime-log'
 
@@ -754,8 +755,25 @@ async function syncVisible() {
   }
   finally {
     silentSync = false
+    overviewLogSync.flushIfPending()
   }
 }
+const overviewLogSync = createRestaurantOverviewLogSync({
+  debounceMs: 1200,
+  canSync: () => !document.hidden && section.value === 'overview' && !!currentAccountId.value && isOnline.value,
+  isBusy: () => busy.value || loading.value || silentSync,
+  onSync: () => syncVisible(),
+})
+watch(currentAccountId, () => {
+  overviewLogSync.reset()
+})
+watch(restaurantLogs, (entries) => {
+  overviewLogSync.onLogs(entries, Number(state.value?.fetchedAt || 0))
+}, { immediate: true })
+watch([busy, loading], ([isBusy, isLoading]) => {
+  if (!isBusy && !isLoading)
+    overviewLogSync.flushIfPending()
+})
 watch(state, (next) => {
   if (!next)
     return
@@ -803,6 +821,7 @@ onMounted(() => {
   ticker = setInterval(() => { nowMs.value = Date.now() }, 1000)
 })
 onBeforeUnmount(() => {
+  overviewLogSync.dispose()
   clearInterval(syncTimer)
   document.removeEventListener('visibilitychange', syncVisible)
   window.removeEventListener('keydown', handleModalKeydown)

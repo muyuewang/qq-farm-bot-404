@@ -115,12 +115,15 @@ async function planKitchen(snapshot: any, auto: any, guard: any) {
         else {
             const missing = s.maxStock - s.stock;
             const wanted = Math.min(missing, cap || missing);
+            const coinsBeforeSlot = coins;
             row.count = current.cost ? Math.min(wanted, Number(BigInt(slotBudget) / BigInt(current.cost))) : wanted;
             row.cost = row.count * current.cost;
             coins -= row.cost;
             row.reason = !row.count
-                ? (positive(perAction) && current.cost > perAction && coins >= current.cost ? '单次美食金币上限不足' : '美食金币不足')
-                : row.count < wanted ? '按预算补货' : wanted < missing ? '按上限补货' : '补满库存';
+                ? (positive(perAction) && current.cost > perAction && coinsBeforeSlot >= current.cost ? '单次美食金币上限不足' : '美食金币不足')
+                : row.count < wanted
+                    ? (positive(perAction) && perAction < coinsBeforeSlot ? '按单次上限补货' : '按预算补货')
+                    : wanted < missing ? '按上限补货' : '补满库存';
         }
     }
     return items;
@@ -153,7 +156,23 @@ export async function runKitchen(snapshot: any, auto: any, guard: any) {
             : operateRestaurant('restock', { ...input, count }));
         if (!result) continue;
         changed = true;
-        detail.push(replacement ? label : `${row.name} 补货 ${count} 份`);
+        if (replacement) {
+            detail.push(label);
+            continue;
+        }
+        const restock = result?.restockResult;
+        const added = Number.isSafeInteger(restock?.added) && restock.added > 0 ? restock.added : count;
+        const afterStock = Number.isSafeInteger(restock?.afterStock) ? restock.afterStock : stock + added;
+        const afterMaxStock = Number.isSafeInteger(restock?.maxStock) && restock.maxStock > 0 ? restock.maxStock : maxStock;
+        const stockText = afterMaxStock > 0 ? `（${afterStock}/${afterMaxStock}）` : '';
+        const partialReason = afterMaxStock > 0 && afterStock < afterMaxStock
+            ? (added < count
+                ? `，实补 ${added}/${count} 份`
+                : row.reason && row.reason !== '补满库存'
+                    ? `，未满：${row.reason}`
+                    : '，未补满')
+            : '';
+        detail.push(`${row.name} 补货 ${added} 份${stockText}${partialReason}`);
     }
     return { changed, detail: detail.join('；') || '当前无可执行的换菜或补货' };
 }

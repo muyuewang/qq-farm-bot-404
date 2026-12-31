@@ -216,6 +216,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
         let trialResult: any = null;
         let previewResign: any = null;
         let trustCheck: any = null;
+        let restockResult: any = null;
 
         switch (action) {
         case 'create': {
@@ -315,6 +316,15 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const restaurant = raw?.restaurant;
             const slots = model.mapSlots(restaurant?.dish_slots);
             if (!slots.length) throw error('RESTAURANT_NO_SLOTS', '未读取到菜品槽位');
+            const findRestockedSlot = (reply: any, targetSlotId: number, targetDishId: number, beforeStock: number, fallbackMax: number) => {
+                const matched = (reply?.slots || []).find((row: any) =>
+                    Number(row.slot_id) === targetSlotId && Number(row.dish_id) === targetDishId);
+                if (!matched) return null;
+                const afterStock = model.num(matched.remaining);
+                const afterMaxStock = model.num(matched.capacity) || fallbackMax;
+                const added = afterStock - beforeStock;
+                return { afterStock, afterMaxStock, added };
+            };
             const all = payload.all === true;
             if (all) {
                 const targets = slots.filter(s => s.active && s.dishId > 0 && s.maxStock > 0 && s.stock < s.maxStock);
@@ -328,6 +338,11 @@ async function operate(action: string, input: any = {}): Promise<any> {
                         const reply = await rpc('restock', {
                             slot: { slot_id: target.slotId, dish_id: target.dishId, count },
                         }, true);
+                        const confirmed = findRestockedSlot(reply, target.slotId, target.dishId, target.stock, target.maxStock);
+                        if (!confirmed || confirmed.added <= 0) {
+                            failures.push(`${target.dishName || `槽位 ${target.slotId}`}：补货后库存未确认`);
+                            continue;
+                        }
                         costs = mergeRewards([...costs, ...snapshotCosts(reply)]);
                         done += 1;
                     } catch (cause: any) {
@@ -352,12 +367,24 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 ? remaining : intValue(payload.count, '补货数量', 1, remaining);
             const count = Math.min(requested, remaining);
             const reply = await rpc('restock', { slot: { slot_id: slot.slotId, dish_id: slot.dishId, count } }, true);
-            const increased = (reply.slots || []).some((row: any) =>
-                Number(row.slot_id) === slotId && Number(row.dish_id) === slot.dishId && Number(row.remaining) > slot.stock);
-            if (!increased) throw Object.assign(error('RESTAURANT_STOCK_UNKNOWN', '补货后库存未确认，请核对'), { outcomeUnknown: true });
+            const confirmed = findRestockedSlot(reply, slotId, slot.dishId, slot.stock, slot.maxStock);
+            if (!confirmed || confirmed.added <= 0)
+                throw Object.assign(error('RESTAURANT_STOCK_UNKNOWN', '补货后库存未确认，请核对'), { outcomeUnknown: true });
             costs = snapshotCosts(reply);
-            completed = count;
-            notice = `已为 ${slot.dishName} 补货 ${count} 份${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
+            completed = confirmed.added;
+            restockResult = {
+                slotId,
+                dishId: slot.dishId,
+                requested: count,
+                added: confirmed.added,
+                beforeStock: slot.stock,
+                afterStock: confirmed.afterStock,
+                maxStock: confirmed.afterMaxStock,
+                full: confirmed.afterMaxStock > 0 && confirmed.afterStock >= confirmed.afterMaxStock,
+            };
+            const stockNote = confirmed.afterMaxStock > 0 ? `（当前 ${confirmed.afterStock}/${confirmed.afterMaxStock}）` : '';
+            const partialNote = confirmed.added < count ? `（请求 ${count} 份）` : '';
+            notice = `已为 ${slot.dishName} 补货 ${confirmed.added} 份${partialNote}${stockNote}${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
             event = 'restaurant_restock';
             break;
         }
@@ -1217,6 +1244,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
             trialResult,
             previewResign,
             trustCheck,
+            restockResult,
             visit,
         };
     });
