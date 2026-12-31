@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import type { AccountToggleAction, AccountTransitionState } from '@/stores/account'
 import AccountModal from '@/components/AccountModal.vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { getPlatformClass, getPlatformLabel } from '@/stores/account'
 
-defineProps<{
+const props = defineProps<{
   accounts: any[]
   accountsLoading: boolean
   currentAccountId: string | number | null | undefined
+  accountTransitionStates?: Record<string, AccountTransitionState>
+  accountCooldownUntil?: Record<string, number>
   userIsAdmin: boolean
   stoppedAccountsCount: number
   isAddAccountDisabled: boolean
@@ -26,7 +29,7 @@ const emit = defineEmits<{
   add: []
   clearStopped: []
   select: [account: any]
-  toggle: [account: any]
+  toggle: [account: any, targetAction: AccountToggleAction]
   settings: [account: any]
   edit: [account: any]
   delete: [account: any]
@@ -46,6 +49,74 @@ function accountAvatar(acc: any) {
   if (/^\d+$/.test(qq))
     return `https://q1.qlogo.cn/g?b=qq&nk=${qq}&s=100`
   return ''
+}
+
+function getTransitionState(acc: any): AccountTransitionState | null {
+  const id = String(acc?.id ?? '')
+  return props.accountTransitionStates?.[id] || null
+}
+
+function isCoolingDown(acc: any): boolean {
+  const id = String(acc?.id ?? '')
+  return Boolean(props.accountCooldownUntil?.[id])
+}
+
+function getAccountStatusMeta(acc: any) {
+  const transition = getTransitionState(acc)
+  if (transition === 'starting') {
+    return { label: '启动中', dotClass: 'bg-amber-500 animate-pulse' }
+  }
+  if (transition === 'stopping') {
+    return { label: '停止中', dotClass: 'bg-amber-500 animate-pulse' }
+  }
+  if (acc?.running) {
+    return { label: '运行中', dotClass: 'bg-green-500' }
+  }
+  return { label: '已停止', dotClass: 'bg-gray-300' }
+}
+
+function getToggleButtonMeta(acc: any) {
+  const transition = getTransitionState(acc)
+  const coolingDown = isCoolingDown(acc)
+  if (transition === 'starting') {
+    return {
+      label: '启动中',
+      iconClass: 'i-svg-spinners-90-ring-with-bg shrink-0',
+      buttonClass: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300',
+      disabled: true,
+      title: '正在启动账号，请稍候',
+      targetAction: 'start' as AccountToggleAction,
+    }
+  }
+  if (transition === 'stopping') {
+    return {
+      label: '停止中',
+      iconClass: 'i-svg-spinners-90-ring-with-bg shrink-0',
+      buttonClass: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300',
+      disabled: true,
+      title: '正在停止账号，请稍候',
+      targetAction: 'stop' as AccountToggleAction,
+    }
+  }
+  if (acc?.running) {
+    return {
+      label: '停止',
+      iconClass: 'i-carbon-stop-filled shrink-0',
+      buttonClass: 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100 focus:ring-red-500 active:border-red-300 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30 dark:focus:ring-red-500 dark:active:border-red-700',
+      disabled: coolingDown,
+      title: coolingDown ? '操作冷却中，请稍候' : '',
+      targetAction: 'stop' as AccountToggleAction,
+    }
+  }
+  const disabledByExpiry = props.isAccountOpsDisabled
+  return {
+    label: '启动',
+    iconClass: 'i-carbon-play-filled shrink-0',
+    buttonClass: 'border-green-200 bg-green-50 text-green-600 hover:bg-green-100 focus:ring-green-500 active:border-green-300 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400 dark:hover:bg-green-900/30 dark:focus:ring-green-500 dark:active:border-green-700',
+    disabled: coolingDown || disabledByExpiry,
+    title: disabledByExpiry ? '账号已到期，无法启动账号' : (coolingDown ? '操作冷却中，请稍候' : ''),
+    targetAction: 'start' as AccountToggleAction,
+  }
 }
 </script>
 
@@ -137,30 +208,31 @@ function accountAvatar(acc: any) {
             </div>
           </div>
           <div class="flex items-center justify-end gap-2 sm:flex-col sm:items-end">
-            <span class="flex items-center gap-1 text-xs text-gray-500 sm:hidden">
-              <div class="h-2 w-2 rounded-full" :class="acc.running ? 'bg-green-500' : 'bg-gray-300'" />
-              {{ acc.running ? '运行中' : '已停止' }}
+            <span class="flex items-center gap-1 whitespace-nowrap text-xs text-gray-500 sm:hidden">
+              <div class="h-2 w-2 rounded-full" :class="getAccountStatusMeta(acc).dotClass" />
+              {{ getAccountStatusMeta(acc).label }}
             </span>
             <BaseButton
               variant="secondary"
               size="sm"
-              class="border rounded-full shadow-sm transition-all duration-500 ease-in-out sm:w-20 active:scale-95"
-              :class="acc.running ? 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100 focus:ring-red-500 active:border-red-300 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30 dark:focus:ring-red-500 dark:active:border-red-700' : 'border-green-200 bg-green-50 text-green-600 hover:bg-green-100 focus:ring-green-500 active:border-green-300 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400 dark:hover:bg-green-900/30 dark:focus:ring-green-500 dark:active:border-green-700'"
-              :disabled="!acc.running && isAccountOpsDisabled"
-              :title="!acc.running && isAccountOpsDisabled ? '账号已到期，无法启动账号' : ''"
-              @click="emit('toggle', acc)"
+              class="min-w-[5.75rem] shrink-0 whitespace-nowrap border rounded-full shadow-sm transition-all duration-300 ease-in-out sm:w-24 active:scale-95"
+              :class="getToggleButtonMeta(acc).buttonClass"
+              :disabled="getToggleButtonMeta(acc).disabled"
+              :title="getToggleButtonMeta(acc).title"
+              :aria-busy="Boolean(getTransitionState(acc)) || undefined"
+              @click.stop="emit('toggle', acc, getToggleButtonMeta(acc).targetAction)"
             >
-              <div :class="acc.running ? 'i-carbon-stop-filled' : 'i-carbon-play-filled'" class="mr-1" />
-              {{ acc.running ? '停止' : '启动' }}
+              <div :class="getToggleButtonMeta(acc).iconClass" />
+              <span>{{ getToggleButtonMeta(acc).label }}</span>
             </BaseButton>
           </div>
         </div>
 
         <div class="mt-3 flex items-center justify-between border-t border-gray-100 pt-3 sm:mt-4 dark:border-gray-700 sm:pt-4">
           <div class="hidden items-center gap-2 text-sm text-gray-500 sm:flex">
-            <span class="flex items-center gap-1">
-              <div class="h-2 w-2 rounded-full" :class="acc.running ? 'bg-green-500' : 'bg-gray-300'" />
-              {{ acc.running ? '运行中' : '已停止' }}
+            <span class="flex items-center gap-1 whitespace-nowrap">
+              <div class="h-2 w-2 rounded-full" :class="getAccountStatusMeta(acc).dotClass" />
+              {{ getAccountStatusMeta(acc).label }}
             </span>
           </div>
 
@@ -170,7 +242,7 @@ function accountAvatar(acc: any) {
               class="group relative min-h-[36px] min-w-[36px] !p-2"
               aria-label="设置"
               title="设置"
-              @click="emit('settings', acc)"
+              @click.stop="emit('settings', acc)"
             >
               <div i-carbon-settings />
               <span class="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-xs text-white opacity-0 shadow-lg transition-opacity duration-150 -translate-x-1/2 dark:bg-gray-100 dark:text-gray-900 group-focus-visible:opacity-100 group-hover:opacity-100">
@@ -182,7 +254,7 @@ function accountAvatar(acc: any) {
               class="group relative min-h-[36px] min-w-[36px] !p-2"
               aria-label="编辑"
               title="编辑"
-              @click="emit('edit', acc)"
+              @click.stop="emit('edit', acc)"
             >
               <div i-carbon-edit />
               <span class="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-xs text-white opacity-0 shadow-lg transition-opacity duration-150 -translate-x-1/2 dark:bg-gray-100 dark:text-gray-900 group-focus-visible:opacity-100 group-hover:opacity-100">
@@ -193,8 +265,9 @@ function accountAvatar(acc: any) {
               variant="ghost"
               class="group relative min-h-[36px] min-w-[36px] text-red-500 !p-2 dark:text-red-400 hover:text-red-600 dark:hover:text-red-300"
               aria-label="删除"
-              title="删除"
-              @click="emit('delete', acc)"
+              :title="getTransitionState(acc) ? '账号状态切换中，请稍候' : '删除'"
+              :disabled="Boolean(getTransitionState(acc))"
+              @click.stop="emit('delete', acc)"
             >
               <div i-carbon-trash-can />
               <span class="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-xs text-white opacity-0 shadow-lg transition-opacity duration-150 -translate-x-1/2 dark:bg-gray-100 dark:text-gray-900 group-focus-visible:opacity-100 group-hover:opacity-100">
