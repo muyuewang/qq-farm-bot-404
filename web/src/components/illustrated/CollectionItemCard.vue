@@ -21,16 +21,16 @@ const upgradeLabel = computed(() => (props.item.activated ? '升星' : '激活')
 
 <template>
   <article
-    class="h-full min-h-[228px] min-w-0 flex flex-col overflow-hidden border rounded-lg shadow-sm transition dark:bg-gray-800"
+    class="h-full min-h-[228px] min-w-0 flex flex-col overflow-hidden border rounded-xl transition"
     :class="item.activated
-      ? 'border-gray-200 bg-white hover:border-emerald-400 dark:border-gray-700'
+      ? 'border-[var(--surface-border-strong)] bg-[var(--surface-1)] shadow-[var(--shadow-1)] hover:-translate-y-0.5 hover:border-[var(--theme-primary)] hover:shadow-[var(--shadow-2)]'
       : item.unlocked
-        ? 'border-dashed border-emerald-300 bg-white dark:border-emerald-700'
-        : 'border-dashed border-gray-300 bg-gray-50 dark:border-gray-600 dark:bg-gray-900/40'"
+        ? 'border-dashed border-emerald-400 bg-[var(--surface-1)] shadow-[var(--shadow-1)] hover:-translate-y-0.5 dark:border-emerald-500'
+        : 'border-dashed border-gray-300 bg-[var(--surface-inset)] dark:border-gray-600'"
   >
     <div
-      class="relative grid h-24 place-items-center"
-      :class="item.unlocked ? 'bg-gray-50 dark:bg-gray-900/40' : 'bg-gray-100 dark:bg-gray-900/60'"
+      class="relative grid h-24 place-items-center border-b border-[var(--surface-border)]"
+      :class="item.unlocked ? 'bg-[var(--surface-1)]' : 'bg-[color-mix(in_srgb,var(--surface-3)_55%,var(--surface-inset))]'"
     >
       <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">
         #{{ item.id }}

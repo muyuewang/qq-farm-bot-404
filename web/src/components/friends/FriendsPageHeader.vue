@@ -23,7 +23,7 @@ const searchKeyword = defineModel<string>('searchKeyword', { required: true })
         v-model="searchKeyword"
         type="text"
         placeholder="搜索好友..."
-        class="h-9 w-full border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] py-2 pl-9 pr-3 text-sm text-[var(--text-1)] outline-none transition-colors placeholder:text-[var(--text-3)] focus:border-[var(--theme-primary)]"
+        class="h-9 w-full border border-[var(--surface-border-strong)] rounded-lg bg-[var(--surface-1)] py-2 pl-9 pr-3 text-sm text-[var(--text-1)] outline-none transition-colors placeholder:text-[var(--text-3)] focus:border-[var(--theme-primary)] focus:shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-primary)_24%,transparent)]"
       >
     </div>
     <div class="flex flex-wrap items-center gap-3 text-[var(--text-meta)] text-[var(--text-3)]">

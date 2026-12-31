@@ -10,7 +10,7 @@ const { RANCH_SWITCH_KEYS, RANCH_OWN_ACTION_KEYS, RANCH_MARKET_SWITCH_KEYS, RANC
 const { getAutomation, getRanchFriendBlacklist } = require('../../models/store');
 const { inScene, isUnlocked } = require('./transport');
 const { loadRaw, loadBag, isPendingShed, shedAwaitingActivation, snapshot, inventory, catalog, market, readMarketRotation, balance } = require('./state');
-const { cubMap, quantity } = require('./model');
+const { cubMap, canMap, itemMap, quantity } = require('./model');
 const { prepareAction, operate } = require('./actions');
 const { getGiantBookEntries } = require('./book');
 const { selectGiantBookTarget, resolveRanchAnimalStrategy } = require('./giant-book-target');
@@ -99,6 +99,45 @@ let lastMarketRotation: MarketRotation | null = null;
 const lastMarketBalances = new Map<number, bigint>();
 /** 最近一次确认过集市（含折扣）状态的时间戳（毫秒）。仅折扣松果开关开启时用于安排下一次重查。 */
 let marketDiscountCheckedAt = 0;
+// 罐头容器已满冷却（按账号 + 容器类型 7003 普通 / 7004 有机 独立隔离）：
+// 容器满时暂停自动补充 45 分钟，期间不重复发 RPC；若喂养消耗导致桶内时长下降或冷却到期，立即解除。
+const CAN_BUCKET_FULL_COOLDOWN_MS = 45 * 60_000;
+type CanBucketCooldown = { untilMs: number; bucketSecondsAtFull: bigint };
+const canBucketCooldowns = new Map<string, CanBucketCooldown>();
+const canBucketKey = (bucketId: number) => `${process.env.FARM_ACCOUNT_ID || 'default'}:${bucketId}`;
+const canBucketName = (bucketId: number) => (bucketId === 7004 ? '有机罐头桶' : '普通罐头桶');
+
+function formatBucketHours(seconds: bigint): string {
+    const hours = Number(seconds) / 3600;
+    return Number.isFinite(hours) ? `${Math.floor(hours)} 小时` : `${seconds} 秒`;
+}
+
+function isCanBucketCoolingDown(bucketId: number, currentBucketSecs: bigint, now = Date.now()): boolean {
+    const key = canBucketKey(bucketId);
+    const entry = canBucketCooldowns.get(key);
+    if (!entry) return false;
+    if (currentBucketSecs < entry.bucketSecondsAtFull || now >= entry.untilMs) {
+        canBucketCooldowns.delete(key);
+        return false;
+    }
+    return true;
+}
+
+function markCanBucketFull(bucketId: number, currentBucketSecs: bigint, now = Date.now()): void {
+    const key = canBucketKey(bucketId);
+    const existing = canBucketCooldowns.get(key);
+    const alreadyCooling = !!existing && now < existing.untilMs && currentBucketSecs >= existing.bucketSecondsAtFull;
+    canBucketCooldowns.set(key, {
+        untilMs: now + CAN_BUCKET_FULL_COOLDOWN_MS,
+        bucketSecondsAtFull: currentBucketSecs,
+    });
+    if (!alreadyCooling) {
+        const minutes = Math.round(CAN_BUCKET_FULL_COOLDOWN_MS / 60_000);
+        log('牧场', `${canBucketName(bucketId)}已达上限（当前约 ${formatBucketHours(currentBucketSecs)}），暂停自动补充 ${minutes} 分钟，待喂养消耗后再试`, {
+            module: 'ranch', event: 'ranch_useCan', result: 'skipped', bucketId,
+        });
+    }
+}
 
 function resetCycle(keepFriendProgress = false): void {
     completedPhases.clear();
@@ -297,6 +336,8 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                 const funds = balance(raw.bag, id);
                 return BigInt(funds.total) - BigInt(funds.locked) - BigInt(reservations.forCurrentAccount().reserved(`item:${id}`));
             };
+            const bucketSeconds = (bucketId: number) => BigInt(balance(raw.bag, bucketId).total);
+            const fullCanBuckets = new Set<number>();
             const updateDeadline = (reopenOwn = false) => {
                 const state = snapshot(raw);
                 const ownOn = auto.ranch_enabled === true && auto.ranch_own_enabled === true;
@@ -404,10 +445,22 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                     return true;
                 } catch (error: any) {
                     // 状态或余额变化交给下一次巡查重新报价；已发出但结果未知的写入由持久账本保护。
-                    // 罐头容器已满不是失败：只跳过本次，等动物消耗后再来，不必每轮重试。
+                    // 罐头容器已满不是失败：记录本轮同桶短路与跨轮冷却，只输出一条去重友好提示。
                     const canBucketFull = action === 'useCan' && error.code === 1003002
                         && /罐头容器已(?:达到上限|满)/.test(error.errorMessage ?? error.message);
-                    if (canBucketFull || ['INSUFFICIENT_BALANCE', 'RESERVE_PROTECTED', 'PENDING_CONFIRMATION', 'RANCH_OFFER_CHANGED', 'RANCH_EXCHANGE_UNAVAILABLE', 'GOODS_UNAVAILABLE', 'RANCH_STATE_CHANGED'].includes(error.code)) {
+                    if (canBucketFull) {
+                        const matchedItem = raw.bag.physical_items?.find((entry: any) => quantity(entry.uid) === String(input.uid));
+                        const matchedConfig = matchedItem ? canMap?.get(Number(matchedItem.id)) : null;
+                        const bucketId = matchedConfig
+                            ? (matchedConfig.feed_type === '有机罐头' ? 7004 : 7003)
+                            : (/有机罐头容器/.test(error.errorMessage ?? error.message) ? 7004 : 7003);
+                        fullCanBuckets.add(bucketId);
+                        markCanBucketFull(bucketId, bucketSeconds(bucketId));
+                        completedSteps.add(step);
+                        markStep(action);
+                        return false;
+                    }
+                    if (['INSUFFICIENT_BALANCE', 'RESERVE_PROTECTED', 'PENDING_CONFIRMATION', 'RANCH_OFFER_CHANGED', 'RANCH_EXCHANGE_UNAVAILABLE', 'GOODS_UNAVAILABLE', 'RANCH_STATE_CHANGED'].includes(error.code)) {
                         // 图鉴报价失效说明确实还有可领奖励，留到下个切片再核对，不要就此丢掉待补领标记。
                         if (action === 'claimIllustrated' && error.code === 'RANCH_OFFER_CHANGED') pendingBookKinds.add(input.kind);
                         completedSteps.add(step);
@@ -915,10 +968,46 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
             });
 
             await phase('cans', async () => {
-                if (enabled('ranch_fill_cans')) {
-                    for (const item of inventory(raw).filter((item: any) => item.can && !item.locked)) {
-                        const count = Number(BigInt(item.count) < available(item.id) ? BigInt(item.count) : available(item.id));
+                if (!enabled('ranch_fill_cans')) return;
+                const cans = inventory(raw).filter((item: any) => item.can && !item.locked);
+                if (!cans.length) return;
+                // 按容器类型（7003 普通 / 7004 有机）分组：两桶独立冷却与短路，互不影响。
+                const byBucket = new Map<number, Array<{ item: any; config: any }>>();
+                for (const item of cans) {
+                    const config = canMap?.get(Number(item.id));
+                    const bucketId = config?.feed_type === '有机罐头' ? 7004 : 7003;
+                    const list = byBucket.get(bucketId) || [];
+                    list.push({ item, config });
+                    byBucket.set(bucketId, list);
+                }
+                for (const [bucketId, entries] of byBucket.entries()) {
+                    if (fullCanBuckets.has(bucketId)) continue;
+                    if (isCanBucketCoolingDown(bucketId, bucketSeconds(bucketId))) continue;
+                    const maxSecs = BigInt(itemMap?.get(bucketId)?.max_count || 0);
+                    let anyFits = false;
+                    let skippedByPrecheck = false;
+                    for (const { item, config } of entries) {
+                        if (fullCanBuckets.has(bucketId)) break;
+                        const liveBucketSecs = bucketSeconds(bucketId);
+                        if (isCanBucketCoolingDown(bucketId, liveBucketSecs)) break;
+                        let count = Number(BigInt(item.count) < available(item.id) ? BigInt(item.count) : available(item.id));
+                        if (count <= 0) continue;
+                        const canSecs = BigInt(config?.speed_up_secs || 0);
+                        if (maxSecs > 0n && canSecs > 0n) {
+                            const room = maxSecs > liveBucketSecs ? maxSecs - liveBucketSecs : 0n;
+                            if (room < canSecs) {
+                                skippedByPrecheck = true;
+                                continue;
+                            }
+                            const maxFit = room / canSecs;
+                            if (BigInt(count) > maxFit) count = Number(maxFit);
+                        }
+                        anyFits = true;
                         if (count > 0) await act('ranch_fill_cans', 'useCan', { uid: item.uid, count });
+                    }
+                    if (!anyFits && skippedByPrecheck && !fullCanBuckets.has(bucketId)) {
+                        fullCanBuckets.add(bucketId);
+                        markCanBucketFull(bucketId, bucketSeconds(bucketId));
                     }
                 }
             });
@@ -1086,6 +1175,7 @@ module.exports = {
         lastMarketBalances.clear();
         marketDiscountCheckedAt = 0;
         friendRetryAt.clear();
+        canBucketCooldowns.clear();
         shedCheckPending = true;
         nextBookCheckAt = 0;
         shedNotifyRevision++;

@@ -153,21 +153,51 @@ defineExpose({ refresh, switchView })
 
 <template>
   <section class="space-y-4">
-    <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-      <div class="min-w-0 flex flex-wrap items-center gap-2">
-        <slot
-          name="badges"
-          :state="state"
-          :unlocked="unlocked"
-          :resources="resources"
-        />
+    <div class="ui-card flex flex-col gap-3 px-4 py-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="min-w-0 flex flex-wrap items-center gap-2">
+          <span class="ui-card-title">
+            <span :class="icon" class="text-[var(--theme-primary)]" />
+            {{ title }}
+          </span>
+          <slot
+            name="badges"
+            :state="state"
+            :unlocked="unlocked"
+            :resources="resources"
+          />
+        </div>
+
+        <div class="flex shrink-0 flex-wrap items-center gap-2">
+          <slot name="actions" :loading="loading" :disabled="!currentAccountId" />
+          <BaseButton variant="secondary" size="sm" :loading="loading" :disabled="!currentAccountId" @click="refresh()">
+            <span class="i-carbon-renew mr-1" />
+            刷新
+          </BaseButton>
+        </div>
       </div>
 
-      <div class="flex shrink-0 flex-wrap items-center gap-2">
-        <slot name="actions" :loading="loading" :disabled="!currentAccountId" />
-        <BaseButton variant="secondary" size="sm" :loading="loading" :disabled="!currentAccountId" @click="refresh()">
-          刷新
-        </BaseButton>
+      <div v-if="loaded && unlocked && resources.length" class="ui-asset-bar border-t border-[var(--surface-border)] pt-3">
+        <div
+          v-for="resource in resources"
+          :key="resource.key"
+          class="ui-currency-pill"
+        >
+          <span
+            class="ui-currency-pill__icon"
+            :class="resource.itemId === 1007 ? 'ui-currency-pill__icon--gold' : resource.itemId === 1002 ? 'ui-currency-pill__icon--coupon' : resource.itemId === 1005 ? 'ui-currency-pill__icon--bean' : resource.itemId === 1008 ? 'ui-currency-pill__icon--emerald' : 'ui-currency-pill__icon--violet'"
+          >
+            <img v-if="resource.image" :src="resource.image" :alt="resource.label">
+            <span v-else class="i-carbon-wallet" />
+          </span>
+          <span class="ui-currency-pill__body">
+            <span class="ui-currency-pill__label">{{ resource.label }}</span>
+            <strong class="ui-currency-pill__value">{{ resource.value }}</strong>
+            <span v-if="resource.locked && resource.locked !== '0'" class="ui-currency-pill__meta">
+              锁定 {{ formatQuantity(resource.locked) }}
+            </span>
+          </span>
+        </div>
       </div>
     </div>
 
@@ -210,29 +240,18 @@ defineExpose({ refresh, switchView })
           <p class="text-xs text-amber-700 leading-5 dark:text-amber-300">
             这些操作已发出但未获得可确认的回包，后端会持续预留对应资源并拒绝同类操作。请先在游戏里确认结果，再解除保护。
           </p>
-          <div v-for="row in pending" :key="row.id" class="flex flex-wrap items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs dark:bg-gray-800">
-            <span class="font-medium">{{ row.label }}</span>
-            <span class="text-gray-500">{{ row.costs.map(costText).join('、') || '无资源消耗' }}</span>
-            <span class="text-gray-400">{{ formatDateTime(row.createdAt) }}</span>
-            <span class="min-w-0 flex-1 truncate text-gray-500">{{ row.message }}</span>
+          <div v-for="row in pending" :key="row.id" class="flex flex-wrap items-center gap-2 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] px-3 py-2 text-xs">
+            <span class="text-[var(--text-1)] font-medium">{{ row.label }}</span>
+            <span class="text-[var(--text-2)]">{{ row.costs.map(costText).join('、') || '无资源消耗' }}</span>
+            <span class="text-[var(--text-3)] tabular-nums">{{ formatDateTime(row.createdAt) }}</span>
+            <span class="min-w-0 flex-1 truncate text-[var(--text-2)]">{{ row.message }}</span>
             <BaseButton size="sm" variant="secondary" @click="acknowledge(row.id)">
               已核对
             </BaseButton>
           </div>
         </div>
 
-        <div class="flex flex-wrap gap-1.5 text-xs">
-          <div
-            v-for="resource in resources"
-            :key="resource.key"
-            class="flex items-center gap-1.5 rounded-lg bg-gray-50 px-2.5 py-1.5 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300"
-          >
-            <img v-if="resource.image" :src="resource.image" :alt="resource.label" class="h-4 w-4 rounded object-contain">
-            <span>{{ resource.label }}</span>
-            <span class="font-medium">{{ resource.value }}</span>
-            <span v-if="resource.locked" class="text-gray-400">（锁定 {{ formatQuantity(resource.locked) }}）</span>
-          </div>
-        </div>
+
 
         <div v-if="$slots.tabs" class="mt-4">
           <slot
@@ -242,7 +261,7 @@ defineExpose({ refresh, switchView })
         </div>
 
         <div class="mt-3">
-          <div v-if="loading" class="mb-3 rounded-lg bg-gray-50 px-4 py-2 text-xs text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+          <div v-if="loading" class="mb-3 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-inset)] px-4 py-2 text-xs text-[var(--text-3)]">
             正在读取{{ viewLabel }}分区…
           </div>
 

@@ -484,15 +484,15 @@ onMounted(() => {
         </div>
       </div>
 
-      <div v-if="!currentAccountId" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+      <div v-if="!currentAccountId" class="ui-subtle-panel p-8 text-center text-sm text-[var(--text-3)]">
         请先选择账号，再查看商城。
       </div>
 
-      <div v-else-if="isAnyLoading && activeIsEmpty" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+      <div v-else-if="isAnyLoading && activeIsEmpty" class="ui-subtle-panel p-8 text-center text-sm text-[var(--text-3)]">
         正在加载当前分区商品...
       </div>
 
-      <div v-else-if="activeError && activeIsEmpty && tab !== 'rare' && tab !== 'skin' && tab !== 'petDecor' && tab !== 'limited' && tab !== 'mall'" class="rounded-lg bg-red-50 p-8 text-center text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
+      <div v-else-if="activeError && activeIsEmpty && tab !== 'rare' && tab !== 'skin' && tab !== 'petDecor' && tab !== 'limited' && tab !== 'mall'" class="rounded-xl bg-[color-mix(in_srgb,var(--danger)_9%,transparent)] p-8 text-center text-sm text-[var(--danger)]">
         {{ activeError }}
       </div>
 
@@ -557,10 +557,10 @@ onMounted(() => {
       </div>
 
       <div v-else class="space-y-4">
-        <div class="flex items-center justify-between gap-3 border border-gray-200 rounded-xl bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-900/30">
+        <div class="ui-subtle-panel flex items-center justify-between gap-3 px-4 py-3">
           <div class="min-w-0 flex items-center gap-2 text-sm">
-            <span :class="mysteryAutoBuyEnabled ? 'i-carbon-checkmark-filled text-green-500' : 'i-carbon-pause-filled text-gray-400'" />
-            <span class="text-gray-700 dark:text-gray-200">
+            <span :class="mysteryAutoBuyEnabled ? 'i-carbon-checkmark-filled text-[var(--success)]' : 'i-carbon-pause-filled text-[var(--text-3)]'" />
+            <span class="text-[var(--text-1)]">
               神秘商人自动购买{{ mysteryAutoBuyEnabled ? '已开启' : '未开启' }}
             </span>
           </div>

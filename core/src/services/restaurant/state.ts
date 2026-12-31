@@ -1,7 +1,7 @@
 export {};
 
 const { currentRound, stopOnGatewayYield } = require('./round');
-const { rpc, inScene } = require('./transport');
+const { rpc, inScene, recordOfflineSettlement, getLastOfflineSettlement, resetOfflineSettlementCache } = require('./transport');
 const model = require('./model');
 const { getRestaurantCareerInfo } = require('../career');
 const { getUserState } = require('../../utils/network');
@@ -38,6 +38,11 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     if (!raw || !mapped.info.name) {
         return { exists: false, canCreate: true, view, fetchedAt: Date.now() };
     }
+    const lastOfflineSettlement = mapped.offlineSettlement
+        ? (typeof recordOfflineSettlement === 'function'
+            ? (recordOfflineSettlement(raw?.offline_settlement) || (typeof getLastOfflineSettlement === 'function' ? getLastOfflineSettlement() : null))
+            : { ...mapped.offlineSettlement, settledAtMs: Date.now() })
+        : (typeof getLastOfflineSettlement === 'function' ? getLastOfflineSettlement() : null);
 
     const friends = model.mapFriends();
     const needRecipes = view === 'overview' || view === 'recipes' || (view === 'personal' && knownCuisineId === null);
@@ -134,6 +139,8 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
         layout: mapped.layout,
         expansion: mapped.expansion,
         businessForecast: mapped.businessForecast,
+        offlineSettlement: mapped.offlineSettlement,
+        lastOfflineSettlement,
         learners: mapped.learners,
         social: mapped.social,
         employees: mapped.employees,
@@ -315,4 +322,4 @@ async function getRestaurantTasksLive(): Promise<any> {
     });
 }
 
-module.exports = { getState, readSnapshot, getRestaurantCareerLive, getRestaurantBagLive, getRestaurantTasksLive };
+module.exports = { getState, readSnapshot, getRestaurantCareerLive, getRestaurantBagLive, getRestaurantTasksLive, resetOfflineSettlementCache };

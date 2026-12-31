@@ -43,7 +43,7 @@ function updateModel(event: Event) {
 
 <template>
   <div class="flex flex-col gap-1.5" :class="attrs.class" :style="attrs.style as any">
-    <label v-if="label" :for="fieldId" class="text-sm text-gray-700 font-medium dark:text-gray-300">
+    <label v-if="label" :for="fieldId" class="text-sm text-[var(--text-1)] font-medium">
       {{ label }}
     </label>
     <div class="relative">
@@ -59,7 +59,7 @@ function updateModel(event: Event) {
         :min="min"
         :max="max"
         :step="step"
-        class="base-input w-full border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] px-3 py-2 text-sm text-[var(--text-1)] outline-none transition-colors duration-150 placeholder:text-[var(--text-3)] disabled:bg-[var(--surface-2)] disabled:text-[var(--text-3)] focus:border-[var(--theme-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--theme-primary)_22%,transparent)]"
+        class="base-input w-full border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] px-3 py-2 text-sm text-[var(--text-1)] outline-none transition-colors duration-150 placeholder:text-[var(--text-3)] disabled:bg-[var(--surface-2)] disabled:text-[var(--text-3)] focus:border-[var(--theme-primary)]"
         :class="{ 'pr-10': type === 'password' || (clearable && model) }"
         @input="updateModel"
       >
@@ -69,7 +69,7 @@ function updateModel(event: Event) {
         :aria-pressed="showPassword"
         type="button"
         :disabled="disabled"
-        class="absolute right-0 top-1/2 h-11 w-11 flex items-center justify-center text-gray-500 -translate-y-1/2 hover:text-gray-600 dark:hover:text-gray-300"
+        class="absolute right-0 top-1/2 h-11 w-11 flex items-center justify-center text-[var(--text-3)] -translate-y-1/2 hover:text-[var(--text-1)]"
         @click="showPassword = !showPassword"
       >
         <div v-if="showPassword" class="i-carbon-view-off" />
@@ -81,13 +81,13 @@ function updateModel(event: Event) {
         aria-label="清空输入"
         type="button"
         :disabled="disabled"
-        class="absolute right-0 top-1/2 h-11 w-11 flex items-center justify-center text-gray-500 -translate-y-1/2 hover:text-gray-600 dark:hover:text-gray-300"
+        class="absolute right-0 top-1/2 h-11 w-11 flex items-center justify-center text-[var(--text-3)] -translate-y-1/2 hover:text-[var(--text-1)]"
         @click="model = ''; emit('clear')"
       >
         <div class="i-carbon-close" />
       </button>
     </div>
-    <p v-if="error || hint" :id="`${fieldId}-feedback`" :role="error ? 'alert' : undefined" class="text-sm" :class="error ? 'text-red-600 dark:text-red-400' : 'text-gray-600 dark:text-gray-300'">
+    <p v-if="error || hint" :id="`${fieldId}-feedback`" :role="error ? 'alert' : undefined" class="text-sm" :class="error ? 'text-[var(--danger)]' : 'text-[var(--text-2)]'">
       {{ error || hint }}
     </p>
   </div>
@@ -107,7 +107,7 @@ function updateModel(event: Event) {
 .base-input:focus {
   border-color: var(--theme-primary);
   box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--theme-primary) 18%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--theme-primary) 24%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.32);
 }
 </style>

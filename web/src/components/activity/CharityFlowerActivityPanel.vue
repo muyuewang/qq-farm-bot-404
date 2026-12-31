@@ -23,7 +23,7 @@ function rewardText(items: CharityFlowerActivityData['share']['rewards']) {
         <div>
           <p class="text-sm text-white/75">
             QQ 农场公益活动
-          </p><h1 class="mt-1 text-3xl font-semibold">
+          </p><h1 class="mt-1 text-3xl text-white font-semibold drop-shadow-sm">
             {{ activity?.title || '公益小红花' }}
           </h1><p class="mt-2 text-sm text-white/80">
             {{ time(activity?.startTime) }} — {{ time(activity?.endTime) }}

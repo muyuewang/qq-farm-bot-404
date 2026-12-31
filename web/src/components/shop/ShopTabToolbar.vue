@@ -45,7 +45,7 @@ function tabClasses(active: boolean) {
 
 <template>
   <div class="min-w-0 w-full flex flex-wrap items-center gap-2 xl:w-auto xl:justify-end">
-    <div class="max-w-full min-w-0 w-full flex-none overflow-x-auto pb-1 xl:w-auto">
+    <div class="max-w-full min-w-0 w-full flex-none overflow-x-auto xl:w-auto">
       <div class="segmented">
         <button
           v-for="item in tabs"
@@ -60,17 +60,19 @@ function tabClasses(active: boolean) {
       </div>
     </div>
 
-    <BaseButton
-      variant="outline"
-      size="sm"
-      :disabled="tab !== 'seed'"
-      class="shrink-0 whitespace-nowrap"
-      @click="tab === 'seed' && emit('toggleAscending')"
-    >
-      {{ tab === 'seed' ? (ascending ? L.asc : L.desc) : L.sort }}
-    </BaseButton>
-    <BaseButton size="sm" class="shrink-0 whitespace-nowrap" variant="primary" :loading="loading" :disabled="disabled" @click="emit('refresh')">
-      {{ L.refresh }}
-    </BaseButton>
+    <div class="flex shrink-0 items-center gap-2">
+      <BaseButton
+        variant="outline"
+        size="sm"
+        :disabled="tab !== 'seed'"
+        class="shrink-0 whitespace-nowrap"
+        @click="tab === 'seed' && emit('toggleAscending')"
+      >
+        {{ tab === 'seed' ? (ascending ? L.asc : L.desc) : L.sort }}
+      </BaseButton>
+      <BaseButton size="sm" class="shrink-0 whitespace-nowrap" variant="primary" :loading="loading" :disabled="disabled" @click="emit('refresh')">
+        {{ L.refresh }}
+      </BaseButton>
+    </div>
   </div>
 </template>

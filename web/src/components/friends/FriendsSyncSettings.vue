@@ -69,7 +69,7 @@ const friendsListCacheTtlSec = defineModel<number>('friendsListCacheTtlSec', { r
         <input
           v-model.number="knownFriendGidSyncCooldownSec"
           type="number"
-          class="w-full border border-gray-300 rounded-lg bg-white px-3 py-2 text-sm dark:border-gray-600 focus:border-blue-500 dark:bg-gray-700 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+          class="w-full border border-gray-300 rounded-lg bg-white px-3 py-2 text-sm dark:border-gray-600 focus:border-[var(--theme-primary)] dark:bg-gray-700 dark:text-white focus:outline-none focus:shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-primary)_24%,transparent)]"
         >
       </div>
       <div>
@@ -77,7 +77,7 @@ const friendsListCacheTtlSec = defineModel<number>('friendsListCacheTtlSec', { r
         <input
           v-model.number="friendsListCacheTtlSec"
           type="number"
-          class="w-full border border-gray-300 rounded-lg bg-white px-3 py-2 text-sm dark:border-gray-600 focus:border-blue-500 dark:bg-gray-700 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+          class="w-full border border-gray-300 rounded-lg bg-white px-3 py-2 text-sm dark:border-gray-600 focus:border-[var(--theme-primary)] dark:bg-gray-700 dark:text-white focus:outline-none focus:shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-primary)_24%,transparent)]"
         >
       </div>
     </div>

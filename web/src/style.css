@@ -29,6 +29,13 @@
   background-color: color-mix(in srgb, var(--text-3, #94a3b8) 65%, transparent);
 }
 
+/* 滚动面板预留稳定槽位，避免条目增减触发滚动条时内部卡片宽度或留白微抖 */
+.ui-subtle-panel.overflow-y-auto,
+.overview-ops__log-body,
+.recipe-grid {
+  scrollbar-gutter: stable;
+}
+
 /* Base styles to reset some defaults if needed, though UnoCSS reset handles most */
 html,
 body {
@@ -76,9 +83,26 @@ body {
 }
 
 /* Shared interaction and accessibility defaults. */
-:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+:where(button, a, [tabindex]):focus-visible {
   outline: 2px solid var(--theme-primary);
   outline-offset: 3px;
+}
+
+:where(input, select, textarea):focus,
+:where(input, select, textarea):focus-visible {
+  outline: none;
+}
+
+input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+  font-variant-numeric: tabular-nums;
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .base-button {
@@ -87,7 +111,7 @@ body {
 .base-button:active:not(:disabled):not([aria-disabled='true']) {
   transition-duration: 80ms;
 }
-.base-input, .base-select-trigger {
+.base-input, .base-select-trigger:not(.base-select-trigger--sm) {
   min-height: 2.5rem;
 }
 

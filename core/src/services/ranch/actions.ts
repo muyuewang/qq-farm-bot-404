@@ -608,7 +608,9 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
                     if (count <= 0) return { status: 'skipped', snapshot: null, refreshRequired: true, costs: [], rewards: [], notice: '已到升级时间，请刷新完成升级' };
                     payload = { ...payload, count };
                 }
-                reply = await rpc(plan.route, payload, true);
+                // 罐头容器满（1003002）属于可预期的正常上限状态，透传给网络层抑制底层 WARN 刷屏。
+                const rpcOptions = action === 'useCan' ? { expectedErrorCodes: [1003002] } : undefined;
+                reply = await rpc(plan.route, payload, true, undefined, rpcOptions);
                 if (before.recipient) {
                     const filled = reply.detail?.feed_count;
                     if (filled === undefined || filled < plan.count || filled > plan.marker.capacity) unknown(action, '好友牧草机回包不匹配');

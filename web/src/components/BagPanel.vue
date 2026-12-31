@@ -514,20 +514,20 @@ useIntervalFn(loadBag, 60000)
 
     <div v-else>
       <div class="mb-4 space-y-3">
-        <div class="flex flex-wrap items-center gap-1.5 rounded-lg bg-gray-50 p-1 dark:bg-gray-900/40">
+        <div class="flex flex-wrap items-center gap-1.5 border border-[var(--surface-border)] rounded-xl bg-[var(--surface-inset)] p-1">
           <button
             v-for="cat in CATEGORY_OPTIONS"
             :key="cat.value"
             type="button"
-            class="rounded-md px-3 py-1.5 text-sm font-medium transition"
+            class="rounded-lg px-3 py-1.5 text-sm font-medium transition"
             :class="selectedCategory === cat.value
-              ? 'text-white shadow-sm'
-              : 'text-gray-600 hover:bg-white hover:text-gray-800 dark:text-gray-300 dark:hover:bg-gray-700/60 dark:hover:text-white'"
+              ? 'text-[var(--on-primary)] shadow-sm'
+              : 'text-[var(--text-2)] hover:bg-[var(--surface-1)] hover:text-[var(--text-1)]'"
             :style="selectedCategory === cat.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
             @click="selectedCategory = cat.value"
           >
             {{ cat.label }}
-            <span class="ml-1 text-xs opacity-70">({{ categoryCounts[cat.value] || 0 }})</span>
+            <span class="ml-1 text-xs opacity-75 tabular-nums">({{ categoryCounts[cat.value] || 0 }})</span>
           </button>
         </div>
 
@@ -585,7 +585,7 @@ useIntervalFn(loadBag, 60000)
         <div
           v-for="item in filteredItems"
           :key="item.id"
-          class="group relative flex flex-col items-center border border-gray-200 rounded-xl bg-white p-3 text-center transition dark:border-gray-700 hover:border-blue-300 dark:bg-gray-800 hover:shadow-md dark:hover:border-blue-700"
+          class="ui-card ui-card--hoverable group relative flex flex-col items-center p-3 text-center"
           :class="{
             'ring-2 ring-orange-500 dark:ring-orange-400': batchMode && selectedForBatch.has(Number(item.id)),
             'ring-2 ring-amber-500 dark:ring-amber-400': lockMode && selectedLockUids.has(Number(item.uid)),
@@ -595,7 +595,7 @@ useIntervalFn(loadBag, 60000)
           }"
           @click="lockMode ? toggleLockSelection(item) : (batchMode && canBatchSell(item) && handleSellClick(item))"
         >
-          <div class="absolute left-2 top-2 text-[11px] text-gray-400 font-mono">
+          <div class="absolute left-2 top-2 text-[11px] text-[var(--text-3)] font-mono">
             #{{ item.id }}
           </div>
 
@@ -615,7 +615,7 @@ useIntervalFn(loadBag, 60000)
                 class="mx-auto h-6 w-6 flex items-center justify-center border-2 rounded transition"
                 :class="selectedLockUids.has(Number(item.uid))
                   ? 'border-amber-500 bg-amber-500 text-white'
-                  : 'border-gray-300 bg-white dark:border-gray-600 dark:bg-gray-700'"
+                  : 'border-[var(--surface-border)] bg-[var(--surface-2)]'"
               >
                 <div v-if="selectedLockUids.has(Number(item.uid))" class="i-carbon-checkmark text-xs" />
               </div>
@@ -624,7 +624,7 @@ useIntervalFn(loadBag, 60000)
               <button
                 v-if="canUse(item)"
                 type="button"
-                class="h-8 flex-1 rounded-lg text-xs text-white font-medium shadow-sm transition hover:brightness-105"
+                class="h-8 flex-1 rounded-lg text-xs text-[var(--on-primary)] font-medium shadow-sm transition hover:brightness-105"
                 style="background: var(--theme-primary)"
                 :title="Number(item.id) === 6001 ? '使用一枚' : '使用全部'"
                 @click.stop="handleUseClick(item)"
@@ -634,7 +634,7 @@ useIntervalFn(loadBag, 60000)
               <button
                 v-if="canSell(item)"
                 type="button"
-                class="h-8 flex-1 border border-gray-200 rounded-lg bg-white/70 text-xs text-gray-600 font-medium transition dark:border-gray-600 dark:bg-gray-700/50 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700"
+                class="h-8 flex-1 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] text-xs text-[var(--text-2)] font-medium transition hover:border-[color-mix(in_srgb,var(--theme-primary)_30%,var(--surface-border))] hover:text-[var(--text-1)]"
                 title="出售全部"
                 @click.stop="handleSellClick(item)"
               >
@@ -646,14 +646,14 @@ useIntervalFn(loadBag, 60000)
               class="mx-auto h-6 w-6 flex items-center justify-center border-2 rounded transition"
               :class="selectedForBatch.has(Number(item.id))
                 ? 'border-orange-500 bg-orange-500 text-white'
-                : 'border-gray-300 bg-white dark:border-gray-600 dark:bg-gray-700'"
+                : 'border-[var(--surface-border)] bg-[var(--surface-2)]'"
             >
               <div v-if="selectedForBatch.has(Number(item.id))" class="i-carbon-checkmark text-xs" />
             </div>
           </div>
 
           <div
-            class="thumb-wrap mb-2 mt-7 h-[72px] w-[72px] flex items-center justify-center rounded-xl bg-gray-50 dark:bg-gray-700/50"
+            class="thumb-wrap mb-2 mt-7 h-[72px] w-[72px] flex items-center justify-center rounded-xl bg-[var(--surface-inset)]"
             :data-fallback="(item.name || '物').slice(0, 1)"
           >
             <img

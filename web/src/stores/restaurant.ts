@@ -12,9 +12,26 @@ export type RestaurantSection = 'overview' | 'opening' | 'battlePass' | 'activit
 /** 侧栏入口对应的餐厅大分区；个人、活动下再用页内页签细分到 RestaurantSection。 */
 export type RestaurantPage = 'overview' | 'personal' | 'friends' | 'activity' | 'mall' | 'recipes'
 
+export interface RestaurantOfflineSettlement {
+  offlineSeconds: number
+  startedAtMs: number
+  mainSoldCount: number
+  sideSoldCount: number
+  coin: number
+  exp: number
+  settledAtMs: number
+}
+
+export interface RestaurantState {
+  exists?: boolean
+  offlineSettlement?: Omit<RestaurantOfflineSettlement, 'settledAtMs'> | null
+  lastOfflineSettlement?: RestaurantOfflineSettlement | null
+  [key: string]: any
+}
+
 export interface RestaurantOperationResult {
   status: 'confirmed' | 'skipped'
-  snapshot?: any
+  snapshot?: RestaurantState | null
   notice?: string
   refreshRequired?: boolean
   sceneRestored?: boolean
@@ -29,7 +46,7 @@ export interface RestaurantOperationResult {
 
 export const useRestaurantStore = defineStore('restaurant', () => {
   const accounts = useAccountStore()
-  const state = ref<any>(null)
+  const state = ref<RestaurantState | null>(null)
   const loading = ref(false)
   const busy = ref(false)
   const error = ref('')
@@ -40,6 +57,7 @@ export const useRestaurantStore = defineStore('restaurant', () => {
   let owner = ''
   let generation = 0
   let lastView: RestaurantSection = 'overview'
+  let loadedView: RestaurantSection | '' = ''
 
   function ownsRequest(id: string, version: number) {
     return id === owner && version === generation
@@ -53,6 +71,7 @@ export const useRestaurantStore = defineStore('restaurant', () => {
     generation++
     owner = accountId
     lastView = 'overview'
+    loadedView = ''
     state.value = null
     receivedAt.value = 0
     loading.value = false
@@ -87,6 +106,7 @@ export const useRestaurantStore = defineStore('restaurant', () => {
       if (current(accountId, version)) {
         state.value = response.data.data
         receivedAt.value = Date.now()
+        loadedView = view
         notice.value = ''
         if (view !== 'friends')
           visit.value = null
@@ -155,5 +175,13 @@ export const useRestaurantStore = defineStore('restaurant', () => {
     layoutPreview.value = null
   }
 
-  return { state, loading, busy, error, notice, receivedAt, visit, layoutPreview, load, reload, operate, reset, clearVisit, clearLayoutPreview }
+  function hasFreshState(accountId: string, view: RestaurantSection = 'overview', ttlMs = 30000): boolean {
+    if (!accountId || owner !== accountId || !state.value || receivedAt.value <= 0)
+      return false
+    if (Date.now() - receivedAt.value >= ttlMs)
+      return false
+    return loadedView === view || view === 'overview'
+  }
+
+  return { state, loading, busy, error, notice, receivedAt, visit, layoutPreview, load, reload, operate, reset, clearVisit, clearLayoutPreview, hasFreshState }
 })

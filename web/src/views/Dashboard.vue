@@ -8,7 +8,7 @@ import RanchOverview from '@/components/ranch/RanchOverview.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { useAccountStore } from '@/stores/account'
+import { getPlatformLabel, useAccountStore } from '@/stores/account'
 import { useBagStore } from '@/stores/bag'
 import { useIllustratedStore } from '@/stores/illustrated'
 import { useSceneStore } from '@/stores/scene'
@@ -49,6 +49,13 @@ const {
 } = storeToRefs(statusStore)
 const { currentAccountId, currentAccount } = storeToRefs(accountStore)
 const { dashboardItems } = storeToRefs(bagStore)
+const failedAvatar = ref('')
+const avatarUrl = computed(() => {
+  const live = currentStatusReady.value ? String(status.value?.status?.avatarUrl || '').trim() : ''
+  return live || String(currentAccount.value?.avatarUrl || currentAccount.value?.avatar || '').trim()
+})
+const platformLabel = computed(() => getPlatformLabel(currentAccount.value?.platform))
+watch(avatarUrl, () => { failedAvatar.value = '' })
 
 const logContainer = ref<HTMLElement | null>(null)
 const autoScroll = ref(true)
@@ -196,32 +203,35 @@ const eventLabelMap: Record<string, string> = Object.fromEntries(
   events.filter(event => event.value).map(event => [event.value, event.label]),
 )
 
+function formatAccountDisplayName(primary?: string | null, remark?: string | null) {
+  const a = String(primary || '').trim()
+  const b = String(remark || '').trim()
+  if (!a)
+    return b
+  if (!b)
+    return a
+  const aNorm = a.toLowerCase()
+  const bNorm = b.toLowerCase()
+  if (aNorm === bNorm)
+    return a
+  if (bNorm.includes(aNorm))
+    return b
+  if (aNorm.includes(bNorm))
+    return a
+  return `${a} (${b})`
+}
+
 const displayName = computed(() => {
   const account = accountStore.currentAccount
   const gameName = status.value?.status?.name
 
-  if (gameName) {
-    if (account?.name)
-      return `${gameName} (${account.name})`
-    return gameName
-  }
+  if (gameName)
+    return formatAccountDisplayName(gameName, account?.name)
 
-  if (currentAccountDisconnected.value) {
-    if (account) {
-      if (account.name && account.nick)
-        return `${account.nick} (${account.name})`
-      return account.name || account.nick || '未登录'
-    }
-    return '未登录'
-  }
+  if (currentAccountDisconnected.value)
+    return formatAccountDisplayName(account?.nick, account?.name) || '未登录'
 
-  if (account) {
-    if (account.name && account.nick)
-      return `${account.nick} (${account.name})`
-    return account.name || account.nick || '未命名'
-  }
-
-  return '未命名'
+  return formatAccountDisplayName(account?.nick, account?.name) || '未命名'
 })
 
 const expRate = computed(() => {
@@ -347,6 +357,10 @@ const filteredOperations = computed(() => {
 
   return result
 })
+
+const totalOperationsCount = computed(() =>
+  Object.values(filteredOperations.value).reduce((sum, val) => sum + Math.max(0, Number(val) || 0), 0),
+)
 
 function getEventLabel(event: string) {
   return formatRuntimeEventLabel(event, eventLabelMap)
@@ -816,277 +830,454 @@ useIntervalFn(refresh, 10000)
 useIntervalFn(updateCountdowns, 250)
 </script>
 
+<style scoped src="@/styles/overview.css"></style>
+
+<style scoped>
+.log-header {
+  container-type: inline-size;
+}
+
+.log-header__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.log-header__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.log-header__filters {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.log-header__search,
+.log-header__select {
+  min-width: 0;
+  width: 100%;
+}
+
+.log-toolbar-input :deep(.base-input) {
+  height: 34px;
+  min-height: 34px;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  font-size: 0.75rem;
+}
+
+.log-toolbar-input :deep(button) {
+  height: 34px;
+  width: 34px;
+}
+
+@container (min-width: 440px) {
+  .log-header__filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 580px) {
+  .log-header__filters {
+    grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+  }
+
+  .log-header__grid.has-submodule .log-header__filters {
+    grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 760px) {
+  .log-header__grid:not(.has-submodule) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px 10px;
+  }
+
+  .log-header__grid:not(.has-submodule) .log-header__title {
+    order: 1;
+  }
+
+  .log-header__grid:not(.has-submodule) .log-header__filters {
+    order: 2;
+    grid-column: auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .log-header__grid:not(.has-submodule) .log-header__actions {
+    order: 3;
+  }
+
+  .log-header__grid:not(.has-submodule) .log-header__search {
+    width: 168px;
+    flex: 0 1 180px;
+  }
+
+  .log-header__grid:not(.has-submodule) .log-header__select {
+    width: 120px;
+    flex: 0 0 auto;
+  }
+}
+
+@container (min-width: 900px) {
+  .log-header__grid.has-submodule {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px 10px;
+  }
+
+  .log-header__grid.has-submodule .log-header__title {
+    order: 1;
+  }
+
+  .log-header__grid.has-submodule .log-header__filters {
+    order: 2;
+    grid-column: auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .log-header__grid.has-submodule .log-header__actions {
+    order: 3;
+  }
+
+  .log-header__grid.has-submodule .log-header__search {
+    width: 156px;
+    flex: 0 1 172px;
+  }
+
+  .log-header__grid.has-submodule .log-header__select {
+    width: 116px;
+    flex: 0 0 auto;
+  }
+}
+</style>
+
 <template>
   <RanchOverview v-if="isRanchScene" />
-  <div v-else class="flex flex-col gap-4 sm:gap-5">
-    <div class="grid grid-cols-1 shrink-0 gap-4 lg:grid-cols-3 sm:grid-cols-2">
-      <div class="ui-card metric-card min-h-[150px] flex flex-col p-4">
-        <div class="mb-2 flex items-start justify-between">
-          <div class="flex items-center gap-1.5 text-sm text-[var(--text-2)]">
-            <div class="i-fas-user-circle" />
-            账号
-          </div>
-          <div class="rounded-md bg-[color-mix(in_srgb,var(--theme-primary)_10%,transparent)] px-2 py-0.5 text-xs text-[var(--theme-primary)] font-medium">
-            Lv.{{ status?.status?.level || 0 }}
-          </div>
-        </div>
-        <div class="mb-1 truncate text-xl text-[var(--text-1)] font-bold" :title="displayName">
-          {{ displayName }}
-        </div>
-        <div class="mt-auto">
-          <div class="mb-1 flex justify-between text-xs text-[var(--text-2)]">
-            <div class="flex items-center gap-1">
-              <div class="i-fas-bolt text-[var(--data-exp)]" />
-              <span>EXP</span>
+  <div v-else class="flex flex-auto flex-col gap-3 sm:gap-3.5">
+    <div class="overview-band">
+      <div class="overview-grid">
+        <!-- 账号与农场状态 -->
+        <section class="ov-card ov-account">
+          <div class="ov-account__head">
+            <div class="ov-avatar" :class="{ 'is-online': status?.connection?.connected }">
+              <img v-if="avatarUrl && avatarUrl !== failedAvatar" :key="avatarUrl" :src="avatarUrl" alt="" @error="failedAvatar = avatarUrl">
+              <span v-else class="i-carbon-user-avatar" />
+              <i class="ov-avatar__dot" />
             </div>
-            <span class="tabular">{{ status?.levelProgress?.current || 0 }} / {{ status?.levelProgress?.needed || '?' }}</span>
+            <div class="min-w-0 flex-1">
+              <div class="ov-account__name-row">
+                <strong class="ov-account__name" :title="displayName">{{ displayName }}</strong>
+                <span class="ov-level">农场 Lv.{{ status?.status?.level || 0 }}</span>
+              </div>
+              <div class="ov-presence">
+                <span class="ov-presence__state" :class="status?.connection?.connected ? 'is-online' : 'is-offline'">
+                  {{ status?.connection?.connected ? '在线' : currentStatusReady ? '离线' : '检查中' }}
+                </span>
+                <span class="ov-presence__pill">
+                  <span class="i-carbon-time" />
+                  {{ formatDuration(localUptime) }}
+                </span>
+                <span v-if="platformLabel" class="ov-presence__item">{{ platformLabel }}</span>
+              </div>
+            </div>
+            <BaseButton variant="ghost" class="!h-8 !w-8 !px-0" :loading="refreshingLogs" title="刷新概览" aria-label="刷新概览" @click="refresh(true)">
+              <span class="i-carbon-renew text-base" />
+            </BaseButton>
           </div>
-          <div class="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-3)]">
-            <div
-              class="h-full rounded-full bg-[var(--data-exp)] transition-all duration-500"
-              :style="{ width: `${getExpPercent(status?.levelProgress)}%` }"
-            />
-          </div>
-          <div class="mt-2 flex justify-between text-xs text-[var(--text-3)]">
-            <span>效率: {{ expRate }}</span>
-            <span>{{ timeToLevel }}</span>
-          </div>
-        </div>
-      </div>
 
-      <div class="ui-card metric-card min-h-[150px] flex flex-col justify-between p-4">
-        <div class="grid grid-cols-4 gap-3">
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5 text-xs text-gray-500">
-              <img src="/game-config/resource-icons/gold.png" alt="金币" class="h-5 w-5 shrink-0 object-contain">
-              金币
-            </div>
-            <div class="text-2xl text-[var(--data-gold)] font-bold">
-              {{ formatGoldAmount(status?.status?.gold || 0) }}
-            </div>
-            <div
-              v-if="(status?.sessionGoldGained || 0) !== 0"
-              class="text-[11px]"
-              :class="(status?.sessionGoldGained || 0) > 0 ? 'text-[var(--success)]' : 'text-[var(--danger)]'"
-            >
-              {{ (status?.sessionGoldGained || 0) > 0 ? '+' : '' }}{{ formatGoldAmount(status?.sessionGoldGained || 0) }}
-            </div>
-          </div>
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5 text-xs text-gray-500">
-              <img src="/game-config/resource-icons/coupon.png" alt="点券" class="h-5 w-5 shrink-0 object-contain">
-              点券
-            </div>
-            <div class="text-2xl text-[var(--data-coupon)] font-bold">
-              {{ formatCouponAmount(status?.status?.coupon || 0) }}
-            </div>
-            <div
-              v-if="(status?.sessionCouponGained || 0) !== 0"
-              class="text-[11px]"
-              :class="(status?.sessionCouponGained || 0) > 0 ? 'text-[var(--success)]' : 'text-[var(--danger)]'"
-            >
-              {{ (status?.sessionCouponGained || 0) > 0 ? '+' : '' }}{{ formatCouponAmount(status?.sessionCouponGained || 0) }}
+          <div class="ov-exp-stack">
+            <div class="ov-exp">
+              <div class="ov-exp__labels">
+                <span class="ov-exp__title">
+                  <span class="i-fas-bolt text-[var(--data-exp)]" />
+                  农场经验 · Lv.{{ status?.status?.level || 0 }}
+                </span>
+                <span class="ov-exp__value">
+                  {{ status?.levelProgress?.current || 0 }} / {{ status?.levelProgress?.needed || '?' }}
+                  <b>{{ Math.round(getExpPercent(status?.levelProgress)) }}%</b>
+                </span>
+              </div>
+              <div class="ov-exp__track">
+                <div
+                  class="ov-exp__bar"
+                  :style="{ width: `${getExpPercent(status?.levelProgress)}%` }"
+                />
+              </div>
             </div>
           </div>
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5 text-xs text-gray-500">
-              <img src="/game-config/resource-icons/diamond.png" alt="钻石" class="h-5 w-5 shrink-0 object-contain">
-              钻石
-            </div>
-            <div class="text-2xl text-[var(--data-diamond)] font-bold">
-              {{ diamondBalance === null ? '--' : formatCouponAmount(diamondBalance) }}
-            </div>
-          </div>
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5 text-xs text-gray-500">
-              <img src="/game-config/resource-icons/gold-bean.png" alt="金豆豆" class="h-5 w-5 shrink-0 object-contain">
-              金豆
-            </div>
-            <div class="text-2xl text-[var(--data-bean)] font-bold">
-              {{ formatGoldBeanAmount(status?.status?.goldBean || 0) }}
-            </div>
-          </div>
-        </div>
-        <div class="mt-4 border-t border-[var(--surface-border)] pt-3">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <div class="h-2.5 w-2.5 rounded-full" :class="status?.connection?.connected ? 'bg-green-500' : currentStatusReady ? 'bg-red-500' : 'bg-gray-300'" />
-              <span class="text-xs font-bold">{{ status?.connection?.connected ? '在线' : currentStatusReady ? '离线' : '检查中' }}</span>
-            </div>
-            <div class="flex items-center gap-1.5 text-xs text-gray-400">
-              <div class="i-fas-clock text-purple-400" />
-              {{ formatDuration(localUptime) }}
-            </div>
-          </div>
-        </div>
-      </div>
 
-      <div class="ui-card metric-card min-h-[150px] flex flex-col justify-between p-4">
-        <div class="grid grid-cols-2 gap-x-6 gap-y-3">
-          <div class="min-w-0 flex items-center gap-2.5">
-            <img src="/game-config/resource-icons/fertilizer-normal.png" alt="普通化肥" class="h-7 w-7 shrink-0 object-contain">
-            <div class="min-w-0">
-              <div class="text-[0.8125rem] text-[var(--text-3)]">
+          <div class="ov-forecast-strip">
+            <span class="ov-forecast-chip">
+              <span class="i-carbon-growth text-[var(--theme-primary)]" />
+              效率 {{ expRate }}
+            </span>
+            <span v-if="(status?.sessionExpGained || 0) > 0" class="ov-forecast-chip">
+              <span class="i-fas-bolt text-[var(--data-exp)]" />
+              本轮 +{{ formatCouponAmount(status?.sessionExpGained || 0) }} 经验
+            </span>
+            <span v-if="totalOperationsCount > 0" class="ov-forecast-chip ov-forecast-chip--muted">
+              <span class="i-carbon-task-complete text-[var(--success)]" />
+              今日动作 {{ totalOperationsCount }} 次
+            </span>
+            <span v-if="timeToLevel" class="ov-forecast-chip ov-forecast-chip--muted">
+              <span class="i-carbon-hourglass" />
+              {{ timeToLevel }}
+            </span>
+          </div>
+
+          <div class="ov-account__foot">
+            <span>本轮会话运行 <b>{{ formatDuration(localUptime) }}</b> · {{ status?.connection?.connected ? '实时推送已连接' : currentStatusReady ? '当前未连接游戏' : '正在同步连接状态' }}</span>
+          </div>
+        </section>
+
+        <!-- 货币总览 -->
+        <section class="ov-card ov-card--currency">
+          <div class="ov-card__head">
+            <h3 class="ov-card__title">
+              <span class="i-carbon-wallet" aria-hidden="true" />
+              货币总览
+            </h3>
+            <span class="ov-card__hint">农场资产</span>
+          </div>
+          <div class="currency-list">
+            <div class="currency-row">
+              <div class="currency-row__badge currency-row__badge--gold">
+                <img src="/game-config/resource-icons/gold.png" alt="金币" class="currency-row__icon">
+              </div>
+              <div class="currency-row__body">
+                <span class="currency-row__label">金币</span>
+                <strong class="currency-row__value" :title="formatGoldAmount(status?.status?.gold || 0)">
+                  {{ formatGoldAmount(status?.status?.gold || 0) }}
+                </strong>
+                <span
+                  v-if="(status?.sessionGoldGained || 0) !== 0"
+                  class="currency-row__delta"
+                  :class="(status?.sessionGoldGained || 0) > 0 ? 'is-up' : 'is-down'"
+                >
+                  {{ (status?.sessionGoldGained || 0) > 0 ? '+' : '' }}{{ formatGoldAmount(status?.sessionGoldGained || 0) }}
+                </span>
+              </div>
+            </div>
+
+            <div class="currency-row">
+              <div class="currency-row__badge currency-row__badge--coupon">
+                <img src="/game-config/resource-icons/coupon.png" alt="点券" class="currency-row__icon">
+              </div>
+              <div class="currency-row__body">
+                <span class="currency-row__label">点券</span>
+                <strong class="currency-row__value" :title="formatCouponAmount(status?.status?.coupon || 0)">
+                  {{ formatCouponAmount(status?.status?.coupon || 0) }}
+                </strong>
+                <span
+                  v-if="(status?.sessionCouponGained || 0) !== 0"
+                  class="currency-row__delta"
+                  :class="(status?.sessionCouponGained || 0) > 0 ? 'is-up' : 'is-down'"
+                >
+                  {{ (status?.sessionCouponGained || 0) > 0 ? '+' : '' }}{{ formatCouponAmount(status?.sessionCouponGained || 0) }}
+                </span>
+              </div>
+            </div>
+
+            <div class="currency-row">
+              <div class="currency-row__badge currency-row__badge--diamond">
+                <img src="/game-config/resource-icons/diamond.png" alt="钻石" class="currency-row__icon">
+              </div>
+              <div class="currency-row__body">
+                <span class="currency-row__label">钻石</span>
+                <strong class="currency-row__value">
+                  {{ diamondBalance === null ? '--' : formatCouponAmount(diamondBalance) }}
+                </strong>
+              </div>
+            </div>
+
+            <div class="currency-row">
+              <div class="currency-row__badge currency-row__badge--bean">
+                <img src="/game-config/resource-icons/gold-bean.png" alt="金豆豆" class="currency-row__icon">
+              </div>
+              <div class="currency-row__body">
+                <span class="currency-row__label">金豆</span>
+                <strong class="currency-row__value" :title="formatGoldBeanAmount(status?.status?.goldBean || 0)">
+                  {{ formatGoldBeanAmount(status?.status?.goldBean || 0) }}
+                </strong>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 核心储备与图鉴 -->
+        <section class="ov-card ov-card--stats">
+          <div class="ov-card__head">
+            <h3 class="ov-card__title">
+              <span class="i-carbon-chart-bar" aria-hidden="true" />
+              核心储备
+            </h3>
+            <span class="ov-card__hint">实时看板</span>
+          </div>
+          <div class="ov-tiles">
+            <div class="ov-tile ov-tile--rich ov-tile--amber">
+              <span class="ov-tile__label">
+                <span class="ov-tile__badge">
+                  <img src="/game-config/resource-icons/fertilizer-normal.png" alt="普通化肥">
+                </span>
                 普通化肥
-              </div>
-              <div class="tabular text-[0.9375rem] text-[var(--text-1)] font-semibold">
-                {{ formatBucketTime(fertilizerNormal) }}
-              </div>
+              </span>
+              <strong class="ov-tile__value">{{ formatBucketTime(fertilizerNormal) }}</strong>
             </div>
-          </div>
-          <div class="min-w-0 flex items-center gap-2.5">
-            <img src="/game-config/resource-icons/fertilizer-organic.png" alt="有机化肥" class="h-7 w-7 shrink-0 object-contain">
-            <div class="min-w-0">
-              <div class="text-[0.8125rem] text-[var(--text-3)]">
+            <div class="ov-tile ov-tile--rich ov-tile--emerald">
+              <span class="ov-tile__label">
+                <span class="ov-tile__badge">
+                  <img src="/game-config/resource-icons/fertilizer-organic.png" alt="有机化肥">
+                </span>
                 有机化肥
-              </div>
-              <div class="tabular text-[0.9375rem] text-[var(--text-1)] font-semibold">
-                {{ formatBucketTime(fertilizerOrganic) }}
-              </div>
+              </span>
+              <strong class="ov-tile__value">{{ formatBucketTime(fertilizerOrganic) }}</strong>
             </div>
-          </div>
-        </div>
-        <div class="my-3 border-t border-[var(--surface-border)]" />
-        <div class="grid grid-cols-2 gap-x-6 gap-y-3">
-          <div class="min-w-0 flex items-center gap-2.5">
-            <img src="/game-config/resource-icons/illustrated-crop.png" alt="作物图鉴" class="h-7 w-7 shrink-0 object-contain">
-            <div class="min-w-0">
-              <div class="text-[0.8125rem] text-[var(--text-3)]">
+            <div class="ov-tile ov-tile--rich ov-tile--sky">
+              <span class="ov-tile__label">
+                <span class="ov-tile__badge">
+                  <img src="/game-config/resource-icons/illustrated-crop.png" alt="作物图鉴">
+                </span>
                 作物图鉴
-              </div>
-              <div class="tabular text-[0.9375rem] text-[var(--text-1)] font-semibold">
-                Lv.{{ illustratedLevels.crop ?? '—' }}
-              </div>
+              </span>
+              <strong class="ov-tile__value">Lv.{{ illustratedLevels.crop ?? '—' }}</strong>
             </div>
-          </div>
-          <div class="min-w-0 flex items-center gap-2.5">
-            <img src="/game-config/resource-icons/illustrated-mutant.png" alt="超变图鉴" class="h-7 w-7 shrink-0 object-contain">
-            <div class="min-w-0">
-              <div class="text-[0.8125rem] text-[var(--text-3)]">
+            <div class="ov-tile ov-tile--rich ov-tile--violet">
+              <span class="ov-tile__label">
+                <span class="ov-tile__badge">
+                  <img src="/game-config/resource-icons/illustrated-mutant.png" alt="超变图鉴">
+                </span>
                 超变图鉴
-              </div>
-              <div class="tabular text-[0.9375rem] text-[var(--text-1)] font-semibold">
-                Lv.{{ illustratedLevels.mutant ?? '—' }}
-              </div>
+              </span>
+              <strong class="ov-tile__value">Lv.{{ illustratedLevels.mutant ?? '—' }}</strong>
             </div>
           </div>
-        </div>
+        </section>
       </div>
     </div>
 
-    <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(280px,1fr)]">
-      <div class="min-w-0">
-        <div class="ui-card-elevated p-3.5 sm:p-4">
-          <div class="mb-4 flex flex-col gap-3">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <h3 class="t-section-title flex items-center gap-2">
-                <div class="i-carbon-document" />
+    <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(280px,1fr)] lg:flex-auto lg:items-stretch lg:gap-4">
+      <div class="min-w-0 lg:relative lg:min-h-[320px]">
+        <div class="ui-card-elevated flex flex-col p-3.5 sm:p-4 lg:absolute lg:inset-0">
+          <div class="log-header mb-2.5 flex-none">
+            <div class="log-header__grid" :class="{ 'has-submodule': submoduleOptions.length > 0 }">
+              <h3 class="ui-card-title log-header__title shrink-0">
+                <span class="i-carbon-document text-[var(--theme-primary)]" />
                 <span>运行日志</span>
-                <span class="text-xs text-gray-400 font-normal">{{ visibleLogs.length }} 条</span>
+                <span class="ui-card-count">{{ visibleLogs.length }} 条</span>
               </h3>
-            </div>
 
-            <div class="flex flex-col gap-2 text-sm lg:flex-row lg:flex-wrap lg:items-center">
-              <BaseInput
-                v-model="filter.keyword"
-                placeholder="搜索日志内容"
-                class="w-full lg:min-w-[120px] lg:w-auto lg:flex-1"
-                clearable
-                @keyup.enter="onLogSearchTrigger"
-                @clear="onLogSearchTrigger"
-              />
-
-              <BaseSelect
-                v-model="filter.module"
-                :options="modules"
-                class="w-full lg:min-w-[120px] lg:w-auto lg:flex-1"
-                @change="onLogFilterChange"
-              />
-
-              <BaseSelect
-                v-if="submoduleOptions.length"
-                v-model="filter.submodule"
-                :options="submoduleOptions"
-                class="w-full lg:min-w-[120px] lg:w-auto lg:flex-1"
-                @change="onLogFilterChange"
-              />
-
-              <BaseSelect
-                v-model="filter.event"
-                :options="events"
-                class="w-full lg:min-w-[120px] lg:w-auto lg:flex-1"
-                @change="onLogFilterChange"
-              />
-
-              <div class="flex flex-col gap-2 lg:ml-auto lg:flex-row lg:items-center">
+              <div class="log-header__actions">
                 <BaseButton
                   v-if="hasActiveLogFilter"
                   variant="ghost"
                   size="sm"
-                  class="self-start lg:self-center"
+                  class="!h-[34px]"
                   @click="Object.assign(filter, { module: '', submodule: '', event: '', keyword: '' }); onLogFilterChange()"
                 >
                   <div class="i-carbon-filter-remove mr-1" />
                   重置
                 </BaseButton>
+                <BaseButton
+                  variant="secondary"
+                  size="sm"
+                  class="!h-[34px]"
+                  :loading="refreshingLogs"
+                  @click="refreshRuntimeLogs"
+                >
+                  <div class="i-carbon-renew mr-1" />
+                  刷新
+                </BaseButton>
+                <BaseButton
+                  variant="secondary"
+                  size="sm"
+                  class="!h-[34px]"
+                  :loading="clearingLogs"
+                  @click="clearLogs"
+                >
+                  <div class="i-carbon-trash-can mr-1" />
+                  清空
+                </BaseButton>
+              </div>
 
-                <div class="grid grid-cols-2 gap-2 lg:flex lg:gap-2">
-                  <BaseButton
-                    variant="secondary"
-                    size="sm"
-                    class="w-full lg:w-auto"
-                    :loading="refreshingLogs"
-                    @click="refreshRuntimeLogs"
-                  >
-                    <div class="i-carbon-renew mr-1" />
-                    刷新
-                  </BaseButton>
+              <div class="log-header__filters">
+                <BaseInput
+                  v-model="filter.keyword"
+                  placeholder="搜索日志内容"
+                  class="log-toolbar-input log-header__search"
+                  clearable
+                  @keyup.enter="onLogSearchTrigger"
+                  @clear="onLogSearchTrigger"
+                />
 
-                  <BaseButton
-                    variant="secondary"
-                    size="sm"
-                    class="w-full lg:w-auto"
-                    :loading="clearingLogs"
-                    @click="clearLogs"
-                  >
-                    <div class="i-carbon-trash-can mr-1" />
-                    清空
-                  </BaseButton>
-                </div>
+                <BaseSelect
+                  v-model="filter.module"
+                  size="sm"
+                  :options="modules"
+                  class="log-header__select"
+                  @change="onLogFilterChange"
+                />
+
+                <BaseSelect
+                  v-if="submoduleOptions.length"
+                  v-model="filter.submodule"
+                  size="sm"
+                  :options="submoduleOptions"
+                  class="log-header__select"
+                  @change="onLogFilterChange"
+                />
+
+                <BaseSelect
+                  v-model="filter.event"
+                  size="sm"
+                  :options="events"
+                  class="log-header__select"
+                  @change="onLogFilterChange"
+                />
               </div>
             </div>
           </div>
 
-          <div ref="logContainer" class="ui-subtle-panel relative max-h-[360px] min-h-[180px] overflow-x-hidden overflow-y-auto p-1.5 text-sm sm:p-2" @scroll="onLogScroll">
-            <div v-if="!visibleLogs.length" class="py-8 text-center text-gray-400">
-              <div class="i-carbon-document-blank mx-auto mb-3 text-3xl text-gray-300" />
-              <div class="text-sm text-[var(--text-2)]">
+          <div ref="logContainer" class="ui-subtle-panel relative max-h-[360px] min-h-[180px] overflow-x-hidden overflow-y-auto rounded-xl p-1.5 text-sm sm:p-2 lg:max-h-none lg:min-h-0 lg:flex-1" @scroll="onLogScroll">
+            <div v-if="!visibleLogs.length" class="ov-empty">
+              <span class="ov-empty__icon i-carbon-document-blank" />
+              <div class="ov-empty__title">
                 {{ hasActiveLogFilter ? '没有符合条件的日志' : '暂无日志' }}
               </div>
-              <div class="mt-1 text-xs text-gray-400">
+              <div class="ov-empty__desc">
                 {{ hasActiveLogFilter ? '可以调整或重置筛选条件。' : '运行账号后，这里会持续追加巡查、种植、任务和出售记录。' }}
               </div>
             </div>
             <div
               v-for="log in visibleLogs"
               :key="log.id"
-              class="grid grid-cols-1 mb-1 gap-x-2.5 gap-y-1 border rounded-md px-3 py-2 transition-colors sm:grid-cols-[auto_1fr] sm:gap-y-0"
+              class="grid grid-cols-1 mb-1 gap-x-2.5 gap-y-1 border rounded-lg px-3 py-2 transition-colors sm:grid-cols-[auto_1fr] sm:gap-y-0"
               :class="getLogRowClass(log)"
             >
               <span class="select-none whitespace-nowrap pt-0.5 text-xs text-[var(--text-3)] font-mono">{{ formatLogTimeRange(log) }}</span>
               <div class="min-w-0">
                 <div class="flex flex-wrap items-start gap-1">
                   <span class="shrink-0 rounded px-1.5 py-0.5 text-xs font-bold" :class="getLogTagClass(log.tag)">{{ log.tag }}</span>
-                  <span v-if="log.event && log.source !== 'account'" class="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-500 dark:bg-blue-900/20 dark:text-blue-400">{{ getEventLabel(log.event) }}</span>
+                  <span v-if="log.event && log.source !== 'account'" class="shrink-0 rounded bg-[color-mix(in_srgb,var(--theme-primary)_11%,transparent)] px-1.5 py-0.5 text-xs text-[var(--theme-primary)]">{{ getEventLabel(log.event) }}</span>
                   <span class="tabular min-w-0 break-words leading-6" :class="getLogMsgClass(log.tag)">{{ log.msg }}</span>
-                  <span v-if="(log.repeatCount || 1) > 1" class="shrink-0 rounded-full bg-gray-200 px-2 py-0.5 text-xs text-gray-600 font-medium dark:bg-gray-700 dark:text-gray-300">×{{ log.repeatCount }}</span>
+                  <span v-if="(log.repeatCount || 1) > 1" class="shrink-0 rounded-full bg-[var(--surface-3)] px-2 py-0.5 text-xs text-[var(--text-2)] font-medium">×{{ log.repeatCount }}</span>
                 </div>
               </div>
             </div>
 
             <button
               v-if="pendingLogCount"
-              class="sticky bottom-2 left-1/2 z-10 flex items-center gap-1 rounded-full px-3 py-1.5 text-xs text-white shadow-lg -translate-x-1/2"
+              class="sticky bottom-2 left-1/2 z-10 flex items-center gap-1 rounded-full px-3 py-1.5 text-xs text-[var(--on-primary)] shadow-lg -translate-x-1/2"
               style="background: var(--theme-primary)"
               @click="scrollToBottom"
             >
@@ -1097,53 +1288,56 @@ useIntervalFn(updateCountdowns, 250)
         </div>
       </div>
 
-      <div class="min-w-0 space-y-4">
-        <div class="ui-card flex shrink-0 flex-col p-3.5">
-          <h3 class="t-section-title mb-3 flex items-center gap-2">
-            <div class="i-carbon-hourglass" />
-            <span>下次检查倒计时</span>
-          </h3>
+      <div class="min-w-0 flex flex-col gap-3">
+        <div class="ui-card flex shrink-0 flex-col gap-2.5 p-3.5">
+          <div class="ui-card-head">
+            <h3 class="ui-card-title">
+              <span class="i-carbon-hourglass text-[var(--theme-primary)]" />
+              <span>下次检查倒计时</span>
+            </h3>
+            <span class="ui-card-count">自动巡查</span>
+          </div>
           <div class="grid grid-cols-3 gap-2">
             <div class="min-w-0 flex flex-col items-center text-center">
               <div
-                class="h-18 w-18 flex items-center justify-center rounded-full p-1"
+                class="h-16 w-16 flex items-center justify-center rounded-full p-1"
                 :style="getCountdownRingStyle(localNextFarmRemainSec, farmCountdownTotal, '#22c55e')"
               >
                 <div class="h-full w-full flex flex-col items-center justify-center rounded-full bg-[var(--surface-1)]">
-                  <div class="i-carbon-sprout text-xl text-green-500" />
-                  <span class="mt-0.5 text-xs text-[var(--text-2)]">农场</span>
+                  <div class="i-carbon-sprout text-lg text-green-500" />
+                  <span class="mt-0.5 text-[11px] text-[var(--text-2)]">农场</span>
                 </div>
               </div>
-              <div class="mt-1.5 w-full truncate text-sm font-bold font-mono 2xl:text-base" :title="nextFarmCheck">
+              <div class="tabular mt-1 w-full truncate text-xs text-[var(--text-1)] font-bold font-mono 2xl:text-sm" :title="nextFarmCheck">
                 {{ nextFarmCheck }}
               </div>
             </div>
             <div class="min-w-0 flex flex-col items-center text-center">
               <div
-                class="h-18 w-18 flex items-center justify-center rounded-full p-1"
+                class="h-16 w-16 flex items-center justify-center rounded-full p-1"
                 :style="helpDisabled ? getDisabledRingStyle() : getCountdownRingStyle(localNextHelpRemainSec, helpCountdownTotal, 'var(--theme-primary)')"
               >
                 <div class="h-full w-full flex flex-col items-center justify-center rounded-full bg-[var(--surface-1)]" :class="helpDisabled ? 'opacity-45' : ''">
-                  <div class="i-carbon-user-multiple text-xl text-[var(--theme-primary)]" />
-                  <span class="mt-0.5 text-xs text-[var(--text-2)]">帮助</span>
+                  <div class="i-carbon-user-multiple text-lg text-[var(--theme-primary)]" />
+                  <span class="mt-0.5 text-[11px] text-[var(--text-2)]">帮助</span>
                 </div>
               </div>
-              <div class="mt-1.5 w-full flex items-center justify-center gap-1 text-sm font-bold font-mono 2xl:text-base" :class="helpDisabled ? 'text-gray-400' : ''" :title="nextHelpCheck">
+              <div class="tabular mt-1 w-full flex items-center justify-center gap-1 text-xs font-bold font-mono 2xl:text-sm" :class="helpDisabled ? 'text-[var(--text-3)]' : 'text-[var(--text-1)]'" :title="nextHelpCheck">
                 <div v-if="helpDisabled" class="i-carbon-power shrink-0 text-xs" />
                 <span class="truncate">{{ nextHelpCheck }}</span>
               </div>
             </div>
             <div class="min-w-0 flex flex-col items-center text-center">
               <div
-                class="h-18 w-18 flex items-center justify-center rounded-full p-1"
+                class="h-16 w-16 flex items-center justify-center rounded-full p-1"
                 :style="stealDisabled ? getDisabledRingStyle() : getCountdownRingStyle(localNextStealRemainSec, stealCountdownTotal, '#f97316')"
               >
                 <div class="h-full w-full flex flex-col items-center justify-center rounded-full bg-[var(--surface-1)]" :class="stealDisabled ? 'opacity-45' : ''">
-                  <div class="i-carbon-run text-xl text-orange-500" />
-                  <span class="mt-0.5 text-xs text-[var(--text-2)]">偷菜</span>
+                  <div class="i-carbon-run text-lg text-orange-500" />
+                  <span class="mt-0.5 text-[11px] text-[var(--text-2)]">偷菜</span>
                 </div>
               </div>
-              <div class="mt-1.5 w-full flex items-center justify-center gap-1 text-sm font-bold font-mono 2xl:text-base" :class="stealDisabled ? 'text-gray-400' : ''" :title="nextStealCheck">
+              <div class="tabular mt-1 w-full flex items-center justify-center gap-1 text-xs font-bold font-mono 2xl:text-sm" :class="stealDisabled ? 'text-[var(--text-3)]' : 'text-[var(--text-1)]'" :title="nextStealCheck">
                 <div v-if="stealDisabled" class="i-carbon-power shrink-0 text-xs" />
                 <span class="truncate">{{ nextStealCheck }}</span>
               </div>
@@ -1151,46 +1345,36 @@ useIntervalFn(updateCountdowns, 250)
           </div>
         </div>
 
-        <div class="ui-card p-4">
-          <h3 class="t-section-title mb-3 flex items-center gap-2">
-            <div class="i-carbon-chart-column" />
-            <span>今日统计</span>
-          </h3>
-          <div v-if="currentAccountDisconnected" class="ui-subtle-panel flex flex-col items-center justify-center gap-3 rounded-lg p-5 text-center text-gray-500">
-            <div class="i-carbon-connection-signal-off text-4xl text-gray-400" />
-            <div class="flex flex-col">
-              <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
-                账号未登录
-              </div>
-              <div class="mt-1 text-sm text-gray-400">
-                请先运行账号或检查网络连接。
-              </div>
-            </div>
+        <div class="ui-card flex flex-1 flex-col gap-2.5 p-3.5">
+          <div class="ui-card-head">
+            <h3 class="ui-card-title">
+              <span class="i-carbon-chart-column text-[var(--theme-primary)]" />
+              <span>今日统计</span>
+            </h3>
+            <span class="ui-card-count">本轮累计</span>
           </div>
-          <div v-else-if="!Object.keys(filteredOperations).length" class="ui-subtle-panel flex flex-col items-center justify-center gap-2 rounded-lg p-5 text-center">
-            <div class="i-carbon-chart-column text-3xl text-gray-300" />
-            <div class="text-sm text-gray-600 font-medium dark:text-gray-300">
-              暂无主动作统计
-            </div>
-            <div class="text-xs text-gray-400">
-              通常是刚启动、刚切换账号，或本轮巡查尚未完成。
-            </div>
+          <div v-if="currentAccountDisconnected" class="ov-empty ui-subtle-panel flex-1 justify-center rounded-xl">
+            <span class="ov-empty__icon i-carbon-connection-signal-off" />
+            <div class="ov-empty__title">账号未登录</div>
+            <div class="ov-empty__desc">请先运行账号或检查网络连接。</div>
           </div>
-          <div v-else class="grid auto-rows-fr grid-cols-2 gap-1.5 2xl:gap-2">
+          <div v-else-if="!Object.keys(filteredOperations).length" class="ov-empty ui-subtle-panel flex-1 justify-center rounded-xl">
+            <span class="ov-empty__icon i-carbon-chart-column" />
+            <div class="ov-empty__title">暂无主动作统计</div>
+            <div class="ov-empty__desc">通常是刚启动、刚切换账号，或本轮巡查尚未完成。</div>
+          </div>
+          <div v-else class="ov-todo-grid">
             <div
               v-for="(val, key) in filteredOperations"
               :key="key"
-              class="ui-subtle-panel min-w-0 flex items-center justify-between rounded-lg px-2 py-1.5"
+              class="ov-todo-tile"
+              :class="val > 0 ? 'ov-todo-tile--active' : 'ov-todo-tile--zero'"
             >
-              <div class="min-w-0 flex items-center gap-1.5">
-                <div class="text-base 2xl:text-lg" :class="[getOpIcon(key), getOpColor(key)]" />
-                <div class="truncate text-xs text-gray-500 2xl:text-sm" :title="getOpName(key)">
-                  {{ getOpName(key) }}
-                </div>
+              <div class="ov-todo-tile__head">
+                <span class="shrink-0 text-sm" :class="[getOpIcon(key), getOpColor(key)]" />
+                <span class="truncate" :title="getOpName(key)">{{ getOpName(key) }}</span>
               </div>
-              <div class="text-sm font-bold 2xl:text-base">
-                {{ val }}
-              </div>
+              <strong class="ov-todo-tile__value">{{ val }}</strong>
             </div>
           </div>
         </div>

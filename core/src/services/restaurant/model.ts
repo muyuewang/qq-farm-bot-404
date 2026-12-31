@@ -680,6 +680,27 @@ function mapBusinessForecast(f: any): any {
     };
 }
 
+function mapOfflineSettlement(raw: any): any {
+    if (!raw || typeof raw !== 'object') return null;
+    const offlineSeconds = num(raw.offline_seconds);
+    const startedAtMs = num(raw.started_at_ms);
+    const mainSoldCount = num(raw.main_sold_count);
+    const sideSoldCount = num(raw.side_sold_count);
+    const coin = num(raw.coin);
+    const exp = num(raw.exp);
+    if (offlineSeconds <= 0 && mainSoldCount <= 0 && sideSoldCount <= 0 && coin <= 0 && exp <= 0) {
+        return null;
+    }
+    return {
+        offlineSeconds,
+        startedAtMs,
+        mainSoldCount,
+        sideSoldCount,
+        coin,
+        exp,
+    };
+}
+
 function mapHireOption(o: any): any {
     const durationSec = num(o.hire_sec);
     return {
@@ -1378,6 +1399,7 @@ function mapRestaurant(raw: any): any {
         employees: (raw?.staffs || []).map(mapEmployee).filter(Boolean),
         slots: mapSlots(raw?.dish_slots),
         orders: (raw?.open_orders || []).map(mapOrder),
+        offlineSettlement: mapOfflineSettlement(raw?.offline_settlement),
         businessForecast: mapBusinessForecast(raw?.business_forecast),
         learners: mapLearners(raw?.learners),
         social: mapSocial(raw?.social),
@@ -1724,7 +1746,7 @@ function mapRestaurantActivities(reply: any): any {
 module.exports = {
     num, str, tsMs, cuisineName, dishInfo, dishName, itemName, itemIcon, furnitureInfo, roleName, recipeStatusName,
     sourceName, staffStateName, mapPerson, mapBuff, mapBuffs, mapEmployee, mapEmployment, mapSlots, mapDishSlot,
-    mapOrder, mapDecor, mapStats, mapRecipeProgress, mapRecipeOverview, mapLayout, mapExpansion, mapBusinessForecast,
+    mapOrder, mapDecor, mapStats, mapRecipeProgress, mapRecipeOverview, mapLayout, mapExpansion, mapBusinessForecast, mapOfflineSettlement,
     mapHireOption, mapRestaurantBrief, mapCandidate, mapItemChanges, mapFriends, mapTask, mapTasks, mapBag,
     mapStudyCandidate, mapStudyCandidates, mapStudyDispatch, mapHostLearners, mapHostTuition,
     mapFurnitureItem, mapBuildInventory, mapFurnitureLimits, mapDecorChange, mapLayoutPreview, mapTrash, mapSocial,

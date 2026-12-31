@@ -615,7 +615,7 @@ onUnmounted(() => {
               <span v-else-if="card.status === 'active' && card.adaptedKey" class="i-carbon-arrow-up-right text-xl text-white/80 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </div>
             <div>
-              <h2 class="text-2xl font-semibold">
+              <h2 class="text-2xl text-white font-semibold drop-shadow-sm">
                 {{ card.title }}
               </h2>
               <p class="mt-1 text-sm text-cyan-50/80">
@@ -629,7 +629,7 @@ onUnmounted(() => {
           </div>
         </button>
       </div>
-      <div v-if="!filteredActivityCards.length" class="border border-gray-200 rounded-lg border-dashed p-8 text-center text-sm text-gray-500 dark:border-gray-700">
+      <div v-if="!filteredActivityCards.length" class="border border-[var(--surface-border)] rounded-xl border-dashed bg-[var(--surface-1)] p-8 text-center text-sm text-[var(--text-3)]">
         当前筛选条件下暂无活动
       </div>
     </section>
@@ -715,11 +715,11 @@ onUnmounted(() => {
       <MugeActivityPanel @back="selectedActivity = null" />
     </div>
     <div v-else-if="selectedActivityCard" class="space-y-3">
-      <button class="inline-flex items-center gap-1.5 text-sm text-gray-500 transition hover:text-gray-900 dark:hover:text-white" @click="selectedActivity = null">
+      <button class="inline-flex items-center gap-1.5 text-sm text-[var(--text-2)] transition hover:text-[var(--text-1)]" @click="selectedActivity = null">
         <span class="i-carbon-arrow-left" />
         返回活动列表
       </button>
-      <section class="overflow-hidden rounded-lg bg-white shadow-sm dark:bg-gray-800">
+      <section class="ui-card overflow-hidden">
         <div class="relative min-h-48 overflow-hidden text-white">
           <img v-if="selectedActivityCard.image" :src="selectedActivityCard.image" alt="" class="absolute inset-0 h-full w-full object-cover">
           <div v-else class="absolute inset-0" :style="selectedActivityCard.backgroundStyle" />
@@ -728,41 +728,41 @@ onUnmounted(() => {
             <span class="mb-3 w-fit rounded-full bg-amber-100/90 px-2.5 py-1 text-xs text-amber-900 font-medium">
               {{ selectedActivityCard.status === 'upcoming' ? '未开始' : '进行中' }}
             </span>
-            <h1 class="text-3xl font-semibold">
+            <h1 class="text-3xl text-white font-semibold drop-shadow-sm">
               {{ selectedActivityCard.title }}
             </h1>
-            <p class="mt-2 text-sm text-white/75">
+            <p class="mt-2 text-sm text-white/75 tabular-nums">
               {{ formatActivityDateTime(selectedActivityCard.window.startMs) }} — {{ formatActivityDateTime(selectedActivityCard.window.endMs) }}
             </p>
           </div>
         </div>
         <div class="grid gap-4 p-6 sm:grid-cols-3">
           <div>
-            <div class="text-xs text-gray-400">
+            <div class="text-xs text-[var(--text-3)]">
               活动 ID
             </div>
-            <div class="mt-1 text-sm text-gray-800 font-mono dark:text-gray-100">
+            <div class="mt-1 text-sm text-[var(--text-1)] font-mono">
               {{ selectedActivityCard.key }}
             </div>
           </div>
           <div>
-            <div class="text-xs text-gray-400">
+            <div class="text-xs text-[var(--text-3)]">
               当前状态
             </div>
-            <div class="mt-1 text-sm text-gray-800 dark:text-gray-100">
+            <div class="mt-1 text-sm text-[var(--text-1)]">
               {{ selectedActivityCard.status === 'upcoming' ? '等待开始' : '活动进行中' }}
             </div>
           </div>
           <div>
-            <div class="text-xs text-gray-400">
+            <div class="text-xs text-[var(--text-3)]">
               分析状态
             </div>
-            <div class="mt-1 text-sm text-gray-800 dark:text-gray-100">
+            <div class="mt-1 text-sm text-[var(--text-1)]">
               {{ selectedActivityClientPreview ? '客户端静态信息已解析' : selectedActivityCard.pending ? '已发现，等待功能适配' : selectedActivityCard.adaptedKey ? '已适配' : '已收录活动时间' }}
             </div>
           </div>
         </div>
-        <div class="border-t border-gray-100 p-6 dark:border-gray-700">
+        <div class="border-t border-[var(--surface-border)] p-6">
           <section v-if="selectedActivityClientPreview" class="mb-5 border border-cyan-200 rounded-lg bg-cyan-50/60 p-4 dark:border-cyan-900 dark:bg-cyan-950/20">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -814,30 +814,30 @@ onUnmounted(() => {
           <div v-if="activityDirectoryError" class="border border-red-200 rounded-lg bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/20 dark:text-red-300">
             活动目录读取失败：{{ activityDirectoryError }}
           </div>
-          <section v-else class="border border-gray-200 rounded-lg p-4 dark:border-gray-700">
+          <section v-else class="border border-[var(--surface-border)] rounded-xl bg-[var(--surface-inset)] p-4">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 class="text-gray-900 font-semibold dark:text-white">
+              <h2 class="text-[var(--text-1)] font-semibold">
                 服务端收录内容
               </h2>
-              <span class="text-xs text-gray-400">{{ selectedActivityCard.activityIds.length }} 个活动 ID</span>
+              <span class="text-xs text-[var(--text-3)] tabular-nums">{{ selectedActivityCard.activityIds.length }} 个活动 ID</span>
             </div>
             <div class="mt-3 flex flex-wrap gap-1.5">
-              <code v-for="id in selectedActivityCard.activityIds" :key="id" class="rounded bg-gray-50 px-2 py-1 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">{{ id }}</code>
+              <code v-for="id in selectedActivityCard.activityIds" :key="id" class="border border-[var(--surface-border)] rounded-md bg-[var(--surface-1)] px-2 py-1 text-xs text-[var(--text-2)]">{{ id }}</code>
             </div>
             <div v-if="selectedActivityCard.gameplayLabels.length" class="mt-3 flex flex-wrap gap-1.5">
               <span v-for="label in selectedActivityCard.gameplayLabels" :key="label" class="rounded bg-cyan-50 px-1.5 py-0.5 text-[12px] text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-200">{{ label }}</span>
             </div>
-            <p v-else class="mt-3 text-xs text-gray-400">
+            <p v-else class="mt-3 text-xs text-[var(--text-3)]">
               服务端仅登记活动名称与开放时间，玩法节点尚未下发。
             </p>
-            <p v-if="selectedActivityClientPreview" class="mt-3 text-xs text-gray-400">
+            <p v-if="selectedActivityClientPreview" class="mt-3 text-xs text-[var(--text-3)]">
               上方客户端静态预解析来自官方客户端资源，不代表最终玩法规则。
             </p>
           </section>
         </div>
       </section>
     </div>
-    <div v-else-if="!currentAccountId" class="rounded-lg bg-white p-10 text-center text-sm text-gray-500 shadow dark:bg-gray-800">
+    <div v-else-if="!currentAccountId" class="ui-card p-10 text-center text-sm text-[var(--text-3)]">
       {{ L.needAccount }}
     </div>
     <template v-else>

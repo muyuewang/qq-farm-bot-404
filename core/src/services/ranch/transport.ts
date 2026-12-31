@@ -80,7 +80,7 @@ const ROUTES: Record<string, [string, string, string, string?]> = {
  * （AnimalService.FeedAnimal → 「喂养动物」等），只有静态表里没有具体文案的动作
  * （如 RanchLabService.ResearchAnimal 培育）才需要在这里显式传入，带出动物名/花费明细。
  */
-async function rpc(route: string, input: any = {}, writing = false, attribution?: any): Promise<any> {
+async function rpc(route: string, input: any = {}, writing = false, attribution?: any, rpcOptions?: { expectedErrorCodes?: readonly number[] }): Promise<any> {
     const [service, method, type, replyType] = ROUTES[route];
     const request = types[`${type}Request`];
     const body = request.encode(request.fromObject(input)).finish();
@@ -91,6 +91,9 @@ async function rpc(route: string, input: any = {}, writing = false, attribution?
     };
     if (attribution) {
         options.ledgerAttribution = { ...attribution, method: `${String(service).split('.').pop()}.${method}` };
+    }
+    if (Array.isArray(rpcOptions?.expectedErrorCodes) && rpcOptions.expectedErrorCodes.length > 0) {
+        options.expectedErrorCodes = rpcOptions.expectedErrorCodes;
     }
     const reply = await network.sendMsgAsync(`gamepb.${service}`, method, body, options);
     return types[replyType || `${type}Reply`].decode(reply.body);

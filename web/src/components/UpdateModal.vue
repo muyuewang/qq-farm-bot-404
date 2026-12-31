@@ -58,7 +58,7 @@ useModalFocus(() => updateStore.modalOpen, surface, close)
     >
       <div
         ref="surface"
-        class="max-h-[85vh] max-w-lg w-full overflow-y-auto rounded-2xl bg-white p-5 shadow-xl dark:bg-gray-800"
+        class="max-h-[85vh] max-w-lg w-full overflow-y-auto border border-[var(--surface-border)] rounded-2xl bg-[var(--surface-1)] p-5 shadow-xl"
         role="dialog"
         aria-modal="true"
         aria-labelledby="update-dialog-title"
@@ -66,7 +66,7 @@ useModalFocus(() => updateStore.modalOpen, surface, close)
         @click.stop
       >
         <div class="flex items-start justify-between gap-3">
-          <h3 id="update-dialog-title" class="text-base font-semibold">
+          <h3 id="update-dialog-title" class="text-base text-[var(--text-1)] font-semibold">
             版本更新
           </h3>
           <span v-if="running" class="shrink-0 rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
@@ -74,15 +74,15 @@ useModalFocus(() => updateStore.modalOpen, surface, close)
           </span>
         </div>
 
-        <div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-900/40">
-          <span class="text-xs text-gray-500">当前</span>
-          <span class="text-sm font-medium tabular-nums">{{ status.deployedShort || '未知' }}</span>
-          <span class="i-carbon-arrow-right text-xs text-gray-400" />
-          <span class="text-xs text-gray-500">最新</span>
-          <span class="text-sm font-medium tabular-nums" :class="{ 'text-emerald-600 dark:text-emerald-400': hasUpdate }">
+        <div class="mt-3 flex flex-wrap items-center gap-2 border border-[var(--surface-border)] rounded-xl bg-[var(--surface-inset)] px-3 py-2">
+          <span class="text-xs text-[var(--text-3)]">当前</span>
+          <span class="text-sm text-[var(--text-1)] font-medium tabular-nums">{{ status.deployedShort || '未知' }}</span>
+          <span class="i-carbon-arrow-right text-xs text-[var(--text-3)]" />
+          <span class="text-xs text-[var(--text-3)]">最新</span>
+          <span class="text-sm font-medium tabular-nums" :class="hasUpdate ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--text-1)]'">
             {{ status.latestShort || '未知' }}
           </span>
-          <span class="ml-auto text-[12px] text-gray-400">检查于 {{ checkedText }}</span>
+          <span class="ml-auto text-[12px] text-[var(--text-3)] tabular-nums">检查于 {{ checkedText }}</span>
         </div>
 
         <div v-if="running" class="mt-4">
@@ -92,17 +92,17 @@ useModalFocus(() => updateStore.modalOpen, surface, close)
                 <span
                   class="h-2 w-2 rounded-full"
                   :class="[
-                    activeStep > index ? 'bg-emerald-500' : activeStep === index ? 'bg-amber-500 animate-pulse' : 'bg-gray-300 dark:bg-gray-600',
+                    activeStep > index ? 'bg-emerald-500' : activeStep === index ? 'bg-amber-500 animate-pulse' : 'bg-[var(--surface-border)]',
                   ]"
                 />
                 <span
                   class="text-xs"
-                  :class="activeStep === index ? 'text-gray-800 font-medium dark:text-gray-100' : 'text-gray-500'"
+                  :class="activeStep === index ? 'text-[var(--text-1)] font-medium' : 'text-[var(--text-3)]'"
                 >
                   {{ step.label }}
                 </span>
               </div>
-              <span v-if="index < steps.length - 1" class="h-px w-6 bg-gray-200 dark:bg-gray-700" />
+              <span v-if="index < steps.length - 1" class="h-px w-6 bg-[var(--surface-border)]" />
             </template>
           </div>
           <p class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 leading-5 dark:bg-amber-950/40 dark:text-amber-300">
@@ -118,10 +118,10 @@ useModalFocus(() => updateStore.modalOpen, surface, close)
             {{ status.message || '更新失败' }}
           </p>
           <template v-else-if="hasUpdate">
-            <p class="mt-4 text-xs text-gray-500">
+            <p class="mt-4 text-xs text-[var(--text-2)]">
               上游有 {{ status.behind || commits.length }} 个新提交：
             </p>
-            <ul class="mt-2 max-h-48 overflow-y-auto rounded-lg bg-gray-50 px-3 py-2 text-xs space-y-1 dark:bg-gray-900/40">
+            <ul class="mt-2 max-h-48 overflow-y-auto border border-[var(--surface-border)] rounded-xl bg-[var(--surface-inset)] px-3 py-2 text-xs text-[var(--text-1)] space-y-1">
               <li v-for="(item, index) in commits" :key="index" class="truncate" :title="item">
                 {{ item }}
               </li>
@@ -130,10 +130,10 @@ useModalFocus(() => updateStore.modalOpen, surface, close)
               更新会重建容器并短暂中断服务。微信账号的登录 Code 是一次性的，更新后需要重新扫码。
             </p>
           </template>
-          <p v-else-if="notInstalled" class="mt-4 text-xs text-gray-500 leading-5">
+          <p v-else-if="notInstalled" class="mt-4 text-xs text-[var(--text-3)] leading-5">
             尚未检测到宿主机更新器。如需在面板内检查和安装更新，请按 docs/updater.md 部署 tools/updater 后重试。
           </p>
-          <p v-else class="mt-4 text-xs text-gray-500">
+          <p v-else class="mt-4 text-xs text-[var(--text-3)]">
             当前已是最新版本。
           </p>
         </template>
