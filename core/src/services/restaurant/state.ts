@@ -6,7 +6,7 @@ const model = require('./model');
 const { getRestaurantCareerInfo } = require('../career');
 const { getUserState } = require('../../utils/network');
 const { logWarn } = require('../../utils/utils');
-const { activeStudyTaskTargets } = require('./study-targets');
+const { activeStudyTaskTargets, isBotAvatarUrl } = require('./study-targets');
 
 async function optional(label: string, run: () => Promise<any>): Promise<{ ok: boolean, data?: any, error?: string }> {
     try {
@@ -114,7 +114,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const tasks = taskResult.ok ? model.mapTasks(taskResult.data) : [];
     const taskRobotGids = new Set<string>(activeStudyTaskTargets(tasks).map((target: any) => target.gid));
     for (const friend of friends) {
-        if (taskRobotGids.has(String(friend.gid))) friend.hostType = 1;
+        if (taskRobotGids.has(String(friend.gid)) || isBotAvatarUrl(friend.avatarUrl)) friend.hostType = 1;
     }
     const dispatches = studyResult.ok
         ? (studyResult.data?.records || []).filter((d: any) => model.num(d.dispatch_id) > 0).map((d: any) => model.mapStudyDispatch(d, friends))

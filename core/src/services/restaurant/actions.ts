@@ -4,7 +4,7 @@ const { rpc, inScene, error } = require('./transport');
 const { currentRound, stopOnGatewayYield } = require('./round');
 const { readSnapshot } = require('./state');
 const model = require('./model');
-const { activeStudyTaskTargets } = require('./study-targets');
+const { activeStudyTaskTargets, isBotAvatarUrl } = require('./study-targets');
 const { log, logWarn } = require('../../utils/utils');
 
 /**
@@ -78,10 +78,6 @@ function errorCode(cause: any): number {
     return Number(cause?.code) || Number(String(cause?.message || cause || '').match(/code=(\d+)/)?.[1] || 0);
 }
 
-function isBotAvatarUrl(url: any): boolean {
-    return /(?:^|\/)img_botHead\d*(?:\/|$)/i.test(String(url || ''));
-}
-
 function isBotFriendGid(gid: string): boolean {
     try {
         const match = model.mapFriends().find((f: any) => String(f?.gid || '') === gid);
@@ -91,10 +87,12 @@ function isBotFriendGid(gid: string): boolean {
     }
 }
 
-/** 手动查看机器人好友或任务机器人时，即使调用方未显式传 host_type，也自动识别为 host_type=1。 */
+/** 手动查看机器人好友或任务机器人时，即使调用方未显式传 host_type（或传 0），也自动识别为 host_type=1。 */
 async function resolveVisitHostType(payload: any, gid: string): Promise<number> {
-    if (Object.hasOwn(payload, 'hostType') || Object.hasOwn(payload, 'host_type'))
-        return hostTypeValue(payload.hostType ?? payload.host_type);
+    if (Object.hasOwn(payload, 'hostType') || Object.hasOwn(payload, 'host_type')) {
+        const explicit = hostTypeValue(payload.hostType ?? payload.host_type);
+        if (explicit > 0) return explicit;
+    }
     if (isBotFriendGid(gid)) return 1;
     try {
         const reply = await rpc('tasks', { global_scene_id: 3 });
@@ -719,20 +717,25 @@ async function operate(action: string, input: any = {}): Promise<any> {
             try {
                 await rpc('enterFriend', { ...host, reason: 2 }, true, { expectedErrorCodes: [1054003, 1005030, 1000020] });
             } catch (cause: any) {
-                if (errorCode(cause) !== 1000020) throw cause;
+                const code = errorCode(cause);
+                if (code !== 1000020 && code !== 1054003) throw cause;
                 if (hostType === 0) {
                     hostType = 1;
                     host = makeHost(hostType);
                     try {
                         await rpc('enterFriend', { ...host, reason: 2 }, true, { expectedErrorCodes: [1054003, 1005030, 1000020] });
                     } catch (retryCause: any) {
+                        // 首次 1054003（餐厅未创建）且按机器人重试仍失败时保留原始错误；1000020 则给出友好提示。
+                        if (code === 1054003) throw cause;
                         if (errorCode(retryCause) === 1000020) {
                             throw error('RESTAURANT_FRIEND_UNREACHABLE', '该好友或系统 NPC 暂不支持进入餐厅（code=1000020）');
                         }
                         throw retryCause;
                     }
-                } else {
+                } else if (code === 1000020) {
                     throw error('RESTAURANT_FRIEND_UNREACHABLE', '该好友或系统 NPC 暂不支持进入餐厅（code=1000020）');
+                } else {
+                    throw cause;
                 }
             }
             let viewReply: any = null;
