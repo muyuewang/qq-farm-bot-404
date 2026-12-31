@@ -44,6 +44,7 @@ const SOURCE = {
   'web/src/App.vue': read('../src/App.vue'),
   'web/src/styles/tokens.css': read('../src/styles/tokens.css'),
   'web/src/components/Sidebar.vue': read('../src/components/Sidebar.vue'),
+  'web/src/components/ui/BaseButton.vue': read('../src/components/ui/BaseButton.vue'),
   'web/index.html': read('../index.html'),
   'web/public/manifest.webmanifest': read('../public/manifest.webmanifest'),
 }
@@ -324,4 +325,6 @@ test('首屏脚本与设计令牌兜底和晴空蓝保持一致，manifest 不�
   assert.match(tokens, /--on-primary:\s*#ffffff/)
   assert.match(tokens, /--on-primary:\s*#0b0e13/)
   assert.match(tokens, /\.btn-primary\s*\{[\s\S]*color:\s*var\(--on-primary\)/)
+  const baseButton = SOURCE['web/src/components/ui/BaseButton.vue']
+  assert.match(baseButton, /case 'primary':\s*return 'text-\[var\(--on-primary\)\]/, '主按钮文字应跟随 --on-primary，避免暗色主题下浅色底配白字')
 })

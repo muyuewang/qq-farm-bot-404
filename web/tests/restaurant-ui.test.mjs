@@ -351,6 +351,21 @@ test('餐厅页暗色模式为 --rest-* 卡片/文字/边框和 Hero 背景提�
   assert.match(decor, /\.dark \.decor-preview \{/)
   assert.match(decor, /\.dark \.decor-editor__dirty \{/)
 })
+
+test('餐厅任务面板暗色模式覆盖标题区、分区、任务行、奖励胶囊与状态', () => {
+  const panel = read('web/src/components/RestaurantTaskPanel.vue')
+  const style = panel.slice(panel.indexOf('<style scoped>'))
+  assert.match(style, /\.dark \.task-page \.task-hero \{[\s\S]*?linear-gradient/)
+  assert.match(style, /\.dark \.task-page \.task-loading,\s*\.dark \.task-page \.task-empty \{/)
+  assert.match(style, /\.dark \.task-page \.task-section--daily \{/)
+  assert.match(style, /\.dark \.task-page \.task-section--growth \{/)
+  assert.match(style, /\.dark \.task-page \.task-row--ready \{/)
+  assert.match(style, /\.dark \.task-page \.task-row--done \{/)
+  assert.match(style, /\.dark \.task-page \.task-reward--gold \{/)
+  assert.match(style, /\.dark \.task-page \.task-reward--pink \{/)
+  assert.match(style, /\.dark \.task-page \.task-state--done \{/)
+  assert.match(style, /\.dark \.task-page \.task-refresh b \{/)
+})
 test('餐厅好友访问范围组件进入即预读好友缓存，空缓存时回退 /api/friends 避免仅显示数字 GID', () => {
   const visitPolicy = read('web/src/components/restaurant/RestaurantVisitPolicy.vue')
   assert.match(visitPolicy, /useFriendStore/)

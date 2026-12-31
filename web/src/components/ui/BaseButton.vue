@@ -30,7 +30,7 @@ const baseClasses = 'inline-flex items-center justify-center gap-1.5 whitespace-
 const variantClasses = computed(() => {
   switch (props.variant) {
     case 'primary':
-      return 'text-white shadow-sm hover:brightness-110 focus:ring-[var(--theme-primary)]'
+      return 'text-[var(--on-primary)] shadow-sm hover:brightness-110 focus:ring-[var(--theme-primary)]'
     case 'secondary':
       return 'border border-[var(--surface-border)] bg-[var(--surface-1)] text-[var(--text-1)] shadow-sm hover:bg-[var(--surface-2)] focus:ring-[var(--theme-primary)]'
     case 'success':
