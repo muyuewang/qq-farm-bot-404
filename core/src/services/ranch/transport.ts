@@ -135,11 +135,11 @@ function inScene(run: (cells: any) => Promise<any>): Promise<any> {
                             restored = true;
                         } catch (retryError: any) {
                             lastError = retryError;
-                            logWarn('牧场', `恢复场景 ${previous} 重试仍失败：${retryError.message}`, { module: 'ranch', event: 'ranch_scene_restore_retry' });
+                            logWarn('牧场', `恢复场景 ${previous} 重试仍失败：${retryError.message}`, { module: 'ranch', event: 'ranch_scene_restore_retry', result: 'error' });
                         }
                     }
                     if (!restored) {
-                        logWarn('牧场', `恢复场景 ${previous} 失败：${lastError?.message || lastError}`, { module: 'ranch', event: 'ranch_scene_restore' });
+                        logWarn('牧场', `恢复场景 ${previous} 失败：${lastError?.message || lastError}`, { module: 'ranch', event: 'ranch_scene_restore', result: 'error' });
                         if (result) Object.assign(result, {
                             sceneRestored: false,
                             refreshRequired: true,

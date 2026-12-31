@@ -56,7 +56,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
         ? restaurantFriendsResult.data
         : getCachedRestaurantFriends();
     const needRecipes = view === 'overview' || view === 'recipes' || (view === 'personal' && knownCuisineId === null);
-    const needEmployOverview = view === 'work' || view === 'friends';
+    const needEmployOverview = view === 'overview' || view === 'work' || view === 'friends';
     const needCandidates = view === 'work' || view === 'friends';
     const needRecords = view === 'work';
     // 自动召回后会直接读取 recipes 视图续偷，定向任务目标必须随快照一起刷新。

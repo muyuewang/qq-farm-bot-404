@@ -487,6 +487,24 @@ function formatSettlementClock(ms: number): string {
   const pad = (v: number) => String(v).padStart(2, '0')
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
+const employeeOverviewStats = computed(() => {
+  const list = state.value?.employees || []
+  const hired = list.length
+  const expired = list.filter((emp: any) => emp?.expired).length
+  const rawCapacity = Number(state.value?.employ?.capacity || 0)
+  const capacity = Number.isFinite(rawCapacity) && rawCapacity > 0 ? rawCapacity : 0
+  const expiredSuffix = expired > 0 ? `（含已到期 ${expired} 人）` : ''
+  return {
+    hired,
+    expired,
+    capacity,
+    value: capacity > 0 ? `${hired} / ${capacity} 人` : `${hired} / — 人`,
+    sub: '已雇佣 / 当前等级可雇佣',
+    title: capacity > 0
+      ? `已雇佣 ${hired} 人 / 当前等级可雇佣 ${capacity} 人${expiredSuffix}`
+      : `已雇佣 ${hired} 人 / 当前等级可雇佣上限待同步${expiredSuffix}`,
+  }
+})
 const overviewStats = computed<Array<{ key: string, label: string, value: string, sub?: string, title?: string, icon: string, tone: string }>>(() => [
   { key: 'slots', label: '在售菜品', value: `${(state.value?.slots || []).filter((slot: any) => slot.active && slot.dishId > 0).length} 道`, icon: 'i-carbon-restaurant', tone: 'amber' },
   { key: 'orders', label: '当前订单', value: orderDisplay.value.kpiValue, icon: 'i-carbon-receipt', tone: orderDisplay.value.kpiTone },
@@ -499,7 +517,15 @@ const overviewStats = computed<Array<{ key: string, label: string, value: string
     icon: 'i-carbon-book',
     tone: 'orange',
   },
-  { key: 'employees', label: '店铺员工', value: `${state.value?.employees?.length || 0} 人`, icon: 'i-carbon-user-multiple', tone: 'emerald' },
+  {
+    key: 'employees',
+    label: '店铺员工',
+    value: employeeOverviewStats.value.value,
+    sub: employeeOverviewStats.value.sub,
+    title: employeeOverviewStats.value.title,
+    icon: 'i-carbon-user-multiple',
+    tone: 'emerald',
+  },
 ])
 const overviewTodo = computed(() => [
   { label: '待补货', value: lowStockSlots.value.length, icon: 'i-carbon-inventory-management text-amber-500' },

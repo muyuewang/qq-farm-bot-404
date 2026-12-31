@@ -65,7 +65,7 @@ export function isRestaurantOverviewSyncLog(entry: RestaurantSyncLogInput): bool
   if (!event || (!isAutoEvent && !RESTAURANT_OVERVIEW_SYNC_EVENTS.has(event)))
     return false
   const result = String(log.meta?.result || '').trim().toLowerCase()
-  if (result === 'skip' || result === 'error' || result === 'pending')
+  if (result === 'skip' || result === 'skipped' || result === 'error' || result === 'warn' || result === 'pending')
     return false
   if (isAutoEvent) {
     if (result)

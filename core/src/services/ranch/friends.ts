@@ -76,7 +76,7 @@ async function withFriendVisit(hostGid: unknown, run: (entry: any, host: string)
                      * 离场请求在网关拥塞时最先超时，断线重连又会立刻堆回后台请求，形成掉线死循环。
                      * 只标记需要刷新核对，把连接留给其它模块继续用。
                      */
-                    logWarn('牧场', `离开好友牧场失败：${error.message}`, { module: 'ranch', event: 'ranch_friend_leave' });
+                    logWarn('牧场', `离开好友牧场失败：${error.message}`, { module: 'ranch', event: 'ranch_friend_leave', result: 'error' });
                     if (result) Object.assign(result, {
                         sceneRestored: false,
                         refreshRequired: true,

@@ -1095,6 +1095,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 logWarn('餐厅', `爆单计划 ${remainingClaimable.length} 档判为可领但领取回包没有奖励`, {
                     module: 'restaurant',
                     event: 'restaurant_battle_pass_empty_claim',
+                    result: 'warn',
                     fundUnlocked: battlePass.unlocked,
                     tiers: remainingClaimable.map((t: any) => ({
                         tierId: t.tierId,

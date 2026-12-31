@@ -32,7 +32,7 @@ function isNoClaimableWageError(cause: any): boolean {
 
 function logWageSkip(message: string, extra: Record<string, any> = {}): void {
     try {
-        log?.('餐厅', message, { module: 'restaurant', event: 'restaurant_auto_claim_reward', result: 'skip', ...extra });
+        log?.('餐厅', message, { module: 'restaurant', event: 'restaurant_auto_claim_reward', result: 'skipped', ...extra });
     } catch { /* 日志失败不影响自动化 */ }
 }
 
