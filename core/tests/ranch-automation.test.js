@@ -44,7 +44,11 @@ function loadAutomation({ automation = {}, unlocked = true, taskState = { doneTo
         // 设施通知过滤用：只有 state=3 的一级棚才算「待激活」。
         isPendingShed: facility => (stateDeps.isPendingShed ?? (f => f?.module_type === 7 && f?.facility_id === 6002001 && f?.state === 3))(facility),
     });
-    mock('services/ranch/model', { cubMap: cubs ? new Map(cubs) : new Map(), quantity: v => Number(v) });
+    mock('services/ranch/model', {
+        cubMap: cubs ? new Map(cubs) : new Map(), quantity: v => Number(v),
+        canMap: stateDeps.canMap ?? new Map([[80021, { id: 80021, feed_type: '无机罐头', speed_up_secs: 3600 }], [80031, { id: 80031, feed_type: '有机罐头', speed_up_secs: 3600 }]]),
+        canBucketCapacity: stateDeps.canBucketCapacity ?? (bucketId => [7003, 7004].includes(Number(bucketId)) ? 3599999n : 0n),
+    });
     mock('services/ranch/actions', { prepareAction, operate });
     // 自动点亮巨大图鉴只在明确进入该策略时读取；其它策略用例保持空实现。
     mock('services/ranch/book', { getGiantBookEntries: giantBook });
@@ -1001,4 +1005,97 @@ test('只买折扣松果：开关开时排入巡查，关时不排；到账/到�
     assert.equal(isRanchMarketCurrencyEnabled({ ranch_market_discount_pinecone: false }, 1008), false, '折扣开关关着不算松果启用（旧总开关也没开）');
     assert.equal(isRanchMarketCurrencyEnabled({ ranch_market_organic_pinecone: true }, 1008), true, '普通松果开关照旧启用');
     assert.deepEqual(migrateRanchMarketAutomation({ ranch_market_organic: true }), { ranch_market_organic: true, ranch_market_organic_poop: true, ranch_market_organic_pinecone: true }, '旧配置迁移不凭空打开折扣开关');
+});
+
+// ===== 牧场自动添加罐头：容器满预检与失败冷却 =====
+
+test('自动添加罐头：容器已满时直接跳过请求且只提示一次', async () => {
+    const cans = [
+        { id: 80021, uid: '11', count: '2', can: { feed_type: '无机罐头', speed_up_secs: 3600 }, locked: false },
+        { id: 80023, uid: '12', count: '1', can: { feed_type: '无机罐头', speed_up_secs: 28800 }, locked: false },
+    ];
+    const logs = [];
+    let prepareCalls = 0;
+    let operateCalls = 0;
+    const level = loadAutomation({
+        automation: { ranch_fill_cans: true, ranch_check_minutes: 5 },
+        raw: { cells: { facilities: [] }, bag: { physical_items: cans, virtual_items: [] } },
+        stateDeps: {
+            inventory: () => cans,
+            balance: (_bag, id) => ({ total: String(id === 7003 ? 3599999 : id === 80021 ? 2 : id === 80023 ? 1 : 0), locked: '0' }),
+        },
+        prepareAction: async () => { prepareCalls++; return { label: '添加罐头', skipped: false, costItems: [], rewards: [], expected: {} }; },
+        operate: async () => { operateCalls++; return { status: 'ok', costs: [], rewards: [], completed: 1 }; },
+        logs,
+    });
+
+    await level.run({ farmDeadline: () => Infinity, canContinue: () => true });
+    assert.equal(prepareCalls, 0, '容器已满时不应为背包里每批罐头报价');
+    assert.equal(operateCalls, 0, '容器已满时不得发起 Use 请求');
+    const notices = logs.filter(row => row.message.includes('罐头容器已满'));
+    assert.equal(notices.length, 1, '同一容器满只保留一条提示');
+    assert.ok(!logs.some(row => row.message.includes('code=1003002')));
+
+    level.resetSchedule();
+    await level.run({ farmDeadline: () => Infinity, canContinue: () => true });
+    assert.equal(prepareCalls, 0);
+    assert.equal(operateCalls, 0);
+    assert.equal(logs.filter(row => row.message.includes('罐头容器已满')).length, 1, '下一轮容器仍满时不重复刷日志');
+});
+
+test('自动添加罐头：命中 1003002 后短路同桶剩余批次，冷却期内不重试，桶消耗后恢复', async () => {
+    const cans = [
+        { id: 80021, uid: '11', count: '2', can: { feed_type: '无机罐头', speed_up_secs: 3600 }, locked: false },
+        { id: 80023, uid: '12', count: '1', can: { feed_type: '无机罐头', speed_up_secs: 28800 }, locked: false },
+    ];
+    const logs = [];
+    let bucketSeconds = 2_000_000;
+    let prepareCalls = 0;
+    let operateCalls = 0;
+    let failOnce = true;
+    const level = loadAutomation({
+        automation: { ranch_fill_cans: true, ranch_check_minutes: 5 },
+        raw: { cells: { facilities: [] }, bag: { physical_items: cans, virtual_items: [] } },
+        stateDeps: {
+            inventory: () => cans,
+            balance: (_bag, id) => ({ total: String(id === 7003 ? bucketSeconds : id === 80021 ? 2 : id === 80023 ? 1 : 0), locked: '0' }),
+        },
+        prepareAction: async () => { prepareCalls++; return { label: '添加罐头', skipped: false, costItems: [], rewards: [], expected: {} }; },
+        operate: async () => {
+            operateCalls++;
+            if (failOnce) {
+                failOnce = false;
+                throw Object.assign(new Error('gamepb.itempb.ItemService.Use code=1003002 无机罐头容器已达到上限'), {
+                    name: 'GatewayError', code: 1003002, errorMessage: '无机罐头容器已达到上限',
+                });
+            }
+            return { status: 'ok', costs: [], rewards: [], completed: 1 };
+        },
+        logs,
+    });
+
+    await level.run({ farmDeadline: () => Infinity, canContinue: () => true });
+    assert.equal(prepareCalls, 1, '第一批发请求失败后同轮不再继续尝试剩余批次');
+    assert.equal(operateCalls, 1);
+    const notices = logs.filter(row => row.message.includes('罐头容器已满'));
+    assert.equal(notices.length, 1, '只保留一条可读的容器已满提示');
+    assert.ok(!logs.some(row => row.message.includes('code=1003002') || row.message.includes('暂未执行')));
+
+    level.resetSchedule();
+    await level.run({ farmDeadline: () => Infinity, canContinue: () => true });
+    assert.equal(operateCalls, 1, '冷却期内且桶余量未下降时不重试');
+    assert.equal(logs.filter(row => row.message.includes('罐头容器已满')).length, 1);
+
+    bucketSeconds = 1_500_000;
+    level.resetSchedule();
+    await level.run({ farmDeadline: () => Infinity, canContinue: () => true });
+    assert.equal(operateCalls, 3, '桶被动物消耗后应解除冷却并恢复添加（两批罐头均可重试）');
+});
+
+test('牧场罐头桶容量读取官方物品表 max_count', () => {
+    // 覆盖 core/src/services/ranch/model.ts 的 canBucketCapacity。
+    const { canBucketCapacity } = require('../dist/services/ranch/model');
+    assert.equal(canBucketCapacity(7003), 3599999n);
+    assert.equal(canBucketCapacity(7004), 3599999n);
+    assert.equal(canBucketCapacity(9999), 0n);
 });

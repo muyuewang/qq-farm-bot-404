@@ -10,7 +10,7 @@ const { RANCH_SWITCH_KEYS, RANCH_OWN_ACTION_KEYS, RANCH_MARKET_SWITCH_KEYS, RANC
 const { getAutomation, getRanchFriendBlacklist } = require('../../models/store');
 const { inScene, isUnlocked } = require('./transport');
 const { loadRaw, loadBag, isPendingShed, shedAwaitingActivation, snapshot, inventory, catalog, market, readMarketRotation, balance } = require('./state');
-const { cubMap, quantity } = require('./model');
+const { cubMap, canMap, canBucketCapacity, quantity } = require('./model');
 const { prepareAction, operate } = require('./actions');
 const { getGiantBookEntries } = require('./book');
 const { selectGiantBookTarget, resolveRanchAnimalStrategy } = require('./giant-book-target');
@@ -129,6 +129,23 @@ function logCanFeed(canLabel: string, message: string, result: 'skipped' | 'ok')
     log('牧场', `${canLabel}：${message}`, {
         module: 'ranch', event: 'ranch_feed', result, accountId: process.env.FARM_ACCOUNT_ID,
     });
+}
+// 罐头容器满后不反复请求：至少冷却 30 分钟，期间若动物消耗让桶余量下降则提前恢复。
+const CAN_BUCKET_FULL_COOLDOWN_MS = 30 * 60_000;
+const canBucketCooldown = new Map<number, { until: number; seconds: bigint }>();
+const canBucketFullNoticed = new Set<number>();
+function canBucketLabelForItem(itemId: any): string {
+    return canMap?.get?.(Number(itemId))?.feed_type === '有机罐头' ? '有机罐头' : '普通罐头';
+}
+function canBucketIdForItem(itemId: any): number {
+    return canBucketLabelForItem(itemId) === '有机罐头' ? 7004 : 7003;
+}
+function rememberCanBucketFull(bucketId: number, seconds: bigint): void {
+    canBucketCooldown.set(bucketId, { until: Date.now() + CAN_BUCKET_FULL_COOLDOWN_MS, seconds });
+    if (!canBucketFullNoticed.has(bucketId)) {
+        logCanFeed(bucketId === 7004 ? '有机罐头' : '普通罐头', '罐头容器已满，等动物消耗后再添加', 'skipped');
+        canBucketFullNoticed.add(bucketId);
+    }
 }
 // 次数已用完的动作当天不再排队，等次日重置时间。
 const canInteract = (action: string) => friendMasterOn() && enabled(FRIEND_CONTROLS[action]) && !interactions.getInteractionQuotaResetAt(action);
@@ -404,10 +421,18 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                     return true;
                 } catch (error: any) {
                     // 状态或余额变化交给下一次巡查重新报价；已发出但结果未知的写入由持久账本保护。
-                    // 罐头容器已满不是失败：只跳过本次，等动物消耗后再来，不必每轮重试。
-                    const canBucketFull = action === 'useCan' && error.code === 1003002
-                        && /罐头容器已(?:达到上限|满)/.test(error.errorMessage ?? error.message);
-                    if (canBucketFull || ['INSUFFICIENT_BALANCE', 'RESERVE_PROTECTED', 'PENDING_CONFIRMATION', 'RANCH_OFFER_CHANGED', 'RANCH_EXCHANGE_UNAVAILABLE', 'GOODS_UNAVAILABLE', 'RANCH_STATE_CHANGED'].includes(error.code)) {
+                    // 罐头容器已满不是失败：记录冷却并只保留一条提示，等动物消耗后再来。
+                    const canBucketFull = action === 'useCan' && (error.code === 'RANCH_CAN_BUCKET_FULL'
+                        || error.code === 1003002 && /罐头容器已(?:达到上限|满)/.test(error.errorMessage ?? error.message));
+                    if (canBucketFull) {
+                        const item = raw.bag.physical_items.find((row: any) => quantity(row.uid) === quantity(input.uid));
+                        const bucketId = canBucketIdForItem(item?.id ?? input?.item?.id);
+                        rememberCanBucketFull(bucketId, BigInt(balance(raw.bag, bucketId).total));
+                        completedSteps.add(step);
+                        markStep(action);
+                        return false;
+                    }
+                    if (['INSUFFICIENT_BALANCE', 'RESERVE_PROTECTED', 'PENDING_CONFIRMATION', 'RANCH_OFFER_CHANGED', 'RANCH_EXCHANGE_UNAVAILABLE', 'GOODS_UNAVAILABLE', 'RANCH_STATE_CHANGED'].includes(error.code)) {
                         // 图鉴报价失效说明确实还有可领奖励，留到下个切片再核对，不要就此丢掉待补领标记。
                         if (action === 'claimIllustrated' && error.code === 'RANCH_OFFER_CHANGED') pendingBookKinds.add(input.kind);
                         completedSteps.add(step);
@@ -915,11 +940,30 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
             });
 
             await phase('cans', async () => {
-                if (enabled('ranch_fill_cans')) {
-                    for (const item of inventory(raw).filter((item: any) => item.can && !item.locked)) {
-                        const count = Number(BigInt(item.count) < available(item.id) ? BigInt(item.count) : available(item.id));
-                        if (count > 0) await act('ranch_fill_cans', 'useCan', { uid: item.uid, count });
+                if (!enabled('ranch_fill_cans')) return;
+                const blockedBuckets = new Set<number>();
+                for (const item of inventory(raw).filter((item: any) => item.can && !item.locked)) {
+                    const bucketId = canBucketIdForItem(item.id);
+                    if (blockedBuckets.has(bucketId)) continue;
+                    const bucketSeconds = available(bucketId);
+                    const cooldown = canBucketCooldown.get(bucketId);
+                    if (cooldown && bucketSeconds < cooldown.seconds) {
+                        canBucketCooldown.delete(bucketId);
+                    } else if (cooldown && Date.now() < cooldown.until) {
+                        blockedBuckets.add(bucketId);
+                        continue;
                     }
+                    const capacity = canBucketCapacity(bucketId);
+                    if (capacity > 0n && bucketSeconds >= capacity) {
+                        rememberCanBucketFull(bucketId, bucketSeconds);
+                        blockedBuckets.add(bucketId);
+                        continue;
+                    }
+                    canBucketFullNoticed.delete(bucketId);
+                    const count = Number(BigInt(item.count) < available(item.id) ? BigInt(item.count) : available(item.id));
+                    if (count <= 0) continue;
+                    await act('ranch_fill_cans', 'useCan', { uid: item.uid, count });
+                    if ((canBucketCooldown.get(bucketId)?.until ?? 0) > Date.now()) blockedBuckets.add(bucketId);
                 }
             });
 

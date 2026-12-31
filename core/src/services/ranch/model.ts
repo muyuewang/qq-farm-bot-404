@@ -66,10 +66,17 @@ function signature(items: any[]): string {
     return sumItems(items).filter(item => BigInt(item.count) !== 0n).map(item => `${item.id}:${item.count}`).sort().join('|');
 }
 
+/** 罐头桶（7003/7004）的容器上限秒数，来自官方物品表 max_count。 */
+function canBucketCapacity(bucketId: number): bigint {
+    const metadata = itemMap.get(Number(bucketId));
+    const raw = Number(metadata?.max_count ?? metadata?.max_own ?? 0);
+    return Number.isFinite(raw) && raw > 0 ? BigInt(Math.trunc(raw)) : 0n;
+}
+
 function levelInfo(exp: number): any {
     const current = [...levels].reverse().find(row => row.exp <= exp)!;
     const next = levels.find(row => row.level === current.level + 1);
     return { level: current.level, exp, currentExp: exp - current.exp, neededExp: next ? next.exp - current.exp : null };
 }
 
-module.exports = { animalMap, mutationMap, cubMap, canMap, facilityMap, itemMap, taskMap, error, positiveId, positiveCount, quantity, itemDto, pendingOperationView, sumItems, signature, levelInfo };
+module.exports = { animalMap, mutationMap, cubMap, canMap, facilityMap, itemMap, taskMap, error, positiveId, positiveCount, quantity, itemDto, pendingOperationView, sumItems, signature, levelInfo, canBucketCapacity };
