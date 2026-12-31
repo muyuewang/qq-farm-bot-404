@@ -331,9 +331,9 @@ function giantText(animal: any) {
               v-for="entry in shinyAnimals"
               :key="entry.id"
               type="button"
-              class="flex h-full min-w-0 flex-col border rounded-xl bg-white p-3 text-left shadow-sm transition dark:bg-gray-800"
+              class="flex h-full min-w-0 flex-col border rounded-xl p-3 text-left transition"
               :class="[
-                entry.hasShine ? 'border-amber-200 dark:border-amber-800/60' : 'border-gray-200 opacity-65 dark:border-gray-700',
+                entry.hasShine ? 'border-amber-300 bg-[var(--surface-1)] shadow-[var(--shadow-1)] hover:-translate-y-0.5 hover:border-[var(--theme-primary)] dark:border-amber-700/70' : 'border-dashed border-[var(--surface-border-strong)] bg-[var(--surface-inset)] opacity-75',
                 selectedShinyId === entry.id ? 'ring-2 ring-amber-300/70 dark:ring-amber-600/60' : '',
               ]"
               @click="selectedShinyId = entry.id"
@@ -372,8 +372,8 @@ function giantText(animal: any) {
           <div
             v-for="entry in giantEntries"
             :key="entry.id"
-            class="flex h-full min-w-0 flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
-            :class="entry.unlocked ? '' : 'opacity-60'"
+            class="flex h-full min-w-0 flex-col border rounded-xl p-3 transition"
+            :class="entry.unlocked ? 'border-[var(--surface-border-strong)] bg-[var(--surface-1)] shadow-[var(--shadow-1)] hover:-translate-y-0.5 hover:border-[var(--theme-primary)]' : 'border-dashed border-[var(--surface-border-strong)] bg-[var(--surface-inset)] opacity-75'"
           >
             <div class="flex items-start gap-2">
               <img v-if="entry.image" :src="entry.image" :alt="entry.name" class="h-10 w-10 shrink-0 rounded object-contain">
@@ -408,7 +408,7 @@ function giantText(animal: any) {
           <div
             v-for="row in mutations"
             :key="row.type"
-            class="flex h-full min-w-0 flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+            class="flex h-full min-w-0 flex-col border border-[var(--surface-border-strong)] rounded-xl bg-[var(--surface-1)] p-3 shadow-[var(--shadow-1)]"
           >
             <div class="flex items-center justify-between gap-2">
               <p class="truncate text-sm font-medium">
@@ -433,8 +433,8 @@ function giantText(animal: any) {
           <div
             v-for="animal in animals"
             :key="animal.id"
-            class="flex h-full min-w-0 flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
-            :class="animal.unlocked ? '' : 'opacity-60'"
+            class="flex h-full min-w-0 flex-col border rounded-xl p-3 transition"
+            :class="animal.unlocked ? 'border-[var(--surface-border-strong)] bg-[var(--surface-1)] shadow-[var(--shadow-1)] hover:-translate-y-0.5 hover:border-[var(--theme-primary)]' : 'border-dashed border-[var(--surface-border-strong)] bg-[var(--surface-inset)] opacity-75'"
           >
             <div class="flex items-start gap-2">
               <img v-if="animal.image" :src="animal.image" :alt="animal.name" class="h-10 w-10 shrink-0 rounded object-contain">

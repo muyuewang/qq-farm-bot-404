@@ -191,22 +191,22 @@ onMounted(load)
     <template v-else-if="tab === 'pets'">
       <div class="pet-workspace flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1.5fr)_minmax(300px,0.85fr)] lg:items-start">
         <section class="ui-card flex flex-col">
-          <div class="guardian-strip flex shrink-0 flex-wrap items-center gap-3 border-b border-gray-200 p-3 sm:flex-nowrap dark:border-gray-700 sm:p-4">
-            <div class="grid h-16 w-16 shrink-0 place-items-center rounded-lg bg-gray-50 dark:bg-gray-700/60">
+          <div class="guardian-strip flex shrink-0 flex-wrap items-center gap-3 border-b border-[var(--surface-border)] p-3 sm:flex-nowrap sm:p-4">
+            <div class="grid h-16 w-16 shrink-0 place-items-center border border-[var(--surface-border)] rounded-xl bg-[var(--surface-inset)]">
               <img v-if="deployed?.image" :src="deployed.image" :alt="deployed.name" class="h-14 w-14 object-contain">
-              <span v-else class="i-fas-paw text-2xl text-gray-300 dark:text-gray-500" />
+              <span v-else class="i-fas-paw text-2xl text-[var(--text-3)]" />
             </div>
             <div class="min-w-0 flex-1">
               <div class="mb-1 flex flex-wrap items-center gap-2">
-                <span class="text-xs text-gray-500 dark:text-gray-400">当前守护</span>
-                <span class="rounded px-1.5 py-0.5 text-[12px] font-medium" :class="deployed ? 'bg-green-50 text-green-600 dark:bg-green-900/25 dark:text-green-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400'">
+                <span class="text-xs text-[var(--text-3)]">当前守护</span>
+                <span class="ui-pill" :class="deployed ? 'ui-pill--success' : 'ui-pill--muted'">
                   {{ deployed ? '守护中' : '未派出' }}
                 </span>
               </div>
-              <h2 class="truncate text-lg text-gray-900 font-semibold dark:text-gray-100">
+              <h2 class="truncate text-lg text-[var(--text-1)] font-semibold">
                 {{ deployed?.name || '选择一只宠物开始守护' }}
               </h2>
-              <p class="mt-0.5 hidden truncate text-xs text-gray-500 sm:block dark:text-gray-400">
+              <p class="mt-0.5 hidden truncate text-xs text-[var(--text-2)] sm:block">
                 {{ deployed?.desc || `已拥有 ${ownedCount} 只宠物` }}
               </p>
             </div>
@@ -216,15 +216,15 @@ onMounted(load)
           </div>
 
           <div class="flex shrink-0 items-center justify-between gap-3 px-3 pb-1 pt-3 sm:px-4">
-            <div>
-              <h2 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm text-[var(--text-1)] font-semibold">
                 宠物伙伴
               </h2>
-              <p class="text-xs text-gray-500 dark:text-gray-400">
-                已拥有 {{ ownedCount }} / {{ overview.dogs.length }}
-              </p>
+              <span class="ui-card-count tabular-nums">
+                {{ ownedCount }} / {{ overview.dogs.length }}
+              </span>
             </div>
-            <span class="hidden text-xs text-gray-400 sm:block">选择伙伴切换守护</span>
+            <span class="hidden text-xs text-[var(--text-3)] sm:block">选择伙伴切换守护</span>
           </div>
 
           <p v-if="petShopError" class="mx-3 mb-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-900/20 dark:text-amber-300 sm:mx-4">
@@ -237,41 +237,41 @@ onMounted(load)
             <article
               v-for="dog in sortedDogs"
               :key="dog.id"
-              class="dog-card min-w-0 flex flex-col border rounded-lg p-2.5 transition sm:p-3"
+              class="dog-card min-w-0 flex flex-col border rounded-xl p-2.5 transition sm:p-3"
               :class="dog.deployed
-                ? 'border-[var(--theme-primary)] bg-[color-mix(in_srgb,var(--theme-primary)_7%,transparent)] shadow-sm'
+                ? 'border-[var(--theme-primary)] bg-[color-mix(in_srgb,var(--theme-primary)_8%,var(--surface-1))] shadow-sm'
                 : dog.owned || dog.activatable || purchaseInfo(dog).visible
-                  ? 'border-gray-200 bg-white hover:border-[var(--theme-primary)] dark:border-gray-700 dark:bg-gray-800'
-                  : 'border-gray-200 bg-gray-50 opacity-65 dark:border-gray-700 dark:bg-gray-900/30'"
+                  ? 'border-[var(--surface-border)] bg-[var(--surface-1)] hover:border-[color-mix(in_srgb,var(--theme-primary)_38%,var(--surface-border))]'
+                  : 'border-[var(--surface-border)] bg-[var(--surface-inset)] opacity-65'"
             >
               <div class="min-w-0 flex items-start gap-2.5">
-                <div class="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-gray-50 dark:bg-gray-700/70">
+                <div class="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-[var(--surface-inset)]">
                   <img v-if="dog.image" :src="dog.image" :alt="dog.name" loading="lazy" class="h-13 w-13 object-contain">
-                  <span v-else class="i-fas-paw text-xl text-gray-300 dark:text-gray-500" />
+                  <span v-else class="i-fas-paw text-xl text-[var(--text-3)]" />
                 </div>
                 <div class="min-w-0 flex-1 pt-0.5">
                   <div class="flex items-start justify-between gap-1">
-                    <h3 class="truncate text-sm text-gray-900 font-semibold dark:text-gray-100" :title="dog.name">
+                    <h3 class="truncate text-sm text-[var(--text-1)] font-semibold" :title="dog.name">
                       {{ dog.name }}
                     </h3>
-                    <span v-if="dog.owned" class="shrink-0 text-[12px] text-gray-400">Lv.{{ dog.level || 1 }}</span>
+                    <span v-if="dog.owned" class="shrink-0 text-[12px] text-[var(--text-3)] tabular-nums">Lv.{{ dog.level || 1 }}</span>
                   </div>
-                  <p class="dog-description line-clamp-2 mt-1 text-[12px] text-gray-500 leading-4 dark:text-gray-400" :title="dog.desc || undefined">
+                  <p class="dog-description line-clamp-2 mt-1 text-[12px] text-[var(--text-2)] leading-4" :title="dog.desc || undefined">
                     {{ dog.desc || (dog.owned ? '农场守护伙伴' : dog.activatable ? '背包中有宠物卡，可激活' : '尚未获得该宠物') }}
                   </p>
                 </div>
               </div>
-              <p v-if="purchaseInfo(dog).visible" class="dog-price mt-1 text-center text-[11px] leading-4 text-amber-600 dark:text-amber-400">
+              <p v-if="purchaseInfo(dog).visible" class="dog-price mt-1 text-center text-[11px] text-amber-600 leading-4 dark:text-amber-400 tabular-nums">
                 {{ purchaseInfo(dog).priceText }}
               </p>
               <button
                 type="button"
-                class="mt-auto h-8 w-full flex items-center justify-center gap-1 rounded-md pt-2 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-55"
+                class="mt-auto h-8 w-full flex items-center justify-center gap-1 rounded-lg pt-2 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-55"
                 :class="dog.deployed
                   ? 'bg-[color-mix(in_srgb,var(--theme-primary)_14%,transparent)] text-[var(--theme-primary)]'
                   : dog.owned || dog.activatable || (purchaseInfo(dog).visible && purchaseInfo(dog).canPurchase)
-                    ? 'bg-gray-100 text-gray-700 hover:bg-[var(--theme-primary)] hover:text-white dark:bg-gray-700 dark:text-gray-200'
-                    : 'bg-gray-100 text-gray-400 dark:bg-gray-800'"
+                    ? 'bg-[var(--surface-inset)] text-[var(--text-2)] hover:bg-[var(--theme-primary)] hover:text-[var(--on-primary)]'
+                    : 'bg-[var(--surface-inset)] text-[var(--text-3)]'"
                 :disabled="dog.deployed || mutating || buyingDogId !== 0 || (!dog.owned && !dog.activatable && !purchaseInfo(dog).canPurchase)"
                 @click="onDogAction(dog)"
               >
@@ -283,58 +283,58 @@ onMounted(load)
         </section>
 
         <section class="ui-card flex flex-col">
-          <div class="shrink-0 border-b border-gray-200 p-3 dark:border-gray-700 sm:p-4">
+          <div class="shrink-0 border-b border-[var(--surface-border)] p-3 sm:p-4">
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
-                <p class="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                <p class="flex items-center gap-1.5 text-xs text-[var(--text-3)]">
                   <span class="i-carbon-time" />守护剩余时长
                 </p>
-                <strong class="mt-1 block truncate text-xl text-gray-900 font-bold font-mono dark:text-gray-100" :title="duration(overview.foodSeconds)">{{ duration(overview.foodSeconds) }}</strong>
+                <strong class="mt-1 block truncate text-xl text-[var(--text-1)] font-bold font-mono tabular-nums" :title="duration(overview.foodSeconds)">{{ duration(overview.foodSeconds) }}</strong>
               </div>
-              <span class="rounded-md bg-gray-100 px-2 py-1 text-xs text-gray-500 dark:bg-gray-700 dark:text-gray-300">上限 {{ duration(overview.protectSeconds) }}</span>
+              <span class="ui-card-count">上限 {{ duration(overview.protectSeconds) }}</span>
             </div>
-            <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700">
-              <div class="h-full rounded-full bg-[var(--theme-primary)] transition-all" :style="{ width: `${foodPercent}%` }" />
+            <div class="ui-progress-track mt-3">
+              <div class="ui-progress-bar" :style="{ width: `${foodPercent}%` }" />
             </div>
           </div>
 
           <div class="flex shrink-0 items-center justify-between px-3 pb-1 pt-3 sm:px-4">
             <div>
-              <h2 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+              <h2 class="text-sm text-[var(--text-1)] font-semibold">
                 喂食补给
               </h2>
-              <p class="text-xs text-gray-500 dark:text-gray-400">
+              <p class="text-xs text-[var(--text-3)]">
                 选择数量后立即补充
               </p>
             </div>
-            <span class="i-carbon-restaurant text-lg text-gray-400" />
+            <span class="i-carbon-restaurant text-lg text-[var(--text-3)]" />
           </div>
 
-          <div v-if="!overview.foods.length" class="flex flex-1 items-center justify-center p-8 text-sm text-gray-500 dark:text-gray-400">
+          <div v-if="!overview.foods.length" class="flex flex-1 items-center justify-center p-8 text-sm text-[var(--text-3)]">
             暂无狗粮数据
           </div>
           <div v-else class="food-list max-h-[420px] space-y-2 overflow-y-auto p-3 pt-2 sm:p-4 sm:pt-2">
-            <article v-for="food in overview.foods" :key="food.id" class="food-card border border-gray-200 rounded-lg p-2.5 dark:border-gray-700">
+            <article v-for="food in overview.foods" :key="food.id" class="food-card border border-[var(--surface-border)] rounded-xl bg-[var(--surface-1)] p-2.5 transition hover:border-[color-mix(in_srgb,var(--theme-primary)_30%,var(--surface-border))]">
               <div class="min-w-0 flex items-center gap-2.5">
-                <div class="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-gray-50 dark:bg-gray-700/60">
+                <div class="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[var(--surface-inset)]">
                   <img v-if="food.image" :src="food.image" :alt="food.name" loading="lazy" class="h-10 w-10 object-contain">
-                  <span v-else class="i-carbon-restaurant text-lg text-gray-400" />
+                  <span v-else class="i-carbon-restaurant text-lg text-[var(--text-3)]" />
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center justify-between gap-2">
-                    <h3 class="truncate text-sm text-gray-900 font-medium dark:text-gray-100" :title="food.name">
+                    <h3 class="truncate text-sm text-[var(--text-1)] font-medium" :title="food.name">
                       {{ food.name }}
                     </h3>
-                    <span class="shrink-0 text-xs text-gray-500 dark:text-gray-400">库存 <b class="text-gray-900 dark:text-gray-100">{{ food.count }}</b></span>
+                    <span class="shrink-0 text-xs text-[var(--text-3)] tabular-nums">库存 <b class="text-[var(--text-1)]">{{ food.count }}</b></span>
                   </div>
-                  <p class="food-duration mt-0.5 text-[12px] text-gray-500 dark:text-gray-400">
+                  <p class="food-duration mt-0.5 text-[12px] text-[var(--text-3)]">
                     每份延长 {{ food.days }} 天
                   </p>
                 </div>
               </div>
               <div class="mt-2 flex items-center gap-2">
-                <div class="h-8 flex flex-1 items-center overflow-hidden border border-gray-200 rounded-md dark:border-gray-600">
-                  <button type="button" class="grid h-full w-8 shrink-0 place-items-center text-gray-500 hover:bg-gray-100 dark:text-gray-300 disabled:opacity-35 dark:hover:bg-gray-700" :disabled="!food.count || mutating || getFeedCount(food.id) <= 1" :aria-label="`减少${food.name}数量`" @click="setFeedCount(food.id, getFeedCount(food.id) - 1, food.count)">
+                <div class="h-8 flex flex-1 items-center overflow-hidden border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)]">
+                  <button type="button" class="grid h-full w-8 shrink-0 place-items-center text-[var(--text-2)] hover:bg-[var(--surface-inset)] disabled:opacity-35" :disabled="!food.count || mutating || getFeedCount(food.id) <= 1" :aria-label="`减少${food.name}数量`" @click="setFeedCount(food.id, getFeedCount(food.id) - 1, food.count)">
                     <span class="i-carbon-subtract" />
                   </button>
                   <input
@@ -344,11 +344,11 @@ onMounted(load)
                     min="1"
                     :max="Math.min(food.count, 99)"
                     :aria-label="`${food.name}喂食数量`"
-                    class="h-full min-w-0 w-full border-x border-y-0 border-gray-200 bg-transparent px-1 text-center text-xs text-gray-900 outline-none dark:border-gray-600 focus:border-[var(--theme-primary)] dark:text-gray-100"
+                    class="h-full min-w-0 w-full border-x border-y-0 border-[var(--surface-border)] bg-transparent px-1 text-center text-xs text-[var(--text-1)] outline-none focus:border-[var(--theme-primary)] tabular-nums"
                     :disabled="!food.count || mutating"
                     @input="setFeedCount(food.id, Number(($event.target as HTMLInputElement).value), food.count)"
                   >
-                  <button type="button" class="grid h-full w-8 shrink-0 place-items-center text-gray-500 hover:bg-gray-100 dark:text-gray-300 disabled:opacity-35 dark:hover:bg-gray-700" :disabled="!food.count || mutating || getFeedCount(food.id) >= Math.min(food.count, 99)" :aria-label="`增加${food.name}数量`" @click="setFeedCount(food.id, getFeedCount(food.id) + 1, food.count)">
+                  <button type="button" class="grid h-full w-8 shrink-0 place-items-center text-[var(--text-2)] hover:bg-[var(--surface-inset)] disabled:opacity-35" :disabled="!food.count || mutating || getFeedCount(food.id) >= Math.min(food.count, 99)" :aria-label="`增加${food.name}数量`" @click="setFeedCount(food.id, getFeedCount(food.id) + 1, food.count)">
                     <span class="i-carbon-add" />
                   </button>
                 </div>
@@ -363,12 +363,12 @@ onMounted(load)
     </template>
 
     <section v-else-if="tab === 'logs'" class="ui-card flex flex-col">
-      <div class="flex shrink-0 items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 dark:border-gray-700">
+      <div class="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--surface-border)] px-4 py-3">
         <div>
-          <h2 class="flex items-center gap-2 text-base text-gray-900 font-semibold dark:text-gray-100">
+          <h2 class="flex items-center gap-2 text-base text-[var(--text-1)] font-semibold">
             <span class="i-carbon-security text-[var(--theme-primary)]" />守护记录
           </h2>
-          <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+          <p class="mt-0.5 text-xs text-[var(--text-3)] tabular-nums">
             最近 {{ logs.length }} 条守护结果
           </p>
         </div>

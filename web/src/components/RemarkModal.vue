@@ -60,10 +60,10 @@ useModalFocus(() => props.show, modalSurface, () => {
 </script>
 
 <template>
-  <div v-if="show" class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50">
-    <div ref="modalSurface" role="dialog" aria-modal="true" :aria-labelledby="`${modalId}-title`" tabindex="-1" class="max-w-sm w-full overflow-hidden rounded-lg bg-white shadow-xl dark:bg-gray-800">
-      <div class="flex items-center justify-between border-b border-gray-200 p-4 dark:border-gray-700">
-        <h3 :id="`${modalId}-title`" class="text-lg font-semibold">
+  <div v-if="show" class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4">
+    <div ref="modalSurface" role="dialog" aria-modal="true" :aria-labelledby="`${modalId}-title`" tabindex="-1" class="max-w-sm w-full overflow-hidden border border-[var(--surface-border)] rounded-2xl bg-[var(--surface-1)] shadow-xl">
+      <div class="flex items-center justify-between border-b border-[var(--surface-border)] p-4">
+        <h3 :id="`${modalId}-title`" class="text-base text-[var(--text-1)] font-semibold">
           修改备注
         </h3>
         <BaseButton variant="ghost" aria-label="关闭弹窗" class="!p-1" @click="$emit('close')">
@@ -72,7 +72,7 @@ useModalFocus(() => props.show, modalSurface, () => {
       </div>
 
       <div class="p-4 space-y-4">
-        <div v-if="errorMessage" class="rounded bg-red-50 p-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
+        <div v-if="errorMessage" class="rounded-lg bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] p-3 text-sm text-[var(--danger)]">
           {{ errorMessage }}
         </div>
         <BaseInput

@@ -77,12 +77,13 @@ const OPTIONS: Array<{ value: GameScene, label: string, icon: string, hint: stri
 
 .sidebar-scene-item.is-active {
   background: var(--theme-primary);
-  color: #fff;
+  color: var(--on-primary);
+  font-weight: 600;
   box-shadow: var(--shadow-1);
 }
 
 :global(.dark) .sidebar-scene-item.is-active {
-  color: #0b0e13;
+  color: var(--on-primary);
 }
 
 .sidebar-scene-item:focus-visible {

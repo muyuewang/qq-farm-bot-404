@@ -57,6 +57,7 @@ export const useRestaurantStore = defineStore('restaurant', () => {
   let owner = ''
   let generation = 0
   let lastView: RestaurantSection = 'overview'
+  let loadedView: RestaurantSection | '' = ''
 
   function ownsRequest(id: string, version: number) {
     return id === owner && version === generation
@@ -70,6 +71,7 @@ export const useRestaurantStore = defineStore('restaurant', () => {
     generation++
     owner = accountId
     lastView = 'overview'
+    loadedView = ''
     state.value = null
     receivedAt.value = 0
     loading.value = false
@@ -104,6 +106,7 @@ export const useRestaurantStore = defineStore('restaurant', () => {
       if (current(accountId, version)) {
         state.value = response.data.data
         receivedAt.value = Date.now()
+        loadedView = view
         notice.value = ''
         if (view !== 'friends')
           visit.value = null
@@ -172,5 +175,13 @@ export const useRestaurantStore = defineStore('restaurant', () => {
     layoutPreview.value = null
   }
 
-  return { state, loading, busy, error, notice, receivedAt, visit, layoutPreview, load, reload, operate, reset, clearVisit, clearLayoutPreview }
+  function hasFreshState(accountId: string, view: RestaurantSection = 'overview', ttlMs = 30000): boolean {
+    if (!accountId || owner !== accountId || !state.value || receivedAt.value <= 0)
+      return false
+    if (Date.now() - receivedAt.value >= ttlMs)
+      return false
+    return loadedView === view || view === 'overview'
+  }
+
+  return { state, loading, busy, error, notice, receivedAt, visit, layoutPreview, load, reload, operate, reset, clearVisit, clearLayoutPreview, hasFreshState }
 })

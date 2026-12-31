@@ -1702,16 +1702,26 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
                   </div>
                 </div>
                 <div v-if="showMilkTeaBusiness" class="grid mt-3 gap-3 sm:grid-cols-2">
-                  <label class="text-sm">雇佣时长
-                    <select v-model.number="automation.automation.milk_tea_hire_duration" class="mt-1 w-full border rounded p-2 dark:bg-gray-900">
-                      <option :value="1">4 小时</option><option :value="2">12 小时</option><option :value="3">24 小时</option>
-                    </select>
-                  </label>
-                  <label class="text-sm">雇佣类型
-                    <select v-model.number="automation.automation.milk_tea_hire_talent" class="mt-1 w-full border rounded p-2 dark:bg-gray-900">
-                      <option :value="0">任意好友</option><option :value="9001">金牌销售</option><option :value="9002">金牌宣传</option><option :value="9003">金牌服务</option><option :value="9004">实习员工（默默搬砖）</option>
-                    </select>
-                  </label>
+                  <BaseSelect
+                    v-model="automation.automation.milk_tea_hire_duration"
+                    label="雇佣时长"
+                    :options="[
+                      { label: '4 小时', value: 1 },
+                      { label: '12 小时', value: 2 },
+                      { label: '24 小时', value: 3 },
+                    ]"
+                  />
+                  <BaseSelect
+                    v-model="automation.automation.milk_tea_hire_talent"
+                    label="雇佣类型"
+                    :options="[
+                      { label: '任意好友', value: 0 },
+                      { label: '金牌销售', value: 9001 },
+                      { label: '金牌宣传', value: 9002 },
+                      { label: '金牌服务', value: 9003 },
+                      { label: '实习员工（默默搬砖）', value: 9004 },
+                    ]"
+                  />
                 </div>
                 <p v-if="showMilkTeaBusiness" class="mt-2 text-xs text-gray-500">
                   指定类型无空闲好友时，依次选择其他空闲好友、实习员工；均不可用则等待下次检查。时长或奶茶券不足时跳过。
@@ -1812,9 +1822,11 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
   color: var(--ui-ink);
   font-size: 12px;
 }
+.travel-whitelist__search:focus,
 .travel-whitelist__search:focus-visible {
-  outline: 2px solid var(--ui-primary);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--theme-primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-primary) 24%, transparent);
 }
 
 .travel-whitelist__tools {

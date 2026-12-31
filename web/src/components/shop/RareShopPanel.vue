@@ -123,21 +123,22 @@ watch(currentAccountId, () => {
 
 <template>
   <div class="space-y-4">
-    <div class="flex flex-col gap-3 border border-gray-200 rounded-xl bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-900/30 sm:flex-row sm:items-center sm:justify-between">
-      <div class="min-w-0 space-y-1">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-700 dark:text-gray-200">
-          <span class="inline-flex items-center gap-1.5 font-medium">
-            <span class="i-carbon-flash text-amber-500" />
+    <div class="ui-card flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div class="min-w-0 space-y-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="ui-card-title">
+            <span class="i-carbon-flash text-[var(--theme-primary)]" />
             稀有货架
           </span>
-          <span v-if="nextRefreshLabel" class="text-xs text-gray-500 dark:text-gray-400">
+          <span v-if="nextRefreshLabel" class="ui-pill">
+            <span class="i-carbon-time" />
             {{ nextRefreshLabel }} 轮换
           </span>
-          <span class="text-xs" :class="adRemaining > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-500 dark:text-gray-400'">
+          <span class="ui-pill" :class="adRemaining > 0 ? 'ui-pill--success' : ''">
             广告刷新 {{ adRemaining }} 次
           </span>
         </div>
-        <p class="text-xs text-gray-500 dark:text-gray-400">
+        <p class="text-xs text-[var(--text-3)]">
           看广告刷新每轮货架仅一次，成功后货架重新补满；未购买的货架在刷新后会被替换。
         </p>
       </div>
@@ -155,22 +156,22 @@ watch(currentAccountId, () => {
       </BaseButton>
     </div>
 
-    <ul class="space-y-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+    <ul class="ui-subtle-panel space-y-1.5 px-3.5 py-3 text-xs text-[var(--text-2)]">
       <li class="flex items-start gap-2">
-        <span class="i-carbon-video mt-0.5 shrink-0" />
-        <span>看广告刷新每轮货架<strong class="font-semibold">仅一次</strong>，成功后货架重新补满，可直接购买新刷出的稀有种子。</span>
+        <span class="i-carbon-video mt-0.5 shrink-0 text-[var(--theme-primary)]" />
+        <span>看广告刷新每轮货架<strong class="text-[var(--text-1)] font-semibold">仅一次</strong>，成功后货架重新补满，可直接购买新刷出的稀有种子。</span>
       </li>
       <li class="flex items-start gap-2">
-        <span class="i-carbon-repeat mt-0.5 shrink-0" />
+        <span class="i-carbon-repeat mt-0.5 shrink-0 text-[var(--theme-primary)]" />
         <span>自动流程到点后会先买当前货架，再看广告刷新并购买新货架；本周期次数用完不再重试。</span>
       </li>
     </ul>
 
-    <div v-if="!currentAccountId" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+    <div v-if="!currentAccountId" class="ui-subtle-panel p-8 text-center text-sm text-[var(--text-3)]">
       {{ L.noAccount }}
     </div>
 
-    <div v-else-if="rareLoading && !rare" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+    <div v-else-if="rareLoading && !rare" class="ui-subtle-panel p-8 text-center text-sm text-[var(--text-3)]">
       正在读取稀有商店...
     </div>
 
@@ -189,8 +190,8 @@ watch(currentAccountId, () => {
         <article
           v-for="slot in slots"
           :key="slot.index"
-          class="min-h-[250px] min-w-0 flex flex-col overflow-hidden border rounded-lg bg-white shadow-sm dark:bg-gray-800"
-          :class="slot.remaining > 0 ? 'border-gray-200 dark:border-gray-700' : 'border-gray-200 opacity-65 dark:border-gray-700'"
+          class="ui-card-interactive min-h-[250px] min-w-0 flex flex-col overflow-hidden border rounded-xl bg-[var(--surface-1)] shadow-[var(--shadow-1)]"
+          :class="slot.remaining > 0 ? 'border-[var(--surface-border-strong)]' : 'border-[var(--surface-border)] opacity-65'"
         >
           <div class="relative grid h-28 place-items-center bg-gradient-to-br from-amber-50 to-white dark:from-amber-950/20 dark:to-gray-900/30">
             <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">

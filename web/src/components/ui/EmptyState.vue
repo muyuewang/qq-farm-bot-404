@@ -54,12 +54,21 @@ withDefaults(defineProps<{
 }
 
 .empty-state-icon {
+  display: inline-grid;
+  width: 3rem;
+  height: 3rem;
+  place-items: center;
   margin-bottom: 0.75rem;
+  border: 1px solid var(--surface-border);
+  border-radius: 1rem;
+  background: var(--surface-inset);
   color: var(--text-3);
-  font-size: 1.75rem;
+  font-size: 1.5rem;
 }
 
 .is-danger .empty-state-icon {
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
   color: var(--danger);
 }
 

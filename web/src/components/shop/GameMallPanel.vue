@@ -189,69 +189,76 @@ onUnmounted(() => {
 
 <template>
   <div class="space-y-4">
-    <div class="flex flex-col gap-3 border border-gray-200 rounded-xl bg-gray-50 px-4 py-3 dark:border-gray-700 dark:bg-gray-900/30 sm:flex-row sm:items-center sm:justify-between">
-      <div class="min-w-0 space-y-1.5">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-700 dark:text-gray-200">
-          <span class="inline-flex items-center gap-1.5 font-medium">
-            <span class="i-carbon-shopping-bag text-amber-500" />
-            游戏商城
-          </span>
-          <span v-if="shopStatus" class="text-xs text-gray-500 dark:text-gray-400">
-            {{ shopStatus }}
-          </span>
-        </div>
-        <div v-if="currencies.length" class="flex flex-wrap items-center gap-1.5">
-          <span
-            v-for="currency in currencies"
-            :key="currency.id"
-            class="inline-flex items-center gap-1 border border-gray-200 rounded-md bg-white px-2 py-0.5 text-xs text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-          >
-            <img v-if="currency.image" :src="currency.image" :alt="currency.name" class="h-4 w-4 object-contain">
-            <span>{{ currency.name }}</span>
-            <span class="text-gray-900 font-medium tabular-nums dark:text-gray-100">
-              {{ currency.balanceKnown ? formatCurrencyAmountByLabel(currency.count, currency.name) : '未确认' }}
-            </span>
-          </span>
-        </div>
-        <p v-else class="text-xs text-gray-500 dark:text-gray-400">
+    <div class="ui-card flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div class="min-w-0 flex flex-wrap items-center gap-2.5">
+        <span class="ui-card-title">
+          <span class="i-carbon-shopping-bag text-[var(--theme-primary)]" />
+          游戏商城
+        </span>
+        <span v-if="shopStatus" class="ui-pill ui-pill--primary">
+          <span class="i-carbon-time" />
+          {{ shopStatus }}
+        </span>
+        <span v-else-if="!currencies.length" class="text-xs text-[var(--text-3)]">
           化肥、狗粮与每日福利等商品，购买前会重新核对价格与内容。
-        </p>
+        </span>
+      </div>
+      <div v-if="currencies.length" class="ui-asset-bar">
+        <div
+          v-for="currency in currencies"
+          :key="currency.id"
+          class="ui-currency-pill"
+        >
+          <span
+            class="ui-currency-pill__icon"
+            :class="currency.name.includes('点券') ? 'ui-currency-pill__icon--coupon' : currency.name.includes('钻石') ? 'ui-currency-pill__icon--diamond' : currency.name.includes('金豆') ? 'ui-currency-pill__icon--bean' : 'ui-currency-pill__icon--gold'"
+          >
+            <img v-if="currency.image" :src="currency.image" :alt="currency.name">
+            <span v-else class="i-carbon-wallet" />
+          </span>
+          <span class="ui-currency-pill__body">
+            <span class="ui-currency-pill__label">{{ currency.name }}</span>
+            <strong class="ui-currency-pill__value">
+              {{ currency.balanceKnown ? formatCurrencyAmountByLabel(currency.count, currency.name) : '未确认' }}
+            </strong>
+          </span>
+        </div>
       </div>
     </div>
 
-    <div v-if="gameMall" class="flex flex-wrap items-center gap-2">
+    <div v-if="gameMall" class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" role="group" aria-label="游戏商城商品筛选">
         <button
           v-for="entry in filters"
           :key="entry.key"
           type="button"
-          class="border rounded-md px-2.5 py-1 text-xs font-medium transition"
+          class="h-8 border rounded-lg px-3 text-xs font-medium transition"
           :class="filter === entry.key
-            ? 'border-[var(--theme-primary)] bg-[color-mix(in_srgb,var(--theme-primary)_10%,transparent)] text-[var(--theme-primary)]'
-            : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300'"
+            ? 'border-[var(--theme-primary)] bg-[color-mix(in_srgb,var(--theme-primary)_12%,transparent)] text-[var(--theme-primary)]'
+            : 'border-[var(--surface-border-strong)] bg-[var(--surface-1)] text-[var(--text-2)] hover:border-[var(--theme-primary)] hover:text-[var(--text-1)]'"
           :aria-pressed="filter === entry.key"
           @click="filter = entry.key"
         >
           {{ entry.label }}
         </button>
       </div>
-      <label class="h-8 w-full flex items-center gap-1.5 border border-gray-200 rounded-md bg-white px-2.5 text-gray-400 dark:border-gray-700 dark:bg-gray-800 sm:w-56">
+      <label class="h-8 w-full flex items-center gap-1.5 border border-[var(--surface-border-strong)] rounded-lg bg-[var(--surface-1)] px-2.5 text-[var(--text-3)] transition focus-within:border-[var(--theme-primary)] focus-within:shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-primary)_24%,transparent)] sm:w-56">
         <span class="i-carbon-search shrink-0" aria-hidden="true" />
         <input
           v-model="query"
           type="search"
           placeholder="搜索商品或内容"
           aria-label="搜索游戏商城商品"
-          class="min-w-0 flex-1 border-0 bg-transparent text-xs text-gray-900 outline-none dark:text-gray-100"
+          class="min-w-0 flex-1 border-0 bg-transparent text-xs text-[var(--text-1)] outline-none placeholder:text-[var(--text-3)]"
         >
       </label>
     </div>
 
-    <div v-if="!currentAccountId" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+    <div v-if="!currentAccountId" class="ui-subtle-panel p-8 text-center text-sm text-[var(--text-3)]">
       请先选择账号，再查看游戏商城。
     </div>
 
-    <div v-else-if="gameMallLoading && !gameMall" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+    <div v-else-if="gameMallLoading && !gameMall" class="ui-subtle-panel p-8 text-center text-sm text-[var(--text-3)]">
       正在读取游戏商城...
     </div>
 
@@ -270,8 +277,8 @@ onUnmounted(() => {
         <article
           v-for="item in goods"
           :key="item.id"
-          class="h-full min-h-[272px] min-w-0 flex flex-col overflow-hidden border rounded-lg bg-white shadow-sm dark:bg-gray-800"
-          :class="getAction(item).enabled ? 'border-gray-200 dark:border-gray-700' : 'border-gray-200 opacity-70 dark:border-gray-700'"
+          class="ui-card-interactive h-full min-h-[272px] min-w-0 flex flex-col overflow-hidden border rounded-xl bg-[var(--surface-1)] shadow-[var(--shadow-1)]"
+          :class="getAction(item).enabled ? 'border-[var(--surface-border-strong)]' : 'border-[var(--surface-border)] opacity-75'"
         >
           <div class="relative grid h-24 shrink-0 place-items-center bg-gradient-to-br from-amber-50 to-white dark:from-amber-950/20 dark:to-gray-900/30">
             <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-2 py-0.5 text-[11px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">

@@ -357,32 +357,32 @@ function formatGrowTime(seconds: any) {
       />
 
       <div v-else-if="activeTab === 'crops'" class="space-y-4">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="ui-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div class="flex items-center gap-3">
-            <div class="i-carbon-sprout text-xl text-green-500" />
+            <div class="i-carbon-sprout text-xl text-[var(--theme-primary)]" />
             <div>
-              <h3 class="text-gray-700 font-semibold dark:text-gray-300">
+              <h3 class="text-[var(--text-1)] font-semibold">
                 全部作物信息
               </h3>
-              <p class="text-xs text-gray-500 dark:text-gray-400">
+              <p class="text-xs text-[var(--text-3)] tabular-nums">
                 共 {{ list.length }} 种作物
               </p>
             </div>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <div class="relative">
-              <div class="i-carbon-search absolute left-3 top-1/2 text-gray-400 -translate-y-1/2" />
+              <div class="i-carbon-search absolute left-3 top-1/2 text-[var(--text-3)] -translate-y-1/2" />
               <input
                 v-model="searchKeyword"
                 type="text"
                 placeholder="搜索作物..."
-                class="w-full border border-gray-300 rounded-lg bg-white py-2 pl-10 pr-4 text-sm sm:w-64 dark:border-gray-600 focus:border-[var(--theme-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--theme-primary)]"
+                class="w-full border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] py-2 pl-10 pr-4 text-sm text-[var(--text-1)] sm:w-64 focus:border-[var(--theme-primary)] focus:outline-none focus:shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-primary)_24%,transparent)]"
               >
             </div>
-            <div v-if="list.length" class="text-sm text-gray-500">
+            <div v-if="list.length" class="ui-card-count tabular-nums">
               {{ sortedList.length }}/{{ list.length }}
             </div>
-            <label class="whitespace-nowrap text-sm font-medium">排序:</label>
+            <label class="whitespace-nowrap text-sm text-[var(--text-2)] font-medium">排序:</label>
             <BaseSelect
               v-model="sortKey"
               :options="sortOptions"
@@ -396,11 +396,11 @@ function formatGrowTime(seconds: any) {
           </div>
         </div>
 
-        <div class="p-4 space-y-4">
-          <div class="block sm:hidden space-y-4">
-            <div v-for="(item, idx) in sortedList" :key="idx" class="border border-gray-200 rounded-lg bg-white p-4 shadow dark:border-gray-700 dark:bg-gray-800">
+        <div class="space-y-4">
+          <div class="block sm:hidden space-y-3">
+            <div v-for="(item, idx) in sortedList" :key="idx" class="ui-card p-4">
               <div class="mb-3 flex items-start gap-3">
-                <div class="relative h-12 w-12 flex shrink-0 items-center justify-center overflow-hidden border border-gray-200 rounded-lg bg-gray-100 dark:border-gray-600 dark:bg-gray-700">
+                <div class="relative h-12 w-12 flex shrink-0 items-center justify-center overflow-hidden border border-[var(--surface-border)] rounded-xl bg-[var(--surface-inset)]">
                   <img
                     v-if="item.image && !imageErrors[item.seedId]"
                     :src="item.image"
@@ -408,54 +408,54 @@ function formatGrowTime(seconds: any) {
                     loading="lazy"
                     @error="imageErrors[item.seedId] = true"
                   >
-                  <div v-else class="i-carbon-sprout text-2xl text-gray-400" />
+                  <div v-else class="i-carbon-sprout text-2xl text-[var(--text-3)]" />
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center justify-between">
-                    <div class="truncate text-gray-900 font-bold dark:text-gray-100">
+                    <div class="truncate text-[var(--text-1)] font-bold">
                       {{ item.name }}
                       <span v-if="blacklist.includes(item.seedId)" class="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-400">黑名单</span>
                     </div>
-                    <div class="text-xs text-gray-500">
+                    <div class="text-xs text-[var(--text-3)] font-mono">
                       ID:{{ item.seedId }}
                     </div>
                   </div>
                   <div class="mt-1 flex items-center gap-2">
-                    <span class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500 font-medium dark:bg-gray-700">Lv{{ formatLv(item.level) }}</span>
-                    <span class="text-xs text-gray-400">{{ item.seasons }}季</span>
+                    <span class="rounded bg-[var(--surface-inset)] px-1.5 py-0.5 text-xs text-[var(--text-2)] font-medium tabular-nums">Lv{{ formatLv(item.level) }}</span>
+                    <span class="text-xs text-[var(--text-3)] tabular-nums">{{ item.seasons }}季</span>
                   </div>
                 </div>
               </div>
 
-              <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+              <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm tabular-nums">
                 <div class="flex flex-col">
-                  <span class="text-xs text-gray-500">时间</span>
-                  <span class="text-gray-700 font-medium dark:text-gray-300">{{ formatGrowTime(item.growTime) }}</span>
+                  <span class="text-xs text-[var(--text-3)]">时间</span>
+                  <span class="text-[var(--text-1)] font-medium">{{ formatGrowTime(item.growTime) }}</span>
                 </div>
                 <div class="flex flex-col">
-                  <span class="text-xs text-gray-500">经验/时</span>
+                  <span class="text-xs text-[var(--text-3)]">经验/时</span>
                   <span class="text-purple-600 font-bold dark:text-purple-400">{{ item.expPerHour }}</span>
                 </div>
                 <div class="flex flex-col">
-                  <span class="text-xs text-gray-500">净利润/时</span>
+                  <span class="text-xs text-[var(--text-3)]">净利润/时</span>
                   <span class="text-amber-500 font-bold">{{ item.profitPerHour ?? '-' }}</span>
                 </div>
                 <div class="flex flex-col">
-                  <span class="text-xs text-gray-500">普肥经验/时</span>
+                  <span class="text-xs text-[var(--text-3)]">普肥经验/时</span>
                   <span class="text-blue-600 font-bold dark:text-blue-400">{{ item.normalFertilizerExpPerHour ?? '-' }}</span>
                 </div>
                 <div class="flex flex-col">
-                  <span class="text-xs text-gray-500">普肥利润/时</span>
+                  <span class="text-xs text-[var(--text-3)]">普肥利润/时</span>
                   <span class="text-green-500 font-bold">{{ item.normalFertilizerProfitPerHour ?? '-' }}</span>
                 </div>
               </div>
 
               <div class="mt-3">
                 <button
-                  class="w-full rounded px-3 py-2 text-sm transition"
+                  class="w-full rounded-lg px-3 py-2 text-sm font-medium transition"
                   :class="blacklist.includes(item.seedId)
                     ? 'bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50'
-                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600'"
+                    : 'bg-[var(--surface-inset)] text-[var(--text-2)] hover:text-[var(--text-1)]'"
                   @click="handleToggleBlacklist(item)"
                 >
                   {{ blacklist.includes(item.seedId) ? '移出偷菜黑名单' : '加入偷菜黑名单' }}
@@ -464,12 +464,12 @@ function formatGrowTime(seconds: any) {
             </div>
           </div>
 
-          <div class="hidden overflow-hidden border border-gray-200 rounded-lg bg-white shadow sm:block dark:border-gray-700 dark:bg-gray-800">
+          <div class="ui-card hidden overflow-hidden sm:block">
             <div class="overflow-x-auto">
               <table class="w-full whitespace-nowrap text-left text-sm">
-                <thead class="border-b bg-gray-50 text-xs text-gray-500 uppercase dark:border-gray-700 dark:bg-gray-700/50 dark:text-gray-400">
+                <thead class="border-b border-[var(--surface-border)] bg-[var(--surface-inset)] text-xs text-[var(--text-3)] uppercase">
                   <tr>
-                    <th class="sticky left-0 z-10 bg-gray-50 px-4 py-3 font-medium shadow-[1px_0_0_0_rgba(0,0,0,0.05)] dark:bg-gray-800 dark:shadow-[1px_0_0_0_rgba(255,255,255,0.05)]">
+                    <th class="sticky left-0 z-10 bg-[var(--surface-inset)] px-4 py-3 font-medium shadow-[1px_0_0_0_var(--surface-border)]">
                       作物 (Lv)
                     </th>
                     <th class="px-4 py-3 font-medium">
@@ -492,11 +492,11 @@ function formatGrowTime(seconds: any) {
                     </th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
-                  <tr v-for="(item, idx) in sortedList" :key="idx" class="group transition-colors hover:bg-gray-50 dark:hover:bg-gray-700/50">
-                    <td class="sticky left-0 bg-white px-4 py-2 shadow-[1px_0_0_0_rgba(0,0,0,0.05)] transition-colors dark:bg-gray-800 group-hover:bg-gray-50 dark:shadow-[1px_0_0_0_rgba(255,255,255,0.05)] dark:group-hover:bg-gray-700/50">
+                <tbody class="divide-y divide-[var(--surface-border)] tabular-nums">
+                  <tr v-for="(item, idx) in sortedList" :key="idx" class="group transition-colors hover:bg-[var(--surface-inset)]">
+                    <td class="sticky left-0 bg-[var(--surface-1)] px-4 py-2.5 shadow-[1px_0_0_0_var(--surface-border)] transition-colors group-hover:bg-[var(--surface-inset)]">
                       <div class="flex items-center gap-3">
-                        <div class="relative h-10 w-10 flex shrink-0 items-center justify-center overflow-hidden border border-gray-200 rounded-lg bg-gray-100 dark:border-gray-600 dark:bg-gray-700">
+                        <div class="relative h-10 w-10 flex shrink-0 items-center justify-center overflow-hidden border border-[var(--surface-border)] rounded-lg bg-[var(--surface-inset)]">
                           <img
                             v-if="item.image && !imageErrors[item.seedId]"
                             :src="item.image"
@@ -504,54 +504,54 @@ function formatGrowTime(seconds: any) {
                             loading="lazy"
                             @error="imageErrors[item.seedId] = true"
                           >
-                          <div v-else class="i-carbon-sprout text-xl text-gray-400" />
+                          <div v-else class="i-carbon-sprout text-xl text-[var(--text-3)]" />
                         </div>
                         <div>
-                          <div class="text-gray-900 font-bold dark:text-gray-100">
+                          <div class="text-[var(--text-1)] font-semibold">
                             {{ item.name }}
                             <span v-if="blacklist.includes(item.seedId)" class="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-400">黑名单</span>
                           </div>
                           <div class="mt-0.5 flex items-center gap-1.5">
-                            <span class="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-500 font-medium dark:bg-gray-700">Lv{{ formatLv(item.level) }}</span>
-                            <span class="text-[11px] text-gray-400">ID:{{ item.seedId }}</span>
+                            <span class="rounded bg-[var(--surface-inset)] px-1.5 py-0.5 text-[11px] text-[var(--text-2)] font-medium">Lv{{ formatLv(item.level) }}</span>
+                            <span class="text-[11px] text-[var(--text-3)] font-mono">ID:{{ item.seedId }}</span>
                           </div>
                         </div>
                       </div>
                     </td>
-                    <td class="px-4 py-2 text-gray-600 dark:text-gray-300">
-                      <div class="font-medium">
+                    <td class="px-4 py-2.5 text-[var(--text-2)]">
+                      <div class="text-[var(--text-1)] font-medium">
                         {{ formatGrowTime(item.growTime) }}
                       </div>
-                      <div class="text-xs text-gray-400">
+                      <div class="text-xs text-[var(--text-3)]">
                         {{ item.seasons }}季
                       </div>
                     </td>
-                    <td class="px-4 py-2 text-right">
+                    <td class="px-4 py-2.5 text-right">
                       <div class="text-purple-600 font-bold dark:text-purple-400">
                         {{ item.expPerHour }}
                       </div>
                     </td>
-                    <td class="px-4 py-2 text-right">
+                    <td class="px-4 py-2.5 text-right">
                       <div class="text-blue-600 font-bold dark:text-blue-400">
                         {{ item.normalFertilizerExpPerHour ?? '-' }}
                       </div>
                     </td>
-                    <td class="px-4 py-2 text-right">
+                    <td class="px-4 py-2.5 text-right">
                       <div class="text-amber-500 font-bold">
                         {{ item.profitPerHour ?? '-' }}
                       </div>
                     </td>
-                    <td class="px-4 py-2 text-right">
+                    <td class="px-4 py-2.5 text-right">
                       <div class="text-green-500 font-bold">
                         {{ item.normalFertilizerProfitPerHour ?? '-' }}
                       </div>
                     </td>
-                    <td class="px-4 py-2 text-center">
+                    <td class="px-4 py-2.5 text-center">
                       <button
-                        class="rounded px-3 py-1.5 text-xs transition"
+                        class="rounded-lg px-3 py-1.5 text-xs font-medium transition"
                         :class="blacklist.includes(item.seedId)
                           ? 'bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50'
-                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600'"
+                          : 'bg-[var(--surface-inset)] text-[var(--text-2)] hover:text-[var(--text-1)]'"
                         @click="handleToggleBlacklist(item)"
                       >
                         {{ blacklist.includes(item.seedId) ? '移出黑名单' : '加入黑名单' }}
@@ -565,23 +565,23 @@ function formatGrowTime(seconds: any) {
         </div>
       </div>
 
-      <div v-if="activeTab === 'blacklist'" class="overflow-hidden border border-gray-200 rounded-lg bg-white shadow dark:border-gray-700 dark:bg-gray-800">
-        <div class="border-b border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-700/50">
-          <div class="flex items-center justify-between">
+      <div v-if="activeTab === 'blacklist'" class="ui-card overflow-hidden">
+        <div class="border-b border-[var(--surface-border)] bg-[var(--surface-inset)] p-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <div class="i-carbon-subtract-alt text-xl text-red-500" />
               <div>
-                <h3 class="text-gray-700 font-semibold dark:text-gray-300">
+                <h3 class="text-[var(--text-1)] font-semibold">
                   偷菜黑名单
                 </h3>
-                <p class="text-xs text-gray-500 dark:text-gray-400">
+                <p class="text-xs text-[var(--text-3)]">
                   加入黑名单的蔬菜在自动偷菜时会被跳过，但不会影响自己种植
                 </p>
               </div>
             </div>
             <div class="flex items-center gap-2">
               <button
-                class="flex items-center gap-1 rounded-lg bg-orange-50 px-3 py-2 text-sm text-orange-600 transition dark:bg-orange-900/20 hover:bg-orange-100 dark:text-orange-400 disabled:opacity-50 dark:hover:bg-orange-900/30"
+                class="flex items-center gap-1 rounded-lg bg-orange-50 px-3 py-2 text-sm text-orange-600 font-medium transition dark:bg-orange-900/20 hover:bg-orange-100 dark:text-orange-400 disabled:opacity-50 dark:hover:bg-orange-900/30"
                 :disabled="batchLoading || list.length === 0"
                 @click="handleAddAllToBlacklist"
               >
@@ -591,7 +591,7 @@ function formatGrowTime(seconds: any) {
               </button>
               <button
                 v-if="blacklist.length > 0"
-                class="flex items-center gap-1 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 transition dark:bg-red-900/20 hover:bg-red-100 dark:text-red-400 disabled:opacity-50 dark:hover:bg-red-900/30"
+                class="flex items-center gap-1 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 font-medium transition dark:bg-red-900/20 hover:bg-red-100 dark:text-red-400 disabled:opacity-50 dark:hover:bg-red-900/30"
                 :disabled="batchLoading"
                 @click="handleClearBlacklist"
               >
@@ -603,36 +603,36 @@ function formatGrowTime(seconds: any) {
         </div>
 
         <div class="p-4">
-          <div v-if="blacklist.length === 0" class="py-8 text-center text-gray-500 dark:text-gray-400">
+          <div v-if="blacklist.length === 0" class="py-8 text-center text-sm text-[var(--text-3)]">
             暂无黑名单蔬菜
           </div>
-          <div v-else class="space-y-3">
+          <div v-else class="space-y-2.5">
             <div
               v-for="seedId in blacklist"
               :key="seedId"
-              class="flex items-center justify-between rounded-lg bg-gray-50 px-4 py-3 dark:bg-gray-700/50"
+              class="flex items-center justify-between border border-[var(--surface-border)] rounded-xl bg-[var(--surface-inset)] px-4 py-3"
             >
               <div class="flex items-center gap-3">
-                <div class="relative h-10 w-10 flex shrink-0 items-center justify-center overflow-hidden border border-gray-200 rounded-lg bg-gray-100 dark:border-gray-600 dark:bg-gray-700">
+                <div class="relative h-10 w-10 flex shrink-0 items-center justify-center overflow-hidden border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)]">
                   <img
                     v-if="list.find(i => i.seedId === seedId)?.image"
                     :src="list.find(i => i.seedId === seedId)?.image"
                     class="h-8 w-8 object-contain"
                     loading="lazy"
                   >
-                  <div v-else class="i-carbon-sprout text-xl text-gray-400" />
+                  <div v-else class="i-carbon-sprout text-xl text-[var(--text-3)]" />
                 </div>
                 <div>
-                  <div class="text-sm text-gray-900 font-medium dark:text-white">
+                  <div class="text-sm text-[var(--text-1)] font-medium">
                     {{ getSeedNameById(seedId) }}
                   </div>
-                  <div class="text-xs text-gray-400">
+                  <div class="text-xs text-[var(--text-3)] font-mono">
                     ID: {{ seedId }}
                   </div>
                 </div>
               </div>
               <button
-                class="rounded bg-red-100 px-3 py-1.5 text-sm text-red-700 transition dark:bg-red-900/30 hover:bg-red-200 dark:text-red-400 dark:hover:bg-red-900/50"
+                class="rounded-lg bg-red-100 px-3 py-1.5 text-sm text-red-700 font-medium transition dark:bg-red-900/30 hover:bg-red-200 dark:text-red-400 dark:hover:bg-red-900/50"
                 @click="plantBlacklistStore.removeFromBlacklist(seedId)"
               >
                 移出黑名单
@@ -642,28 +642,28 @@ function formatGrowTime(seconds: any) {
         </div>
       </div>
 
-      <div v-if="activeTab === 'strategy'" class="overflow-hidden border border-gray-200 rounded-lg bg-white shadow dark:border-gray-700 dark:bg-gray-800">
-        <div class="border-b border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-700/50">
-          <div class="flex items-center justify-between">
+      <div v-if="activeTab === 'strategy'" class="ui-card overflow-hidden">
+        <div class="border-b border-[var(--surface-border)] bg-[var(--surface-inset)] p-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3">
-              <div class="i-carbon-calculation text-xl text-blue-500" />
+              <div class="i-carbon-calculation text-xl text-[var(--theme-primary)]" />
               <div>
-                <h3 class="text-gray-700 font-semibold dark:text-gray-300">
+                <h3 class="text-[var(--text-1)] font-semibold">
                   策略推荐
                 </h3>
-                <p class="text-xs text-gray-500 dark:text-gray-400">
+                <p class="text-xs text-[var(--text-3)]">
                   根据等级推荐最优种植策略
                 </p>
               </div>
             </div>
             <div class="flex items-center gap-2">
-              <span class="text-sm text-gray-500">参考等级:</span>
+              <span class="text-sm text-[var(--text-2)]">参考等级:</span>
               <input
                 v-model.number="strategyLevel"
                 type="number"
                 min="1"
                 max="100"
-                class="w-16 border border-gray-300 rounded-lg bg-white px-3 py-1.5 text-center text-sm outline-none dark:border-gray-600 focus:border-[var(--theme-primary)]"
+                class="w-16 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] px-3 py-1.5 text-center text-sm text-[var(--text-1)] outline-none focus:border-[var(--theme-primary)] focus:shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-primary)_24%,transparent)] tabular-nums"
               >
             </div>
           </div>
@@ -674,7 +674,7 @@ function formatGrowTime(seconds: any) {
             <div
               v-for="strategy in strategies"
               :key="strategy.key"
-              class="overflow-hidden border rounded-lg bg-white transition-shadow dark:bg-gray-800 hover:shadow-md"
+              class="overflow-hidden border rounded-xl bg-[var(--surface-1)] transition hover:shadow-md"
               :class="getColorClass(strategy.color, 'border')"
             >
               <div class="p-3">
@@ -694,7 +694,7 @@ function formatGrowTime(seconds: any) {
 
                 <div v-if="getStrategyBestPlant(strategy.key)" class="space-y-2">
                   <div class="flex items-center gap-2">
-                    <div class="h-10 w-10 flex shrink-0 items-center justify-center overflow-hidden border rounded-lg bg-gray-50 dark:border-gray-600 dark:bg-gray-700" :class="getColorClass(strategy.color, 'border')">
+                    <div class="h-10 w-10 flex shrink-0 items-center justify-center overflow-hidden border rounded-lg bg-[var(--surface-inset)]" :class="getColorClass(strategy.color, 'border')">
                       <img
                         v-if="getStrategyBestPlant(strategy.key)?.image && !imageErrors[getStrategyBestPlant(strategy.key)?.seedId]"
                         :src="getStrategyBestPlant(strategy.key)?.image"
@@ -702,34 +702,34 @@ function formatGrowTime(seconds: any) {
                         loading="lazy"
                         @error="imageErrors[getStrategyBestPlant(strategy.key)?.seedId] = true"
                       >
-                      <div v-else class="i-carbon-sprout text-lg text-gray-400" />
+                      <div v-else class="i-carbon-sprout text-lg text-[var(--text-3)]" />
                     </div>
                     <div class="min-w-0 flex-1">
-                      <div class="truncate text-sm text-gray-800 font-medium dark:text-gray-200">
+                      <div class="truncate text-sm text-[var(--text-1)] font-medium">
                         {{ getStrategyBestPlant(strategy.key)?.name }}
                       </div>
-                      <div class="text-xs text-gray-500">
+                      <div class="text-xs text-[var(--text-3)] tabular-nums">
                         Lv{{ formatLv(getStrategyBestPlant(strategy.key)?.level) }}
                       </div>
                     </div>
                   </div>
-                  <div class="rounded-md bg-gray-50 px-2 py-1.5 dark:bg-gray-900/50">
+                  <div class="rounded-lg bg-[var(--surface-inset)] px-2.5 py-1.5">
                     <div class="flex items-baseline justify-between">
-                      <span class="text-xs text-gray-500">{{ strategy.unit }}/时</span>
-                      <span class="text-base font-bold" :class="getColorClass(strategy.color, 'text')">
+                      <span class="text-xs text-[var(--text-3)]">{{ strategy.unit }}/时</span>
+                      <span class="text-base font-bold tabular-nums" :class="getColorClass(strategy.color, 'text')">
                         {{ getStrategyBestPlant(strategy.key)?.[strategy.metric] }}
                       </span>
                     </div>
                   </div>
                 </div>
-                <div v-else class="py-3 text-center text-xs text-gray-400">
+                <div v-else class="py-3 text-center text-xs text-[var(--text-3)]">
                   暂无可种植作物
                 </div>
               </div>
             </div>
           </div>
 
-          <div class="mt-3 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+          <div class="mt-3 flex items-center gap-2 text-xs text-[var(--text-3)] tabular-nums">
             <div class="i-carbon-information" />
             <span>可种植 {{ getStrategyAvailableCount() }}/{{ list.length }} 种作物 · 策略计算与设置页面种植策略一致</span>
           </div>

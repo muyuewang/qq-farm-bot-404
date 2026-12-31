@@ -50,9 +50,9 @@ async function buy(goods: any) {
           <article
             v-for="item in skins"
             :key="item.id"
-            class="flex min-w-0 flex-col overflow-hidden border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800"
+            class="ui-card-interactive flex min-w-0 flex-col overflow-hidden border border-[var(--surface-border-strong)] rounded-xl bg-[var(--surface-1)] shadow-[var(--shadow-1)]"
           >
-            <div class="relative grid h-24 place-items-center bg-gray-50 dark:bg-gray-900/40">
+            <div class="relative grid h-24 place-items-center border-b border-[var(--surface-border)] bg-[var(--surface-inset)]">
               <img v-if="item.image" :src="item.image" :alt="item.name" class="max-h-14 max-w-14 object-contain">
               <div v-else class="grid h-14 w-14 place-items-center rounded-lg bg-white text-sm text-gray-500 font-semibold dark:bg-gray-800">
                 {{ String(item.name || '?').slice(0, 1) }}
@@ -98,9 +98,9 @@ async function buy(goods: any) {
           <article
             v-for="item in fashion"
             :key="item.itemId"
-            class="flex min-w-0 flex-col overflow-hidden border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800"
+            class="ui-card-interactive flex min-w-0 flex-col overflow-hidden border border-[var(--surface-border-strong)] rounded-xl bg-[var(--surface-1)] shadow-[var(--shadow-1)]"
           >
-            <div class="relative grid h-20 place-items-center bg-gray-50 dark:bg-gray-900/40">
+            <div class="relative grid h-20 place-items-center border-b border-[var(--surface-border)] bg-[var(--surface-inset)]">
               <img v-if="item.image" :src="item.image" :alt="item.name" class="max-h-12 max-w-12 object-contain">
               <div v-else class="grid h-12 w-12 place-items-center rounded-lg bg-white text-sm text-gray-500 font-semibold dark:bg-gray-800">
                 {{ String(item.name || '?').slice(0, 1) }}

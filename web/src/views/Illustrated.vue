@@ -281,77 +281,79 @@ onMounted(() => {
           />
           <SegmentedTabs v-if="!isCollections" v-model="groupMode" :options="groupModeOptions" aria-label="分组方式" />
           <SegmentedTabs v-model="activeFilter" :options="filterTabs" aria-label="筛选" />
-          <BaseButton
-            v-if="!isCollections"
-            size="sm"
-            class="shrink-0 whitespace-nowrap"
-            variant="primary"
-            :loading="claiming"
-            :disabled="!currentAccountId || !activeBook?.claimable"
-            @click="claimLevelRewards"
-          >
-            领取等级奖励
-          </BaseButton>
-          <BaseButton
-            v-else
-            size="sm"
-            class="shrink-0 whitespace-nowrap"
-            variant="primary"
-            :loading="collectionsActing"
-            :disabled="!currentAccountId || collectionsStore.claimableMilestones.length === 0"
-            @click="claimCollectionMilestones"
-          >
-            领取分数奖励（{{ collectionsStore.claimableMilestones.length }}）
-          </BaseButton>
-          <BaseButton
-            v-if="!isCollections"
-            size="sm"
-            class="shrink-0 whitespace-nowrap"
-            variant="secondary"
-            :loading="clearing"
-            :disabled="!currentAccountId || loading || !freshItems.length"
-            @click="clearAllNew"
-          >
-            全部已读{{ freshItems.length ? ` ${freshItems.length}` : '' }}
-          </BaseButton>
-          <BaseButton
-            size="sm"
-            class="shrink-0 whitespace-nowrap"
-            variant="secondary"
-            :loading="isCollections ? collectionsStore.loading : loading"
-            @click="refreshActive"
-          >
-            刷新
-          </BaseButton>
+          <div class="flex shrink-0 items-center gap-2">
+            <BaseButton
+              v-if="!isCollections"
+              size="sm"
+              class="shrink-0 whitespace-nowrap"
+              variant="primary"
+              :loading="claiming"
+              :disabled="!currentAccountId || !activeBook?.claimable"
+              @click="claimLevelRewards"
+            >
+              领取等级奖励
+            </BaseButton>
+            <BaseButton
+              v-else
+              size="sm"
+              class="shrink-0 whitespace-nowrap"
+              variant="primary"
+              :loading="collectionsActing"
+              :disabled="!currentAccountId || collectionsStore.claimableMilestones.length === 0"
+              @click="claimCollectionMilestones"
+            >
+              领取分数奖励（{{ collectionsStore.claimableMilestones.length }}）
+            </BaseButton>
+            <BaseButton
+              v-if="!isCollections"
+              size="sm"
+              class="shrink-0 whitespace-nowrap"
+              variant="secondary"
+              :loading="clearing"
+              :disabled="!currentAccountId || loading || !freshItems.length"
+              @click="clearAllNew"
+            >
+              全部已读{{ freshItems.length ? ` ${freshItems.length}` : '' }}
+            </BaseButton>
+            <BaseButton
+              size="sm"
+              class="shrink-0 whitespace-nowrap"
+              variant="secondary"
+              :loading="isCollections ? collectionsStore.loading : loading"
+              @click="refreshActive"
+            >
+              刷新
+            </BaseButton>
+          </div>
         </div>
       </div>
 
       <CollectionsPanel v-if="isCollections" :filter="activeFilter" />
 
-      <div v-else-if="!currentAccountId" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+      <div v-else-if="!currentAccountId" class="ui-subtle-panel p-8 text-center text-sm text-[var(--text-3)]">
         请先选择账号，再查看图鉴。
       </div>
 
-      <div v-else-if="loading && !loaded" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+      <div v-else-if="loading && !loaded" class="ui-subtle-panel p-8 text-center text-sm text-[var(--text-3)]">
         正在加载图鉴数据...
       </div>
 
-      <div v-else-if="error && !loaded" class="rounded-lg bg-red-50 p-8 text-center text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
+      <div v-else-if="error && !loaded" class="rounded-xl bg-[color-mix(in_srgb,var(--danger)_9%,transparent)] p-8 text-center text-sm text-[var(--danger)]">
         {{ error }}
       </div>
 
-      <div v-else-if="!loaded" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+      <div v-else-if="!loaded" class="ui-subtle-panel p-8 text-center text-sm text-[var(--text-3)]">
         暂无图鉴数据，请点击刷新重新读取。
       </div>
 
       <div v-else class="space-y-4">
-        <div v-if="error" class="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
+        <div v-if="error" class="rounded-xl bg-[color-mix(in_srgb,var(--danger)_9%,transparent)] px-4 py-3 text-sm text-[var(--danger)]">
           {{ error }}
         </div>
-        <div v-if="refreshRequired" class="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
+        <div v-if="refreshRequired" class="rounded-xl bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] px-4 py-3 text-sm text-[var(--warning)]">
           奖励已领取，但后端未能返回最新图鉴快照，请点击刷新确认进度。
         </div>
-        <div v-if="filteredItems.length === 0" class="border border-gray-200 rounded-lg border-dashed bg-white px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700 dark:bg-gray-900/30 dark:text-gray-400">
+        <div v-if="filteredItems.length === 0" class="border border-[var(--surface-border)] rounded-xl border-dashed bg-[var(--surface-1)] px-6 py-10 text-center text-sm text-[var(--text-3)]">
           {{ searchKeyword ? `没有匹配「${searchKeyword}」的图鉴条目` : '暂无图鉴项目' }}
         </div>
 

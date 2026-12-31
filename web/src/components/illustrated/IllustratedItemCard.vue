@@ -43,15 +43,15 @@ const rewardLine = computed(() => {
 
 <template>
   <article
-    class="min-h-[184px] min-w-0 flex flex-col overflow-hidden border rounded-lg transition"
+    class="min-h-[184px] min-w-0 flex flex-col overflow-hidden border rounded-xl transition"
     :class="item.unlocked
-      ? 'border-gray-200 bg-white hover:border-emerald-400 dark:border-gray-700'
-      : 'border-dashed border-gray-300 bg-gray-50 dark:border-gray-600 dark:bg-gray-900/40'"
+      ? 'border-[var(--surface-border-strong)] bg-[var(--surface-1)] shadow-[var(--shadow-1)] hover:-translate-y-0.5 hover:border-[var(--theme-primary)] hover:shadow-[var(--shadow-2)]'
+      : 'border-dashed border-gray-300 bg-[var(--surface-inset)] dark:border-gray-600'"
   >
     <!-- 图区：编号与状态角标压在图上，正文不再重复「已收录」 -->
     <div
-      class="relative grid h-[72px] place-items-center"
-      :class="item.unlocked ? 'bg-gray-50 dark:bg-gray-900/40' : 'bg-gray-100 dark:bg-gray-900/60'"
+      class="relative grid h-[72px] place-items-center border-b border-[var(--surface-border)]"
+      :class="item.unlocked ? 'bg-[var(--surface-1)]' : 'bg-[color-mix(in_srgb,var(--surface-3)_55%,var(--surface-inset))]'"
     >
       <span class="absolute left-0 top-0 rounded-br-lg bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-600 font-semibold dark:bg-gray-700 dark:text-gray-300">
         #{{ item.seedId }}
