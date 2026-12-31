@@ -16,6 +16,7 @@ import { useRestaurantStore } from '@/stores/restaurant'
 import { useSceneStore } from '@/stores/scene'
 import { useStatusStore } from '@/stores/status'
 import { useToastStore } from '@/stores/toast'
+import { groupOpeningTasksByDay } from '@/utils/restaurant-opening'
 import { resolveRestaurantCurrencyCounts } from '@/utils/restaurant-currency'
 import { formatRuntimeLogClock, runtimeLogRowClass } from '@/utils/runtime-log'
 
@@ -173,6 +174,19 @@ watch(() => state.value?.fetchedAt, () => {
 const mallBalances = computed(() => assetTiles.value.filter(item => item.id !== 1035))
 const opening = computed(() => state.value?.opening || null)
 const battlePass = computed(() => state.value?.battlePass || null)
+const openingDayExpanded = reactive<Record<string, boolean>>({})
+const openingDayGroups = computed(() => groupOpeningTasksByDay(opening.value?.tasks || []))
+function isOpeningDayExpanded(group: any): boolean {
+  const override = openingDayExpanded[group.key]
+  return typeof override === 'boolean' ? override : !group.complete
+}
+function toggleOpeningDay(group: any) {
+  openingDayExpanded[group.key] = !isOpeningDayExpanded(group)
+}
+watch([() => currentAccountId.value, () => opening.value?.activityId], () => {
+  for (const key of Object.keys(openingDayExpanded))
+    delete openingDayExpanded[key]
+})
 // 个人页餐厅生涯直接调用官方实时接口 CareerInfoGet(scene=3)，不依赖概览快照缓存。
 const liveCareer = ref<any>(null)
 const liveCareerError = ref('')
@@ -1472,26 +1486,40 @@ function markImageFailed(key: string) {
                 <span v-else class="rest-tag" :class="{ 'rest-tag--muted': !tier.claimed }">{{ tier.claimed ? '已领取' : (tier.locked ? '未达成' : '待达成') }}</span>
               </div>
             </div>
-            <div v-if="!opening.tasks.length" class="rest-empty">暂无可展示的开业大吉任务</div>
-            <div v-else class="task-list">
-              <div v-for="task in opening.tasks" :key="task.taskId" class="task-row">
-                <div class="task-row__main">
-                  <b><span v-if="task.unlockDay" class="rest-tag rest-tag--muted">第{{ task.unlockDay }}天</span> {{ task.desc || `任务 #${task.taskId}` }}</b>
-                  <div class="task-row__progress">
-                    <div class="decor-progress__bar"><div :style="{ width: `${Math.min(100, task.target ? task.progress / task.target * 100 : 0)}%` }" /></div>
-                    <span>{{ fmt(task.progress) }}/{{ fmt(task.target) }}</span>
+            <div v-if="!openingDayGroups.length" class="rest-empty">暂无可展示的开业大吉任务</div>
+            <div v-else class="opening-day-list">
+              <section v-for="group in openingDayGroups" :key="group.key" class="opening-day" :class="{ 'opening-day--complete': group.complete }">
+                <button type="button" class="opening-day__head" :aria-expanded="isOpeningDayExpanded(group)" @click="toggleOpeningDay(group)">
+                  <span class="opening-day__arrow" :class="{ 'is-open': isOpeningDayExpanded(group) }" aria-hidden="true">
+                    <span class="i-carbon-chevron-right" />
+                  </span>
+                  <b>{{ group.label }}</b>
+                  <span class="opening-day__meta">{{ group.claimedCount }}/{{ group.total }}</span>
+                  <span v-if="group.complete" class="rest-tag rest-tag--muted">已完成</span>
+                  <span v-else-if="group.claimableCount" class="rest-tag rest-tag--warn">可领 {{ group.claimableCount }} 项</span>
+                  <span v-else class="rest-tag rest-tag--muted">进行中</span>
+                </button>
+                <div v-show="isOpeningDayExpanded(group)" class="task-list opening-day__tasks">
+                  <div v-for="task in group.tasks" :key="task.taskId" class="task-row">
+                    <div class="task-row__main">
+                      <b>{{ task.desc || `任务 #${task.taskId}` }}</b>
+                      <div class="task-row__progress">
+                        <div class="decor-progress__bar"><div :style="{ width: `${Math.min(100, task.target ? task.progress / task.target * 100 : 0)}%` }" /></div>
+                        <span>{{ fmt(task.progress) }}/{{ fmt(task.target) }}</span>
+                      </div>
+                    </div>
+                    <div class="task-row__rewards">
+                      <span v-for="r in task.rewards" :key="`o-${task.taskId}:${r.itemId}`" class="reward-chip">
+                        <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
+                        {{ r.name }}×{{ fmt(r.amount) }}
+                      </span>
+                    </div>
+                    <BaseButton v-if="task.canClaim" variant="primary" size="sm" :loading="busy" @click="claimOpeningTask(task)">领取</BaseButton>
+                    <span v-else-if="task.claimed" class="rest-tag rest-tag--muted">已领取</span>
+                    <span v-else class="rest-tag rest-tag--muted">{{ task.locked ? '未解锁' : '进行中' }}</span>
                   </div>
                 </div>
-                <div class="task-row__rewards">
-                  <span v-for="r in task.rewards" :key="`o-${task.taskId}:${r.itemId}`" class="reward-chip">
-                    <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
-                    {{ r.name }}×{{ fmt(r.amount) }}
-                  </span>
-                </div>
-                <BaseButton v-if="task.canClaim" variant="primary" size="sm" :loading="busy" @click="claimOpeningTask(task)">领取</BaseButton>
-                <span v-else-if="task.claimed" class="rest-tag rest-tag--muted">已领取</span>
-                <span v-else class="rest-tag rest-tag--muted">{{ task.locked ? '未解锁' : '进行中' }}</span>
-              </div>
+              </section>
             </div>
           </section>
           <section v-else-if="!loading" class="rest-card">
@@ -2881,6 +2909,16 @@ function markImageFailed(key: string) {
 .opening-tier--ready { border-color: #f0a24a; box-shadow: 0 4px 12px rgba(224, 122, 58, 0.12); }
 .opening-tier--claimed { opacity: 0.68; }
 .opening-tier__icon { font-size: 18px; }
+.opening-day-list { display: flex; flex-direction: column; gap: 8px; }
+.opening-day { border: 1px solid var(--rest-line-strong); border-radius: 14px; background: var(--rest-card-soft); overflow: hidden; }
+.opening-day--complete { opacity: 0.86; }
+.opening-day__head { width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.opening-day__head:hover { background: var(--rest-soft); }
+.opening-day__head:focus-visible { outline: 2px solid var(--rest-accent, #e08a3a); outline-offset: -2px; }
+.opening-day__arrow { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: 0 0 auto; font-size: 14px; color: var(--rest-muted); transition: transform 0.18s ease; }
+.opening-day__arrow.is-open { transform: rotate(90deg); }
+.opening-day__meta { margin-right: auto; font-size: 12px; color: var(--rest-muted); }
+.opening-day__tasks { padding: 0 10px 10px; }
 .bp-tier-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
 .bp-tier { display: flex; flex-direction: column; gap: 7px; padding: 10px; border: 1px solid var(--rest-line-strong); border-radius: 12px; background: var(--rest-card-soft); }
 .bp-tier--ready { border-color: #f0a24a; box-shadow: 0 4px 12px rgba(224, 122, 58, 0.12); }

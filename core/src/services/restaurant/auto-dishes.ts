@@ -17,7 +17,7 @@ interface Decision extends PlanItem {
 }
 
 export const AUTO_STOCK_SWAP = Symbol('restaurant.autoStockSwap');
-const mayDiscard = (auto: any) => auto.restaurant_inventory_first === false && auto.restaurant_allow_stock_loss === true;
+const immediateReplace = (auto: any) => auto.restaurant_inventory_first === false && auto.restaurant_allow_stock_loss === true;
 const metrics = { level: '等级', exp: '经验', profit: '利润' };
 const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
 const positive = (n: number) => valid(n) && n > 0;
@@ -93,10 +93,10 @@ async function planKitchen(snapshot: any, auto: any, guard: any) {
             const best = replacement(snapshot, auto, s, coins);
             if (best) {
                 const refused = s.stock > 0 && guard.mustSellOut(s.slotId, s.dishId);
-                if (s.stock && (refused || !mayDiscard(auto))) {
+                if (s.stock && (refused || !immediateReplace(auto))) {
                     row.reason = `${refused ? '换菜被拒绝' : best.reason}，暂停补货，售完后换为${dishes[best.id].name}`;
                 } else {
-                    row.reason = `${best.reason}，上架${dishes[best.id].name}${s.stock ? `，可能损失旧菜 ${s.stock} 份` : ''}`;
+                    row.reason = `${best.reason}，上架${dishes[best.id].name}${s.stock ? `，返还旧菜 ${s.stock} 份金币` : ''}`;
                     row.replacement = best.id;
                 }
                 continue;
@@ -130,7 +130,7 @@ export async function previewKitchen(snapshot: any, auto: any, guard: any) {
     return {
         items, estimatedCost: items.reduce((sum, item) => sum + item.cost, 0),
         notes: ['仅估算本轮补货费用。换菜后按下轮实际库存补货。',
-            mayDiscard(auto) ? '已允许带库存换菜，旧菜库存可能损失。' : '不覆盖未售完库存。'],
+            immediateReplace(auto) ? '已开启直接换菜，旧菜剩余库存会按美食金币全额返还，没有损失。' : '不覆盖未售完库存。'],
     };
 }
 
@@ -147,7 +147,7 @@ export async function runKitchen(snapshot: any, auto: any, guard: any) {
         const swap = replacement ? { slotId, currentId, stock } : undefined;
         const result = await guard.perform({ key, label, amount: cost, currency: 1034, swap }, async () => replacement
             ? operateRestaurant('replaceDish', { ...input, dishId: replacement,
-                [AUTO_STOCK_SWAP]: stock && mayDiscard(auto) ? { stock, maxStock, kind } : undefined })
+                [AUTO_STOCK_SWAP]: stock && immediateReplace(auto) ? { stock, maxStock, kind } : undefined })
             : operateRestaurant('restock', { ...input, count }));
         if (!result) continue;
         changed = true;
