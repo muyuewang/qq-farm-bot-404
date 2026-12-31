@@ -1404,6 +1404,59 @@ test('core/src/services/restaurant/auto-social.ts 超过 8 位白名单且前 10
     assert.deepEqual(runB.errors, []);
 });
 
+test('core/src/services/restaurant/auto-social.ts 极速偷师候选在派遣时满位或刚偷过，继续扫描此前跳过比较的白名单好友', async (t) => {
+    for (const code of [1054106, 1054108]) {
+        const visited = [];
+        const dispatched = [];
+        const run = mockRestaurantAutomation(t, {
+            exists: true,
+            info: { level: 29 },
+            friends: [
+                { gid: '6101', name: '首轮最优候选', level: 100 },
+                { gid: '6102', name: '同级对照好友', level: 90 },
+                { gid: '6103', name: '应继续尝试的下一位', level: 20 },
+            ],
+            recipes: [],
+            studyDispatches: [],
+            bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+        }, studyRpc((method, input) => {
+            if (method === 'studyCandidates') {
+                visited.push(input.host_gid);
+                if (input.host_gid === '6101') {
+                    return { candidates: [{ dish_id: 1903014, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 1500 } } }] };
+                }
+                if (input.host_gid === '6103') {
+                    return { candidates: [{ dish_id: 1901003, total_proficiency: 0, proficiency_cap: 5, preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 600 } } }] };
+                }
+                return { candidates: [] };
+            }
+            if (method === 'dispatchStudy') {
+                dispatched.push(input);
+                if (input.host_gid === '6101') {
+                    throw Object.assign(new Error(`DispatchStudy 错误: code=${code} 暂不可偷`), { code });
+                }
+                return { dispatch_id: code === 1054106 ? '6110' : '6111', preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 600 } } };
+            }
+            return {};
+        }), undefined, { userLevel: 58 });
+
+        const result = await run.automation.runRestaurantAutomation({
+            ...ONLY_STUDY,
+            restaurant_auto_study_fast: true,
+            restaurant_friend_gids: ['6101', '6102', '6103'],
+            restaurant_study_limit: 50000,
+        });
+
+        assert.equal(result.completed, 1, `code=${code} 时不能因首轮候选失败而提前结束`);
+        assert.deepEqual(visited, ['6101', '6102', '6103'], `code=${code} 后应继续扫描中断位置的下一位好友`);
+        assert.deepEqual(dispatched, [
+            { host_gid: '6101', dish_id: 1903014 },
+            { host_gid: '6103', dish_id: 1901003 },
+        ]);
+        assert.deepEqual(run.errors, []);
+    }
+});
+
 test('core/src/services/restaurant-automation.ts 极速偷师因接待位满未派出时安排 5 分钟补醒并记录清晰跳过原因，不沿用召回前旧快照误排 5 秒空跑', async (t) => {
     let studyStatus = 1;
     let remainingSec = 20;
