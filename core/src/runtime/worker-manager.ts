@@ -21,6 +21,7 @@ const API_CALL_TIMEOUTS_MS: Record<string, number> = {
     // 牧场只读状态可能等待当前自动化任务结束并恢复场景，默认 10s 容易在后台巡查期间误报超时。
     getRanchState: 40000,
     getRestaurantState: 45000,
+    getRestaurantFriends: 45000,
     operateRestaurant: 45000,
     getRestaurantCareer: 45000,
     getRestaurantBag: 45000,

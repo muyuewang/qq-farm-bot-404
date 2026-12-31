@@ -193,6 +193,7 @@ const events = [
   { label: '餐厅选菜补货', value: 'restaurant_auto_restock' },
   { label: '餐厅研发菜谱', value: 'restaurant_auto_research' },
   { label: '餐厅雇佣员工', value: 'restaurant_auto_hire' },
+  { label: '餐厅解雇员工', value: 'restaurant_dismiss_staff' },
   { label: '餐厅领取工资', value: 'restaurant_auto_claim_reward' },
   { label: '餐厅好友送花', value: 'restaurant_auto_gift_decor' },
   { label: '餐厅打扫垃圾', value: 'restaurant_auto_clean_trash' },

@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { RanchDirectRequest, RanchFriendRanch, RanchItem, RanchRequest, RanchState } from '@/utils/ranch'
+import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import api from '@/api'
+import FriendListToolbar from '@/components/friends/FriendListToolbar.vue'
+import FriendRowCard from '@/components/friends/FriendRowCard.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import { useAccountStore } from '@/stores/account'
@@ -30,6 +33,7 @@ const ranchStore = useRanchStore()
 const toast = useToastStore()
 
 const keyword = ref('')
+const ranchFilter = ref<'all' | 'actionable' | 'steal' | 'midwife' | 'help'>('all')
 
 const friends = computed(() => props.state?.friends || [])
 const listReady = computed(() => Array.isArray(props.state?.friends))
@@ -60,12 +64,66 @@ const toggling = ref('')
 const blacklistLoading = ref(false)
 const blacklistError = ref('')
 
+function isActionableRanchFriend(friend: any) {
+  if (blacklistedSet.value.has(Number(friend.gid)))
+    return false
+  return Boolean(friend.stealLotCount > 0 || friend.canMidwife || friend.helpCount > 0)
+}
+
+const ranchFilterOptions = computed(() => {
+  const active = friends.value.filter(f => !blacklistedSet.value.has(Number(f.gid)))
+  return [
+    { key: 'all', label: '全部好友', count: friends.value.length },
+    { key: 'actionable', label: '可互动', count: active.filter(isActionableRanchFriend).length },
+    { key: 'steal', label: '可偷', count: active.filter(f => Number(f.stealLotCount || 0) > 0).length },
+    { key: 'midwife', label: '可帮生产', count: active.filter(f => !!f.canMidwife).length },
+    { key: 'help', label: '可清理', count: active.filter(f => Number(f.helpCount || 0) > 0).length },
+  ]
+})
+
 const visibleFriends = computed(() => {
+  const list = friends.value.filter((friend) => {
+    const blocked = blacklistedSet.value.has(Number(friend.gid))
+    if (ranchFilter.value === 'actionable')
+      return !blocked && isActionableRanchFriend(friend)
+    if (ranchFilter.value === 'steal')
+      return !blocked && Number(friend.stealLotCount || 0) > 0
+    if (ranchFilter.value === 'midwife')
+      return !blocked && !!friend.canMidwife
+    if (ranchFilter.value === 'help')
+      return !blocked && Number(friend.helpCount || 0) > 0
+    return true
+  })
   const text = keyword.value.trim().toLowerCase()
   if (!text)
-    return friends.value
-  return friends.value.filter(friend => friend.name.toLowerCase().includes(text) || friend.gid.includes(text))
+    return list
+  return list.filter(friend => friend.name.toLowerCase().includes(text) || friend.gid.includes(text))
 })
+
+function refreshRanchFriends() {
+  const accountId = String(currentAccountId.value || '')
+  if (!accountId)
+    return
+  void ranchStore.fetchView(accountId, 'friends')
+}
+
+function silentRefreshRanchFriends() {
+  const accountId = String(currentAccountId.value || '')
+  if (
+    document.hidden
+    || showBlacklist.value
+    || !accountId
+    || ranchStore.loading
+    || ranchStore.acting
+    || ranchStore.quoting
+  ) {
+    return
+  }
+  void ranchStore.fetchView(accountId, 'friends', {}, { silent: true })
+}
+
+// 牧场好友页在可见状态下定时无感刷新，不弹出读取提示条，静默更新可偷/可帮生产/可清理状态。
+useIntervalFn(silentRefreshRanchFriends, 45_000)
 
 /** 黑名单视图：能对上好友列表的补昵称头像，纯 GID 的兜底显示 GID。 */
 const blacklistItems = computed(() => blacklistGids.value.map((gid) => {
@@ -156,13 +214,38 @@ watch(() => ranchStore.acting, (acting, was) => {
     void loadDetail(gid)
 })
 
+function buildRanchTarget(
+  gid: string,
+  name: string,
+  badge?: string,
+  badgeTone: 'primary' | 'amber' | 'emerald' | 'sky' | 'danger' | 'muted' = 'primary',
+) {
+  const friend = friends.value.find(item => String(item.gid) === String(gid))
+  const parts: string[] = []
+  if (friend?.bigFarmLevel && friend.bigFarmLevel > 0)
+    parts.push(`牧场 Lv.${friend.bigFarmLevel}`)
+  parts.push(`GID ${gid}`)
+  return {
+    name: friend?.name || name,
+    avatarUrl: friend?.avatarUrl || '',
+    subtitle: parts.join(' · '),
+    badge,
+    badgeTone,
+  }
+}
+
 function requestSteal(gid: string, name: string) {
+  const friend = friends.value.find(item => String(item.gid) === String(gid))
   pendingGid.value = gid
   emit('request', {
     action: 'steal',
     input: { hostGid: gid },
-    title: `偷取${name}的牧场产物`,
-    note: '服务端按进入牧场那一刻的可偷货架执行，可能少于页面显示的数量；每位好友每天可偷次数由服务端控制。',
+    eyebrow: '牧场好友',
+    icon: 'i-carbon-shopping-bag',
+    tone: 'amber',
+    target: buildRanchTarget(gid, name, friend?.stealLotCount ? `可偷 ${friend.stealLotCount} 批` : '货架偷取', 'amber'),
+    title: '偷取牧场产物',
+    note: '将按进入牧场时的实时可偷货架执行，每日可偷次数由服务端控制。',
   })
 }
 
@@ -176,11 +259,18 @@ function requestProduce(gid: string, name: string) {
 }
 
 function requestClean(gid: string, name: string) {
+  const friend = friends.value.find(item => String(item.gid) === String(gid))
+  const detail = detailOf(gid)
+  const count = detail?.cleanableHazards || friend?.helpCount || 0
   pendingGid.value = gid
   emit('request', {
     action: 'cleanFriend',
     input: { hostGid: gid },
-    title: `清理${name}的栏舍`,
+    eyebrow: '牧场好友',
+    icon: 'i-carbon-clean',
+    tone: 'success',
+    target: buildRanchTarget(gid, name, count > 0 ? `可清理 ${count} 处` : '清理栏舍', 'emerald'),
+    title: '清理好友栏舍',
     note: '只清理他人投放且允许清理的蚊子或便便，自己放的蚊子不会被清除。',
   })
 }
@@ -190,7 +280,11 @@ function requestStroke(gid: string, name: string, ranchId: string, animalId: str
   emit('request', {
     action: 'stroke',
     input: { hostGid: gid, ranchId, animalId },
-    title: `抚摸${name}家的${animalName}`,
+    eyebrow: '牧场好友 · 抚摸互动',
+    icon: 'i-carbon-favorite',
+    tone: 'sky',
+    target: buildRanchTarget(gid, name, animalName, 'sky'),
+    title: `抚摸${animalName}`,
     note: '抚摸有概率触发巨大变异，每日次数由服务端下发。',
   })
 }
@@ -200,8 +294,12 @@ function requestMosquito(gid: string, name: string, ranchId: string, ranchName: 
   emit('request', {
     action: 'putMosquito',
     input: { hostGid: gid, ranchId },
-    title: `向${name}的${ranchName}放蚊子`,
-    note: '会影响好友的牧场产出，属于对抗性操作，每日次数与每栏上限由服务端控制。',
+    eyebrow: '牧场好友 · 对抗互动',
+    icon: 'i-carbon-warning-alt',
+    tone: 'danger',
+    target: buildRanchTarget(gid, name, ranchName, 'danger'),
+    title: `向${ranchName}放蚊子`,
+    note: '会影响好友的牧场产出，每日次数与每栏上限由服务端控制。',
     danger: true,
   })
 }
@@ -223,8 +321,12 @@ function requestGrass(gid: string, name: string) {
   emit('request', {
     action: 'addGrass',
     input: { hostGid: gid, facilityId: machine.id, count },
-    title: `向${name}赠送牧草 ×${count}`,
-    note: '牧草从当前账号背包扣除，直接补进好友牧草机；对方机器已满或库存不足时服务端会拒绝。',
+    eyebrow: '牧场好友 · 赠送牧草',
+    icon: 'i-carbon-wheat',
+    tone: 'success',
+    target: buildRanchTarget(gid, name, `牧草 ×${count}`, 'emerald'),
+    title: '赠送牧草',
+    note: '牧草从当前账号背包扣除，直接补进好友牧草机；机器已满或库存不足时服务端会拒绝。',
   })
 }
 
@@ -313,28 +415,40 @@ watch(currentAccountId, () => {
 
 <template>
   <div class="space-y-3">
-    <div v-if="!listReady" class="border border-gray-200 rounded-lg border-dashed px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700">
+    <div v-if="!listReady" class="ui-card px-6 py-10 text-center text-sm text-[var(--text-3)]">
       好友牧场数据未下发，请点击刷新重新读取。
     </div>
 
     <template v-else>
-      <div class="flex flex-wrap items-center gap-2">
-        <template v-if="!showBlacklist">
-          <BaseInput v-model="keyword" placeholder="搜索好友昵称或 GID" class="w-56" clearable />
-          <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-            共 {{ friends.length }} 位好友
-          </span>
+      <FriendListToolbar
+        v-model:keyword="keyword"
+        placeholder="搜索好友昵称或 GID..."
+        :show-search="!showBlacklist"
+        :filters="showBlacklist ? [] : ranchFilterOptions"
+        :active-filter="ranchFilter"
+        :total-count="showBlacklist ? blacklistGids.length : friends.length"
+        :filtered-count="showBlacklist ? blacklistItems.length : visibleFriends.length"
+        :refreshing="showBlacklist ? blacklistLoading : ranchStore.loading"
+        @update:active-filter="ranchFilter = $event as 'all' | 'actionable' | 'steal' | 'midwife' | 'help'"
+        @refresh="showBlacklist ? loadBlacklist() : refreshRanchFriends()"
+      >
+        <template #extra>
+          <button
+            type="button"
+            class="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition"
+            :class="showBlacklist
+              ? 'text-[var(--on-primary)]'
+              : 'bg-[var(--surface-inset)] text-[var(--text-2)] hover:text-[var(--text-1)]'"
+            :style="showBlacklist ? { backgroundColor: 'var(--theme-primary)' } : {}"
+            @click="showBlacklist = !showBlacklist"
+          >
+            <span>{{ showBlacklist ? '返回好友列表' : `牧场黑名单 (${blacklistGids.length})` }}</span>
+          </button>
         </template>
-        <span v-else class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-          黑名单 {{ blacklistGids.length }} 位
-        </span>
-        <BaseButton variant="ghost" size="sm" @click="showBlacklist = !showBlacklist">
-          {{ showBlacklist ? '返回好友列表' : '牧场黑名单' }}
-        </BaseButton>
-      </div>
+      </FriendListToolbar>
 
       <template v-if="showBlacklist">
-        <p class="rounded-lg bg-gray-50 px-3 py-2 text-[12px] text-gray-500 leading-5 dark:bg-gray-900/40 dark:text-gray-400">
+        <p class="ui-subtle-panel px-3 py-2 text-xs text-[var(--text-3)] leading-5">
           黑名单里的好友不会被自动巡查、偷取或清理；拜访时被服务端判定「不是好友」的对象也会自动加入。
         </p>
         <!-- 名单读取失败时不显示「黑名单为空」，否则会让人误以为已清空。 -->
@@ -344,119 +458,144 @@ watch(currentAccountId, () => {
             重试
           </BaseButton>
         </div>
-        <p v-else-if="blacklistLoading && !blacklistGids.length" class="px-3 py-6 text-center text-sm text-gray-500">
+        <p v-else-if="blacklistLoading && !blacklistGids.length" class="px-3 py-6 text-center text-sm text-[var(--text-3)]">
           正在读取牧场黑名单…
         </p>
-        <div v-else-if="!blacklistItems.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700">
+        <div v-else-if="!blacklistItems.length" class="ui-card px-6 py-10 text-center text-sm text-[var(--text-3)]">
           黑名单为空，在好友列表里点「拉黑」即可加入。
         </div>
-        <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
-          <div
+        <div v-else class="space-y-2.5">
+          <FriendRowCard
             v-for="row in blacklistItems"
             :key="row.gid"
-            class="flex items-center gap-2 border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+            :name="row.name"
+            :gid="row.gid"
+            :avatar-url="row.avatarUrl"
           >
-            <img v-if="row.avatarUrl" :src="row.avatarUrl" :alt="row.name" class="h-9 w-9 shrink-0 rounded-full object-cover">
-            <div v-else class="i-carbon-user-avatar h-9 w-9 shrink-0 text-xl text-gray-300" />
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-medium">
-                {{ row.name }}
-              </p>
-              <p class="truncate text-[12px] text-gray-500">
-                GID {{ row.gid }}
-              </p>
-            </div>
-            <BaseButton
-              variant="secondary"
-              size="sm"
-              :loading="toggling === String(row.gid)"
-              @click="toggleBlacklist(row.gid)"
-            >
-              移出
-            </BaseButton>
-          </div>
+            <template #badges>
+              <span class="rounded-full bg-red-50 px-2 py-0.5 text-[11px] text-red-600 dark:bg-red-950/40 dark:text-red-300">
+                已拉黑
+              </span>
+            </template>
+            <template #actions>
+              <BaseButton
+                variant="secondary"
+                size="sm"
+                :loading="toggling === String(row.gid)"
+                @click="toggleBlacklist(row.gid)"
+              >
+                移出黑名单
+              </BaseButton>
+            </template>
+          </FriendRowCard>
         </div>
       </template>
 
       <template v-else>
-        <div v-if="!friends.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700">
-          没有可访问的好友。
+        <div v-if="!friends.length" class="ui-card px-6 py-10 text-center text-sm text-[var(--text-3)]">
+          没有可访问的牧场好友。
         </div>
-        <div v-else-if="!visibleFriends.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-8 text-center text-sm text-gray-500 dark:border-gray-700">
-          没有匹配 {{ keyword }} 的好友。
+        <div v-else-if="!visibleFriends.length" class="ui-card px-6 py-8 text-center text-sm text-[var(--text-3)]">
+          没有匹配当前筛选条件的好友。
         </div>
 
-        <div v-else class="space-y-3">
-          <div
+        <div v-else class="space-y-2.5">
+          <FriendRowCard
             v-for="friend in visibleFriends"
             :key="friend.gid"
-            class="border border-gray-200 rounded-xl bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800"
-            :class="{ 'opacity-70': blacklistedSet.has(Number(friend.gid)) }"
+            :name="friend.name"
+            :gid="friend.gid"
+            :avatar-url="friend.avatarUrl"
+            :dimmed="blacklistedSet.has(Number(friend.gid))"
+            :clickable="!blacklistedSet.has(Number(friend.gid))"
+            :expanded="expandedGid === friend.gid"
+            @select="toggle(friend.gid, $event)"
           >
-            <!-- 卡片头：昵称、巡查判据、黑名单与展开入口 -->
-            <div class="flex flex-wrap items-center gap-2 p-3">
-              <img v-if="friend.avatarUrl" :src="friend.avatarUrl" :alt="friend.name" class="h-9 w-9 shrink-0 rounded-full object-cover">
-              <div v-else class="i-carbon-user-avatar h-9 w-9 shrink-0 text-xl text-gray-300" />
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2">
-                  <p class="min-w-0 truncate text-sm font-medium">
-                    {{ friend.name }}
-                  </p>
-                  <p class="shrink-0 text-[12px] text-gray-400">
-                    {{ friend.gid }}
-                  </p>
-                  <!-- 牧场等级来自后端名单：每日抚摸按它从高到低安排，卡片上标出来方便核对顺序。 -->
-                  <span
-                    v-if="friend.bigFarmLevel > 0"
-                    class="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                  >
-                    牧场 Lv.{{ friend.bigFarmLevel }}
-                  </span>
-                </div>
-                <!-- 巡查判据由后端整条下发，这里只做展示，不自行推断可偷/可帮生产/可清理。 -->
-                <div class="mt-1 flex flex-wrap gap-1">
-                  <span
-                    v-if="blacklistedSet.has(Number(friend.gid))"
-                    class="rounded bg-red-50 px-1.5 py-0.5 text-[11px] text-red-600 dark:bg-red-950/40 dark:text-red-300"
-                  >
-                    已拉黑
-                  </span>
-                  <template v-else>
-                    <span v-if="friend.stealLotCount" class="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                      可偷 {{ friend.stealLotCount }} 批
-                    </span>
-                    <span v-if="friend.canMidwife" class="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">
-                      可帮生产{{ friend.midwifeCount ? ` ${friend.midwifeCount} 次` : '' }}
-                    </span>
-                    <span v-if="friend.helpCount" class="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                      可帮 {{ friend.helpCount }} 次
-                    </span>
-                    <span v-if="!friend.stealLotCount && !friend.canMidwife && !friend.helpCount" class="rounded bg-gray-50 px-1.5 py-0.5 text-[11px] text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
-                      暂无互动
-                    </span>
-                  </template>
-                </div>
-              </div>
-              <BaseButton
-                variant="secondary"
-                size="sm"
-                :loading="toggling === friend.gid"
+            <template #badges>
+              <!-- 牧场等级来自后端名单：每日抚摸按它从高到低安排，卡片上标出来方便核对顺序。 -->
+              <span
+                v-if="friend.bigFarmLevel > 0"
+                class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+              >
+                牧场 Lv.{{ friend.bigFarmLevel }}
+              </span>
+              <span
+                v-if="blacklistedSet.has(Number(friend.gid))"
+                class="rounded-full bg-red-50 px-2 py-0.5 text-[11px] text-red-600 dark:bg-red-950/40 dark:text-red-300"
+              >
+                已拉黑
+              </span>
+            </template>
+
+            <template #meta>
+              <!-- 巡查判据由后端整条下发，这里只做展示，不自行推断可偷/可帮生产/可清理。 -->
+              <template v-if="!blacklistedSet.has(Number(friend.gid))">
+                <span v-if="friend.stealLotCount" class="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                  可偷 {{ friend.stealLotCount }} 批
+                </span>
+                <span v-if="friend.canMidwife" class="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">
+                  可帮生产{{ friend.midwifeCount ? ` ${friend.midwifeCount} 次` : '' }}
+                </span>
+                <span v-if="friend.helpCount" class="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                  可帮 {{ friend.helpCount }} 次
+                </span>
+                <span v-if="!friend.stealLotCount && !friend.canMidwife && !friend.helpCount" class="rounded bg-[var(--surface-inset)] px-1.5 py-0.5 text-[11px] text-[var(--text-3)]">
+                  暂无互动
+                </span>
+              </template>
+            </template>
+
+            <template #actions>
+              <button
+                type="button"
+                class="h-8 rounded-lg bg-amber-100 px-2.5 text-xs font-medium text-amber-800 transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-amber-900/30 dark:text-amber-300 dark:hover:bg-amber-900/50"
+                :disabled="ranchStore.acting || ranchStore.quoting || blacklistedSet.has(Number(friend.gid)) || !friend.stealLotCount"
+                :title="blacklistedSet.has(Number(friend.gid)) ? '已拉黑' : friend.stealLotCount ? `可偷 ${friend.stealLotCount} 批` : '当前没有可偷产物'"
+                @click="requestSteal(friend.gid, friend.name)"
+              >
+                偷取{{ friend.stealLotCount ? ` ${friend.stealLotCount}` : '' }}
+              </button>
+              <button
+                type="button"
+                class="h-8 rounded-lg bg-sky-100 px-2.5 text-xs font-medium text-sky-700 transition hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-sky-900/30 dark:text-sky-300 dark:hover:bg-sky-900/50"
+                :disabled="ranchStore.acting || ranchStore.quoting || blacklistedSet.has(Number(friend.gid)) || !friend.canMidwife"
+                :title="blacklistedSet.has(Number(friend.gid)) ? '已拉黑' : friend.canMidwife ? '帮好友生产' : '当前没有可帮生产的动物'"
+                @click="requestProduce(friend.gid, friend.name)"
+              >
+                帮生产{{ friend.canMidwife && friend.midwifeCount ? ` ${friend.midwifeCount}` : '' }}
+              </button>
+              <button
+                type="button"
+                class="h-8 rounded-lg bg-emerald-100 px-2.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-emerald-900/30 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+                :disabled="ranchStore.acting || ranchStore.quoting || blacklistedSet.has(Number(friend.gid)) || !friend.helpCount"
+                :title="blacklistedSet.has(Number(friend.gid)) ? '已拉黑' : friend.helpCount ? `可清理 ${friend.helpCount} 次` : '当前没有可清理异常物'"
+                @click="requestClean(friend.gid, friend.name)"
+              >
+                清理{{ friend.helpCount ? ` ${friend.helpCount}` : '' }}
+              </button>
+              <button
+                type="button"
+                class="h-8 rounded-lg px-2.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
+                :class="blacklistedSet.has(Number(friend.gid))
+                  ? 'bg-gray-200 text-gray-700 hover:bg-gray-300 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600'
+                  : 'bg-[var(--surface-inset)] text-[var(--text-2)] hover:text-[var(--text-1)]'"
+                :disabled="toggling === friend.gid"
                 @click="toggleBlacklist(friend.gid)"
               >
                 {{ blacklistedSet.has(Number(friend.gid)) ? '移出黑名单' : '拉黑' }}
-              </BaseButton>
-              <BaseButton
-                variant="ghost"
-                size="sm"
+              </button>
+              <button
+                type="button"
+                class="h-8 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] px-2.5 text-xs font-medium text-[var(--text-1)] transition hover:border-[color-mix(in_srgb,var(--theme-primary)_35%,var(--surface-border))] disabled:cursor-not-allowed disabled:opacity-40"
                 :disabled="blacklistedSet.has(Number(friend.gid))"
                 @click="toggle(friend.gid, $event)"
               >
                 {{ expandedGid === friend.gid ? '收起' : '查看牧场' }}
-              </BaseButton>
-            </div>
+              </button>
+            </template>
 
             <!-- 展开区：详情走单独接口，未拿到前不猜任何状态 -->
-            <div v-if="expandedGid === friend.gid" class="border-t border-gray-100 px-3 pb-3 pt-3 space-y-3 dark:border-gray-700">
+            <template #detail>
               <div v-if="loadingGid === friend.gid && !detailOf(friend.gid)" class="py-6 text-center text-xs text-gray-500">
                 正在进入{{ friend.name }}的牧场…
               </div>
@@ -653,8 +792,8 @@ watch(currentAccountId, () => {
                   </p>
                 </div>
               </template>
-            </div>
-          </div>
+            </template>
+          </FriendRowCard>
         </div>
       </template>
     </template>

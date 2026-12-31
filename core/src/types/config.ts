@@ -178,6 +178,14 @@ export interface AutomationConfig extends RanchAutomationConfig {
   restaurant_hire_hours: number;
   restaurant_hire_limit: number;
   restaurant_hire_roles: number[];
+  restaurant_hire_allow_no_buff: boolean;
+  restaurant_hire_duration_by_grade: boolean;
+  restaurant_hire_hours_grade0: number;
+  restaurant_hire_hours_grade1: number;
+  restaurant_hire_hours_grade2: number;
+  restaurant_hire_hours_grade3: number;
+  restaurant_auto_dismiss: boolean;
+  restaurant_dismiss_min_grade: number;
   restaurant_friend_gids: string[];
   restaurant_friend_blacklist: string[];
   restaurant_quiet_enabled: boolean;

@@ -2,7 +2,6 @@
 import type { RanchFacility } from '@/utils/ranch'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
-import RanchCareerPanel from '@/components/ranch/RanchCareerPanel.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useSceneLogs } from '@/composables/useSceneLogs'
 import { useAccountStore } from '@/stores/account'
@@ -134,8 +133,7 @@ const { entries: ranchLogs, loading: logsLoading, refresh: loadLogs, bindContain
 function refresh() {
   if (!currentAccountId.value || loading.value)
     return
-  // overview 视图在基础快照之外多带一份牧场生涯统计；animals / facilities 两段本来就在
-  // 基础快照里，所以总览要的字段一个不少，不必再多读一次设施分区。
+  // animals / facilities 两段本来就在基础快照里，总览要的字段一个不少，不必再多读一次设施分区。
   void ranchStore.fetchView(currentAccountId.value, 'overview')
 }
 
@@ -424,9 +422,6 @@ onBeforeUnmount(() => {
             </div>
           </section>
         </div>
-
-        <!-- 生涯是四张卡里唯一带列表的，占满整行才不会把产物名挤成省略号。 -->
-        <RanchCareerPanel v-if="state.career" :career="state.career" />
       </div>
 
       <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(280px,1fr)] lg:flex-auto lg:items-stretch">

@@ -88,7 +88,9 @@ test('牧场概览随主内容区滚动，卡片与背包保持整齐栅格', ()
   const bagPanel = read('../src/components/ranch/RanchBagPanel.vue')
   assert.doesNotMatch(overviewPanel, /md:h-full/, '概览不能再把自己钉死在可视高度内')
   assert.match(overviewPanel, /grid items-start gap-4 lg:grid-cols-\[minmax\(0,3fr\)_minmax\(280px,1fr\)\]/)
-  assert.match(careerPanel, /lg:grid-cols-2/, '生涯统计与产物排行应并排，避免大块留白')
+  assert.match(careerPanel, /\.ranch-career__top \{[^}]*display:\s*flex;/, '牧场生涯顶部指标应使用单行紧凑横向排布')
+  assert.match(careerPanel, /grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(146px,\s*1fr\)\)/, '牧场生涯热门产物应自适应展示全部已产出种类，不再截断为 4 个')
+  assert.doesNotMatch(careerPanel, /\.slice\(0,\s*4\)/, '牧场生涯热门产物不应写死截断为 4 个')
   assert.match(feedMenu, /lg:grid-cols-4/, '罐头喂养应压成紧凑的一两行')
   assert.match(bagPanel, /sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4/, '背包卡片必须用等宽栅格对齐')
 })
@@ -277,4 +279,26 @@ test('停在牧场场景时不重复拉取没有消费方的农场快照', () =>
     assert.match(source, /scene\.value === 'ranch'\)\n\s*return/, `${name} 没有按全局场景跳过农场读取`)
     assert.match(source, /watch\(scene,/, `${name} 切回农场场景后没有重新读取`)
   }
+})
+
+test('牧场生涯已迁至个人→我的牧场，且写操作回包不丢失生涯状态', () => {
+  const ranchStore = read('../src/stores/ranch.ts')
+  assert.doesNotMatch(overviewPanel, /RanchCareerPanel/, '牧场概览不应再渲染牧场生涯')
+  assert.match(animalsPanel, /import RanchCareerPanel from '@\/components\/ranch\/RanchCareerPanel\.vue'/)
+  assert.match(
+    animalsPanel,
+    /<template>\s*<div class="space-y-3">\s*<RanchCareerPanel v-if="state\?\.career" :career="state\.career" \/>/,
+    '牧场生涯应紧贴在「我的牧场」顶部卡片下方渲染',
+  )
+  assert.match(ranchStore, /career:\s*snapshot\.career \?\? state\.value\?\.career \?\? null/, 'animals 视图写操作回包需保留现有 career')
+})
+
+test('餐厅概览偷师中已拆为待处理上方的独立卡片', () => {
+  const restaurantView = read('../src/views/Restaurant.vue')
+  assert.doesNotMatch(restaurantView, /study-banner--embedded/, '不应残留嵌入式偷师卡片样式')
+  assert.match(
+    restaurantView,
+    /<div class="overview-ops__side">[\s\S]{0,160}<section v-if="activeDispatches\.length" class="rest-card study-banner">[\s\S]*?<\/section>\s*(?:<!--[^>]*-->\s*)?<section class="rest-card ov-todo-card">/,
+    '偷师中应作为独立 rest-card 卡片渲染在待处理卡片上方',
+  )
 })

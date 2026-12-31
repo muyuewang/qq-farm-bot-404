@@ -77,6 +77,7 @@ export const useRanchStore = defineStore('ranch', () => {
     refreshRequired.value = false
     viewParams.value = {}
     inflightFetch = null
+    clearedFriendOps.clear()
   }
 
   function readError(data: any, fallback: string) {
@@ -86,11 +87,69 @@ export const useRanchStore = defineStore('ranch', () => {
     }
   }
 
-  async function doFetchView(accountId: string, view: RanchView, params: Record<string, any>) {
+  const STALE_RANCH_OP_GUARD_MS = 3 * 60 * 1000
+  const clearedFriendOps = new Map<string, { observedCount: number, clearedAt: number }>()
+
+  function ranchGuardKey(gid: string, action: 'steal' | 'produceFriend' | 'cleanFriend') {
+    return `${gid}:${action}`
+  }
+
+  function reconcileRanchState(next: RanchState | null): RanchState | null {
+    if (!next || !Array.isArray(next.friends) || clearedFriendOps.size === 0)
+      return next
+    const now = Date.now()
+    let changed = false
+    const friends = next.friends.map((friend) => {
+      const gid = String(friend.gid)
+      let row = friend
+      const stealKey = ranchGuardKey(gid, 'steal')
+      const stealEntry = clearedFriendOps.get(stealKey)
+      if (stealEntry) {
+        const count = Number(row.stealLotCount || 0)
+        if (!row.canSteal && count <= 0 || count > stealEntry.observedCount || (now - stealEntry.clearedAt) > STALE_RANCH_OP_GUARD_MS) {
+          clearedFriendOps.delete(stealKey)
+        }
+        else {
+          row = { ...row, canSteal: false, stealLotCount: 0 }
+          changed = true
+        }
+      }
+      const midKey = ranchGuardKey(gid, 'produceFriend')
+      const midEntry = clearedFriendOps.get(midKey)
+      if (midEntry) {
+        const count = Number(row.midwifeCount || 0)
+        if (!row.canMidwife && count <= 0 || count > midEntry.observedCount || (now - midEntry.clearedAt) > STALE_RANCH_OP_GUARD_MS) {
+          clearedFriendOps.delete(midKey)
+        }
+        else {
+          row = { ...row, canMidwife: false, midwifeCount: 0 }
+          changed = true
+        }
+      }
+      const helpKey = ranchGuardKey(gid, 'cleanFriend')
+      const helpEntry = clearedFriendOps.get(helpKey)
+      if (helpEntry) {
+        const count = Number(row.helpCount || 0)
+        if (!row.canHelp && count <= 0 || count > helpEntry.observedCount || (now - helpEntry.clearedAt) > STALE_RANCH_OP_GUARD_MS) {
+          clearedFriendOps.delete(helpKey)
+        }
+        else {
+          row = { ...row, canHelp: false, helpCount: 0 }
+          changed = true
+        }
+      }
+      return row
+    })
+    return changed ? { ...next, friends } : next
+  }
+
+  async function doFetchView(accountId: string, view: RanchView, params: Record<string, any>, silent = false) {
     const requestId = ++fetchRequestId
-    loading.value = true
-    error.value = ''
-    errorCode.value = ''
+    if (!silent) {
+      loading.value = true
+      error.value = ''
+      errorCode.value = ''
+    }
     try {
       const { data } = await api.get(RANCH_ENDPOINT, {
         params: { view, ...params },
@@ -103,13 +162,13 @@ export const useRanchStore = defineStore('ranch', () => {
       if (requestId !== fetchRequestId)
         return null
       if (data?.ok) {
-        state.value = mapRanchState(data.data)
+        state.value = reconcileRanchState(mapRanchState(data.data))
         loaded.value = true
         activeView.value = view
         viewParams.value = params
         refreshRequired.value = false
       }
-      else {
+      else if (!silent) {
         const failure = readError(data, '获取牧场数据失败')
         error.value = failure.message
         errorCode.value = failure.code
@@ -117,7 +176,7 @@ export const useRanchStore = defineStore('ranch', () => {
       return state.value
     }
     catch (err: any) {
-      if (requestId === fetchRequestId) {
+      if (requestId === fetchRequestId && !silent) {
         const failure = readError(err?.response?.data, '获取牧场数据失败')
         const timedOut = err?.code === 'ECONNABORTED' || /timeout/i.test(String(err?.message || ''))
         error.value = err?.message === 'canceled' ? '' : (timedOut ? '请求超时，请稍后重试' : failure.message)
@@ -126,19 +185,24 @@ export const useRanchStore = defineStore('ranch', () => {
       return null
     }
     finally {
-      if (requestId === fetchRequestId)
+      if (requestId === fetchRequestId && !silent)
         loading.value = false
     }
   }
 
-  async function fetchView(accountId: string, view: RanchView = activeView.value, params: Record<string, any> = {}) {
+  async function fetchView(
+    accountId: string,
+    view: RanchView = activeView.value,
+    params: Record<string, any> = {},
+    options?: { silent?: boolean },
+  ) {
     if (!accountId)
       return null
     // 同一账号、同一视图的请求还在路上时复用它，避免用户连续点刷新或组件重复挂载把后端队列越堆越长。
     const key = `${accountId}|${view}|${JSON.stringify(params)}`
     if (inflightFetch?.key === key)
       return inflightFetch.promise
-    const promise = doFetchView(accountId, view, params)
+    const promise = doFetchView(accountId, view, params, options?.silent === true)
     inflightFetch = { key, promise }
     void promise.finally(() => {
       if (inflightFetch?.promise === promise)
@@ -218,21 +282,60 @@ export const useRanchStore = defineStore('ranch', () => {
     }
   }
 
+  function clearFriendActionState(action: RanchAction, input?: Record<string, any>) {
+    const targetGid = input?.hostGid !== undefined && input?.hostGid !== null ? String(input.hostGid) : ''
+    if (!targetGid || !state.value?.friends?.length)
+      return
+    if (action !== 'steal' && action !== 'produceFriend' && action !== 'cleanFriend')
+      return
+    const prevFriend = state.value.friends.find(f => String(f.gid) === targetGid)
+    const observedCount = action === 'steal'
+      ? Math.max(Number(prevFriend?.stealLotCount || 0), 1)
+      : action === 'produceFriend'
+        ? Math.max(Number(prevFriend?.midwifeCount || 0), 1)
+        : Math.max(Number(prevFriend?.helpCount || 0), 1)
+    clearedFriendOps.set(ranchGuardKey(targetGid, action), {
+      observedCount,
+      clearedAt: Date.now(),
+    })
+    state.value = {
+      ...state.value,
+      friends: state.value.friends.map((friend) => {
+        if (String(friend.gid) !== targetGid)
+          return friend
+        if (action === 'steal')
+          return { ...friend, canSteal: false, stealLotCount: 0 }
+        if (action === 'produceFriend')
+          return { ...friend, canMidwife: false, midwifeCount: 0 }
+        if (action === 'cleanFriend')
+          return { ...friend, canHelp: false, helpCount: 0 }
+        return friend
+      }),
+    }
+  }
+
   /** 写请求返回后的统一收尾：采用回包快照、标记是否需要重拉，两阶段与直投共用。 */
-  function applyWriteResult(accountId: string, payload: any): RanchActionResult {
+  function applyWriteResult(accountId: string, payload: any, action?: RanchAction, input?: Record<string, any>): RanchActionResult {
     const outcome = describeOperateResult(payload)
     // 后端回包里带最新基础快照时直接采用，避免操作完页面还停留在旧进度。
     const snapshot = mapRanchState(payload?.snapshot)
     if (snapshot) {
-      // 基础快照不含视图段落；animals / facilities 两段本身就在快照里，其余视图写完后必须重新拉取该段，
-      // 否则限购、库存这类刚变化的信息会一直停在操作前的值。
-      state.value = baseOnly(activeView.value) ? snapshot : { ...snapshot, ...sectionsOf(state.value) }
+      // 基础快照不含视图段落；animals / facilities 两段本身就在快照里，但 animals 视图额外带有 career 生涯段，
+      // 写操作回包的基础快照不含 career，需保留现有 career，避免在「我的牧场」操作后生涯卡片闪烁或消失。
+      // 其余视图写完后必须重新拉取该段，否则限购、库存这类刚变化的信息会一直停在操作前的值。
+      state.value = baseOnly(activeView.value)
+        ? { ...snapshot, career: snapshot.career ?? state.value?.career ?? null }
+        : { ...snapshot, ...sectionsOf(state.value) }
+      if (action)
+        clearFriendActionState(action, input)
       loaded.value = true
       refreshRequired.value = payload?.refreshRequired === true
       if (!baseOnly(activeView.value))
-        void fetchView(accountId, activeView.value, viewParams.value)
+        void fetchView(accountId, activeView.value, viewParams.value, { silent: true })
     }
     else {
+      if (action)
+        clearFriendActionState(action, input)
       refreshRequired.value = true
     }
     return { ok: true, status: outcome.status, message: outcome.message, data: payload }
@@ -257,15 +360,23 @@ export const useRanchStore = defineStore('ranch', () => {
         const failure = readError(data, '牧场操作失败')
         error.value = failure.message
         errorCode.value = failure.code
+        clearFriendActionState(target.action, target.input)
+        if (!baseOnly(activeView.value))
+          void fetchView(accountId, activeView.value, viewParams.value, { silent: true })
         return { ok: false, error: failure.message, errorCode: failure.code }
       }
       quoteHandle.value = null
-      return applyWriteResult(accountId, data.data)
+      return applyWriteResult(accountId, data.data, target.action, target.input)
     }
     catch (err: any) {
       const failure = readError(err?.response?.data, '牧场操作失败')
       error.value = failure.message
       errorCode.value = failure.code
+      if (err?.response) {
+        clearFriendActionState(target.action, target.input)
+        if (!baseOnly(activeView.value))
+          void fetchView(accountId, activeView.value, viewParams.value, { silent: true })
+      }
       refreshRequired.value = true
       return { ok: false, error: failure.message, errorCode: failure.code }
     }
@@ -293,14 +404,22 @@ export const useRanchStore = defineStore('ranch', () => {
         const failure = readError(data, '牧场操作失败')
         error.value = failure.message
         errorCode.value = failure.code
+        clearFriendActionState(action, input)
+        if (!baseOnly(activeView.value))
+          void fetchView(accountId, activeView.value, viewParams.value, { silent: true })
         return { ok: false, error: failure.message, errorCode: failure.code }
       }
-      return applyWriteResult(accountId, data.data)
+      return applyWriteResult(accountId, data.data, action, input)
     }
     catch (err: any) {
       const failure = readError(err?.response?.data, '牧场操作失败')
       error.value = failure.message
       errorCode.value = failure.code
+      if (err?.response) {
+        clearFriendActionState(action, input)
+        if (!baseOnly(activeView.value))
+          void fetchView(accountId, activeView.value, viewParams.value, { silent: true })
+      }
       refreshRequired.value = true
       return { ok: false, error: failure.message, errorCode: failure.code }
     }
@@ -410,6 +529,7 @@ export const useRanchStore = defineStore('ranch', () => {
     quote,
     execute,
     executeDirect,
+    clearFriendActionState,
     acknowledge,
     fetchAutomationOptions,
   }

@@ -710,3 +710,61 @@ test('core/src/services/restaurant/state.ts 按账号内存缓存最近一次离
         else process.env.FARM_ACCOUNT_ID = originalAccountId;
     }
 });
+
+test('core/src/proto/friendpb.proto 支持场景 3 餐厅好友的 host_type(11) 与 restaurant.brief(101.1) 解码', async () => {
+    const protoDir = path.join(__dirname, '../src/proto');
+    const root = new protobuf.Root();
+    await root.load([
+        path.join(protoDir, 'avatarframepb.proto'),
+        path.join(protoDir, 'weatherpb.proto'),
+        path.join(protoDir, 'corepb.proto'),
+        path.join(protoDir, 'restaurantpb.proto'),
+        path.join(protoDir, 'friendpb.proto'),
+    ], { keepCase: true });
+    const GetAllReply = root.lookupType('gamepb.friendpb.GetAllReply');
+    const encoded = GetAllReply.encode(GetAllReply.create({
+        game_friends: [
+            {
+                gid: 29309,
+                name: '小汤',
+                avatar_url: 'gui/texture/common/img_botHead2/spriteFrame',
+                level: 38,
+                host_type: 1,
+                restaurant: {
+                    brief: {
+                        name: '小汤',
+                        level: 38,
+                        exp: 23304900,
+                        cuisine_id: 2,
+                        character_id: 2,
+                        build_level: 1,
+                        build_score: 3283,
+                        coin: 25179,
+                    },
+                },
+            },
+            {
+                gid: 1035529339,
+                name: '阿伟',
+                avatar_url: 'https://example.invalid/avatar',
+                restaurant: {
+                    brief: {
+                        name: '新和联社',
+                        level: 41,
+                        cuisine_id: 3,
+                    },
+                },
+            },
+        ],
+    })).finish();
+    const decoded = GetAllReply.toObject(GetAllReply.decode(encoded), { longs: Number });
+    assert.equal(decoded.game_friends.length, 2);
+    assert.equal(decoded.game_friends[0].gid, 29309);
+    assert.equal(decoded.game_friends[0].host_type, 1);
+    assert.equal(decoded.game_friends[0].restaurant.brief.level, 38);
+    assert.equal(decoded.game_friends[0].restaurant.brief.cuisine_id, 2);
+    assert.equal(decoded.game_friends[1].gid, 1035529339);
+    assert.equal(decoded.game_friends[1].host_type || 0, 0);
+    assert.equal(decoded.game_friends[1].restaurant.brief.level, 41);
+    assert.equal(decoded.game_friends[1].restaurant.brief.cuisine_id, 3);
+});

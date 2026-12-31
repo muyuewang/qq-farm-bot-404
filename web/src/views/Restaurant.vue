@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { RestaurantPage, RestaurantSection } from '@/stores/restaurant'
 import { storeToRefs } from 'pinia'
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import api, { getApiErrorMessage } from '@/api'
+import ConfirmModal from '@/components/ConfirmModal.vue'
+import FriendListToolbar from '@/components/friends/FriendListToolbar.vue'
+import FriendRowCard from '@/components/friends/FriendRowCard.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -235,7 +238,7 @@ watch(currentAccountId, (next, prev) => {
   accountGeneration++
   liveCareer.value = liveBag.value = null
   liveCareerLoading.value = bagLoading.value = false
-  resignPreview.value = trustCheck.value = detailDish.value = selectedFurniture.value = null
+  resignPreview.value = dismissPreview.value = trustCheck.value = detailDish.value = selectedFurniture.value = null
   if (!next || (prev && next !== prev))
     restaurant.reset(String(currentAccountId.value || ''))
 })
@@ -484,10 +487,18 @@ function formatSettlementClock(ms: number): string {
   const pad = (v: number) => String(v).padStart(2, '0')
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
-const overviewStats = computed(() => [
+const overviewStats = computed<Array<{ key: string, label: string, value: string, sub?: string, title?: string, icon: string, tone: string }>>(() => [
   { key: 'slots', label: '在售菜品', value: `${(state.value?.slots || []).filter((slot: any) => slot.active && slot.dishId > 0).length} 道`, icon: 'i-carbon-restaurant', tone: 'amber' },
   { key: 'orders', label: '当前订单', value: orderDisplay.value.kpiValue, icon: 'i-carbon-receipt', tone: orderDisplay.value.kpiTone },
-  { key: 'recipes', label: '已掌握菜谱', value: `${masteredRecipes.value.length} 道`, icon: 'i-carbon-book', tone: 'orange' },
+  {
+    key: 'recipes',
+    label: '已掌握菜谱',
+    value: `${recipeMasteryStats.value.mastered} / ${recipeMasteryStats.value.learnable} 道`,
+    sub: '已学会 / 当前等级可学习',
+    title: `已学会 ${recipeMasteryStats.value.mastered} 道 / 当前等级可学习 ${recipeMasteryStats.value.learnable} 道（主菜 ${recipeMasteryStats.value.mainMastered}/${recipeMasteryStats.value.mainLearnable}，配餐 ${recipeMasteryStats.value.sideMastered}/${recipeMasteryStats.value.sideLearnable}）`,
+    icon: 'i-carbon-book',
+    tone: 'orange',
+  },
   { key: 'employees', label: '店铺员工', value: `${state.value?.employees?.length || 0} 人`, icon: 'i-carbon-user-multiple', tone: 'emerald' },
 ])
 const overviewTodo = computed(() => [
@@ -707,6 +718,40 @@ const completedRecipes = computed(() => {
 })
 
 const masteredRecipes = computed(() => completedRecipes.value.filter((recipe: any) => recipe.mastered))
+const recipeMasteryStats = computed(() => {
+  let mastered = 0
+  let learnable = 0
+  let mainMastered = 0
+  let mainLearnable = 0
+  let sideMastered = 0
+  let sideLearnable = 0
+  for (const recipe of completedRecipes.value) {
+    if (recipe.levelLocked)
+      continue
+    learnable += 1
+    const isMastered = Boolean(recipe.mastered)
+    if (isMastered)
+      mastered += 1
+    if (recipe.isSide) {
+      sideLearnable += 1
+      if (isMastered)
+        sideMastered += 1
+    }
+    else {
+      mainLearnable += 1
+      if (isMastered)
+        mainMastered += 1
+    }
+  }
+  return {
+    mastered,
+    learnable,
+    mainMastered,
+    mainLearnable,
+    sideMastered,
+    sideLearnable,
+  }
+})
 
 const filteredRecipes = computed(() => completedRecipes.value.filter((recipe: any) => {
   if (recipe.type !== recipeKind.value)
@@ -736,8 +781,17 @@ watch(
 let silentSync = false
 let syncTimer: ReturnType<typeof setInterval> | undefined
 async function syncVisible() {
-  if (document.hidden || busy.value || loading.value || silentSync || !currentAccountId.value || !isOnline.value)
+  if (
+    document.hidden
+    || busy.value
+    || loading.value
+    || silentSync
+    || !currentAccountId.value
+    || !isOnline.value
+    || !!pendingCleanFriend.value
+  ) {
     return
+  }
   const page = section.value
   if (page === 'myTasks')
     return
@@ -751,7 +805,7 @@ async function syncVisible() {
     if (page === 'warehouse')
       await loadLiveBag()
     else
-      await restaurant.load(String(currentAccountId.value), page)
+      await restaurant.load(String(currentAccountId.value), page, { silent: true })
   }
   finally {
     silentSync = false
@@ -766,6 +820,9 @@ const overviewLogSync = createRestaurantOverviewLogSync({
 })
 watch(currentAccountId, () => {
   overviewLogSync.reset()
+  expandedFriendGid.value = ''
+  visitLoadingGid.value = ''
+  visitDetails.value = {}
 })
 watch(restaurantLogs, (entries) => {
   overviewLogSync.onLogs(entries, Number(state.value?.fetchedAt || 0))
@@ -802,6 +859,10 @@ function handleModalKeydown(event: KeyboardEvent) {
     showRename.value = false
     return
   }
+  if (dismissPreview.value) {
+    dismissPreview.value = null
+    return
+  }
   if (resignPreview.value) {
     resignPreview.value = null
     return
@@ -810,12 +871,14 @@ function handleModalKeydown(event: KeyboardEvent) {
     trustCheck.value = null
     return
   }
-  if (visit.value)
+  if (expandedFriendGid.value) {
+    expandedFriendGid.value = ''
     restaurant.clearVisit()
+  }
 }
 
 onMounted(() => {
-  syncTimer = setInterval(syncVisible, 60000)
+  syncTimer = setInterval(syncVisible, 45_000)
   document.addEventListener('visibilitychange', syncVisible)
   window.addEventListener('keydown', handleModalKeydown)
   ticker = setInterval(() => { nowMs.value = Date.now() }, 1000)
@@ -921,6 +984,7 @@ function avatarInitial(name: unknown): string {
 }
 
 const resignPreview = ref<any>(null)
+const dismissPreview = ref<any>(null)
 const trustCheck = ref<any>(null)
 const trustOption = ref(1)
 async function previewResign(job: any) {
@@ -938,6 +1002,222 @@ async function confirmResign() {
     await reload()
   }
 }
+async function previewDismissStaff(employee: any) {
+  if (!hasStaffEmploymentId(employee) || employee?.expired)
+    return
+  const result = await act('previewDismissStaff', { employmentId: employee.employmentId })
+  if (result?.previewDismissStaff) {
+    dismissPreview.value = {
+      ...result.previewDismissStaff,
+      name: employee.name,
+      role: Number(employee.role || 0),
+      roleName: employee.roleName,
+    }
+  }
+}
+async function confirmDismissStaff() {
+  const employmentId = dismissPreview.value?.employmentId
+  if (!employmentId)
+    return
+  const result = await act('dismissStaff', {
+    employmentId,
+    name: dismissPreview.value?.name,
+    role: dismissPreview.value?.role,
+  })
+  if (result) {
+    dismissPreview.value = null
+    await reload()
+  }
+}
+
+const stoveRecommendedRatio = computed(() => {
+  const capacity = Number(state.value?.employ?.capacity || 0)
+  const placements = state.value?.layout?.placements
+  if (!capacity || !Array.isArray(placements) || !placements.length)
+    return null
+  const stoves = placements.filter((p: any) => p?.furnitureType === '灶台' || Number(p?.furnitureTypeCode) === 2 || /灶台/.test(String(p?.furnitureName || ''))).length
+  if (!stoves)
+    return null
+  const guard = capacity >= 2 ? 1 : 0
+  const chef = Math.min(stoves, Math.max(0, capacity - guard))
+  const waiter = Math.max(0, capacity - chef - guard)
+  return { stoves, chef, waiter, guard }
+})
+
+function staffBuffMatchesRole(b: any, role: number): boolean {
+  const type = Number(b?.type || 0)
+  if (!type)
+    return false
+  const scopeRole = Number(b?.scopeRole ?? b?.scope_role ?? 0)
+  const scopeKind = Number(b?.scopeKind ?? b?.scope_kind ?? 0)
+  if (scopeKind === 1 || scopeRole === 0)
+    return true
+  return scopeRole === role
+}
+
+const activeStaffBuffMap = computed(() => {
+  const map = new Map<number, { type: number, grade: number, name: string }>()
+  const pushBuff = (b: any) => {
+    const type = Number(b?.type || 0)
+    const grade = Number(b?.grade || 0)
+    if (!type)
+      return
+    const prev = map.get(type)
+    if (!prev || grade > prev.grade)
+      map.set(type, { type, grade, name: String(b?.name || `特长#${type}`) })
+  }
+  for (const b of state.value?.employ?.activeBuffs || [])
+    pushBuff(b)
+  for (const emp of state.value?.employees || []) {
+    if (emp?.expired)
+      continue
+    const empRole = Number(emp?.role || 0)
+    for (const b of emp?.buffs || []) {
+      if (staffBuffMatchesRole(b, empRole))
+        pushBuff(b)
+    }
+  }
+  return map
+})
+
+const activeStaffBuffSummary = computed(() =>
+  Array.from(activeStaffBuffMap.value.values()).sort((a, b) => b.grade - a.grade || a.type - b.type),
+)
+
+function buffGradeClass(grade: unknown): string {
+  const g = Number(grade || 0)
+  if (g >= 3)
+    return 'buff-grade--3'
+  if (g === 2)
+    return 'buff-grade--2'
+  if (g === 1)
+    return 'buff-grade--1'
+  return ''
+}
+
+function buffGradeLabel(buff: any): string {
+  const name = String(buff?.name || '特长')
+  const grade = Number(buff?.grade || 0)
+  return grade > 0 ? `${name} Lv.${grade}` : name
+}
+
+function employeeBuffStatus(employee: any): { key: 'active' | 'dup' | 'none', label: string } {
+  const allBuffs = (employee?.buffs || []).filter((b: any) => Number(b?.type || 0) > 0)
+  if (!allBuffs.length)
+    return { key: 'none', label: '无特长' }
+  const empRole = Number(employee?.role || 0)
+  const buffs = allBuffs.filter((b: any) => staffBuffMatchesRole(b, empRole))
+  if (!buffs.length)
+    return { key: 'none', label: '岗位未生效' }
+  const others = (state.value?.employees || []).filter((e: any) =>
+    e !== employee
+    && !e?.expired
+    && (String(e?.employmentId || '') !== String(employee?.employmentId || '') || String(e?.id || '') !== String(employee?.id || '')),
+  )
+  const otherMaxByType = new Map<number, number>()
+  for (const other of others) {
+    const otherRole = Number(other?.role || 0)
+    for (const b of other?.buffs || []) {
+      if (!staffBuffMatchesRole(b, otherRole))
+        continue
+      const type = Number(b?.type || 0)
+      const grade = Number(b?.grade || 0)
+      if (type > 0 && grade > (otherMaxByType.get(type) ?? -1))
+        otherMaxByType.set(type, grade)
+    }
+  }
+  const allCovered = buffs.every((b: any) => {
+    const type = Number(b?.type || 0)
+    const grade = Number(b?.grade || 0)
+    return (otherMaxByType.get(type) ?? -1) >= grade
+  })
+  if (allCovered)
+    return { key: 'dup', label: '重复低阶' }
+  return { key: 'active', label: '生效中' }
+}
+
+function staffRemainingText(employee: any): string {
+  if (employee?.expired)
+    return '已到期'
+  const endMs = Number(employee?.expireAtMs || (employee?.expireAt ? Number(employee.expireAt) * 1000 : 0))
+  if (!endMs)
+    return '长期雇佣'
+  const sec = Math.max(0, Math.floor((endMs - nowMs.value) / 1000))
+  if (sec <= 0)
+    return '已到期'
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  const s = sec % 60
+  return h > 0 ? `剩余 ${h}时${String(m).padStart(2, '0')}分` : `剩余 ${m}分${String(s).padStart(2, '0')}秒`
+}
+
+const candidateFilter = ref<'all' | 'hireable' | 'buffed'>('all')
+
+function candidateEval(candidate: any): { key: 'new' | 'upgrade' | 'dup' | 'none', label: string, score: number, peakGrade: number } {
+  const buffs = (candidate?.buffs || []).filter((b: any) => Number(b?.type || 0) > 0)
+  if (!buffs.length)
+    return { key: 'none', label: '无特长', score: 0, peakGrade: 0 }
+  const active = activeStaffBuffMap.value
+  let hasNew = false
+  let hasUpgrade = false
+  let peakGrade = 0
+  let score = 0
+  for (const b of buffs) {
+    const type = Number(b?.type || 0)
+    const grade = Number(b?.grade || 0)
+    if (grade > peakGrade)
+      peakGrade = grade
+    const existing = active.get(type)
+    if (!existing) {
+      hasNew = true
+      score += 300 + grade * 40
+    }
+    else if (grade > existing.grade) {
+      hasUpgrade = true
+      score += 200 + (grade - existing.grade) * 50 + grade * 20
+    }
+  }
+  if (hasNew)
+    return { key: 'new', label: '新增特长', score, peakGrade }
+  if (hasUpgrade)
+    return { key: 'upgrade', label: '升级特长', score, peakGrade }
+  return { key: 'dup', label: '重复特长', score: 10 + peakGrade, peakGrade }
+}
+
+const candidateFilterOptions = computed(() => {
+  const list = state.value?.candidates || []
+  return [
+    { key: 'all' as const, label: '全部', count: list.length },
+    { key: 'hireable' as const, label: '可雇佣', count: list.filter((c: any) => !!c?.hireable).length },
+    { key: 'buffed' as const, label: '带特长', count: list.filter((c: any) => (c?.buffs || []).some((b: any) => Number(b?.type || 0) > 0)).length },
+  ]
+})
+
+const filteredSortedCandidates = computed(() => {
+  const list = [...(state.value?.candidates || [])].filter((c: any) => {
+    if (candidateFilter.value === 'hireable')
+      return !!c?.hireable
+    if (candidateFilter.value === 'buffed')
+      return (c?.buffs || []).some((b: any) => Number(b?.type || 0) > 0)
+    return true
+  })
+  const minWage = (c: any) => {
+    const wages = (c?.options || []).map((o: any) => Number(o?.wage || 0)).filter((w: number) => Number.isFinite(w) && w >= 0)
+    return wages.length ? Math.min(...wages) : Number.MAX_SAFE_INTEGER
+  }
+  return list.sort((a: any, b: any) => {
+    const hireDiff = Number(!!b?.hireable) - Number(!!a?.hireable)
+    if (hireDiff)
+      return hireDiff
+    const ea = candidateEval(a)
+    const eb = candidateEval(b)
+    if (eb.score !== ea.score)
+      return eb.score - ea.score
+    if (eb.peakGrade !== ea.peakGrade)
+      return eb.peakGrade - ea.peakGrade
+    return minWage(a) - minWage(b)
+  })
+})
 async function startTrustCheck(job: any) {
   const result = await act('trustCheckStart', { employmentId: job.employmentId, option: Number(trustOption.value) || 1 })
   if (result?.trustCheck)
@@ -989,10 +1269,212 @@ function masteredChoiceOptions(slot: any) {
     value: recipe.recipeId,
   }))
 }
-const friendTargetOptions = computed(() => (state.value?.friends || []).map((f: any) => ({
+const friendTargetOptions = computed(() => (state.value?.friends || []).filter((f: any) => !f.hostType).map((f: any) => ({
   label: `${f.name}（${f.gid}）`,
   value: String(f.gid),
 })))
+type RestaurantFriendFilterKey = 'all' | 'actionable' | 'hireable' | 'buffed' | 'study' | 'clean' | 'bot'
+const restaurantFriendKeyword = ref('')
+const restaurantFriendFilter = ref<RestaurantFriendFilterKey>('all')
+const restaurantFriendCuisine = ref<string>('all')
+const restaurantFriends = computed<any[]>(() => Array.isArray(state.value?.friends) ? state.value.friends : [])
+const hasActiveStudy = computed(() =>
+  (state.value?.studyDispatches || []).some((d: any) => Number(d?.status) === 1 || Number(d?.status) === 2),
+)
+const pendingCleanFriend = ref<any>(null)
+const expandedFriendGid = ref('')
+const quickHireFriendGid = ref('')
+const friendHireRoles = reactive<Record<string, number>>({})
+const visitLoadingGid = ref('')
+const visitDetails = ref<Record<string, any>>({})
+
+watch(visit, (next) => {
+  if (next?.gid)
+    visitDetails.value = { ...visitDetails.value, [String(next.gid)]: next }
+})
+
+function friendVisitOf(gid: unknown) {
+  const key = String(gid ?? '')
+  if (!key)
+    return null
+  if (visit.value && String(visit.value.gid ?? '') === key)
+    return visit.value
+  return visitDetails.value[key] || null
+}
+
+function activeVisitSlots(detail: any) {
+  return Array.isArray(detail?.slots) ? detail.slots.filter((s: any) => s.active && s.dishId > 0) : []
+}
+
+function visitStockPercent(slot: any) {
+  const max = Number(slot?.maxStock || 0)
+  const stock = Number(slot?.stock || 0)
+  if (max <= 0)
+    return 0
+  return Math.min(100, Math.max(0, Math.round((stock / max) * 100)))
+}
+
+const cleanFriendModalTarget = computed(() => {
+  const target = pendingCleanFriend.value
+  if (!target)
+    return null
+  const parts: string[] = []
+  if (target.restaurantLevel > 0)
+    parts.push(`餐厅 Lv.${target.restaurantLevel}`)
+  if (target.cuisineName)
+    parts.push(target.cuisineName)
+  parts.push(`GID ${target.gid}`)
+  return {
+    name: target.name,
+    avatarUrl: target.avatarUrl || '',
+    subtitle: parts.join(' · '),
+    badge: target.trashCount > 0 ? `可清理 ${target.trashCount} 处` : '清理垃圾',
+    badgeTone: 'emerald' as const,
+  }
+})
+function hasFriendBuffs(friend: any): boolean {
+  return !friend?.hostType && (friend?.staffInfo?.todayBuffs || []).some((b: any) => Number(b?.type || 0) > 0)
+}
+
+function defaultFriendHireRole(info: any): number {
+  const buffs = (info?.todayBuffs || []).filter((b: any) => Number(b?.type || 0) > 0)
+  let bestRole = 0
+  let bestGrade = -1
+  for (const b of buffs) {
+    const role = Number(b?.scopeRole || 0)
+    const grade = Number(b?.grade || 0)
+    if (role >= 1 && role <= 3 && grade > bestGrade) {
+      bestGrade = grade
+      bestRole = role
+    }
+  }
+  return bestRole || 1
+}
+
+function friendBuffEval(info: any): { key: 'new' | 'upgrade' | 'dup' | 'none', label: string } {
+  const buffs = (info?.todayBuffs || []).filter((b: any) => Number(b?.type || 0) > 0)
+  if (!buffs.length)
+    return { key: 'none', label: '无特长' }
+  const active = activeStaffBuffMap.value
+  let hasNew = false
+  let hasUpgrade = false
+  for (const b of buffs) {
+    const type = Number(b?.type || 0)
+    const grade = Number(b?.grade || 0)
+    const existing = active.get(type)
+    if (!existing)
+      hasNew = true
+    else if (grade > existing.grade)
+      hasUpgrade = true
+  }
+  if (hasNew)
+    return { key: 'new', label: '新增' }
+  if (hasUpgrade)
+    return { key: 'upgrade', label: '升级' }
+  return { key: 'dup', label: '已有' }
+}
+
+function friendStaffRemainingText(info: any): string {
+  const endMs = Number(info?.endAtMs || (info?.endAt ? Number(info.endAt) * 1000 : 0))
+  if (!endMs)
+    return ''
+  const sec = Math.max(0, Math.floor((endMs - nowMs.value) / 1000))
+  if (sec <= 0)
+    return ''
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  const s = sec % 60
+  return h > 0 ? `${h}时${String(m).padStart(2, '0')}分` : `${m}分${String(s).padStart(2, '0')}秒`
+}
+
+function friendStaffStatusPill(info: any): { text: string, cls: string } | null {
+  if (!info)
+    return null
+  const rem = friendStaffRemainingText(info)
+  const rolePart = info.workingJobName ? `·${info.workingJobName}` : ''
+  if (info.canHire)
+    return { text: '可招聘', cls: 'friend-staff-pill--hireable' }
+  if (info.inMyShop)
+    return { text: `本店打工中${rolePart}${rem ? ` · 剩余 ${rem}` : ''}`, cls: 'friend-staff-pill--mine' }
+  if (info.isWorking) {
+    const shopPart = info.employerShopName ? `（${info.employerShopName}）` : ''
+    return { text: `打工中${shopPart}${rolePart}${rem ? ` · 剩余 ${rem}` : ''}`, cls: 'friend-staff-pill--working' }
+  }
+  if (info.isResting)
+    return { text: `休息中${rem ? ` · 剩余 ${rem}` : ''}`, cls: 'friend-staff-pill--resting' }
+  return null
+}
+
+function toggleQuickHire(friend: any) {
+  const key = String(friend?.gid ?? '')
+  if (!key)
+    return
+  quickHireFriendGid.value = quickHireFriendGid.value === key ? '' : key
+}
+
+async function hireFriendFromList(friend: any, option: any) {
+  const gidKey = String(friend?.gid ?? '')
+  const info = friend?.staffInfo
+  if (!gidKey || !info?.canHire || !option?.optionId)
+    return
+  const role = Number(friendHireRoles[gidKey] || defaultFriendHireRole(info))
+  await act('hire', {
+    staffCfgId: Number(friend.gid) || 0,
+    optionId: Number(option.optionId),
+    role,
+    source: 2,
+    targetId: gidKey,
+  })
+  quickHireFriendGid.value = ''
+}
+
+const restaurantFriendFilterOptions = computed(() => {
+  const list = restaurantFriends.value
+  return [
+    { key: 'all', label: '全部好友', count: list.length },
+    { key: 'actionable', label: '可互动', count: list.filter(f => Boolean(f.canStudy || f.canCleanTrash)).length },
+    { key: 'hireable', label: '可招聘', count: list.filter(f => Boolean(!f.hostType && f.staffInfo?.canHire)).length },
+    { key: 'buffed', label: '有特长', count: list.filter(f => hasFriendBuffs(f)).length },
+    { key: 'study', label: '可偷师', count: list.filter(f => Boolean(f.canStudy)).length },
+    { key: 'clean', label: '可打扫', count: list.filter(f => Boolean(f.canCleanTrash && !f.hostType)).length },
+    { key: 'bot', label: '机器人', count: list.filter(f => Boolean(f.hostType)).length },
+  ]
+})
+const restaurantFriendCuisineOptions = computed(() => {
+  const counts = new Map<number, number>()
+  for (const f of restaurantFriends.value) {
+    const cid = Number(f?.cuisineId || 0)
+    if (cid > 0)
+      counts.set(cid, (counts.get(cid) || 0) + 1)
+  }
+  return Array.from(counts.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([cid, count]) => ({ key: String(cid), label: cuisineName(cid), count }))
+})
+const filteredRestaurantFriends = computed(() => {
+  const kw = restaurantFriendKeyword.value.trim().toLowerCase()
+  return restaurantFriends.value.filter((friend) => {
+    if (restaurantFriendFilter.value === 'actionable' && !(friend.canStudy || friend.canCleanTrash))
+      return false
+    if (restaurantFriendFilter.value === 'hireable' && !(!friend.hostType && friend.staffInfo?.canHire))
+      return false
+    if (restaurantFriendFilter.value === 'buffed' && !hasFriendBuffs(friend))
+      return false
+    if (restaurantFriendFilter.value === 'study' && !friend.canStudy)
+      return false
+    if (restaurantFriendFilter.value === 'clean' && !(friend.canCleanTrash && !friend.hostType))
+      return false
+    if (restaurantFriendFilter.value === 'bot' && !friend.hostType)
+      return false
+    if (restaurantFriendCuisine.value !== 'all' && String(friend.cuisineId || 0) !== restaurantFriendCuisine.value)
+      return false
+    if (!kw)
+      return true
+    return String(friend.name || '').toLowerCase().includes(kw)
+      || String(friend.restaurantName || '').toLowerCase().includes(kw)
+      || String(friend.gid || '').includes(kw)
+  })
+})
 function restockRecipe(recipe: any) {
   const slotId = Number(recipe?.cardState?.slotId || 0)
   if (!slotId)
@@ -1141,22 +1623,72 @@ function recallStudy(d: any) {
   }
   void act('recallStudy', { dispatchId: d.dispatchId })
 }
-function visitFriend(friend: any) {
+async function visitFriend(friend: any, options?: { focusStudy?: boolean, forceReload?: boolean }) {
   if (!friend?.gid)
     return
+  const gid = String(friend.gid)
+  if (expandedFriendGid.value === gid && !options?.focusStudy && !options?.forceReload) {
+    expandedFriendGid.value = ''
+    restaurant.clearVisit()
+    return
+  }
+  expandedFriendGid.value = gid
+  visitLoadingGid.value = gid
   const hostType = Number(friend.hostType)
-  void act('visitFriend', {
-    gid: friend.gid,
-    ...(Number.isSafeInteger(hostType) ? { hostType } : {}),
-  })
+  try {
+    const res = await act('visitFriend', {
+      gid: friend.gid,
+      ...(Number.isSafeInteger(hostType) ? { hostType } : {}),
+    })
+    if (res?.visit)
+      visitDetails.value = { ...visitDetails.value, [gid]: res.visit }
+    if (res && options?.focusStudy) {
+      await nextTick()
+      document.getElementById(`visit-study-${gid}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
+  }
+  finally {
+    if (visitLoadingGid.value === gid)
+      visitLoadingGid.value = ''
+  }
 }
 function cleanFriend(friend: any) {
   if (!friend?.gid)
     return
-  void act('cleanTrash', { gid: friend.gid })
+  const gid = String(friend.gid)
+  const matched = restaurantFriends.value.find((item: any) => String(item?.gid ?? '') === gid)
+  const detail = friendVisitOf(gid)
+  const cid = Number(matched?.cuisineId || friend.cuisineId || 0)
+  pendingCleanFriend.value = {
+    gid,
+    name: String(matched?.name || friend.name || detail?.info?.name || `GID ${gid}`),
+    avatarUrl: String(matched?.avatarUrl || friend.avatarUrl || ''),
+    restaurantLevel: Number(matched?.restaurantLevel || matched?.level || detail?.info?.level || 0),
+    cuisineName: cid > 0 ? cuisineName(cid) : '',
+    trashCount: Number(detail?.social?.trashes?.length ?? matched?.trashCount ?? friend.trashCount ?? 0),
+  }
 }
-function dispatchStudy(candidate: any) {
-  const gid = visit.value?.gid
+async function confirmCleanFriend() {
+  const target = pendingCleanFriend.value
+  if (!target?.gid)
+    return
+  const res = await act('cleanTrash', { gid: target.gid })
+  if (res) {
+    const cached = visitDetails.value[target.gid]
+    if (cached) {
+      visitDetails.value = {
+        ...visitDetails.value,
+        [target.gid]: {
+          ...cached,
+          social: { ...(cached.social || {}), canCleanTrash: false, trashes: [] },
+        },
+      }
+    }
+    pendingCleanFriend.value = null
+  }
+}
+function dispatchStudy(candidate: any, targetDetail?: any) {
+  const gid = String(targetDetail?.gid || visit.value?.gid || expandedFriendGid.value || '')
   if (!gid)
     return
   void act('dispatchStudy', {
@@ -1237,13 +1769,21 @@ function dispatchRemaining(d: any): number {
   const delta = Math.max(0, Math.floor((nowMs.value - Number(state.value?.fetchedAt || nowMs.value)) / 1000))
   return Math.max(0, Number(d.durationSec || 0) - Number(d.elapsedSec || 0) - delta)
 }
+function dispatchBadgeText(d: any): string {
+  if (dispatchTuition(d))
+    return '待结算'
+  if (Number(d.status) === 2)
+    return '可召回'
+  return '偷师中'
+}
 function dispatchStatusText(d: any): string {
   const tuition = dispatchTuition(d)
   if (Number(d.status) === 2 && tuition)
     return `待缴学费 ${tuition.name} ×${tuition.amount}`
   if (Number(d.status) === 2)
     return '已完成，待召回'
-  return `剩余 ${fmtRemaining(dispatchRemaining(d))}`
+  const remaining = dispatchRemaining(d)
+  return remaining > 0 ? `剩余 ${fmtRemaining(remaining)}` : '等待同步完成'
 }
 function dispatchProgress(d: any): number {
   if (Number(d.status) === 2)
@@ -1266,9 +1806,6 @@ function itemIcon(id: unknown): string {
 }
 function itemName(id: unknown): string {
   return ITEM_NAMES[String(Number(id || 0))] || `道具 ${Number(id || 0)}`
-}
-function friendInitial(friend: any): string {
-  return String(friend?.name || '?').trim().slice(0, 1) || '?'
 }
 function markImageFailed(key: string) {
   failedImages[key] = true
@@ -1442,12 +1979,13 @@ function markImageFailed(key: string) {
                   </span>
                 </div>
                 <div class="ov-tiles ov-tiles--icon">
-                  <div v-for="item in overviewStats" :key="item.key" class="ov-tile ov-tile--rich" :class="`ov-tile--${item.tone}`">
+                  <div v-for="item in overviewStats" :key="item.key" class="ov-tile ov-tile--rich" :class="`ov-tile--${item.tone}`" :title="item.title || undefined">
                     <span class="ov-tile__label">
                       <span class="ov-tile__badge"><i :class="item.icon" aria-hidden="true" /></span>
                       {{ item.label }}
                     </span>
-                    <strong class="ov-tile__value">{{ item.value }}</strong>
+                    <strong class="ov-tile__value tabular-nums">{{ item.value }}</strong>
+                    <span v-if="item.sub" class="ov-tile__sub">{{ item.sub }}</span>
                   </div>
                 </div>
               </section>
@@ -1508,24 +2046,86 @@ function markImageFailed(key: string) {
               </section>
             </div>
             <div class="overview-ops__side">
-              <!-- 右侧上层卡片 -->
-              <section class="rest-card ov-todo-card">
-                <!-- 偷师进行中 -->
-                <div v-if="activeDispatches.length" class="study-banner study-banner--embedded">
-                  <div v-for="d in activeDispatches" :key="d.dispatchId" class="study-banner__item">
-                    <img class="dish-icon dish-icon--xs" :src="d.dish.icon" :alt="d.dish.name" @error="markImageFailed(`study-${d.recipeId}`)">
-                    <div class="study-banner__body">
-                      <b class="text-xs">在 {{ d.hostName }} 的餐厅偷师「{{ d.dish.name }}」</b>
-                      <div class="rest-muted-text text-xs">{{ dispatchStatusText(d) }} · 已积累熟练度 {{ d.pendingMastery }}/{{ d.targetMastery }}</div>
-                      <div class="decor-progress__bar"><div :style="{ width: `${dispatchProgress(d)}%` }" /></div>
+              <!-- 偷师进行中 -->
+              <section v-if="activeDispatches.length" class="rest-card study-banner">
+                <div
+                  v-for="d in activeDispatches"
+                  :key="d.dispatchId"
+                  class="study-banner__item"
+                  :class="{
+                    'study-banner__item--tuition': !!dispatchTuition(d),
+                    'study-banner__item--ready': !dispatchTuition(d) && Number(d.status) === 2,
+                  }"
+                >
+                  <div class="study-banner__main">
+                    <div class="study-banner__thumb">
+                      <img
+                        v-if="d.dish?.icon && !failedImages[`study-${d.recipeId}`]"
+                        class="study-banner__img"
+                        :src="d.dish.icon"
+                        :alt="d.dish.name"
+                        @error="markImageFailed(`study-${d.recipeId}`)"
+                      >
+                      <span v-else class="i-carbon-restaurant study-banner__fallback" aria-hidden="true" />
+                    </div>
+                    <div class="study-banner__info">
+                      <div class="study-banner__top">
+                        <span class="study-banner__badge">
+                          <span v-if="dispatchTuition(d)" class="i-carbon-warning-alt" aria-hidden="true" />
+                          <span v-else-if="Number(d.status) === 2" class="i-carbon-checkmark-outline" aria-hidden="true" />
+                          <span v-else class="i-carbon-education" aria-hidden="true" />
+                          <span>{{ dispatchBadgeText(d) }}</span>
+                        </span>
+                        <span class="study-banner__status" :title="dispatchStatusText(d)">
+                          <span v-if="Number(d.status) === 1" class="i-carbon-time study-banner__status-icon" aria-hidden="true" />
+                          <span class="study-banner__status-text">{{ dispatchStatusText(d) }}</span>
+                        </span>
+                      </div>
+                      <div class="study-banner__target">
+                        <strong class="study-banner__dish" :title="d.dish.name">{{ d.dish.name }}</strong>
+                        <span class="study-banner__host" :title="`在 ${d.hostName} 的餐厅`">
+                          <span class="i-carbon-store study-banner__host-icon" aria-hidden="true" />
+                          <span class="study-banner__host-name">{{ d.hostName }}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="study-banner__foot">
+                    <div class="study-banner__progress">
+                      <div class="study-banner__progress-meta">
+                        <span class="study-banner__mastery">熟练度 {{ d.pendingMastery ?? 0 }}/{{ d.targetMastery ?? 0 }}</span>
+                        <span class="study-banner__pct">{{ dispatchProgress(d) }}%</span>
+                      </div>
+                      <div class="study-banner__track" role="progressbar" aria-label="偷师进度" :aria-valuenow="dispatchProgress(d)" aria-valuemin="0" aria-valuemax="100">
+                        <div class="study-banner__fill" :style="{ width: `${dispatchProgress(d)}%` }" />
+                      </div>
                     </div>
                     <div class="study-banner__actions">
-                      <BaseButton :variant="dispatchTuition(d) ? 'primary' : 'secondary'" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="recallStudy(d)">{{ dispatchTuition(d) ? '缴学费结算' : '召回' }}</BaseButton>
-                      <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" @click="detailDish = d.dish">查看</BaseButton>
+                      <BaseButton
+                        :variant="dispatchTuition(d) || Number(d.status) === 2 ? 'primary' : 'secondary'"
+                        size="sm"
+                        class="!h-7 !px-2.5 text-xs study-banner__primary-btn"
+                        :class="{ 'study-banner__primary-btn--recall': !dispatchTuition(d) && Number(d.status) !== 2 }"
+                        :loading="busy"
+                        @click="recallStudy(d)"
+                      >
+                        {{ dispatchTuition(d) ? '缴学费结算' : '召回' }}
+                      </BaseButton>
+                      <BaseButton
+                        variant="ghost"
+                        size="sm"
+                        class="!h-7 !px-2 text-xs study-banner__detail-btn"
+                        @click="detailDish = d.dish"
+                      >
+                        查看
+                      </BaseButton>
                     </div>
                   </div>
                 </div>
+              </section>
 
+              <!-- 右侧上层卡片 -->
+              <section class="rest-card ov-todo-card">
                 <div class="rest-card__head">
                   <h3 class="rest-card__title flex items-center gap-2">
                     <span class="i-carbon-task text-[var(--theme-primary)]" aria-hidden="true" />
@@ -2031,16 +2631,78 @@ function markImageFailed(key: string) {
         <template v-else-if="section === 'recipes'">
           <!-- 偷师横幅 -->
           <section v-if="activeDispatches.length" class="rest-card study-banner">
-            <div v-for="d in activeDispatches" :key="d.dispatchId" class="study-banner__item">
-              <img class="dish-icon dish-icon--sm" :src="d.dish.icon" :alt="d.dish.name">
-              <div class="study-banner__body">
-                <b>在 {{ d.hostName }} 的餐厅偷师「{{ d.dish.name }}」</b>
-                <div class="rest-muted-text">{{ dispatchStatusText(d) }} · 已积累熟练度 {{ d.pendingMastery }}/{{ d.targetMastery }}</div>
-                <div class="decor-progress__bar"><div :style="{ width: `${dispatchProgress(d)}%` }" /></div>
+            <div
+              v-for="d in activeDispatches"
+              :key="d.dispatchId"
+              class="study-banner__item"
+              :class="{
+                'study-banner__item--tuition': !!dispatchTuition(d),
+                'study-banner__item--ready': !dispatchTuition(d) && Number(d.status) === 2,
+              }"
+            >
+              <div class="study-banner__main">
+                <div class="study-banner__thumb">
+                  <img
+                    v-if="d.dish?.icon && !failedImages[`study-${d.recipeId}`]"
+                    class="study-banner__img"
+                    :src="d.dish.icon"
+                    :alt="d.dish.name"
+                    @error="markImageFailed(`study-${d.recipeId}`)"
+                  >
+                  <span v-else class="i-carbon-restaurant study-banner__fallback" aria-hidden="true" />
+                </div>
+                <div class="study-banner__info">
+                  <div class="study-banner__top">
+                    <span class="study-banner__badge">
+                      <span v-if="dispatchTuition(d)" class="i-carbon-warning-alt" aria-hidden="true" />
+                      <span v-else-if="Number(d.status) === 2" class="i-carbon-checkmark-outline" aria-hidden="true" />
+                      <span v-else class="i-carbon-education" aria-hidden="true" />
+                      <span>{{ dispatchBadgeText(d) }}</span>
+                    </span>
+                    <span class="study-banner__status" :title="dispatchStatusText(d)">
+                      <span v-if="Number(d.status) === 1" class="i-carbon-time study-banner__status-icon" aria-hidden="true" />
+                      <span class="study-banner__status-text">{{ dispatchStatusText(d) }}</span>
+                    </span>
+                  </div>
+                  <div class="study-banner__target">
+                    <strong class="study-banner__dish" :title="d.dish.name">{{ d.dish.name }}</strong>
+                    <span class="study-banner__host" :title="`在 ${d.hostName} 的餐厅`">
+                      <span class="i-carbon-store study-banner__host-icon" aria-hidden="true" />
+                      <span class="study-banner__host-name">{{ d.hostName }}</span>
+                    </span>
+                  </div>
+                </div>
               </div>
-              <div class="study-banner__actions">
-                <BaseButton :variant="dispatchTuition(d) ? 'primary' : 'secondary'" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="recallStudy(d)">{{ dispatchTuition(d) ? '缴学费结算' : '召回' }}</BaseButton>
-                <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" @click="detailDish = d.dish">查看</BaseButton>
+              <div class="study-banner__foot">
+                <div class="study-banner__progress">
+                  <div class="study-banner__progress-meta">
+                    <span class="study-banner__mastery">熟练度 {{ d.pendingMastery ?? 0 }}/{{ d.targetMastery ?? 0 }}</span>
+                    <span class="study-banner__pct">{{ dispatchProgress(d) }}%</span>
+                  </div>
+                  <div class="study-banner__track" role="progressbar" aria-label="偷师进度" :aria-valuenow="dispatchProgress(d)" aria-valuemin="0" aria-valuemax="100">
+                    <div class="study-banner__fill" :style="{ width: `${dispatchProgress(d)}%` }" />
+                  </div>
+                </div>
+                <div class="study-banner__actions">
+                  <BaseButton
+                    :variant="dispatchTuition(d) || Number(d.status) === 2 ? 'primary' : 'secondary'"
+                    size="sm"
+                    class="!h-7 !px-2.5 text-xs study-banner__primary-btn"
+                    :class="{ 'study-banner__primary-btn--recall': !dispatchTuition(d) && Number(d.status) !== 2 }"
+                    :loading="busy"
+                    @click="recallStudy(d)"
+                  >
+                    {{ dispatchTuition(d) ? '缴学费结算' : '召回' }}
+                  </BaseButton>
+                  <BaseButton
+                    variant="ghost"
+                    size="sm"
+                    class="!h-7 !px-2 text-xs study-banner__detail-btn"
+                    @click="detailDish = d.dish"
+                  >
+                    查看
+                  </BaseButton>
+                </div>
               </div>
             </div>
           </section>
@@ -2096,7 +2758,7 @@ function markImageFailed(key: string) {
           <!-- 菜谱列表 -->
           <section class="rest-card recipe-book">
             <div class="rest-card__head">
-              <h3 class="rest-card__title">菜谱图鉴 <small>共 {{ completedRecipes.length }} 道 · 官方菜谱数据</small></h3>
+              <h3 class="rest-card__title">菜谱图鉴 <small class="tabular-nums">共 {{ completedRecipes.length }} 道 · 主菜 {{ recipeMasteryStats.mainMastered }}/{{ recipeMasteryStats.mainLearnable }} · 配餐 {{ recipeMasteryStats.sideMastered }}/{{ recipeMasteryStats.sideLearnable }} · 官方菜谱数据</small></h3>
               <div class="kind-switch">
                 <button type="button" class="kind-btn" :class="{ 'kind-btn--active': recipeKind === 'main' }" @click="recipeKind = 'main'; detailDish = null">
                   <img src="/restaurant-assets/ui/tab-main.png" alt="">主菜
@@ -2339,28 +3001,50 @@ function markImageFailed(key: string) {
                 <BaseButton variant="secondary" size="sm" :loading="busy" :disabled="!state.employees.length" @click="rebalanceStaffJobs">按配比调整岗位</BaseButton>
               </div>
               <div v-if="state.employ.slots?.length" class="rest-muted-text">岗位配额：{{ state.employ.slots.map((q: any) => `${q.roleName} ${q.count}/${q.max > 0 ? q.max : '不限'}`).join(' · ') }}</div>
+              <div v-if="stoveRecommendedRatio" class="rest-muted-text">推荐配比（{{ stoveRecommendedRatio.stoves }} 灶台）：厨师 {{ stoveRecommendedRatio.chef }} · 服务员 {{ stoveRecommendedRatio.waiter }} · 安保 {{ stoveRecommendedRatio.guard }}</div>
+              <div v-if="activeStaffBuffSummary.length" class="staff-summary-bar">
+                <span class="rest-muted-text">团队生效特长：</span>
+                <span v-for="b in activeStaffBuffSummary" :key="`team-buff-${b.type}`" class="rest-tag" :class="buffGradeClass(b.grade)">{{ buffGradeLabel(b) }}</span>
+              </div>
               <div v-if="!state.employees.length" class="rest-empty">暂无员工，可在下方人才市场雇佣</div>
               <div v-for="employee in state.employees" :key="employee.id || employee.instanceId" class="employee-row">
                 <img v-if="employee.avatar && !avatarFailed(`employee-${employee.id || employee.instanceId}`)" class="employee-avatar employee-avatar--img" :src="employee.avatar" :alt="employee.name" @error="markAvatarFailed(`employee-${employee.id || employee.instanceId}`)">
                 <div v-else class="employee-avatar">{{ avatarInitial(employee.name) }}</div>
                 <div class="employee-row__body">
-                  <b>{{ employee.name }}</b>
-                  <BaseSelect
-                    v-if="hasStaffEmploymentId(employee)"
-                    size="sm"
-                    class="inline-flex w-24 align-middle"
-                    :model-value="employee.role"
-                    :options="STAFF_ROLE_OPTIONS"
-                    :disabled="busy || employee.expired || employee.canChangeJob === false"
-                    :title="employee.canChangeJob === false ? '该员工当前不可调整岗位' : '调整岗位'"
-                    @change="changeStaffJob(employee, $event)"
-                  />
-                  <span v-else class="rest-tag">{{ employee.roleName }}</span>
-                  <span v-if="employee.sourceName" class="rest-tag rest-tag--muted">{{ employee.sourceName }}</span>
-                  <span v-for="b in employee.buffs || []" :key="`${employee.id}:${b.cfgId}:${b.type}`" class="rest-tag rest-tag--muted">{{ b.name }}</span>
-                  <div class="rest-muted-text">{{ employee.expireAt ? `到期：${fmtSec(employee.expireAt)}` : '长期雇佣' }}</div>
+                  <div class="employee-row__head">
+                    <b>{{ employee.name }}</b>
+                    <BaseSelect
+                      v-if="hasStaffEmploymentId(employee)"
+                      size="sm"
+                      class="inline-flex w-24 align-middle"
+                      :model-value="employee.role"
+                      :options="STAFF_ROLE_OPTIONS"
+                      :disabled="busy || employee.expired || employee.canChangeJob === false"
+                      :title="employee.canChangeJob === false ? '该员工当前不可调整岗位' : '调整岗位'"
+                      @change="changeStaffJob(employee, $event)"
+                    />
+                    <span v-else class="rest-tag">{{ employee.roleName }}</span>
+                    <span v-if="employee.sourceName" class="rest-tag rest-tag--muted">{{ employee.sourceName }}</span>
+                    <span class="rest-tag" :class="`staff-status--${employeeBuffStatus(employee).key}`">{{ employeeBuffStatus(employee).label }}</span>
+                  </div>
+                  <div v-if="employee.buffs?.length" class="employee-row__buffs">
+                    <span v-for="b in employee.buffs" :key="`${employee.id}:${b.cfgId}:${b.type}`" class="rest-tag" :class="buffGradeClass(b.grade) || 'rest-tag--muted'">{{ buffGradeLabel(b) }}</span>
+                  </div>
+                  <div class="rest-muted-text">{{ staffRemainingText(employee) }}<template v-if="employee.expireAt"> · 到期 {{ fmtSec(employee.expireAt) }}</template></div>
                 </div>
-                <span class="rest-tag" :class="{ 'rest-tag--warn': employee.expired }">{{ employee.expired ? '已到期' : '在岗' }}</span>
+                <div class="employee-row__actions">
+                  <span class="rest-tag" :class="{ 'rest-tag--warn': employee.expired }">{{ employee.expired ? '已到期' : '在岗' }}</span>
+                  <BaseButton
+                    v-if="hasStaffEmploymentId(employee) && !employee.expired"
+                    size="sm"
+                    variant="ghost"
+                    class="!h-7 !px-2 text-xs text-red-600 dark:text-red-400"
+                    :loading="busy"
+                    @click="previewDismissStaff(employee)"
+                  >
+                    解雇
+                  </BaseButton>
+                </div>
               </div>
             </div>
             <div class="rest-card">
@@ -2402,25 +3086,41 @@ function markImageFailed(key: string) {
 
           <section class="rest-card">
             <div class="rest-card__head">
-              <h3 class="rest-card__title">人才市场 <small>{{ state.candidates.length }} 位候选</small></h3>
-              <span class="rest-tag">官方 GetStaffCandidates · 好友候选需在游戏内雇佣</span>
+              <h3 class="rest-card__title">人才市场 <small>{{ filteredSortedCandidates.length }}/{{ state.candidates.length }} 位候选</small></h3>
+              <span class="rest-tag">官方 GetStaffCandidates · 支持系统员工与好友直接雇佣</span>
+            </div>
+            <div v-if="state.candidates.length" class="filter-bar">
+              <button
+                v-for="opt in candidateFilterOptions"
+                :key="opt.key"
+                type="button"
+                class="filter-chip"
+                :class="{ 'filter-chip--active': candidateFilter === opt.key }"
+                @click="candidateFilter = opt.key"
+              >
+                {{ opt.label }}
+                <small>{{ opt.count }}</small>
+              </button>
             </div>
             <div v-if="state.candidateError" class="rest-inline-error">人才市场读取失败：{{ state.candidateError }}</div>
-            <div v-else-if="!state.candidates.length" class="rest-empty">暂无可雇佣候选</div>
+            <div v-else-if="!filteredSortedCandidates.length" class="rest-empty">暂无符合条件的候选人</div>
             <div class="candidate-grid">
-              <div v-for="candidate in state.candidates" :key="`${candidate.type}:${candidate.staffCfgId}:${candidate.person?.uid || candidate.name}`" class="candidate-card">
+              <div v-for="candidate in filteredSortedCandidates" :key="`${candidate.type}:${candidate.staffCfgId}:${candidate.person?.uid || candidate.name}`" class="candidate-card">
                 <div class="candidate-card__info">
                   <img v-if="candidate.avatar && !avatarFailed(`candidate-${candidate.type}:${candidate.staffCfgId}:${candidate.person?.uid || candidate.name}`)" class="employee-avatar employee-avatar--img employee-avatar--candidate" :src="candidate.avatar" :alt="candidate.name" @error="markAvatarFailed(`candidate-${candidate.type}:${candidate.staffCfgId}:${candidate.person?.uid || candidate.name}`)">
                   <div v-else class="employee-avatar employee-avatar--candidate">{{ avatarInitial(candidate.name) }}</div>
-                  <div>
+                  <div class="min-w-0 flex-1">
                     <div class="candidate-card__head">
                       <b>{{ candidate.name }}</b>
                       <span class="rest-tag">{{ candidate.typeName }}</span>
+                      <span class="rest-tag" :class="`cand-eval--${candidateEval(candidate).key}`">{{ candidateEval(candidate).label }}</span>
                     </div>
                     <div v-if="candidate.restaurant" class="rest-muted-text">所属餐厅：{{ candidate.restaurant.name }} · Lv.{{ candidate.restaurant.level }} · 装修评分 {{ candidate.restaurant.decorScore }}</div>
                     <div v-if="candidate.employerShop && candidate.type === 2" class="rest-muted-text">当前在职：{{ candidate.employerShop.name }}</div>
                     <div v-if="candidate.job?.roleName" class="rest-muted-text">擅长职位：{{ candidate.job.roleName }}{{ candidate.job.specialty ? ` · 今日特长：${candidate.job.specialty}` : '' }}</div>
-                    <div v-if="candidate.buffs?.length" class="rest-muted-text">增益：<span v-for="b in candidate.buffs" :key="`${candidate.staffCfgId}:${b.cfgId}`" class="rest-tag rest-tag--muted">{{ b.name }}</span></div>
+                    <div v-if="candidate.buffs?.length" class="candidate-card__buffs">
+                      <span v-for="b in candidate.buffs" :key="`${candidate.staffCfgId}:${b.cfgId}:${b.type}`" class="rest-tag" :class="buffGradeClass(b.grade) || 'rest-tag--muted'">{{ buffGradeLabel(b) }}</span>
+                    </div>
                   </div>
                 </div>
                 <div v-if="candidate.hireable" class="candidate-card__hire">
@@ -2462,148 +3162,399 @@ function markImageFailed(key: string) {
 
         <!-- 好友 -->
         <template v-else-if="section === 'friends'">
-          <section class="rest-card friend-hero">
-            <div>
-              <div class="rest-kicker">好友餐厅</div>
-              <h3 class="rest-card__title">串门、打扫与偷师 <small>{{ state.friends.length }} 位农场好友</small></h3>
-              <p class="rest-muted-text">点击「查看餐厅」会进入好友餐厅读取装修、员工和可偷师菜谱；点击「帮忙打扫」会进入好友餐厅清理垃圾并获得奖励。</p>
-            </div>
-            <img src="/restaurant-assets/ui/icon-clean.png" alt="打扫" class="friend-hero__icon">
-          </section>
+          <div class="space-y-3">
+            <FriendListToolbar
+              v-model:keyword="restaurantFriendKeyword"
+              placeholder="搜索好友昵称、店名或 GID..."
+              :filters="restaurantFriendFilterOptions"
+              :active-filter="restaurantFriendFilter"
+              :total-count="restaurantFriends.length"
+              :filtered-count="filteredRestaurantFriends.length"
+              :refreshing="loading"
+              @update:active-filter="restaurantFriendFilter = $event as RestaurantFriendFilterKey"
+              @refresh="reload"
+            >
+              <template #extra>
+                <span class="text-xs text-[var(--text-3)]">
+                  共 {{ restaurantFriends.length }} 位餐厅好友（含系统机器人）
+                </span>
+              </template>
+              <template v-if="restaurantFriendCuisineOptions.length > 1" #subbar>
+                <span class="text-[11px] text-[var(--text-3)]">菜系：</span>
+                <button
+                  type="button"
+                  class="rounded-full px-2.5 py-0.5 text-[11px] font-medium transition"
+                  :class="restaurantFriendCuisine === 'all'
+                    ? 'text-[var(--on-primary)]'
+                    : 'bg-[var(--surface-inset)] text-[var(--text-2)] hover:text-[var(--text-1)]'"
+                  :style="restaurantFriendCuisine === 'all' ? { backgroundColor: 'var(--theme-primary)' } : {}"
+                  @click="restaurantFriendCuisine = 'all'"
+                >
+                  全部
+                </button>
+                <button
+                  v-for="item in restaurantFriendCuisineOptions"
+                  :key="item.key"
+                  type="button"
+                  class="rounded-full px-2.5 py-0.5 text-[11px] font-medium transition"
+                  :class="restaurantFriendCuisine === item.key
+                    ? 'text-[var(--on-primary)]'
+                    : 'bg-[var(--surface-inset)] text-[var(--text-2)] hover:text-[var(--text-1)]'"
+                  :style="restaurantFriendCuisine === item.key ? { backgroundColor: 'var(--theme-primary)' } : {}"
+                  @click="restaurantFriendCuisine = item.key"
+                >
+                  {{ item.label }} <span class="opacity-80 tabular-nums">{{ item.count }}</span>
+                </button>
+              </template>
+            </FriendListToolbar>
 
-
-          <section class="rest-card">
-            <h3 class="rest-card__title">我的好友 <small>{{ state.friends.length }} 位</small></h3>
-            <div v-if="!state.friends.length" class="rest-empty">好友列表尚未同步，请先到农场「好友」页刷新一次好友列表</div>
-            <div class="friend-grid">
-              <div v-for="friend in state.friends" :key="friend.gid" class="friend-card">
-                <img v-if="friend.avatarUrl && !failedAvatars[friend.gid]" :src="friend.avatarUrl" :alt="friend.name" class="friend-card__avatar" @error="failedAvatars[friend.gid] = true">
-                <div v-else class="friend-card__avatar friend-card__avatar--fallback">{{ friendInitial(friend) }}</div>
-                <div class="friend-card__body">
-                  <b>{{ friend.name }}</b>
-                  <div class="rest-muted-text">农场 Lv.{{ friend.level || '—' }}</div>
-                  <span v-if="Number(friend.hostType || 0) > 0" class="rest-tag">NPC 餐厅</span>
-                  <span v-else-if="friend.closeFriendLevel" class="rest-tag">密友 Lv.{{ friend.closeFriendLevel }}</span>
-                  <span v-else class="rest-tag rest-tag--muted">普通好友</span>
-                </div>
-                <div class="friend-card__actions">
-                  <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="visitFriend(friend)">查看餐厅</BaseButton>
-                  <BaseButton v-if="Number(friend.hostType || 0) <= 0" variant="secondary" size="sm" class="!h-7 !px-2 text-xs" :loading="busy" @click="cleanFriend(friend)">
-                    <img src="/restaurant-assets/ui/icon-clean.png" alt="" class="btn-icon">帮忙打扫
-                  </BaseButton>
-                </div>
-              </div>
+            <div v-if="!restaurantFriends.length" class="ui-card px-6 py-10 text-center text-sm text-[var(--text-3)]">
+              暂无餐厅好友，请点击刷新同步餐厅好友列表。
             </div>
-          </section>
+            <div v-else-if="!filteredRestaurantFriends.length" class="ui-card px-6 py-8 text-center text-sm text-[var(--text-3)]">
+              没有匹配当前筛选条件的餐厅好友。
+            </div>
+
+            <div v-else class="space-y-2.5">
+              <FriendRowCard
+                v-for="friend in filteredRestaurantFriends"
+                :key="friend.gid"
+                :name="friend.name"
+                :gid="friend.gid"
+                :avatar-url="friend.avatarUrl"
+                :show-avatar="!failedAvatars[friend.gid]"
+                :expanded="expandedFriendGid === String(friend.gid)"
+                clickable
+                @select="visitFriend(friend)"
+                @avatar-error="failedAvatars[friend.gid] = true"
+              >
+                <template #badges>
+                  <span class="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                    餐厅 Lv.{{ friend.restaurantLevel || friend.level || '—' }}
+                  </span>
+                  <span
+                    v-if="friend.cuisineId"
+                    class="rounded-full bg-[var(--surface-inset)] px-2 py-0.5 text-[11px] text-[var(--text-2)]"
+                  >
+                    {{ cuisineName(friend.cuisineId) }}
+                  </span>
+                  <span
+                    v-if="friend.hostType"
+                    class="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"
+                  >
+                    机器人
+                  </span>
+                  <span
+                    v-else-if="friend.closeFriendLevel"
+                    class="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-600 dark:bg-violet-900/20 dark:text-violet-300"
+                  >
+                    密友 Lv.{{ friend.closeFriendLevel }}
+                  </span>
+                  <span
+                    v-if="!friend.hostType && friendStaffStatusPill(friend.staffInfo)"
+                    class="friend-staff-pill tabular-nums"
+                    :class="friendStaffStatusPill(friend.staffInfo)!.cls"
+                  >
+                    {{ friendStaffStatusPill(friend.staffInfo)!.text }}
+                  </span>
+                </template>
+
+                <template #meta>
+                  <span
+                    v-if="friend.canStudy"
+                    class="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                  >
+                    可偷师
+                  </span>
+                  <span
+                    v-if="friend.canCleanTrash && !friend.hostType"
+                    class="rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  >
+                    可打扫{{ friend.trashCount ? ` ${friend.trashCount} 处` : '' }}
+                  </span>
+                  <span
+                    v-if="!friend.canStudy && !(friend.canCleanTrash && !friend.hostType)"
+                    class="rounded bg-[var(--surface-inset)] px-1.5 py-0.5 text-[11px] text-[var(--text-3)]"
+                  >
+                    暂无可互动
+                  </span>
+                  <template v-if="!friend.hostType && friend.staffInfo">
+                    <span
+                      v-for="b in friend.staffInfo.todayBuffs || []"
+                      :key="`fbuff-${friend.gid}-${b.cfgId || b.type}-${b.grade}`"
+                      class="rest-tag"
+                      :class="buffGradeClass(b.grade)"
+                      :title="b.desc || buffGradeLabel(b)"
+                    >
+                      {{ buffGradeLabel(b) }}
+                    </span>
+                    <span
+                      v-if="friendBuffEval(friend.staffInfo).key === 'new' || friendBuffEval(friend.staffInfo).key === 'upgrade'"
+                      class="rest-tag"
+                      :class="`cand-eval--${friendBuffEval(friend.staffInfo).key}`"
+                    >
+                      {{ friendBuffEval(friend.staffInfo).label }}
+                    </span>
+                    <span
+                      v-if="!(friend.staffInfo.todayBuffs || []).length"
+                      class="rest-tag staff-status--none"
+                    >
+                      无特长
+                    </span>
+                  </template>
+                  <span
+                    v-if="friend.restaurantName && friend.restaurantName !== friend.name"
+                    class="truncate text-[var(--text-3)]"
+                  >
+                    店名：{{ friend.restaurantName }}
+                  </span>
+                  <div
+                    v-if="!friend.hostType && friend.staffInfo?.canHire && quickHireFriendGid === String(friend.gid)"
+                    class="friend-hire-bar"
+                    @click.stop
+                  >
+                    <BaseSelect
+                      size="sm"
+                      class="w-24"
+                      :model-value="friendHireRoles[String(friend.gid)] ?? defaultFriendHireRole(friend.staffInfo)"
+                      :options="STAFF_ROLE_OPTIONS"
+                      @update:model-value="friendHireRoles[String(friend.gid)] = Number($event)"
+                    />
+                    <BaseButton
+                      v-for="option in friend.staffInfo.options"
+                      :key="option.optionId"
+                      size="sm"
+                      variant="secondary"
+                      :loading="busy"
+                      @click.stop="hireFriendFromList(friend, option)"
+                    >
+                      {{ option.durationName }} · {{ fmt(option.wage) }} 金币
+                    </BaseButton>
+                  </div>
+                </template>
+
+                <template #actions>
+                  <button
+                    v-if="!friend.hostType && friend.staffInfo?.canHire"
+                    type="button"
+                    class="inline-flex h-8 items-center gap-1 rounded-lg bg-sky-100 px-2.5 text-xs font-medium text-sky-800 transition hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-sky-900/35 dark:text-sky-300 dark:hover:bg-sky-900/55"
+                    :disabled="busy"
+                    title="选择岗位与时长，直接雇佣该好友"
+                    @click.stop="toggleQuickHire(friend)"
+                  >
+                    <span>{{ quickHireFriendGid === String(friend.gid) ? '收起招聘' : '招聘' }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="inline-flex h-8 items-center gap-1 rounded-lg bg-amber-100 px-2.5 text-xs font-medium text-amber-800 transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-amber-900/35 dark:text-amber-300 dark:hover:bg-amber-900/55"
+                    :disabled="busy || !friend.canStudy || hasActiveStudy"
+                    :title="hasActiveStudy ? '已有偷师进行中，等待结算后再派' : friend.canStudy ? '展开并选择该好友餐厅的可偷师菜谱' : '当前没有可偷师菜谱'"
+                    @click="visitFriend(friend, { focusStudy: true })"
+                  >
+                    <span>偷师</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-100 px-2.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-emerald-900/30 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+                    :disabled="busy || !!friend.hostType || !friend.canCleanTrash"
+                    :title="friend.hostType ? '机器人餐厅不支持打扫' : friend.canCleanTrash ? `可清理 ${friend.trashCount || 1} 处垃圾` : '当前没有可清理的垃圾'"
+                    @click="cleanFriend(friend)"
+                  >
+                    <img src="/restaurant-assets/ui/icon-clean.png" alt="" class="btn-icon">
+                    <span>帮忙打扫{{ friend.canCleanTrash && !friend.hostType && friend.trashCount ? ` ${friend.trashCount}` : '' }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="inline-flex h-8 items-center gap-1 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] px-2.5 text-xs font-medium text-[var(--text-1)] transition hover:border-[color-mix(in_srgb,var(--theme-primary)_35%,var(--surface-border))] disabled:cursor-not-allowed disabled:opacity-50"
+                    :disabled="busy && visitLoadingGid !== String(friend.gid)"
+                    @click="visitFriend(friend)"
+                  >
+                    <span>{{ expandedFriendGid === String(friend.gid) ? '收起' : '查看餐厅' }}</span>
+                  </button>
+                </template>
+
+                <!-- 展开查看好友餐厅详情：与农场、牧场好友保持一致的页内展开交互 -->
+                <template #detail>
+                  <div v-if="visitLoadingGid === String(friend.gid) && !friendVisitOf(friend.gid)" class="flex items-center justify-center gap-2 py-6 text-xs text-[var(--text-3)]">
+                    <span class="i-svg-spinners-ring-resize animate-spin text-sm text-[var(--theme-primary)]" />
+                    <span>正在进入 {{ friend.name }} 的餐厅…</span>
+                  </div>
+                  <div v-else-if="!friendVisitOf(friend.gid)" class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--surface-inset)] px-3 py-2.5 text-xs text-[var(--text-3)]">
+                    <span>暂未读取到好友餐厅详情</span>
+                    <BaseButton variant="secondary" size="sm" :loading="visitLoadingGid === String(friend.gid)" @click="visitFriend(friend, { forceReload: true })">
+                      重新读取
+                    </BaseButton>
+                  </div>
+                  <div v-else class="visit-inline">
+                    <div class="visit-inline__bar">
+                      <div class="visit-inline__chips">
+                        <span class="visit-inline__chip">
+                          <span class="i-carbon-store text-[var(--theme-primary)]" />
+                          <span>{{ friendVisitOf(friend.gid)!.info.name }}</span>
+                        </span>
+                        <span class="visit-inline__chip tabular-nums">
+                          餐厅 Lv.{{ friendVisitOf(friend.gid)!.info.level }}
+                        </span>
+                        <span class="visit-inline__chip tabular-nums">
+                          装修 {{ fmt(friendVisitOf(friend.gid)!.decor.score) }}（Lv.{{ friendVisitOf(friend.gid)!.decor.level }}）
+                        </span>
+                        <span class="visit-inline__chip" :title="friendVisitOf(friend.gid)!.employees.map((e: any) => e.name).join('、') || '暂无员工'">
+                          员工 {{ friendVisitOf(friend.gid)!.employees.length }} 人{{ friendVisitOf(friend.gid)!.employees.length ? ` · ${friendVisitOf(friend.gid)!.employees.map((e: any) => e.name).join('、')}` : '' }}
+                        </span>
+                        <span class="visit-inline__chip tabular-nums">
+                          家具 {{ friendVisitOf(friend.gid)!.layout.placements.length }} 件
+                        </span>
+                      </div>
+                      <div class="visit-inline__bar-actions">
+                        <BaseButton
+                          variant="secondary"
+                          size="sm"
+                          :loading="busy"
+                          :disabled="busy || !!friendVisitOf(friend.gid)!.hostType || !friendVisitOf(friend.gid)!.social?.canCleanTrash || !friendVisitOf(friend.gid)!.social?.trashes?.length"
+                          :title="friendVisitOf(friend.gid)!.hostType ? '机器人餐厅不支持打扫' : (friendVisitOf(friend.gid)!.social?.canCleanTrash && friendVisitOf(friend.gid)!.social?.trashes?.length) ? `可清理 ${friendVisitOf(friend.gid)!.social.trashes.length} 处垃圾` : '当前没有可清理的垃圾'"
+                          @click="cleanFriend(friend)"
+                        >
+                          <img src="/restaurant-assets/ui/icon-clean.png" alt="" class="btn-icon">帮忙打扫
+                        </BaseButton>
+                        <BaseButton
+                          variant="ghost"
+                          size="sm"
+                          :loading="visitLoadingGid === String(friend.gid)"
+                          :disabled="busy"
+                          @click="visitFriend(friend, { forceReload: true })"
+                        >
+                          刷新
+                        </BaseButton>
+                      </div>
+                    </div>
+
+                    <div class="visit-trash-banner" :class="friendVisitOf(friend.gid)!.social?.trashes?.length ? 'visit-trash-banner--active' : ''">
+                      <template v-if="friendVisitOf(friend.gid)!.social?.trashes?.length">
+                        <div class="visit-trash-banner__title">
+                          <span class="i-carbon-clean text-[var(--theme-primary)]" />
+                          <span>可清理垃圾 {{ friendVisitOf(friend.gid)!.social.trashes.length }} 处</span>
+                        </div>
+                        <div class="task-row__rewards">
+                          <span v-for="trash in friendVisitOf(friend.gid)!.social.trashes.slice(0, 5)" :key="trash.trashId" class="reward-chip">{{ trash.itemName || '垃圾' }} ×{{ trash.itemCount || 1 }}</span>
+                        </div>
+                      </template>
+                      <template v-else>
+                        <span class="i-carbon-checkmark-outline text-[var(--success)]" />
+                        <span>好友餐厅当前没有可清理垃圾</span>
+                      </template>
+                    </div>
+
+                    <div :id="`visit-study-${friend.gid}`" class="visit-section">
+                      <div class="visit-section__head">
+                        <h4 class="rest-subtitle">可偷师菜谱</h4>
+                        <span class="rest-muted-text tabular-nums">{{ friendVisitOf(friend.gid)!.studyCandidates?.length || 0 }} 道</span>
+                      </div>
+                      <div v-if="!friendVisitOf(friend.gid)!.studyCandidates?.length" class="rest-empty !py-3">暂无可偷师菜谱，或好友未开放偷师</div>
+                      <div v-else class="study-candidate-grid">
+                        <div v-for="candidate in friendVisitOf(friend.gid)!.studyCandidates" :key="candidate.recipeId" class="study-candidate">
+                          <img class="dish-icon" :src="candidate.dish.icon" :alt="candidate.dish.name" loading="lazy">
+                          <div class="study-candidate__body">
+                            <b class="study-candidate__name">{{ candidate.dish.name }}</b>
+                            <div class="rest-muted-text">{{ candidate.dish.typeName }} · {{ candidate.dish.cuisineName }}</div>
+                            <div class="study-candidate__meta tabular-nums">
+                              <span>耗时约 {{ fmtRemaining(candidate.durationSec) }}</span>
+                              <span>熟练度上限 {{ candidate.mastery }}</span>
+                              <span v-if="candidate.cost" class="study-candidate__cost">消耗 {{ candidate.cost.name }} ×{{ candidate.cost.amount }}</span>
+                            </div>
+                          </div>
+                          <BaseButton
+                            variant="primary"
+                            size="sm"
+                            class="!h-8 shrink-0 !px-3 text-xs"
+                            :loading="busy"
+                            :disabled="busy || hasActiveStudy"
+                            :title="hasActiveStudy ? '已有偷师进行中，等待结算后再派' : '派遣偷师该菜谱'"
+                            @click="dispatchStudy(candidate, friendVisitOf(friend.gid))"
+                          >
+                            派遣偷师
+                          </BaseButton>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="visit-section">
+                      <div class="visit-section__head">
+                        <h4 class="rest-subtitle">在售菜品</h4>
+                        <span class="rest-muted-text tabular-nums">{{ activeVisitSlots(friendVisitOf(friend.gid)).length }} 道</span>
+                      </div>
+                      <div v-if="activeVisitSlots(friendVisitOf(friend.gid)).length" class="visit-menu">
+                        <div v-for="slot in activeVisitSlots(friendVisitOf(friend.gid))" :key="slot.slotId" class="visit-menu__item">
+                          <img class="dish-icon dish-icon--sm" :src="slot.dishIcon" :alt="slot.dishName">
+                          <div class="visit-menu__body">
+                            <div class="visit-menu__name">{{ slot.dishName }}</div>
+                            <div class="visit-menu__meta">
+                              <span class="rest-tag rest-tag--muted">{{ slot.kindName }}</span>
+                              <span class="tabular-nums">{{ slot.stock }}/{{ slot.maxStock }}</span>
+                            </div>
+                            <div class="visit-menu__track">
+                              <div class="visit-menu__fill" :style="{ width: `${visitStockPercent(slot)}%` }" />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      <div v-else class="rest-empty !py-3">好友当前没有在售菜品</div>
+                    </div>
+                  </div>
+                </template>
+              </FriendRowCard>
+            </div>
+          </div>
         </template>
       </template>
 
-      <!-- 好友餐厅详情居中弹层 -->
-      <div v-if="visit" class="dish-modal" role="dialog" aria-modal="true" :aria-label="`${visit.info.name} 好友餐厅`" @click.self="restaurant.clearVisit()">
-        <div class="dish-modal__panel visit-modal__panel">
-          <div class="visit-modal__head">
-            <div class="min-w-0 flex-1">
-              <div class="visit-modal__title-row">
-                <h3>{{ visit.info.name }}</h3>
-                <span class="rest-badge">Lv.{{ visit.info.level }}</span>
-                <span class="rest-tag rest-tag--muted">装修 {{ fmt(visit.decor.score) }}</span>
-                <span class="rest-tag rest-tag--muted">装修 Lv.{{ visit.decor.level }}</span>
-              </div>
-              <div class="rest-muted-text mt-1">
-                员工 {{ visit.employees.length }} 人 · 在售菜品 {{ visit.slots.filter((s: any) => s.active && s.dishId > 0).length }} 道 · 家具 {{ visit.layout.placements.length }} 件
-              </div>
-            </div>
-            <div class="visit-modal__head-actions">
-              <BaseButton variant="secondary" size="sm" :loading="busy" @click="cleanFriend({ gid: visit.gid })">
-                <img src="/restaurant-assets/ui/icon-clean.png" alt="" class="btn-icon">帮忙打扫
-              </BaseButton>
-              <button type="button" class="dish-modal__close" aria-label="关闭" @click="restaurant.clearVisit()">
-                <span class="i-carbon-close" />
-              </button>
-            </div>
-          </div>
+      <!-- 帮忙打扫确认弹层：与农场/牧场共用统一好友确认弹窗风格 -->
+      <ConfirmModal
+        :show="!!pendingCleanFriend"
+        :loading="busy"
+        eyebrow="餐厅好友"
+        icon="i-carbon-clean"
+        tone="success"
+        type="success"
+        :target="cleanFriendModalTarget"
+        title="帮忙打扫餐厅"
+        message="将进入好友餐厅清理当前可打扫的垃圾，完成后自动同步按钮状态并领取打扫奖励。"
+        confirm-text="确认打扫"
+        @confirm="confirmCleanFriend"
+        @close="!busy && (pendingCleanFriend = null)"
+        @cancel="!busy && (pendingCleanFriend = null)"
+      />
 
-          <div class="visit-stats">
-            <div><span>装修评分</span><b class="tabular-nums">{{ fmt(visit.decor.score) }}</b></div>
-            <div><span>餐厅等级</span><b class="tabular-nums">Lv.{{ visit.info.level }}</b></div>
-            <div><span>在岗员工</span><b :title="visit.employees.map((e: any) => e.name).join('、') || '无'">{{ visit.employees.map((e: any) => e.name).join('、') || '暂无员工' }}</b></div>
-          </div>
+      <!-- 辞职确认弹层：统一使用 ConfirmModal -->
+      <ConfirmModal
+        :show="!!resignPreview"
+        :loading="busy"
+        eyebrow="餐厅员工 · 风险提示"
+        icon="i-carbon-warning-alt"
+        tone="danger"
+        type="danger"
+        title="确认辞职"
+        :message="resignPreview ? `辞去「${resignPreview.shopName || '当前兼职'}」的兼职，预计损失 ${fmt(resignPreview.lostWage)} 工资，并结算已有工资。` : ''"
+        confirm-text="确认辞职"
+        @confirm="confirmResign"
+        @close="!busy && (resignPreview = null)"
+        @cancel="!busy && (resignPreview = null)"
+      />
 
-          <div class="visit-section">
-            <div class="visit-section__head">
-              <h4 class="rest-subtitle">在售菜品</h4>
-              <span class="rest-muted-text tabular-nums">{{ visit.slots.filter((s: any) => s.active && s.dishId > 0).length }} 道</span>
-            </div>
-            <div v-if="visit.slots.filter((s: any) => s.active && s.dishId > 0).length" class="visit-menu">
-              <div v-for="slot in visit.slots.filter((s: any) => s.active && s.dishId > 0)" :key="slot.slotId" class="visit-menu__item">
-                <img class="dish-icon dish-icon--sm" :src="slot.dishIcon" :alt="slot.dishName">
-                <div class="visit-menu__body">
-                  <div class="visit-menu__name">{{ slot.dishName }}</div>
-                  <div class="visit-menu__meta">
-                    <span class="rest-tag rest-tag--muted">{{ slot.kindName }}</span>
-                    <span class="tabular-nums">{{ slot.stock }}/{{ slot.maxStock }}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div v-else class="rest-empty !py-3">好友当前没有在售菜品</div>
-          </div>
-
-          <div class="visit-trash-banner" :class="visit.social?.trashes?.length ? 'visit-trash-banner--active' : ''">
-            <template v-if="visit.social?.trashes?.length">
-              <div class="visit-trash-banner__title">
-                <span class="i-carbon-clean text-[var(--theme-primary)]" />
-                <span>可清理垃圾 {{ visit.social.trashes.length }} 处</span>
-              </div>
-              <div class="task-row__rewards">
-                <span v-for="trash in visit.social.trashes.slice(0, 5)" :key="trash.trashId" class="reward-chip">{{ trash.itemName || '垃圾' }} ×{{ trash.itemCount || 1 }}</span>
-              </div>
-            </template>
-            <template v-else>
-              <span class="i-carbon-checkmark-outline text-[var(--success)]" />
-              <span>好友餐厅当前没有可清理垃圾</span>
-            </template>
-          </div>
-
-          <div class="visit-section">
-            <div class="visit-section__head">
-              <h4 class="rest-subtitle">可偷师菜谱</h4>
-              <span class="rest-muted-text tabular-nums">{{ visit.studyCandidates?.length || 0 }} 道</span>
-            </div>
-            <div v-if="!visit.studyCandidates?.length" class="rest-empty !py-4">暂无可偷师菜谱，或好友未开放偷师</div>
-            <div v-else class="study-candidate-grid">
-              <div v-for="candidate in visit.studyCandidates" :key="candidate.recipeId" class="study-candidate">
-                <img class="dish-icon" :src="candidate.dish.icon" :alt="candidate.dish.name" loading="lazy">
-                <div class="study-candidate__body">
-                  <b class="study-candidate__name">{{ candidate.dish.name }}</b>
-                  <div class="rest-muted-text">{{ candidate.dish.typeName }} · {{ candidate.dish.cuisineName }}</div>
-                  <div class="study-candidate__meta tabular-nums">
-                    <span>耗时约 {{ fmtRemaining(candidate.durationSec) }}</span>
-                    <span>熟练度上限 {{ candidate.mastery }}</span>
-                    <span v-if="candidate.cost" class="study-candidate__cost">消耗 {{ candidate.cost.name }} ×{{ candidate.cost.amount }}</span>
-                  </div>
-                </div>
-                <BaseButton variant="primary" size="sm" class="!h-8 shrink-0 !px-3 text-xs" :loading="busy" @click="dispatchStudy(candidate)">派遣偷师</BaseButton>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 辞职预览弹层 -->
-      <div v-if="resignPreview" class="dish-modal" @click.self="resignPreview = null">
-        <div class="dish-modal__panel">
-          <div class="dish-modal__head">
-            <h3>确认辞职</h3>
-            <button type="button" class="link-btn" @click="resignPreview = null">关闭</button>
-          </div>
-          <p class="rest-muted-text">辞去「{{ resignPreview.shopName || '当前兼职' }}」的兼职，预计损失 {{ fmt(resignPreview.lostWage) }} 工资，并结算已有工资。</p>
-          <div class="rest-actions">
-            <BaseButton size="sm" variant="secondary" @click="resignPreview = null">取消</BaseButton>
-            <BaseButton size="sm" variant="danger" :loading="busy" @click="confirmResign">确认辞职</BaseButton>
-          </div>
-        </div>
-      </div>
+      <!-- 解雇员工确认弹层：先预览返还工资再确认解雇 -->
+      <ConfirmModal
+        :show="!!dismissPreview"
+        :loading="busy"
+        eyebrow="店铺员工 · 解雇确认"
+        icon="i-carbon-warning-alt"
+        tone="danger"
+        type="danger"
+        title="确认解雇员工"
+        :message="dismissPreview ? `解雇「${dismissPreview.name || '当前员工'}」（${dismissPreview.roleName || '员工'}），预计返还 ${fmt(dismissPreview.refund)} 美食金币并立即释放该岗位空位。` : ''"
+        confirm-text="确认解雇"
+        @confirm="confirmDismissStaff"
+        @close="!busy && (dismissPreview = null)"
+        @cancel="!busy && (dismissPreview = null)"
+      />
 
       <!-- 互动（信任检查）面板 -->
       <div v-if="trustCheck" class="dish-modal" @click.self="trustCheck = null">
@@ -2697,6 +3648,7 @@ function markImageFailed(key: string) {
   --rest-ok-bg: color-mix(in srgb, var(--success) 13%, var(--surface-1));
   --rest-warn-bg: color-mix(in srgb, var(--danger) 12%, var(--surface-1));
   --rest-accent-ink: var(--theme-primary);
+  --rest-danger: var(--danger);
   --rest-danger-ink: var(--danger);
   --rest-green-text: var(--success);
   --rest-icon-a: color-mix(in srgb, var(--theme-primary) 16%, var(--surface-1));
@@ -2791,11 +3743,266 @@ function markImageFailed(key: string) {
 .dish-icon--lg { width: 72px; height: 72px; border-radius: 18px; }
 .dish-icon--empty { display: grid; place-items: center; color: var(--rest-muted); font-size: 22px; border-style: dashed; }
 
-.study-banner { border-color: color-mix(in srgb, var(--theme-primary) 34%, var(--rest-line)); background: linear-gradient(110deg, var(--surface-1), color-mix(in srgb, var(--theme-primary) 9%, var(--surface-2))); }
-.study-banner--embedded { padding: 9px 11px; border: 1px solid color-mix(in srgb, var(--theme-primary) 34%, var(--rest-line)); border-radius: 12px; }
-.study-banner__item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.study-banner__body { flex: 1 1 220px; display: flex; flex-direction: column; gap: 5px; }
-.study-banner__actions { display: flex; gap: 6px; }
+.study-banner {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-color: color-mix(in srgb, var(--theme-primary) 32%, var(--rest-line));
+  background: linear-gradient(135deg, var(--surface-1) 0%, color-mix(in srgb, var(--theme-primary) 7%, var(--surface-2)) 100%);
+}
+.study-banner__item {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.study-banner__item + .study-banner__item {
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--theme-primary) 16%, var(--rest-line));
+}
+.study-banner__main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.study-banner__thumb {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border-radius: 11px;
+  background: var(--surface-1);
+  border: 1px solid color-mix(in srgb, var(--theme-primary) 24%, var(--rest-line));
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+.study-banner__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.study-banner__fallback {
+  font-size: 20px;
+  color: var(--rest-muted);
+}
+.study-banner__info {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.study-banner__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.study-banner__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--rest-orange);
+  background: color-mix(in srgb, var(--theme-primary) 12%, var(--surface-1));
+  border: 1px solid color-mix(in srgb, var(--theme-primary) 24%, transparent);
+}
+.study-banner__item--tuition .study-banner__badge {
+  color: var(--rest-danger);
+  background: color-mix(in srgb, var(--rest-danger) 11%, var(--surface-1));
+  border-color: color-mix(in srgb, var(--rest-danger) 28%, transparent);
+}
+.study-banner__item--ready .study-banner__badge {
+  color: var(--rest-green-text);
+  background: color-mix(in srgb, var(--rest-green) 13%, var(--surface-1));
+  border-color: color-mix(in srgb, var(--rest-green) 28%, transparent);
+}
+.study-banner__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--rest-muted);
+  font-variant-numeric: tabular-nums;
+}
+.study-banner__item--tuition .study-banner__status {
+  color: var(--rest-danger);
+  font-weight: 600;
+}
+.study-banner__status-icon {
+  flex: 0 0 auto;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.study-banner__status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.study-banner__target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.study-banner__dish {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--rest-ink);
+}
+.study-banner__host {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 48%;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface-2) 78%, var(--surface-1));
+  border: 1px solid color-mix(in srgb, var(--rest-line) 85%, transparent);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--rest-muted);
+}
+.study-banner__host-icon {
+  flex: 0 0 auto;
+  font-size: 11px;
+  opacity: 0.8;
+}
+.study-banner__host-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.study-banner__foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.study-banner__progress {
+  flex: 1 1 116px;
+  min-width: 116px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.study-banner__progress-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+.study-banner__mastery {
+  color: var(--rest-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.study-banner__pct {
+  color: var(--rest-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.study-banner__track {
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--theme-primary) 13%, var(--rest-track));
+  overflow: hidden;
+}
+.study-banner__fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--theme-primary), color-mix(in srgb, var(--theme-primary) 70%, var(--rest-green)));
+  transition: width 0.25s ease;
+}
+.study-banner__item--tuition .study-banner__fill {
+  background: linear-gradient(90deg, var(--rest-danger), color-mix(in srgb, var(--rest-danger) 68%, var(--theme-primary)));
+}
+.study-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.study-banner__primary-btn--recall {
+  border-color: color-mix(in srgb, var(--theme-primary) 36%, var(--rest-line)) !important;
+  background: color-mix(in srgb, var(--theme-primary) 11%, var(--surface-1)) !important;
+  color: var(--rest-orange) !important;
+}
+.study-banner__primary-btn--recall:hover {
+  border-color: color-mix(in srgb, var(--theme-primary) 54%, var(--rest-line)) !important;
+  background: color-mix(in srgb, var(--theme-primary) 17%, var(--surface-1)) !important;
+}
+.study-banner__detail-btn {
+  color: var(--rest-muted) !important;
+}
+.study-banner__detail-btn:hover {
+  color: var(--rest-ink) !important;
+}
+@container (min-width: 560px) {
+  .study-banner__item {
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+  }
+  .study-banner__main {
+    flex: 1.15 1 240px;
+    gap: 12px;
+  }
+  .study-banner__thumb {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+  }
+  .study-banner__top {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .study-banner__dish {
+    font-size: 14.5px;
+  }
+  .study-banner__foot {
+    flex: 1 1 260px;
+    flex-wrap: nowrap;
+    gap: 12px;
+  }
+  .study-banner__progress {
+    flex: 1 1 140px;
+    min-width: 124px;
+  }
+  .study-banner__actions {
+    margin-left: 0;
+  }
+}
 
 .task-list { display: flex; flex-direction: column; gap: 8px; }
 .task-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 14px; background: var(--rest-soft); }
@@ -2925,6 +4132,10 @@ function markImageFailed(key: string) {
 .ov-tile__badge {
   display: inline-grid; width: 22px; height: 22px; place-items: center;
   border-radius: 7px; background: var(--tile-tint); color: var(--tile-accent); font-size: 13px;
+}
+.ov-tile__sub {
+  font-size: 11px; line-height: 1.3; color: var(--rest-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
 }
 .ov-auto-strip {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
@@ -3166,12 +4377,29 @@ function markImageFailed(key: string) {
 .recipe-card__detail-link:hover { color: var(--rest-ink); background: var(--rest-soft); }
 
 .rest-card--staff { background-image: linear-gradient(135deg, color-mix(in srgb, var(--surface-1) 95%, transparent), color-mix(in srgb, var(--theme-primary) 7%, var(--surface-2))), url('/restaurant-assets/ui/bg-staff.png'); background-size: cover; background-position: center; }
+.staff-summary-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .employee-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--rest-line); }
 .employee-row:first-of-type { border-top: 0; }
 .employee-role-select { height: 28px; padding: 0 26px 0 8px; border: 1px solid var(--rest-line-strong); border-radius: 8px; background: var(--rest-input); color: var(--rest-ink); font-size: 12px; font-weight: 600; }
 .employee-avatar { width: 38px; height: 38px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 50%; background: var(--theme-gradient); color: var(--on-primary); font-weight: 700; }
 .employee-avatar--candidate { background: linear-gradient(145deg, #4ade80, #16a34a); }
-.employee-row__body { flex: 1 1 auto; min-width: 0; }
+.employee-row__body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.employee-row__head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.employee-row__buffs, .candidate-card__buffs { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 2px; }
+.employee-row__actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.buff-grade--1 { background: rgba(16, 185, 129, 0.14); color: #047857; }
+.buff-grade--2 { background: rgba(59, 130, 246, 0.15); color: #1d4ed8; }
+.buff-grade--3 { background: rgba(245, 158, 11, 0.18); color: #b45309; font-weight: 600; }
+.staff-status--active, .cand-eval--new { background: rgba(16, 185, 129, 0.14); color: #047857; }
+.cand-eval--upgrade { background: rgba(59, 130, 246, 0.15); color: #1d4ed8; font-weight: 600; }
+.staff-status--dup, .cand-eval--dup { background: rgba(245, 158, 11, 0.15); color: #b45309; }
+.staff-status--none, .cand-eval--none { background: var(--rest-track); color: var(--rest-muted); }
+.friend-staff-pill { display: inline-flex; align-items: center; border-radius: 9999px; padding: 2px 8px; font-size: 11px; font-weight: 500; line-height: 1.4; }
+.friend-staff-pill--hireable { background: rgba(16, 185, 129, 0.14); color: #047857; }
+.friend-staff-pill--mine { background: rgba(14, 165, 233, 0.14); color: #0369a1; }
+.friend-staff-pill--working { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+.friend-staff-pill--resting { background: var(--surface-inset); color: var(--text-3); }
+.friend-hire-bar { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--surface-border); border-radius: 10px; background: var(--surface-inset); }
 .candidate-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .candidate-card { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--rest-line-strong); border-radius: 14px; background: var(--rest-card-soft); }
 .candidate-card__info { display: flex; gap: 10px; align-items: flex-start; }
@@ -3180,6 +4408,29 @@ function markImageFailed(key: string) {
 .friend-hero { flex-direction: row; align-items: center; justify-content: space-between; background-image: linear-gradient(100deg, color-mix(in srgb, var(--surface-1) 92%, transparent), color-mix(in srgb, var(--theme-primary) 10%, var(--surface-2))), url('/restaurant-assets/ui/bg-friend.png'); background-size: cover; }
 .friend-hero__icon { width: 38px; height: 38px; object-fit: contain; }
 .visit-card { border-color: var(--rest-line-accent); background: var(--rest-card-soft); }
+.visit-inline { display: flex; flex-direction: column; gap: 12px; background: var(--surface-1); }
+.visit-inline__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.visit-inline__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+.visit-inline__chip {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+  padding: 4px 9px; border: 1px solid var(--surface-border); border-radius: 9px;
+  background: var(--surface-1); font-size: 12px; color: var(--text-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.visit-inline :is(.visit-menu__item, .study-candidate, .visit-trash-banner:not(.visit-trash-banner--active)) {
+  background: var(--surface-1);
+  border-color: var(--surface-border);
+}
+.visit-inline__bar-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.visit-menu__track {
+  margin-top: 3px; height: 4px; width: 100%; overflow: hidden;
+  border-radius: 999px; background: color-mix(in srgb, var(--surface-border) 80%, transparent);
+}
+.visit-menu__fill {
+  height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--theme-primary), color-mix(in srgb, var(--theme-primary) 72%, #34d399));
+  transition: width 220ms ease;
+}
 .visit-modal__panel { width: min(760px, 100%); gap: 14px; padding: 20px; }
 .visit-modal__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--rest-line); }
 .visit-modal__title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
@@ -3351,7 +4602,6 @@ function markImageFailed(key: string) {
 }
 .dark .restaurant-page .dish-modal { background: rgba(0, 0, 0, 0.55); }
 .dark .restaurant-page .recipe-card__lock { background: rgba(0, 0, 0, 0.48); }
-.dark .restaurant-page .study-banner { background: linear-gradient(110deg, var(--surface-1), color-mix(in srgb, var(--theme-primary) 10%, var(--surface-2))); }
 </style>
 
 <style>
@@ -3478,8 +4728,44 @@ function markImageFailed(key: string) {
   background: var(--ui-surface);
   border-color: var(--ui-border-strong);
 }
-.dark .restaurant-page :is(.activity-progress, .slot-card__bar, .decor-progress__bar, .warehouse-bar, .recipe-proficiency__bar) {
+.dark .restaurant-page .study-banner.study-banner {
+  background: linear-gradient(135deg, var(--surface-1) 0%, color-mix(in srgb, var(--theme-primary) 11%, var(--surface-2)) 100%);
+  border-color: color-mix(in srgb, var(--theme-primary) 36%, var(--rest-line));
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+.dark .restaurant-page .study-banner__thumb {
+  background: var(--surface-2);
+  border-color: color-mix(in srgb, var(--theme-primary) 28%, var(--rest-line));
+  box-shadow: none;
+}
+.dark .restaurant-page .study-banner__host {
+  background: var(--surface-inset);
+  border-color: var(--rest-line);
+  color: var(--rest-muted);
+}
+.dark .restaurant-page .study-banner__primary-btn--recall {
+  background: color-mix(in srgb, var(--theme-primary) 16%, var(--surface-1)) !important;
+  border-color: color-mix(in srgb, var(--theme-primary) 42%, var(--rest-line)) !important;
+  color: var(--theme-primary) !important;
+}
+.dark .restaurant-page :is(.activity-progress, .slot-card__bar, .decor-progress__bar, .warehouse-bar, .recipe-proficiency__bar, .study-banner__track) {
   background: var(--ui-border-strong);
+}
+.dark .restaurant-page :is(.buff-grade--1, .staff-status--active, .cand-eval--new, .friend-staff-pill--hireable) {
+  background: rgba(52, 211, 153, 0.16);
+  color: #6ee7b7;
+}
+.dark .restaurant-page :is(.buff-grade--2, .cand-eval--upgrade, .friend-staff-pill--mine) {
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
+}
+.dark .restaurant-page :is(.buff-grade--3, .staff-status--dup, .cand-eval--dup, .friend-staff-pill--working) {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fcd34d;
+}
+.dark .restaurant-page :is(.staff-status--none, .cand-eval--none, .friend-staff-pill--resting) {
+  background: var(--ui-surface);
+  color: var(--rest-muted);
 }
 .dark .restaurant-page :is(.recipe-action-btn--restock, .recipe-action-btn--place) { color: var(--on-primary); }
 .dark .restaurant-page .recipe-action-btn--replace { color: #fff; }

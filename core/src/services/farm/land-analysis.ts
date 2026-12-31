@@ -308,9 +308,13 @@ function getPlantInteractionEffects(plant: any): any[] {
     return effects;
 }
 
-function buildLandDetail(land: any, options: { friendMode?: boolean; landsMap?: Map<number, any>; nowSec?: number } = {}): any {
+function buildLandDetail(
+    land: any,
+    options: { friendMode?: boolean; landsMap?: Map<number, any>; nowSec?: number; stealableLandIds?: Set<number> | null } = {},
+): any {
     const nowSec = Number(options.nowSec) || getServerTimeSec();
     const friendMode = !!options.friendMode;
+    const stealableLandIds = options.stealableLandIds instanceof Set ? options.stealableLandIds : null;
     const landsMap = options.landsMap instanceof Map ? options.landsMap : buildLandMap([land]);
     const id = toNum(land?.id);
     const level = toNum(land?.level);
@@ -406,8 +410,11 @@ function buildLandDetail(land: any, options: { friendMode?: boolean; landsMap?: 
     const matureBegin = maturePhase ? toTimeSec(maturePhase.begin_time) : 0;
     const matureInSec = matureBegin > nowSec ? matureBegin - nowSec : 0;
     const statusFlags = getPlantStatusFlags(plant, currentPhase, nowSec);
+    const effectiveStealable = stealableLandIds
+        ? (!base.occupiedByMaster && stealableLandIds.has(id))
+        : !!plant.stealable;
     let status = 'growing';
-    if (phaseVal === PlantPhase.MATURE) status = friendMode ? (plant.stealable ? 'stealable' : 'harvested') : 'harvestable';
+    if (phaseVal === PlantPhase.MATURE) status = friendMode ? (effectiveStealable ? 'stealable' : 'harvested') : 'harvestable';
     else if (phaseVal === PlantPhase.DEAD) status = 'dead';
     else if (phaseVal === PlantPhase.UNKNOWN) status = 'empty';
 
@@ -435,7 +442,7 @@ function buildLandDetail(land: any, options: { friendMode?: boolean; landsMap?: 
         needWater: statusFlags.needWater,
         needWeed: statusFlags.needWeed,
         needBug: statusFlags.needBug,
-        stealable: !!plant.stealable,
+        stealable: effectiveStealable,
         plantSize,
         rarity: toNum(plant?.rarity ?? plant?.rare_level ?? plant?.rarity_level),
         mutantConfigIds,

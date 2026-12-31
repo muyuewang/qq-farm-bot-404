@@ -7,6 +7,7 @@ const { getRestaurantCareerInfo } = require('../career');
 const { getUserState } = require('../../utils/network');
 const { logWarn } = require('../../utils/utils');
 const { activeStudyTaskTargets, isBotAvatarUrl } = require('./study-targets');
+const { getCachedRestaurantFriends, getRestaurantFriendRoster } = require('./friend-roster');
 
 async function optional(label: string, run: () => Promise<any>): Promise<{ ok: boolean, data?: any, error?: string }> {
     try {
@@ -44,21 +45,32 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
             : { ...mapped.offlineSettlement, settledAtMs: Date.now() })
         : (typeof getLastOfflineSettlement === 'function' ? getLastOfflineSettlement() : null);
 
-    const friends = model.mapFriends();
+    const needRestaurantFriends = view === 'overview' || view === 'recipes' || view === 'personal'
+        || view === 'friends' || view === 'warehouse' || view === 'decor';
+    const restaurantFriendsResult = needRestaurantFriends
+        ? await optional('餐厅好友列表', () => getRestaurantFriendRoster({ fresh: view === 'friends' }))
+        : { ok: true, data: null };
+    // 在线餐厅场景直接使用 global_scene_id=3 独立名单，不再混用农场好友；
+    // 仅在无在线场景连接（如隔离单测直接调 readSnapshot）时允许空列表或已注入缓存兜底。
+    const friends = restaurantFriendsResult.ok && Array.isArray(restaurantFriendsResult.data)
+        ? restaurantFriendsResult.data
+        : getCachedRestaurantFriends();
     const needRecipes = view === 'overview' || view === 'recipes' || (view === 'personal' && knownCuisineId === null);
-    const needEmploy = view === 'work';
+    const needEmployOverview = view === 'work' || view === 'friends';
+    const needCandidates = view === 'work' || view === 'friends';
+    const needRecords = view === 'work';
     // 自动召回后会直接读取 recipes 视图续偷，定向任务目标必须随快照一起刷新。
     const needTasks = view === 'overview' || view === 'personal' || view === 'recipes';
-    const needStudy = view === 'overview' || view === 'recipes';
+    const needStudy = view === 'overview' || view === 'recipes' || view === 'friends';
     const needBag = view === 'overview' || view === 'recipes' || view === 'personal' || view === 'decor' || view === 'mall' || view === 'warehouse';
     const needBuild = view === 'personal' || view === 'decor';
     const needMall = view === 'mall';
     const needActivities = view === 'activity' || view === 'opening' || view === 'battlePass';
 
     const recipeResult = needRecipes ? await optional('菜谱进度', () => rpc('recipeAll')) : { ok: true, data: null };
-    const employResult = needEmploy ? await optional('员工概览', () => rpc('employOverview')) : { ok: true, data: null };
-    const candidateResult = needEmploy ? await optional('人才市场', () => rpc('candidates')) : { ok: true, data: null };
-    const recordsResult = needEmploy ? await optional('雇佣记录', () => rpc('records')) : { ok: true, data: null };
+    const employResult = needEmployOverview ? await optional('员工概览', () => rpc('employOverview')) : { ok: true, data: null };
+    const candidateResult = needCandidates ? await optional('人才市场', () => rpc('candidates')) : { ok: true, data: null };
+    const recordsResult = needRecords ? await optional('雇佣记录', () => rpc('records')) : { ok: true, data: null };
     const taskResult = needTasks ? await optional('餐厅任务', () => rpc('tasks', { global_scene_id: 3 })) : { ok: true, data: null };
     const studyResult = needStudy ? await optional('偷师进度', () => rpc('studyDispatches')) : { ok: true, data: null };
     const bagResult = needBag ? await optional('餐厅仓库', () => rpc('bag', { global_scene_id: 3 })) : { ok: true, data: null };
@@ -136,9 +148,76 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
         knownFriendGids.add(gid);
     }
     const taskRobotGids = new Set<string>(activeStudyTaskTargets(tasks).map((target: any) => target.gid));
-    for (const friend of friends) {
-        if (taskRobotGids.has(String(friend.gid)) || isBotAvatarUrl(friend.avatarUrl)) friend.hostType = 1;
+    const candidateByGid = new Map<string, any>();
+    if (view === 'friends') {
+        for (const c of candidates) {
+            const source = Number(c?.type ?? c?.person?.source);
+            const gid = String(c?.person?.uid || '').trim();
+            if (source === 2 && gid && gid !== '0') candidateByGid.set(gid, c);
+        }
     }
+    const myEmpByGid = new Map<string, any>();
+    if (view === 'friends') {
+        const employStaffs = Array.isArray(employerState?.staffs)
+            ? employerState.staffs.map(model.mapEmployee).filter(Boolean)
+            : [];
+        for (const emp of [...(mapped.employees || []), ...employStaffs]) {
+            if (emp?.expired) continue;
+            const gid = String(emp?.person?.uid || '').trim();
+            if (gid && gid !== '0') myEmpByGid.set(gid, emp);
+        }
+    }
+    const enrichedFriends = friends.map((rawFriend: any) => {
+        const friend = { ...rawFriend };
+        if (taskRobotGids.has(String(friend.gid)) || isBotAvatarUrl(friend.avatarUrl)) friend.hostType = 1;
+        if (view !== 'friends' || Number(friend.hostType || 0) > 0) return friend;
+        const gid = String(friend.gid || '').trim();
+        const myEmp = myEmpByGid.get(gid);
+        const cand = candidateByGid.get(gid);
+        if (!myEmp && !cand) {
+            friend.staffInfo = null;
+            return friend;
+        }
+        if (myEmp) {
+            const workingJob = Number(myEmp.role || 0);
+            friend.staffInfo = {
+                todayBuffs: (Array.isArray(cand?.buffs) && cand.buffs.length ? cand.buffs : myEmp.buffs) || [],
+                state: 2,
+                stateLabel: '本店打工中',
+                canHire: false,
+                isWorking: true,
+                isResting: false,
+                inMyShop: true,
+                employerShopName: String(mapped.info.name || '本店'),
+                workingJob,
+                workingJobName: workingJob ? model.roleName(workingJob) : '',
+                endAt: Number(myEmp.expireAt || 0),
+                endAtMs: Number(myEmp.expireAtMs || 0),
+                options: [],
+            };
+            return friend;
+        }
+        const rawState = Number(cand.state || 0);
+        const options = Array.isArray(cand.options) ? cand.options : [];
+        const workingJob = Number(cand.workingJob || cand.job || 0);
+        const stateLabel = rawState === 1 ? '可招聘' : rawState === 2 ? '打工中' : rawState === 3 ? '休息中' : '—';
+        friend.staffInfo = {
+            todayBuffs: Array.isArray(cand.buffs) ? cand.buffs : [],
+            state: rawState,
+            stateLabel,
+            canHire: rawState === 1 && options.length > 0,
+            isWorking: rawState === 2,
+            isResting: rawState === 3,
+            inMyShop: false,
+            employerShopName: String(cand.employerShop?.name || '').trim(),
+            workingJob,
+            workingJobName: workingJob ? model.roleName(workingJob) : '',
+            endAt: Number(cand.availableUntil || 0),
+            endAtMs: Number(cand.availableUntilMs || 0),
+            options,
+        };
+        return friend;
+    });
     const dispatches = studyResult.ok
         ? (studyResult.data?.records || []).filter((d: any) => model.num(d.dispatch_id) > 0).map((d: any) => model.mapStudyDispatch(d, friends))
         : [];
@@ -205,30 +284,26 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
         hostLearnerError: learnersResult.ok ? '' : learnersResult.error,
         career: careerResult.ok ? careerResult.data : null,
         careerError: careerResult.ok ? '' : careerResult.error,
-        friends,
+        friends: enrichedFriends,
         refreshRequired: false,
     };
     return state;
 }
 
-async function ensureFriendsCached(): Promise<void> {
-    try {
-        const friendSvc = require('../friend');
-        const cached = typeof friendSvc.getFriendsListCacheOnly === 'function'
-            ? friendSvc.getFriendsListCacheOnly()
-            : [];
-        if (Array.isArray(cached) && cached.length > 0) return;
-        if (typeof friendSvc.getFriendsList === 'function') {
-            await friendSvc.getFriendsList(false);
-        }
-    } catch {
-        // 好友列表预热失败不阻断餐厅快照读取
-    }
+async function getState(view: string = 'overview', deadline?: number): Promise<any> {
+    return inScene(() => readSnapshot(view), Number.isFinite(deadline) ? { deadline: Number(deadline) } : undefined);
 }
 
-async function getState(view: string = 'overview', deadline?: number): Promise<any> {
-    await ensureFriendsCached();
-    return inScene(() => readSnapshot(view), Number.isFinite(deadline) ? { deadline: Number(deadline) } : undefined);
+/** 餐厅好友列表（global_scene_id=3）：优先返回场景 3 缓存，缺省或强制刷新时进餐厅场景实时同步。 */
+async function getRestaurantFriendsLive(fresh = false): Promise<any> {
+    if (!fresh) {
+        const cached = getCachedRestaurantFriends();
+        if (cached.length > 0) {
+            return { friends: cached, fetchedAt: Date.now(), cached: true };
+        }
+    }
+    const friends = await inScene(async () => (await getRestaurantFriendRoster({ fresh })) || []);
+    return { friends, fetchedAt: Date.now(), cached: false };
 }
 
 /** 个人页餐厅生涯：直接调用官方 CareerInfoGet(scene=3) 实时接口。 */
@@ -340,4 +415,4 @@ async function getRestaurantTasksLive(): Promise<any> {
     });
 }
 
-module.exports = { getState, readSnapshot, getRestaurantCareerLive, getRestaurantBagLive, getRestaurantTasksLive, resetOfflineSettlementCache };
+module.exports = { getState, readSnapshot, getRestaurantFriendsLive, getRestaurantCareerLive, getRestaurantBagLive, getRestaurantTasksLive, resetOfflineSettlementCache };

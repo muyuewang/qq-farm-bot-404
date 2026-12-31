@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import type { ConfirmModalTarget } from '@/components/ConfirmModal.vue'
 import type { FriendTabKey } from '@/components/friends/FriendsTabs.vue'
-import { useIntervalFn } from '@vueuse/core'
+import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import api from '@/api'
 import ConfirmModal from '@/components/ConfirmModal.vue'
-import FriendsFriendList from '@/components/friends/FriendsFriendList.vue'
 import CloseFriendPanel from '@/components/friends/CloseFriendPanel.vue'
+import FriendListToolbar from '@/components/friends/FriendListToolbar.vue'
+import FriendsFriendList from '@/components/friends/FriendsFriendList.vue'
 import FriendsPageHeader from '@/components/friends/FriendsPageHeader.vue'
 import FriendsSyncSettings from '@/components/friends/FriendsSyncSettings.vue'
 import FriendsTabs from '@/components/friends/FriendsTabs.vue'
@@ -65,7 +67,14 @@ const activeTab = ref<FriendTabKey>('friends')
  * 因此不再把单个好友的 hostGid 提到页面参数上。
  */
 const showConfirm = ref(false)
+const confirmTitle = ref('确认操作')
 const confirmMessage = ref('')
+const confirmEyebrow = ref('')
+const confirmIcon = ref('')
+const confirmTone = ref<'primary' | 'danger' | 'success' | 'amber' | 'sky'>('primary')
+const confirmTarget = ref<ConfirmModalTarget | null>(null)
+const confirmButtonText = ref('确认执行')
+const confirmType = ref<'primary' | 'danger' | 'success' | 'secondary'>('primary')
 const confirmLoading = ref(false)
 const pendingAction = ref<(() => Promise<any>) | null>(null)
 const avatarErrorKeys = ref<Set<string>>(new Set())
@@ -163,8 +172,27 @@ function openGidListModal() {
   showGidListModal.value = true
 }
 
-function confirmAction(msg: string, action: () => Promise<any>) {
+function confirmAction(
+  msg: string,
+  action: () => Promise<any>,
+  options?: {
+    title?: string
+    eyebrow?: string
+    icon?: string
+    tone?: 'primary' | 'danger' | 'success' | 'amber' | 'sky'
+    target?: ConfirmModalTarget | null
+    type?: 'primary' | 'danger' | 'success' | 'secondary'
+    confirmText?: string
+  },
+) {
+  confirmTitle.value = options?.title || '确认操作'
   confirmMessage.value = msg
+  confirmEyebrow.value = options?.eyebrow || ''
+  confirmIcon.value = options?.icon || ''
+  confirmTone.value = options?.tone || (options?.type === 'danger' ? 'danger' : options?.type === 'success' ? 'success' : 'primary')
+  confirmTarget.value = options?.target || null
+  confirmType.value = options?.type || 'primary'
+  confirmButtonText.value = options?.confirmText || '确认执行'
   pendingAction.value = action
   showConfirm.value = true
 }
@@ -189,13 +217,8 @@ async function onConfirm() {
   }
 }
 
-const sortedFriends = computed(() => {
-  return [...friends.value].sort((a: any, b: any) => {
-    const levelA = Number(a?.level || 0)
-    const levelB = Number(b?.level || 0)
-    return levelB - levelA
-  })
-})
+// 保持后端返回的默认顺序，操作完事件消失后不重新排序引起列表跳动。
+const sortedFriends = computed(() => friends.value)
 
 const protectDogCount = computed(
   () => friends.value.filter((friend: any) => friend?.petState === 'protect').length,
@@ -206,6 +229,13 @@ const noGuardDogCount = computed(
 const hasPetState = computed(
   () => friends.value.some((friend: any) => friend?.petState && friend.petState !== 'unknown'),
 )
+const petFilterOptions = computed(() => petFilters.map(item => ({
+  key: item.key,
+  label: item.label,
+  count: hasPetState.value && item.key !== 'all'
+    ? (item.key === 'protect' ? protectDogCount.value : noGuardDogCount.value)
+    : undefined,
+})))
 
 const filteredFriends = computed(() => {
   const list = petFilter.value === 'all'
@@ -291,6 +321,31 @@ useIntervalFn(() => {
   }
 }, 1000)
 
+function silentRefreshFarmFriends() {
+  if (
+    document.hidden
+    || scene.value !== 'farm'
+    || activeTab.value !== 'friends'
+    || !currentAccountId.value
+    || !currentAccount.value?.running
+    || loading.value
+    || showConfirm.value
+    || confirmLoading.value
+  ) {
+    return
+  }
+  void friendStore.fetchFriends(currentAccountId.value, true, { silent: true })
+}
+
+// 农场好友页在可见状态下定时无感刷新，及时同步已被他人抢走或新出现的可操作事件。
+useIntervalFn(silentRefreshFarmFriends, 45_000)
+
+const documentVisibility = useDocumentVisibility()
+watch(documentVisibility, (state, prev) => {
+  if (state === 'visible' && prev === 'hidden')
+    silentRefreshFarmFriends()
+})
+
 watch(currentAccountId, (newId, oldId) => {
   expandedFriends.value.clear()
   if (oldId !== undefined && newId !== oldId) {
@@ -342,41 +397,141 @@ function toggleFriend(friendId: string) {
   }
 }
 
+function buildFarmFriendTarget(
+  friend: any,
+  friendId: string,
+  badge?: string,
+  badgeTone: ConfirmModalTarget['badgeTone'] = 'primary',
+): ConfirmModalTarget {
+  const name = String(friend?.name || friend?.remark || `GID ${friendId}`)
+  const level = getFriendLevel(friend)
+  const parts: string[] = []
+  if (level > 0)
+    parts.push(`农场 Lv.${level}`)
+  parts.push(`GID ${friendId}`)
+  return {
+    name,
+    avatarUrl: friend && canShowFriendAvatar(friend) ? getFriendAvatar(friend) : '',
+    subtitle: parts.join(' · '),
+    badge,
+    badgeTone,
+  }
+}
+
 async function handleOp(friendId: string, type: string, e: Event) {
   e.stopPropagation()
   if (!currentAccountId.value)
     return
 
-  const opNames: Record<string, string> = {
-    steal: '偷取',
-    water: '浇水',
-    weed: '除草',
-    bug: '除虫',
-    bad: '捣乱',
-    helpHarvest: '帮收',
-    helpPlant: '帮种',
+  const friend = friends.value.find((item: any) => String(item?.gid ?? '') === String(friendId))
+  const plant = friend?.plant || {}
+
+  const opMeta: Record<string, {
+    label: string
+    icon: string
+    tone: 'primary' | 'danger' | 'success' | 'amber' | 'sky'
+    badgeTone: ConfirmModalTarget['badgeTone']
+    badge?: string
+    message: string
+    confirmText: string
+  }> = {
+    steal: {
+      label: '偷取作物',
+      icon: 'i-carbon-shopping-bag',
+      tone: 'sky',
+      badgeTone: 'sky',
+      badge: Number(plant.stealNum || 0) > 0 ? `可偷 ${plant.stealNum} 块` : undefined,
+      message: '将进入好友农场并按当前成熟状态执行偷取，完成后自动更新按钮状态。',
+      confirmText: '确认偷取',
+    },
+    water: {
+      label: '帮忙浇水',
+      icon: 'i-carbon-rain-drop',
+      tone: 'sky',
+      badgeTone: 'sky',
+      badge: Number(plant.dryNum || 0) > 0 ? `缺水 ${plant.dryNum} 块` : undefined,
+      message: '将帮好友给缺水地块浇水，照顾对方农田并获取互助经验。',
+      confirmText: '确认浇水',
+    },
+    weed: {
+      label: '帮忙除草',
+      icon: 'i-carbon-sprout',
+      tone: 'success',
+      badgeTone: 'emerald',
+      badge: Number(plant.weedNum || 0) > 0 ? `杂草 ${plant.weedNum} 块` : undefined,
+      message: '将帮好友清理田间杂草，完成后自动同步状态。',
+      confirmText: '确认除草',
+    },
+    bug: {
+      label: '帮忙除虫',
+      icon: 'i-carbon-clean',
+      tone: 'amber',
+      badgeTone: 'amber',
+      badge: Number(plant.insectNum || 0) > 0 ? `害虫 ${plant.insectNum} 块` : undefined,
+      message: '将帮好友清除田间害虫，完成后自动同步状态。',
+      confirmText: '确认除虫',
+    },
+    helpHarvest: {
+      label: '帮密友收获',
+      icon: 'i-carbon-wheat',
+      tone: 'success',
+      badgeTone: 'emerald',
+      badge: '密友特权',
+      message: '将帮该密友收获已成熟的作物，果实归好友所有。',
+      confirmText: '确认帮收',
+    },
+    helpPlant: {
+      label: '帮密友播种',
+      icon: 'i-carbon-sprout',
+      tone: 'success',
+      badgeTone: 'emerald',
+      badge: '消耗背包种子',
+      message: '帮种会消耗自己背包里的种子为密友空地播种，请确认是否继续。',
+      confirmText: '确认帮种',
+    },
   }
 
   if (type === 'bad') {
-    confirmAction('确定对好友执行捣乱操作吗?', async () => {
+    confirmAction('将向好友农田放草或放虫，间隔较长且受每日次数限制，是否继续？', async () => {
       toast.info('已在捣乱中，间隔较长，请稍后返回好友土地查看')
       friendStore.operate(currentAccountId.value!, friendId, type)
       return { ok: true }
+    }, {
+      eyebrow: '农场好友 · 对抗互动',
+      title: '对好友捣乱',
+      icon: 'i-carbon-warning-alt',
+      tone: 'danger',
+      type: 'danger',
+      target: buildFarmFriendTarget(friend, friendId, '放草 / 放虫', 'danger'),
+      confirmText: '确认捣乱',
     })
   }
   else {
-    const confirmText = type === 'helpPlant'
-      ? '确定对该密友执行帮种吗？\n帮种会消耗自己背包里的种子。'
-      : `确定对好友执行${opNames[type] || type}操作吗?`
-    confirmAction(confirmText, async () => {
+    const meta = opMeta[type] || {
+      label: type,
+      icon: 'i-carbon-checkmark-outline',
+      tone: 'primary' as const,
+      badgeTone: 'primary' as const,
+      message: `确定对好友执行${type}操作吗？`,
+      confirmText: '确认执行',
+    }
+    confirmAction(meta.message, async () => {
       const result = await friendStore.operate(currentAccountId.value!, friendId, type)
       if (result?.ok) {
-        toast.success(result.message || `${opNames[type] || type}完成`)
+        toast.success(result.message || `${meta.label}完成`)
       }
       else {
-        toast.error(result?.message || `${opNames[type] || type}失败`)
+        toast.error(result?.message || `${meta.label}失败`)
       }
       return result
+    }, {
+      eyebrow: '农场好友',
+      title: meta.label,
+      icon: meta.icon,
+      tone: meta.tone,
+      type: meta.tone === 'success' ? 'success' : 'primary',
+      target: buildFarmFriendTarget(friend, friendId, meta.badge, meta.badgeTone),
+      confirmText: meta.confirmText,
     })
   }
 }
@@ -407,17 +562,25 @@ function handleDeleteFriend(friend: any, e: Event) {
   e.stopPropagation()
   if (!currentAccountId.value)
     return
-  const name = friend?.name || friend?.remark || `GID ${friend?.gid}`
-  confirmAction(`确定要在游戏内删除好友「${name}」吗？\n删除后该好友会被加入黑名单，不再自动访问。`, async () => {
-    const result = await friendStore.delFriend(currentAccountId.value!, String(friend.gid))
+  const gid = String(friend?.gid ?? '')
+  confirmAction('删除后该好友将从游戏好友列表移除，并自动加入黑名单，不再自动访问。', async () => {
+    const result = await friendStore.delFriend(currentAccountId.value!, gid)
     if (result.ok) {
-      expandedFriends.value.delete(String(friend.gid))
+      expandedFriends.value.delete(gid)
       toast.success(result.message || '删除好友成功')
     }
     else {
       toast.error(result.message || '删除好友失败')
     }
     return result
+  }, {
+    eyebrow: '农场好友 · 高风险操作',
+    title: '删除游戏内好友',
+    icon: 'i-carbon-trash-can',
+    tone: 'danger',
+    type: 'danger',
+    target: buildFarmFriendTarget(friend, gid, '不可撤销', 'danger'),
+    confirmText: '确认删除',
   })
 }
 
@@ -684,6 +847,7 @@ async function handleBatchAddKnownFriendGids() {
   <div class="min-w-0">
     <template v-if="scene === 'farm'">
       <FriendsPageHeader
+        v-if="activeTab !== 'friends'"
         v-model:search-keyword="searchKeyword"
         :active-tab="activeTab"
         :friends-count="friends.length"
@@ -756,37 +920,30 @@ async function handleBatchAddKnownFriendGids() {
           </div>
 
           <template v-else>
-            <div class="ui-card flex flex-wrap items-center gap-2 p-3">
-              <button
-                v-for="filter in petFilters"
-                :key="filter.key"
-                class="rounded-full px-3 py-1 text-xs font-medium transition"
-                :class="petFilter === filter.key
-                  ? 'text-[var(--on-primary)]'
-                  : 'bg-[var(--surface-inset)] text-[var(--text-2)] hover:text-[var(--text-1)]'"
-                :style="petFilter === filter.key ? { backgroundColor: 'var(--theme-primary)' } : {}"
-                @click="petFilter = filter.key"
-              >
-                {{ filter.label }}
-                <span v-if="hasPetState && filter.key !== 'all'" class="ml-1 opacity-80 tabular-nums">
-                  {{ filter.key === 'protect' ? protectDogCount : noGuardDogCount }}
+            <FriendListToolbar
+              v-model:keyword="searchKeyword"
+              placeholder="搜索好友昵称或 GID..."
+              :filters="petFilterOptions"
+              :active-filter="petFilter"
+              :total-count="friends.length"
+              :filtered-count="filteredFriends.length"
+              :refreshing="loading"
+              @update:active-filter="petFilter = $event as 'all' | 'protect' | 'none'"
+              @refresh="handleRefreshFriends"
+            >
+              <template v-if="!hasPetState" #extra>
+                <span class="text-xs text-[var(--text-3)]">
+                  好友狗状态要等每日同步或进过对方农场后才会确认
                 </span>
-              </button>
-              <span v-if="!hasPetState" class="text-xs text-[var(--text-3)]">
-                好友狗状态要等每日同步或进过对方农场后才会确认
-              </span>
-              <div class="flex-1" />
-              <button
-                class="border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] px-3 py-1.5 text-sm text-[var(--text-2)] transition hover:border-[color-mix(in_srgb,var(--theme-primary)_30%,var(--surface-border))] hover:text-[var(--text-1)] disabled:opacity-50"
-                :disabled="loading"
-                @click="handleRefreshFriends"
-              >
-                <div v-if="loading" class="i-svg-spinners-90-ring-with-bg mr-1 inline-block align-text-bottom" />
-                刷新列表
-              </button>
+              </template>
+            </FriendListToolbar>
+
+            <div v-if="filteredFriends.length === 0" class="ui-card p-8 text-center text-sm text-[var(--text-3)]">
+              没有匹配的好友。
             </div>
 
             <FriendsFriendList
+              v-else
               v-model:current-page="currentPage"
               :friends="paginatedFriends"
               :account-id="currentAccountId || ''"
@@ -1112,143 +1269,178 @@ async function handleBatchAddKnownFriendGids() {
     <ConfirmModal
       :show="showConfirm"
       :loading="confirmLoading"
-      title="确认操作"
+      :eyebrow="confirmEyebrow"
+      :icon="confirmIcon"
+      :tone="confirmTone"
+      :target="confirmTarget"
+      :title="confirmTitle"
       :message="confirmMessage"
+      :type="confirmType"
+      :confirm-text="confirmButtonText"
       @confirm="onConfirm"
       @close="!confirmLoading && (showConfirm = false)"
       @cancel="!confirmLoading && (showConfirm = false)"
     />
 
     <Teleport to="body">
-      <div
-        v-if="showBatchAddGidModal"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        @click.self="showBatchAddGidModal = false"
-      >
-        <div class="max-w-lg w-full border border-[var(--surface-border)] rounded-xl bg-[var(--surface-1)] p-6 shadow-xl">
-          <h3 class="mb-3 text-lg text-[var(--text-1)] font-semibold">
-            批量新增 GID
-          </h3>
-          <p class="mb-3 text-sm text-[var(--text-2)]">
-            支持一行一个或用逗号/空格分隔，自动去重
-          </p>
-          <textarea
-            v-model="batchGidInput"
-            rows="8"
-            placeholder="每行一个 GID，或用逗号、空格分隔&#10;例如：&#10;12345678&#10;87654321&#10;或&#10;12345678, 87654321, 11111111"
-            class="mb-4 w-full border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] p-3 text-sm text-[var(--text-1)] focus:border-[var(--theme-primary)] focus:outline-none focus:shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-primary)_24%,transparent)]"
-          />
-          <div class="flex justify-end gap-3">
-            <button
-              class="border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] px-4 py-2 text-sm text-[var(--text-2)] transition hover:text-[var(--text-1)]"
-              @click="showBatchAddGidModal = false"
-            >
-              取消
-            </button>
-            <button
-              class="rounded-lg px-4 py-2 text-sm text-[var(--on-primary)] font-medium transition disabled:opacity-50"
-              :disabled="knownFriendSettingsSaving || !batchGidInput.trim()"
-              :style="{ backgroundColor: 'var(--theme-primary)' }"
-              @click="handleBatchAddKnownFriendGids"
-            >
-              <div v-if="knownFriendSettingsSaving" class="i-svg-spinners-90-ring-with-bg mr-1 inline-block align-text-bottom" />
-              确认添加
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div
-        v-if="showGidListModal"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        @click.self="showGidListModal = false"
-      >
-        <div class="max-h-[80vh] max-w-2xl w-full flex flex-col border border-[var(--surface-border)] rounded-xl bg-[var(--surface-1)] shadow-xl">
-          <div class="flex shrink-0 items-center justify-between border-b border-[var(--surface-border)] p-4">
-            <div>
-              <h3 class="text-lg text-[var(--text-1)] font-semibold">
-                已导入的 GID 列表
-              </h3>
-              <p class="mt-1 text-sm text-[var(--text-2)] tabular-nums">
-                共 {{ knownFriendGidCount }} 个 GID，
-                <span class="text-yellow-600 dark:text-yellow-400">已同步 {{ syncedGidCount }} 个</span>，
-                <span class="text-red-600 dark:text-red-400">未同步 {{ unsyncedGidCount }} 个</span>
-              </p>
+      <Transition name="unified-confirm-modal">
+        <div
+          v-if="showBatchAddGidModal"
+          class="unified-confirm-overlay"
+          @click.self="showBatchAddGidModal = false"
+        >
+          <div class="unified-confirm-dialog unified-confirm-dialog--wide" role="dialog" aria-modal="true" data-tone="primary">
+            <div class="unified-confirm-body">
+              <div class="unified-confirm-header">
+                <div class="unified-confirm-icon">
+                  <div class="i-carbon-user-follow" />
+                </div>
+                <div class="unified-confirm-heading">
+                  <span class="unified-confirm-eyebrow">农场好友 · 同步设置</span>
+                  <h3 class="unified-confirm-title">
+                    批量新增 GID
+                  </h3>
+                  <p class="unified-confirm-message unified-confirm-message--compact">
+                    支持一行一个或用逗号、空格分隔，系统会自动去重。
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  class="unified-confirm-close"
+                  aria-label="关闭"
+                  @click="showBatchAddGidModal = false"
+                >
+                  <span class="i-carbon-close" />
+                </button>
+              </div>
+              <textarea
+                v-model="batchGidInput"
+                rows="7"
+                placeholder="每行一个 GID，或用逗号、空格分隔&#10;例如：&#10;12345678&#10;87654321&#10;或&#10;12345678, 87654321, 11111111"
+                class="mt-4 w-full border border-[var(--surface-border)] rounded-xl bg-[var(--surface-inset)] p-3 text-sm text-[var(--text-1)] font-mono focus:border-[var(--theme-primary)] focus:outline-none focus:shadow-[0_0_0_2px_color-mix(in_srgb,var(--theme-primary)_20%,transparent)]"
+              />
             </div>
-            <button
-              class="rounded-lg p-2 text-[var(--text-3)] transition hover:bg-[var(--surface-inset)] hover:text-[var(--text-1)]"
-              @click="showGidListModal = false"
-            >
-              <div class="i-carbon-close text-xl" />
-            </button>
-          </div>
-
-          <div class="shrink-0 border-b border-[var(--surface-border)] p-4">
-            <div class="flex gap-2">
-              <input
-                v-model="gidSearchKeyword"
-                type="text"
-                placeholder="搜索 GID..."
-                class="flex-1 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text-1)] focus:border-[var(--theme-primary)] focus:outline-none focus:shadow-[0_0_0_1px_color-mix(in_srgb,var(--theme-primary)_24%,transparent)]"
-              >
+            <div class="unified-confirm-footer">
               <button
-                class="shrink-0 rounded-lg bg-red-100 px-3 py-2 text-sm text-red-700 transition dark:bg-red-900/30 hover:bg-red-200 dark:text-red-400 disabled:opacity-50 dark:hover:bg-red-900/50"
-                :disabled="knownFriendSettingsSaving || unsyncedGidCount === 0"
-                @click="handleRemoveUnsyncedGids"
+                type="button"
+                class="unified-confirm-btn unified-confirm-btn--cancel"
+                @click="showBatchAddGidModal = false"
               >
-                <div v-if="knownFriendSettingsSaving" class="i-svg-spinners-90-ring-with-bg mr-1 inline-block align-text-bottom" />
-                删除未同步 ({{ unsyncedGidCount }})
+                取消
+              </button>
+              <button
+                type="button"
+                class="unified-confirm-btn unified-confirm-btn--primary"
+                :disabled="knownFriendSettingsSaving || !batchGidInput.trim()"
+                @click="handleBatchAddKnownFriendGids"
+              >
+                <span v-if="knownFriendSettingsSaving" class="i-svg-spinners-ring-resize animate-spin text-sm" />
+                <span>确认添加</span>
               </button>
             </div>
           </div>
+        </div>
+      </Transition>
 
-          <div class="flex-1 overflow-y-auto p-4">
-            <div v-if="filteredKnownFriendGids.length === 0" class="py-8 text-center text-gray-500 dark:text-gray-400">
-              暂无数据
-            </div>
-            <div v-else class="grid gap-2 lg:grid-cols-3 sm:grid-cols-2">
-              <div
-                v-for="item in filteredKnownFriendGids"
-                :key="item.gid"
-                class="flex items-center justify-between border rounded-lg p-2 transition"
-                :class="[
-                  item.synced
-                    ? 'border-yellow-300 bg-yellow-50 dark:border-yellow-700/50 dark:bg-yellow-900/20'
-                    : 'border-red-300 bg-red-50 dark:border-red-700/50 dark:bg-red-900/20',
-                ]"
-              >
-                <div class="flex items-center gap-2">
-                  <span
-                    class="text-sm font-mono"
-                    :class="item.synced ? 'text-yellow-700 dark:text-yellow-400' : 'text-red-700 dark:text-red-400'"
-                  >
-                    {{ item.gid }}
-                  </span>
-                  <span
-                    v-if="item.synced"
-                    class="rounded bg-yellow-200 px-1 py-0.5 text-xs text-yellow-700 dark:bg-yellow-800/50 dark:text-yellow-300"
-                  >
-                    已同步
-                  </span>
-                  <span
-                    v-else
-                    class="rounded bg-red-200 px-1 py-0.5 text-xs text-red-700 dark:bg-red-800/50 dark:text-red-300"
-                  >
-                    未同步
-                  </span>
+      <Transition name="unified-confirm-modal">
+        <div
+          v-if="showGidListModal"
+          class="unified-confirm-overlay"
+          @click.self="showGidListModal = false"
+        >
+          <div class="unified-confirm-dialog unified-confirm-dialog--xl" role="dialog" aria-modal="true" data-tone="primary">
+            <div class="unified-confirm-body flex min-h-0 flex-1 flex-col">
+              <div class="unified-confirm-header shrink-0">
+                <div class="unified-confirm-icon">
+                  <div class="i-carbon-list-boxes" />
+                </div>
+                <div class="unified-confirm-heading">
+                  <span class="unified-confirm-eyebrow">农场好友 · 同步清单</span>
+                  <h3 class="unified-confirm-title">
+                    已导入的 GID 列表
+                  </h3>
+                  <p class="unified-confirm-message unified-confirm-message--compact tabular-nums">
+                    共 {{ knownFriendGidCount }} 个 GID ·
+                    <span class="font-medium text-emerald-600 dark:text-emerald-400">已同步 {{ syncedGidCount }}</span> ·
+                    <span class="font-medium text-rose-600 dark:text-rose-400">未同步 {{ unsyncedGidCount }}</span>
+                  </p>
                 </div>
                 <button
-                  class="rounded p-1 text-gray-400 transition hover:bg-gray-200 hover:text-red-500 dark:hover:bg-gray-700"
-                  :disabled="knownFriendSettingsSaving"
-                  @click="handleRemoveGidFromList(item.gid)"
+                  type="button"
+                  class="unified-confirm-close"
+                  aria-label="关闭"
+                  @click="showGidListModal = false"
                 >
-                  <div class="i-carbon-trash-can text-sm" />
+                  <span class="i-carbon-close" />
                 </button>
+              </div>
+
+              <div class="mt-4 flex shrink-0 gap-2">
+                <input
+                  v-model="gidSearchKeyword"
+                  type="text"
+                  placeholder="搜索 GID..."
+                  class="flex-1 border border-[var(--surface-border)] rounded-xl bg-[var(--surface-inset)] px-3 py-2 text-sm text-[var(--text-1)] focus:border-[var(--theme-primary)] focus:outline-none focus:shadow-[0_0_0_2px_color-mix(in_srgb,var(--theme-primary)_20%,transparent)]"
+                >
+                <button
+                  type="button"
+                  class="shrink-0 rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-600 transition dark:bg-rose-950/40 hover:bg-rose-100 dark:text-rose-300 disabled:opacity-45 dark:hover:bg-rose-950/60"
+                  :disabled="knownFriendSettingsSaving || unsyncedGidCount === 0"
+                  @click="handleRemoveUnsyncedGids"
+                >
+                  <span v-if="knownFriendSettingsSaving" class="i-svg-spinners-ring-resize mr-1 inline-block animate-spin align-text-bottom" />
+                  删除未同步 ({{ unsyncedGidCount }})
+                </button>
+              </div>
+
+              <div class="mt-3.5 min-h-0 flex-1 overflow-y-auto pr-0.5">
+                <div v-if="filteredKnownFriendGids.length === 0" class="py-10 text-center text-sm text-[var(--text-3)]">
+                  暂无匹配的 GID
+                </div>
+                <div v-else class="grid gap-2 lg:grid-cols-3 sm:grid-cols-2">
+                  <div
+                    v-for="item in filteredKnownFriendGids"
+                    :key="item.gid"
+                    class="flex items-center justify-between border rounded-xl px-2.5 py-2 transition"
+                    :class="[
+                      item.synced
+                        ? 'border-emerald-200/80 bg-emerald-50/70 dark:border-emerald-800/50 dark:bg-emerald-950/25'
+                        : 'border-rose-200/80 bg-rose-50/70 dark:border-rose-800/50 dark:bg-rose-950/25',
+                    ]"
+                  >
+                    <div class="flex min-w-0 items-center gap-1.5">
+                      <span
+                        class="truncate text-xs font-semibold font-mono"
+                        :class="item.synced ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'"
+                      >
+                        {{ item.gid }}
+                      </span>
+                      <span
+                        class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                        :class="item.synced
+                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300'
+                          : 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300'"
+                      >
+                        {{ item.synced ? '已同步' : '未同步' }}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      class="rounded-lg p-1 text-[var(--text-3)] transition hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-300"
+                      :disabled="knownFriendSettingsSaving"
+                      @click="handleRemoveGidFromList(item.gid)"
+                    >
+                      <div class="i-carbon-trash-can text-sm" />
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </Transition>
     </Teleport>
   </div>
 </template>
+
+<style scoped src="@/styles/confirm-dialog.css"></style>

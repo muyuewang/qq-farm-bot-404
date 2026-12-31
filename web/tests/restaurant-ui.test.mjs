@@ -161,11 +161,11 @@ test('餐厅页面沿用本地组件与分区页签，不引入 Naive UI 或农�
   assert.match(view, /api\.get\('\/api\/restaurant\/bag'/)
   const overviewBlock = view.slice(view.indexOf('<!-- 概览 -->'), view.indexOf('<!-- 开业大吉 -->'))
   assert.match(overviewBlock, /偷师进行中/)
-  assert.match(overviewBlock, /已积累熟练度 \{\{ d\.pendingMastery \}\}/, '进行中的偷师应展示待结算的累计熟练度')
+  assert.match(overviewBlock, /熟练度 \{\{ d\.pendingMastery(?:\s*\?\?\s*0)? \}\}/, '进行中的偷师应展示待结算的累计熟练度')
   assert.match(view, /\[1, 2\]\.includes\(Number\(d\.status\)\)/, '已完成待召回的偷师仍占用偷师位，必须继续展示')
   assert.match(view, /function dispatchStatusText[\s\S]*?return '已完成，待召回'/, '待召回状态应明确展示，不能显示成没有偷师')
   assert.equal(
-    (view.match(/已积累熟练度 \{\{ d\.pendingMastery \}\}\/{{ d\.targetMastery }}/g) || []).length,
+    (view.match(/熟练度 \{\{ d\.pendingMastery(?:\s*\?\?\s*0)? \}\}\/\{\{ d\.targetMastery(?:\s*\?\?\s*0)? \}\}/g) || []).length,
     2,
     '概览与菜谱页的偷师横幅都应展示待结算的累计熟练度',
   )
@@ -384,12 +384,49 @@ test('餐厅任务面板暗色模式覆盖标题区、分区、任务行、奖�
   assert.match(style, /\.dark \.task-page \.task-state--done \{/)
   assert.match(style, /\.dark \.task-page \.task-refresh b \{/)
 })
-test('餐厅好友访问范围组件进入即预读好友缓存，空缓存时回退 /api/friends 避免仅显示数字 GID', () => {
+test('餐厅好友访问范围组件独立读取 /api/restaurant/friends，不复用农场好友列表', () => {
   const visitPolicy = read('web/src/components/restaurant/RestaurantVisitPolicy.vue')
-  assert.match(visitPolicy, /useFriendStore/)
-  assert.match(visitPolicy, /api\.get\('\/api\/friends\/cache'/)
-  assert.match(visitPolicy, /api\.get\('\/api\/friends'/)
+  assert.doesNotMatch(visitPolicy, /useFriendStore/)
+  assert.doesNotMatch(visitPolicy, /api\.get\('\/api\/friends/)
+  assert.match(visitPolicy, /useRestaurantStore/)
+  assert.match(visitPolicy, /api\.get\('\/api\/restaurant\/friends'/)
   assert.match(visitPolicy, /watch\(\(\) => props\.accountId,[\s\S]*immediate: true/)
+
+  const view = read('web/src/views/Restaurant.vue')
+  assert.match(view, /位餐厅好友/)
+  assert.match(view, /餐厅 Lv\./)
+  assert.doesNotMatch(view, /位农场好友/)
+
+  // 农场、牧场、餐厅三场景好友统一采用 FriendListToolbar + FriendRowCard，且仅在有可操作事件时允许点击对应操作按钮
+// 组件来源：web/src/components/friends/FriendListToolbar.vue、web/src/components/friends/FriendRowCard.vue。
+  const farmView = read('web/src/views/Friends.vue')
+  const farmList = read('web/src/components/friends/FriendsFriendList.vue')
+  const ranchPanel = read('web/src/components/ranch/RanchFriendsPanel.vue')
+  for (const [label, src] of [['农场页', farmView], ['牧场好友', ranchPanel], ['餐厅页', view]]) {
+    assert.match(src, /FriendListToolbar/, `${label}应使用统一好友工具栏`)
+  }
+  for (const [label, src] of [['农场好友列表', farmList], ['牧场好友', ranchPanel], ['餐厅好友', view]]) {
+    assert.match(src, /FriendRowCard/, `${label}应使用统一好友行卡片`)
+  }
+  assert.match(farmList, /:disabled="plantCount\(friend, 'stealNum'\) <= 0"/, '农场偷取仅在有可偷作物时可点击')
+  assert.match(farmList, /:disabled="plantCount\(friend, 'dryNum'\) <= 0"/, '农场浇水仅在有缺水地块时可点击')
+  assert.match(farmList, /:disabled="plantCount\(friend, 'weedNum'\) <= 0"/, '农场除草仅在有杂草时可点击')
+  assert.match(farmList, /:disabled="plantCount\(friend, 'insectNum'\) <= 0"/, '农场除虫仅在有害虫时可点击')
+  assert.match(ranchPanel, /:disabled="ranchStore\.acting \|\| ranchStore\.quoting \|\| blacklistedSet\.has\(Number\(friend\.gid\)\) \|\| !friend\.stealLotCount"/, '牧场偷取仅在有可偷产物时可点击')
+  assert.match(ranchPanel, /:disabled="ranchStore\.acting \|\| ranchStore\.quoting \|\| blacklistedSet\.has\(Number\(friend\.gid\)\) \|\| !friend\.canMidwife"/, '牧场帮生产仅在有可帮生产动物时可点击')
+  assert.match(ranchPanel, /:disabled="ranchStore\.acting \|\| ranchStore\.quoting \|\| blacklistedSet\.has\(Number\(friend\.gid\)\) \|\| !friend\.helpCount"/, '牧场清理仅在有可清理异常物时可点击')
+  assert.match(view, /:disabled="busy \|\| !friend\.canStudy \|\| hasActiveStudy"/, '餐厅偷师按钮仅在有可偷师菜谱且无进行中偷师时可点击')
+  assert.match(view, /:disabled="busy \|\| !!friend\.hostType \|\| !friend\.canCleanTrash"/, '餐厅帮忙打扫仅在非机器人且有可清理垃圾时可点击')
+  assert.doesNotMatch(view, /Number\(Boolean\(b\.canStudy\)\) - Number\(Boolean\(a\.canStudy\)\)/, '餐厅好友列表应保持返回默认顺序，不在操作后按事件重排')
+  assert.match(view, /<ConfirmModal/, '餐厅确认弹窗应统一复用 ConfirmModal 风格')
+
+  // 操作完成后立即清理对应可操作事件，按钮立即转不可点
+  assert.match(read('web/src/stores/friend.ts'), /clearPlantOpEvent\(accountId, friendId, opType/, '农场操作后应立即清除对应事件')
+  assert.match(read('web/src/stores/ranch.ts'), /clearFriendActionState\(action, input\)/, '牧场操作后应立即清除对应事件')
+  assert.match(read('web/src/stores/restaurant.ts'), /canCleanTrash: false, trashCount: 0/, '餐厅打扫后应立即清除可打扫事件')
+  assert.match(read('web/src/stores/restaurant.ts'), /canStudy: false/, '餐厅派遣偷师后应立即清除可偷师事件')
+  assert.match(read('web/src/components/ConfirmModal.vue'), /styles\/confirm-dialog\.css/, 'ConfirmModal 应使用统一美化确认弹窗样式')
+  assert.match(read('web/src/components/ranch/RanchQuoteDialog.vue'), /styles\/confirm-dialog\.css/, '牧场确认弹窗应与 ConfirmModal 共用同一套美化样式')
 })
 
 test('餐厅概览含等级与装修双进度条、美化后的 8 项生涯卡片、仓库补齐图标与装修换肤交互', () => {
@@ -435,8 +472,9 @@ test('餐厅手动查看和派遣偷师会透传机器人 hostType', () => {
 
 test('好友餐厅列表把派驻记录里的 NPC 标为机器人且不提供打扫入口', () => {
   const view = read('web/src/views/Restaurant.vue')
-  assert.match(view, /Number\(friend\.hostType \|\| 0\) > 0[\s\S]*?NPC 餐厅/)
-  assert.match(view, /<BaseButton v-if="Number\(friend\.hostType \|\| 0\) <= 0"[^>]*@click="cleanFriend\(friend\)"/)
+  assert.match(view, /v-if="friend\.hostType"[\s\S]*?机器人/)
+  assert.match(view, /:disabled="busy \|\| !!friend\.hostType \|\| !friend\.canCleanTrash"/)
+  assert.match(view, /机器人餐厅不支持打扫/)
 })
 
 test('餐厅概览当前订单支持三态展示、子因细化、最近离线结算摘要与绿色徽标暗色适配', () => {
@@ -457,4 +495,46 @@ test('餐厅概览当前订单支持三态展示、子因细化、最近离线�
   assert.match(view, /function formatSettlementClock\(/)
   assert.match(view, /\.rest-tag--ok \{ background: var\(--rest-ok-bg\); color: var\(--rest-green\); \}/)
   assert.match(view, /\.dark \.restaurant-page :is\(\.rest-tag--ok, \.rest-alert--ok, \.recipe-state-pill--full\)/)
+})
+
+test('三场景好友页支持无感刷新、陈旧事件无感重置按钮与统一确认弹窗样式', () => {
+  const friendStore = read('web/src/stores/friend.ts')
+  const ranchStore = read('web/src/stores/ranch.ts')
+  const restStore = read('web/src/stores/restaurant.ts')
+  const friendsView = read('web/src/views/Friends.vue')
+  const ranchFriends = read('web/src/components/ranch/RanchFriendsPanel.vue')
+  const ranchHost = read('web/src/components/ranch/RanchSceneHost.vue')
+  const restView = read('web/src/views/Restaurant.vue')
+  const confirmModal = read('web/src/components/ConfirmModal.vue')
+  const ranchQuote = read('web/src/components/ranch/RanchQuoteDialog.vue')
+  const confirmCss = read('web/src/styles/confirm-dialog.css')
+
+  assert.match(friendStore, /options\?:\s*\{\s*silent\?:\s*boolean\s*\}/)
+  assert.match(friendStore, /clearPlantOpEvent\(accountId, friendId, opType/)
+  assert.match(friendStore, /STALE_PLANT_OP_GUARD_MS/)
+  assert.match(friendStore, /reconcileFriendsPlantWithGuards/)
+  assert.match(ranchStore, /options\?:\s*\{\s*silent\?:\s*boolean\s*\}/)
+  assert.match(ranchStore, /clearFriendActionState\(/)
+  assert.match(ranchStore, /STALE_RANCH_OP_GUARD_MS/)
+  assert.match(restStore, /options\?:\s*\{\s*silent\?:\s*boolean\s*\}/)
+  assert.match(restStore, /action === 'visitFriend' && result\.visit/)
+  assert.match(friendsView, /useIntervalFn\(silentRefreshFarmFriends, 45_000\)/)
+  assert.match(friendsView, /fetchFriends\(currentAccountId\.value, true, \{ silent: true \}\)/)
+  assert.match(ranchFriends, /useIntervalFn\(silentRefreshRanchFriends, 45_000\)/)
+  assert.match(ranchFriends, /fetchView\(accountId, 'friends', \{\}, \{ silent: true \}\)/)
+  assert.match(ranchHost, /refresh\(props\.view, props\.params \?\? \{\}, \{ silent: true \}\)/)
+  assert.match(restView, /restaurant\.load\(String\(currentAccountId\.value\), page, \{ silent: true \}\)/)
+  assert.match(restView, /:expanded="expandedFriendGid === String\(friend\.gid\)"/)
+  assert.match(restView, /class="visit-inline"/)
+  assert.match(confirmModal, /unified-confirm-target/)
+  assert.match(confirmModal, /unified-confirm-footer/)
+  assert.match(confirmModal, /unified-confirm-close/)
+  assert.match(confirmModal, /@\/styles\/confirm-dialog\.css/)
+  assert.match(ranchQuote, /unified-confirm-target/)
+  assert.match(ranchQuote, /unified-confirm-footer/)
+  assert.match(ranchQuote, /unified-confirm-close/)
+  assert.match(ranchQuote, /@\/styles\/confirm-dialog\.css/)
+  assert.match(ranchQuote, /if \(result\.skipped\)\s+ranchStore\.clearFriendActionState/)
+  assert.match(confirmCss, /\.unified-confirm-target/)
+  assert.match(confirmCss, /\.unified-confirm-footer/)
 })

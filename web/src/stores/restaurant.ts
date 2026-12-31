@@ -41,6 +41,7 @@ export interface RestaurantOperationResult {
   visit?: any
   layoutPreview?: any
   previewResign?: any
+  previewDismissStaff?: any
   trustCheck?: any
 }
 
@@ -82,17 +83,20 @@ export const useRestaurantStore = defineStore('restaurant', () => {
     layoutPreview.value = null
   }
 
-  async function load(accountId: string, view: RestaurantSection = 'overview') {
+  async function load(accountId: string, view: RestaurantSection = 'overview', options?: { silent?: boolean }) {
     if (!accountId || String(accounts.currentAccountId || '') !== accountId)
       return
     if (owner !== accountId)
       reset(accountId)
+    const silent = options?.silent === true
     if (busy.value || (loading.value && lastView === view))
       return
     const version = ++generation
     lastView = view
-    loading.value = true
-    error.value = ''
+    if (!silent) {
+      loading.value = true
+      error.value = ''
+    }
     try {
       const response = await api.get('/api/restaurant', {
         params: { view },
@@ -107,17 +111,19 @@ export const useRestaurantStore = defineStore('restaurant', () => {
         state.value = response.data.data
         receivedAt.value = Date.now()
         loadedView = view
-        notice.value = ''
-        if (view !== 'friends')
-          visit.value = null
+        if (!silent) {
+          notice.value = ''
+          if (view !== 'friends')
+            visit.value = null
+        }
       }
     }
     catch (cause: any) {
-      if (current(accountId, version))
+      if (current(accountId, version) && !silent)
         error.value = cause?.code === 'ECONNABORTED' ? '餐厅数据读取超时，请稍后重试' : getApiErrorMessage(cause, '餐厅数据读取失败')
     }
     finally {
-      if (ownsRequest(accountId, version))
+      if (ownsRequest(accountId, version) && !silent)
         loading.value = false
     }
   }
@@ -152,13 +158,112 @@ export const useRestaurantStore = defineStore('restaurant', () => {
         layoutPreview.value = result.layoutPreview
       if (action === 'saveLayout')
         layoutPreview.value = null
+      // 进店核对时，用服务端真实返回的垃圾与可偷师菜谱状态无感同步好友行按钮，避免陈旧事件按钮一直亮着。
+      const targetGid = input?.gid !== undefined && input?.gid !== null ? String(input.gid) : ''
+      if (action === 'visitFriend' && result.visit && targetGid && Array.isArray(state.value?.friends)) {
+        const trashesCount = Array.isArray(result.visit.social?.trashes) ? result.visit.social.trashes.length : 0
+        const liveCanClean = !result.visit.hostType && result.visit.social?.canCleanTrash === true && trashesCount > 0
+        const liveCanStudy = Array.isArray(result.visit.studyCandidates) && result.visit.studyCandidates.length > 0
+        state.value = {
+          ...state.value,
+          friends: state.value.friends.map((friend: any) =>
+            String(friend?.gid ?? '') === targetGid
+              ? { ...friend, canCleanTrash: liveCanClean, trashCount: trashesCount, canStudy: liveCanStudy }
+              : friend,
+          ),
+        }
+      }
+      // 好友打扫或派遣偷师完成后，立即无感清掉本地对应的可操作事件，避免等待下次刷新前按钮仍可点。
+      if (action === 'cleanTrash' && targetGid && (result.status === 'confirmed' || result.status === 'skipped')) {
+        if (Array.isArray(state.value?.friends)) {
+          state.value = {
+            ...state.value,
+            friends: state.value.friends.map((friend: any) =>
+              String(friend?.gid ?? '') === targetGid
+                ? { ...friend, canCleanTrash: false, trashCount: 0 }
+                : friend,
+            ),
+          }
+        }
+        if (visit.value && String(visit.value.gid ?? '') === targetGid) {
+          visit.value = {
+            ...visit.value,
+            social: { ...(visit.value.social || {}), canCleanTrash: false, trashes: [] },
+          }
+        }
+      }
+      if (action === 'dispatchStudy' && targetGid && result.status === 'confirmed') {
+        if (Array.isArray(state.value?.friends)) {
+          state.value = {
+            ...state.value,
+            friends: state.value.friends.map((friend: any) =>
+              String(friend?.gid ?? '') === targetGid
+                ? { ...friend, canStudy: false }
+                : friend,
+            ),
+          }
+        }
+        if (state.value) {
+          const existing = Array.isArray(state.value.studyDispatches) ? state.value.studyDispatches : []
+          if (!existing.some((d: any) => Number(d?.status) === 1 || Number(d?.status) === 2)) {
+            state.value = {
+              ...state.value,
+              studyDispatches: [...existing, { dispatchId: `pending-${Date.now()}`, hostGid: targetGid, recipeId: Number(input?.recipeId || 0), status: 1 }],
+            }
+          }
+        }
+        if (visit.value && String(visit.value.gid ?? '') === targetGid && Array.isArray(visit.value.studyCandidates)) {
+          visit.value = {
+            ...visit.value,
+            studyCandidates: visit.value.studyCandidates.filter((c: any) => Number(c?.recipeId) !== Number(input?.recipeId)),
+          }
+        }
+      }
       notice.value = result.notice || '操作完成'
       receivedAt.value = Date.now()
       return result
     }
-    catch (cause) {
-      if (current(accountId, version))
-        error.value = getApiErrorMessage(cause, '餐厅操作未完成，请刷新核对')
+    catch (cause: any) {
+      if (current(accountId, version)) {
+        const message = getApiErrorMessage(cause, '餐厅操作未完成，请刷新核对')
+        error.value = message
+        const targetGid = input?.gid !== undefined && input?.gid !== null ? String(input.gid) : ''
+        const isNetworkError = cause?.code === 'ECONNABORTED' || /timeout|network|未连接|已断开|未登录/i.test(message)
+        // 事件已消失导致的业务拒绝（如已无垃圾、满位、刚偷过或正在偷师）时，立即无感重置对应按钮。
+        if (!isNetworkError && targetGid && Array.isArray(state.value?.friends)) {
+          if (action === 'cleanTrash') {
+            state.value = {
+              ...state.value,
+              friends: state.value.friends.map((friend: any) =>
+                String(friend?.gid ?? '') === targetGid ? { ...friend, canCleanTrash: false, trashCount: 0 } : friend,
+              ),
+            }
+            if (visit.value && String(visit.value.gid ?? '') === targetGid) {
+              visit.value = {
+                ...visit.value,
+                social: { ...(visit.value.social || {}), canCleanTrash: false, trashes: [] },
+              }
+            }
+          }
+          else if (action === 'dispatchStudy') {
+            state.value = {
+              ...state.value,
+              friends: state.value.friends.map((friend: any) =>
+                String(friend?.gid ?? '') === targetGid ? { ...friend, canStudy: false } : friend,
+              ),
+            }
+            if (/1054105|正在其他好友家偷师/.test(message) && state.value) {
+              const existing = Array.isArray(state.value.studyDispatches) ? state.value.studyDispatches : []
+              if (!existing.some((d: any) => Number(d?.status) === 1 || Number(d?.status) === 2)) {
+                state.value = {
+                  ...state.value,
+                  studyDispatches: [...existing, { dispatchId: `active-${Date.now()}`, hostGid: targetGid, recipeId: Number(input?.recipeId || 0), status: 1 }],
+                }
+              }
+            }
+          }
+        }
+      }
       return null
     }
     finally {

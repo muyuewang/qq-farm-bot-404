@@ -47,10 +47,14 @@ const viewLabel = computed(() => RANCH_VIEW_LABELS[activeView.value])
 /** 分区参数由页面拼，对象字面量每次渲染都是新引用，按序列化结果比较才不会反复触发请求。 */
 const paramsKey = computed(() => JSON.stringify(props.params ?? {}))
 
-function refresh(view: RanchView = props.view, params: Record<string, any> = props.params ?? {}) {
+function refresh(
+  view: RanchView = props.view,
+  params: Record<string, any> = props.params ?? {},
+  options?: { silent?: boolean },
+) {
   if (!currentAccountId.value)
     return
-  void ranchStore.fetchView(currentAccountId.value, view, params)
+  void ranchStore.fetchView(currentAccountId.value, view, params, options)
 }
 
 function switchView(view: RanchView = props.view, params: Record<string, any> = props.params ?? {}) {
@@ -117,8 +121,15 @@ function costText(cost: { resourceKey: string, amount: string, name: string }) {
 }
 
 function onVisibilityChange() {
-  if (document.visibilityState === 'visible')
-    refresh()
+  if (
+    document.visibilityState === 'visible'
+    && !request.value
+    && !ranchStore.loading
+    && !ranchStore.acting
+    && !ranchStore.quoting
+  ) {
+    refresh(props.view, props.params ?? {}, { silent: true })
+  }
 }
 
 watch(currentAccountId, () => {

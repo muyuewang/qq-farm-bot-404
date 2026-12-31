@@ -1242,7 +1242,7 @@ export interface RanchState {
   mall: { slotType: number, goods: ReturnType<typeof mapCanGood>[] } | null
   /** 沙漏秒数：未下发时为 null，页面据此决定要不要显示加速入口。 */
   hourglassSeconds: number | null
-  /** 牧场生涯统计，只有 overview 视图会带。 */
+  /** 牧场生涯统计，只有 animals 视图会带。 */
   career: RanchCareer | null
   tasks: ReturnType<typeof mapTask>[] | null
   book: ReturnType<typeof mapBook>
@@ -1457,12 +1457,24 @@ export function describeOperateResult(data: Record<string, any> | null | undefin
 }
 
 /** 页面发起一次报价确认流程时携带的意图；note 用于解释不可逆后果，不编造规则。 */
+export interface RanchRequestTarget {
+  name: string
+  avatarUrl?: string
+  subtitle?: string
+  badge?: string
+  badgeTone?: 'primary' | 'amber' | 'emerald' | 'sky' | 'danger' | 'muted'
+}
+
 export interface RanchRequest {
   action: RanchAction
   input: Record<string, any>
   title: string
   note?: string
   danger?: boolean
+  eyebrow?: string
+  icon?: string
+  tone?: 'primary' | 'danger' | 'success' | 'amber' | 'sky'
+  target?: RanchRequestTarget
 }
 
 /** 免报价的直投请求：喂养 / 催产 / 收获 / 清理 / 帮好友生产走这条路。 */
