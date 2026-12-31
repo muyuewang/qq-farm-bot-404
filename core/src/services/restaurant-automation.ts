@@ -121,6 +121,14 @@ function errorSignature(cause: any): string {
     return code ? `code=${code[1]}` : text.slice(0, 80);
 }
 
+function failedStepBrief(label: string, cause: any): string {
+    const text = String(cause?.message || cause || '').replace(/\s+/g, ' ').trim();
+    const code = text.match(/code=(\d+)/);
+    if (code) return `${label} code=${code[1]}`;
+    if (!text) return label;
+    return `${label}：${text.length > 24 ? `${text.slice(0, 24)}…` : text}`;
+}
+
 /** 领取每日任务 / 成长任务 / 活跃度每日礼包（官方 TaskService.TaskInfo 的 actives 也在此列）。 */
 async function claimTasksAndActives(): Promise<{ detail: string, count: number }> {
     const { operateRestaurant } = require('./restaurant');
@@ -713,6 +721,7 @@ async function runRestaurantAutomationInner(automation: any, options: RunOptions
         };
         let halted = false;
         const problems: string[] = [];
+        const failedDetails: string[] = [];
         let changedSteps = 0;
         let quietSteps = 0;
         let failedSteps = 0;
@@ -763,6 +772,7 @@ async function runRestaurantAutomationInner(automation: any, options: RunOptions
                 failedSteps += 1;
                 const detail = String(cause?.message || cause || '执行失败');
                 problems.push(label + '：' + detail);
+                failedDetails.push(failedStepBrief(label, cause));
                 logErrorOnce(`step:${event}:${errorSignature(cause)}`, event, `餐厅自动化「${label}」失败：${detail}`);
             }
         };
@@ -900,10 +910,16 @@ async function runRestaurantAutomationInner(automation: any, options: RunOptions
             }
         }
 
-        const summary = `餐厅自动化本轮结束：执行 ${changedSteps} 项，无变化 ${quietSteps} 项，失败 ${failedSteps} 项，跳过 ${skippedSteps} 项`;
+        const failSuffix = failedDetails.length ? `（${failedDetails.join('、')}）` : '';
+        const summary = `餐厅自动化本轮结束：执行 ${changedSteps} 项，无变化 ${quietSteps} 项，失败 ${failedSteps} 项${failSuffix}，跳过 ${skippedSteps} 项`;
         guard.finish([summary, ...problems].join('；'));
-        logEvent('restaurant_auto', summary, failedSteps ? 'error' : 'ok',
-            { completed: changedSteps, quiet: quietSteps, failed: failedSteps, skipped: skippedSteps });
+        logEvent('restaurant_auto', summary, failedSteps ? 'error' : 'ok', {
+            completed: changedSteps,
+            quiet: quietSteps,
+            failed: failedSteps,
+            skipped: skippedSteps,
+            ...(failedDetails.length ? { failedStepsDetail: failedDetails } : {}),
+        });
         return { ok: failedSteps === 0, completed: changedSteps, quiet: quietSteps, failed: failedSteps, skipped: skippedSteps, fetchedAt: Date.now() };
         };
         let result: any;

@@ -1,13 +1,32 @@
 const { getDataFile } = require('../../config/runtime-paths');
 const { readJsonFileStrict, writeJsonFileAtomic } = require('../json-db');
 const { getUserState } = require('../../utils/network');
-const { getServerTimeSec } = require('../../utils/utils');
+const { getServerTimeSec, log } = require('../../utils/utils');
+const { stopOnGatewayYield } = require('./round');
 const { roleName, tsMs } = require('./model');
 const FOOD_COIN = 1034;
 const WEEK = 7 * 86400_000;
+const WAGE_NO_CLAIMABLE_CODE = 1054321;
+const WAGE_SETTLE_BUFFER_MS = 60_000;
+const WAGE_RETRY_COOLDOWN_MS = 30 * 60_000;
+const WAGE_TERMINAL_AFTER_END_MS = 2 * 3600_000;
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
 const skipped = (detail: string) => ({ changed: false, detail });
 const priceKey = (role: number, cfg: number, tier: number) => `price:${role}:${cfg}:${tier}:`;
+
+function isNoClaimableWageError(cause: any): boolean {
+    if (cause?.outcomeUnknown) return false;
+    const numericCode = Number(cause?.code);
+    if (numericCode === WAGE_NO_CLAIMABLE_CODE) return true;
+    const msg = String(cause?.message || cause || '');
+    return /\bcode=1054321\b/.test(msg) || msg.includes('无待领工资');
+}
+
+function logWageSkip(message: string, extra: Record<string, any> = {}): void {
+    try {
+        log?.('餐厅', message, { module: 'restaurant', event: 'restaurant_auto_claim_reward', result: 'skip', ...extra });
+    } catch { /* 日志失败不影响自动化 */ }
+}
 
 // Only local calls can attach this policy. Manual panel requests use their original contract.
 export const AUTO_STAFF = Symbol('restaurant.auto.staff');
@@ -772,25 +791,59 @@ export async function autoClaimWage(guard: any) {
     const { getRestaurantState, operateRestaurant } = require('./index');
     const state = await getRestaurantState('work');
     if (!state?.exists || !state.employ?.records?.length) return skipped('暂无兼职工资记录');
+    const hasPendingRewards = Array.isArray(state.employ.pendingRewards)
+        && state.employ.pendingRewards.some((r: any) => positive(r?.itemId) && positive(r?.amount));
+    if (!hasPendingRewards) return skipped('暂无待领取的兼职工资');
     const { gid, data, save } = history();
     const now = getServerTimeSec() * 1000;
     const blocked = new Set<string>();
+    let skippedNoWage = 0;
     for (const record of state.employ.records) {
         const id = employmentId(record.employmentId);
-        if (!id || blocked.has(id) || data['wage:' + id] || record.claimedAt !== 0 || !positive(record.endMs) ||
-            record.endMs > now || record.claimableRewards?.length !== 1) continue;
+        if (!id || blocked.has(id) || data['wage:' + id] || data['wage_cool:' + id] || record.claimedAt !== 0 ||
+            !positive(record.endMs) || record.endMs + WAGE_SETTLE_BUFFER_MS > now ||
+            record.claimableRewards?.length !== 1) continue;
         const [reward] = record.claimableRewards;
         if (!positive(reward.itemId) || !positive(reward.amount)) continue;
-        const result = await guard.perform({
-            key: 'wage:' + id, label: '领取兼职工资', currency: FOOD_COIN, amount: 0,
-        }, () => operateRestaurant('claimWage', { employmentIds: [id], [AUTO_STAFF]: { gid, reward } }));
+        let result: any;
+        try {
+            result = await guard.perform({
+                key: 'wage:' + id, label: '领取兼职工资', currency: FOOD_COIN, amount: 0,
+            }, () => operateRestaurant('claimWage', { employmentIds: [id], [AUTO_STAFF]: { gid, reward } }));
+        } catch (cause: any) {
+            if (stopOnGatewayYield(cause)) throw cause;
+            if (!isNoClaimableWageError(cause)) throw cause;
+            skippedNoWage += 1;
+            const retriedBefore = Boolean(data['wage_seen:' + id]);
+            const pastSettleWindow = now - record.endMs >= WAGE_TERMINAL_AFTER_END_MS;
+            if (retriedBefore || pastSettleWindow) {
+                data['wage:' + id] = now + WEEK;
+                delete data['wage_cool:' + id];
+                delete data['wage_seen:' + id];
+                save();
+                logWageSkip(`兼职记录 #${id} 无待领工资（code=1054321，reason=${record.reason || 0}），已跳过后续自动领取`, {
+                    employmentId: id, reason: record.reason || 0, endAt: record.endAt || 0,
+                });
+            } else {
+                data['wage_cool:' + id] = now + WAGE_RETRY_COOLDOWN_MS;
+                data['wage_seen:' + id] = now + WEEK;
+                save();
+                logWageSkip(`兼职记录 #${id} 暂未结算或无待领工资（code=1054321，reason=${record.reason || 0}），30 分钟后复查一次`, {
+                    employmentId: id, reason: record.reason || 0, endAt: record.endAt || 0,
+                });
+            }
+            continue;
+        }
         if (!result) {
             blocked.add(id);
             continue;
         }
         data['wage:' + id] = now + WEEK;
+        delete data['wage_cool:' + id];
+        delete data['wage_seen:' + id];
         save();
         return { changed: true, detail: result.notice };
     }
+    if (skippedNoWage > 0) return skipped('当前兼职记录暂无可领工资，已跳过或进入冷却');
     return skipped(blocked.size ? '工资领取处于重复提交保护中' : '没有已结束且可领取的兼职工资');
 }
