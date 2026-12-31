@@ -19,7 +19,7 @@ import { useAccountStore } from '@/stores/account'
 import { mysteryShopSelectionSummary } from '@/utils/mystery-shop'
 import { clampRestaurantCheckMinutes, RESTAURANT_AUTOMATION_SWITCH_KEYS } from '@/utils/restaurant-automation'
 import { auditTravelWhitelist, cleanedTravelWhitelist, normalizeTravelWhitelist } from '@/utils/travel-whitelist.mjs'
-import { isRanchActionActive, isRanchFeedStage, isRanchGroupOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_GIANT_BOOK_FALLBACK_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal, setRanchGroupEnabled } from '@/utils/ranch'
+import { isRanchActionActive, isRanchFeedStage, isRanchGroupOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_GIANT_BOOK_FALLBACK_OPTIONS, RANCH_LAB_COUPON_LIMIT_MAX, RANCH_LAB_PLAN_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal, setRanchGroupEnabled } from '@/utils/ranch'
 
 type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'rare_shop' | 'activity' | 'ranch' | 'restaurant'
 
@@ -114,6 +114,31 @@ const ranchNeedsPreferred = computed(() => ranchUsesPreferredAnimal(
 ))
 const ranchCoopOptions = computed(() => ranchAnimalOptions('窝'))
 const ranchShedOptions = computed(() => ranchAnimalOptions('棚'))
+const ranchLabAnimalOptions = computed(() => ranchStore.animalOptions.filter(item => item.shine))
+const ranchLabFixedOptions = computed(() => [
+  { label: '请选择可培育的闪耀动物', value: 0 },
+  ...ranchLabAnimalOptions.value.map(item => ({ label: item.label, value: item.value })),
+])
+const ranchLabControlsDisabled = computed(() => props.saving || automation.value.automation.ranch_enabled !== true || automation.value.automation.ranch_own_enabled !== true)
+const ranchLabPlanHint = computed(() => RANCH_LAB_PLAN_OPTIONS.find(item => item.value === automation.value.automation.ranch_lab_plan)?.desc || RANCH_LAB_PLAN_OPTIONS[0]?.desc || '')
+const ranchLabSelectedIds = computed(() => {
+  const saved = automation.value.automation.ranch_lab_animals
+  const allIds = ranchLabAnimalOptions.value.map(item => item.value)
+  return Array.isArray(saved) && saved.length ? saved.map(Number).filter(id => allIds.includes(id)) : allIds
+})
+const ranchLabNeedsAnimal = computed(() => automation.value.automation.ranch_lab_plan === 'fixed')
+
+/** 补图鉴模式下至少保留一只参与动物；全选时规范化为空数组（后端语义：全部）。 */
+function setRanchLabAnimal(id: number, enabled: boolean) {
+  const allIds = ranchLabAnimalOptions.value.map(item => item.value)
+  const next = new Set(ranchLabSelectedIds.value)
+  if (enabled)
+    next.add(id)
+  else if (next.size > 1)
+    next.delete(id)
+  const selected = allIds.filter(value => next.has(value))
+  automation.value.automation.ranch_lab_animals = selected.length === allIds.length ? [] : selected
+}
 
 function ranchAnimalOptions(kind: string) {
   // 后端会拒绝窝/棚类型不匹配的动物，这里只列对应类型的可选项，避免必然失败的保存。
@@ -1135,6 +1160,129 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
                   好友动作会真实进入好友牧场并在对方牧场内操作，抚摸与放蚊子受每日次数限制；后台每轮巡查最多拜访三位好友。
                   每日抚摸按好友牧场等级从高到低依次进行，前一位没有可抚摸的动物或次数用完后自动顺延到下一位，次日零点（北京时间）重新从最高等级的好友开始。
                 </p>
+              </section>
+
+              <section v-if="automation.automation.ranch_lab_auto === true" class="border border-gray-100 rounded-lg p-4 space-y-4 dark:border-gray-700">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <div class="text-sm text-gray-700 font-medium dark:text-gray-300">
+                      自动培育闪耀幼崽
+                    </div>
+                    <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[0.6875rem] text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Beta</span>
+                  </div>
+                  <p class="mt-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
+                    目标：把选中的动物五色都培育到极曜。色系和档位要成熟收获后才揭晓，结果是随机的。
+                  </p>
+                  <div class="mt-2 border border-amber-200 rounded-lg bg-amber-50/80 px-3 py-2 text-xs text-amber-700 leading-5 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300">
+                    Beta 功能，仍需进一步测试。建议先观察几轮培育和放养结果，并确认松果、点券、金券消耗符合预期。
+                  </div>
+                </div>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <div class="space-y-1">
+                    <BaseSelect
+                      v-model="automation.automation.ranch_lab_plan"
+                      label="怎么培育"
+                      :options="RANCH_LAB_PLAN_OPTIONS"
+                      :disabled="ranchLabControlsDisabled"
+                    />
+                    <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                      {{ ranchLabPlanHint }}
+                    </p>
+                  </div>
+                  <div class="space-y-2">
+                    <div class="flex items-start justify-between gap-4 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700 dark:bg-gray-900/40">
+                      <div class="min-w-0">
+                        <div class="text-sm text-gray-800 font-medium leading-5 dark:text-gray-200">
+                          松果用完后允许用点券
+                        </div>
+                        <p class="mt-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
+                          每周一、周五刷新。每次先用松果（1000 个）；松果次数用完后，打开这里才会用点券（30 点券）。每次培育还要扣金券，不花钻石。
+                        </p>
+                      </div>
+                      <BaseSwitch
+                        v-model="automation.automation.ranch_lab_allow_coupon"
+                        class="shrink-0"
+                        :disabled="ranchLabControlsDisabled"
+                        aria-label="松果用完后允许用点券"
+                      />
+                    </div>
+                    <BaseInput
+                      v-model.number="automation.automation.ranch_lab_coupon_limit"
+                      label="每周最多用点券几次"
+                      type="number"
+                      :min="0"
+                      :max="RANCH_LAB_COUPON_LIMIT_MAX"
+                      step="1"
+                      :disabled="ranchLabControlsDisabled || automation.automation.ranch_lab_allow_coupon !== true"
+                    />
+                    <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                      填 0 等于不用点券；最多填 3。
+                    </p>
+                  </div>
+                </div>
+
+                <div v-if="automation.automation.ranch_lab_plan === 'illustrated'" class="space-y-2">
+                  <div class="text-sm text-gray-700 font-medium dark:text-gray-300">
+                    培育哪些动物
+                  </div>
+                  <div v-if="ranchLabAnimalOptions.length" class="grid gap-2 sm:grid-cols-2">
+                    <div
+                      v-for="animal in ranchLabAnimalOptions"
+                      :key="animal.value"
+                      class="flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2 dark:border-gray-700 dark:bg-gray-900/40"
+                    >
+                      <div class="min-w-0">
+                        <div class="text-sm text-gray-800 font-medium dark:text-gray-200">
+                          {{ animal.label }}
+                        </div>
+                        <div class="text-xs text-gray-500 dark:text-gray-400">
+                          {{ ranchLabSelectedIds.includes(animal.value) ? '会培育' : '不培育' }}
+                        </div>
+                      </div>
+                      <BaseSwitch
+                        :model-value="ranchLabSelectedIds.includes(animal.value)"
+                        class="shrink-0"
+                        :disabled="ranchLabControlsDisabled || (ranchLabSelectedIds.includes(animal.value) && ranchLabSelectedIds.length <= 1)"
+                        :aria-label="`是否培育：${animal.label}`"
+                        @update:model-value="setRanchLabAnimal(animal.value, !!$event)"
+                      />
+                    </div>
+                  </div>
+                  <p v-else class="text-xs text-amber-600 leading-5 dark:text-amber-400">
+                    动物清单未加载成功，暂无法选择；请刷新或重新打开牧场设置。
+                  </p>
+                  <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                    至少留一只。全部勾选就是 4 只都培育；没解锁的会等解锁后再继续。勾选的动物五色都极曜后，自动培育才会停止。
+                  </p>
+                </div>
+
+                <div v-if="ranchLabNeedsAnimal" class="space-y-1 sm:max-w-md">
+                  <BaseSelect
+                    v-model="automation.automation.ranch_lab_animal"
+                    label="固定培育的动物"
+                    placeholder="请选择可培育的闪耀动物"
+                    :options="ranchLabFixedOptions"
+                    :disabled="ranchLabControlsDisabled"
+                  />
+                  <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                    一直培育这只，直到本周次数用完或材料不足；不看图鉴目标。未选择或尚未解锁时不培育。
+                  </p>
+                </div>
+
+                <div class="border border-gray-100 rounded-lg bg-gray-50/70 p-3 space-y-1 text-xs text-gray-500 leading-5 dark:border-gray-700 dark:bg-gray-900/25 dark:text-gray-400">
+                  <p v-if="automation.automation.ranch_lab_plan === 'illustrated'">
+                    • 怎么选：每次培育后重新看图鉴，优先选离极曜最远的那只；一样远时先选便宜的。
+                  </p>
+                  <p>
+                    • 什么时候停：已选动物五色全极曜就停；次数用完就等下次刷新再继续；重启不会丢进度。改了方案、动物或点券设置会马上按新设置重新判断。
+                  </p>
+                  <p>
+                    • 怎么更新图鉴：闪耀幼崽要放养、成熟并收获后才会记录；建议同时开启「自动放养闪耀幼崽」和「自动收获」。
+                  </p>
+                  <p>
+                    • 和补栏的关系：开启自动放养后，闪耀幼崽先占空位，普通补栏（包括巨大图鉴）会让路；关闭时旧的「按背包库存」仍可能放养闪耀幼崽。
+                  </p>
+                </div>
               </section>
 
               <section v-if="automation.automation.ranch_buy === true" class="border border-gray-100 rounded-lg p-4 space-y-3 dark:border-gray-700">

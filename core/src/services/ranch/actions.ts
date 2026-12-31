@@ -376,7 +376,11 @@ async function planAction(action: string, input: any, raw: any, produceTargets?:
         plan.marker = plan.reportTasks.map((task: any) => task.id);
         plan.count = plan.reportTasks.length;
     } else if (action === 'research') {
-        const prepared = await require('./lab').prepareResearch(raw, input.animalId);
+        // 自动培育会传入点券开关与上限，报价层再校验一次；手工培育不传，保持页面可见报价的行为。
+        const prepared = await require('./lab').prepareResearch(raw, input.animalId, {
+            allowCoupon: input.allowCoupon,
+            couponLimit: input.couponLimit,
+        });
         plan.route = 'research';
         plan.payload = prepared.payload;
         plan.label = prepared.label;
@@ -548,9 +552,14 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
                 }));
                 rewards = Array.isArray(reply.items) ? reply.items : [];
                 const afterInfo = require('./lab').parseLabInfo(reply.info);
+                const usesCoupon = plan.marker?.usesCoupon === true;
+                const freeDelta = afterInfo.freeUsed - Number(plan.marker?.freeUsed || 0);
+                const paidDelta = afterInfo.paidUsed - Number(plan.marker?.paidUsed || 0);
                 if (!rewards.length || rewards.some((item: any) => BigInt(quantity(item.id)) <= 0n || BigInt(quantity(item.count)) <= 0n)
                     || signature(rewards) !== signature(plan.expectedRewards)
-                    || afterInfo.remaining !== Number(plan.marker.remaining) - 1) {
+                    || afterInfo.remaining !== Number(plan.marker.remaining) - 1
+                    || (plan.marker?.freeUsed !== undefined && freeDelta !== (usesCoupon ? 0 : 1))
+                    || (plan.marker?.paidUsed !== undefined && paidDelta !== (usesCoupon ? 1 : 0))) {
                     unknown(action, '培育奖励或剩余次数不匹配');
                 }
                 completed = 1;

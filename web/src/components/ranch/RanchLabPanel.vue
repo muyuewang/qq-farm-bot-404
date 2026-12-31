@@ -10,6 +10,14 @@ const labFacility = computed<RanchFacility | null>(() => (props.state?.facilitie
   .find(facility => Number(facility.moduleType) === 10) || null)
 const lab = computed(() => props.state?.lab || null)
 const animals = computed(() => lab.value?.animals || [])
+const labAuto = computed(() => lab.value?.auto || null)
+const labAutoPlanText = computed(() => labAuto.value?.plan === 'fixed'
+  ? '固定培育指定动物'
+  : '补全极曜图鉴 · 已选动物五色全部达到极曜后休眠')
+const labAutoNextText = computed(() => {
+  const time = Number(labAuto.value?.pausedUntilMs) || 0
+  return time ? new Date(time).toLocaleString('zh-CN', { hour12: false }) : '—'
+})
 
 const resetText = computed(() => {
   const time = Number(lab.value?.resetTimeMs) || 0
@@ -59,6 +67,32 @@ function research(animal: any) {
         刷新
       </BaseButton>
     </div>
+
+    <section
+      v-if="labAuto?.configured"
+      class="flex flex-wrap items-start justify-between gap-3 rounded-lg border px-4 py-3 text-sm"
+      :class="labAuto.status === 'goal_complete'
+        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/25 dark:text-emerald-300'
+        : labAuto.status === 'waiting_reset'
+          ? 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/25 dark:text-amber-300'
+          : 'border-gray-200 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200'"
+    >
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2 font-medium">
+          <span>自动培育：{{ labAuto.label }}</span>
+          <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[0.6875rem] text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Beta · 仍需进一步测试</span>
+        </div>
+        <p v-if="labAuto.status === 'goal_complete'" class="mt-1 text-xs leading-5">
+          目标已完成/休眠：已选闪耀动物五色全部极曜，已停止自动培育，也不再查询闪耀图鉴与培育所。切换方案、修改参与动物或点券设置后会重新评估。
+        </p>
+        <p v-else-if="labAuto.status === 'waiting_reset'" class="mt-1 text-xs leading-5">
+          次数已用完，已暂停查询培育所与闪耀图鉴；下次检查 {{ labAutoNextText }}（含每账号 1~15 分钟随机延迟）。
+        </p>
+        <p v-else class="mt-1 text-xs leading-5">
+          {{ labAutoPlanText }} · {{ labAuto.allowCoupon ? `允许点券培育（每周最多 ${labAuto.couponLimit} 次）` : '仅使用松果培育' }}
+        </p>
+      </div>
+    </section>
 
     <div v-if="!labFacility && !lab" class="border border-gray-200 rounded-lg border-dashed px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700">
       尚未找到动物培育所，请在牧场中解锁后再查看。

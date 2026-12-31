@@ -15,6 +15,8 @@ import {
   RANCH_BAG_FALLBACK_OPTIONS,
   RANCH_FRIEND_ACTION_KEYS,
   RANCH_GIANT_BOOK_FALLBACK_OPTIONS,
+  RANCH_LAB_COUPON_LIMIT_MAX,
+  RANCH_LAB_PLAN_OPTIONS,
   RANCH_OWN_ACTION_KEYS,
   RANCH_REWARD_ACTION_KEYS,
   RANCH_STRATEGY_OPTIONS,
@@ -71,7 +73,9 @@ const backendSwitchKeys = Object.keys(backendDefaults).filter(key => typeof back
 const LEGACY_KEYS = ['ranch_market_organic']
 // 牧场模块与三组分组总开关都是门控字段，不是可单独执行的自动动作；各自有独立总开关卡片，不进入动作清单。
 const MASTER_KEYS = ['ranch_enabled', 'ranch_own_enabled', 'ranch_friend_enabled', 'ranch_reward_enabled']
-const actionSwitchKeys = backendSwitchKeys.filter(key => ![...LEGACY_KEYS, ...MASTER_KEYS].includes(key))
+// 培育子选项是布尔配置，但属于自动培育方案的从属配置，由方案区域单独渲染，不算独立自动动作。
+const OPTION_KEYS = ['ranch_lab_allow_coupon']
+const actionSwitchKeys = backendSwitchKeys.filter(key => ![...LEGACY_KEYS, ...MASTER_KEYS, ...OPTION_KEYS].includes(key))
 
 test('牧场设置卡使用存在的本地牧场图标资源', () => {
   const iconPath = '../public/game-config/module_icons/ranch.png'
@@ -92,6 +96,10 @@ test('牧场开关清单与后端默认值逐 key、逐值一致', () => {
   for (const key of MASTER_KEYS) {
     assert.ok(key in RANCH_AUTOMATION_DEFAULTS, `${key} 是独立总开关，默认值里必须保留`)
     assert.ok(!RANCH_AUTOMATION_SWITCHES.some(item => item.key === key), `${key} 不应被渲染成子动作卡片`)
+  }
+  for (const key of OPTION_KEYS) {
+    assert.ok(key in RANCH_AUTOMATION_DEFAULTS, `${key} 是自动培育方案子选项，默认值里必须保留`)
+    assert.ok(!RANCH_AUTOMATION_SWITCHES.some(item => item.key === key), `${key} 由自动培育方案区域渲染，不进入独立动作开关清单`)
   }
 })
 
@@ -255,4 +263,36 @@ test('牧场设置页总开关接入：三组统一读独立字段，暂停时�
   assert.match(settingsSource, /已暂停 · 保留 \{\{ group\.savedCount \}\} 项配置/)
   assert.match(settingsSource, /牧场总开关已暂停/)
   assert.doesNotMatch(settingsSource, /automation\.value\.automation\.ranch_friend_enabled = false/)
+})
+
+test('自动培育方案与全极曜目标选项与后端枚举、默认值、界面说明及批量复制一致', () => {
+  const list = name => {
+    const matched = configSource.match(new RegExp(`export const ${name} = \\[([^\\]]*)\\] as const`))
+    assert.ok(matched, `后端缺少 ${name}`)
+    return [...matched[1].matchAll(/'([^']+)'/g)].map(item => item[1])
+  }
+  assert.deepEqual(RANCH_LAB_PLAN_OPTIONS.map(item => item.value), list('RANCH_LAB_PLANS'))
+  assert.equal(RANCH_LAB_COUPON_LIMIT_MAX, 3)
+  assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_lab_auto, false)
+  assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_lab_allow_coupon, false)
+  assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_lab_coupon_limit, 3)
+  assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_lab_plan, 'illustrated')
+  assert.deepEqual(RANCH_AUTOMATION_DEFAULTS.ranch_lab_animals, [])
+  assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_lab_animal, 0)
+  assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_shine_stock, false)
+  assert.match(settingsSource, /v-model="automation\.automation\.ranch_lab_allow_coupon"/)
+  assert.match(settingsSource, /v-model="automation\.automation\.ranch_lab_plan"/)
+  assert.match(settingsSource, /v-model\.number="automation\.automation\.ranch_lab_coupon_limit"/)
+  assert.match(settingsSource, /v-model="automation\.automation\.ranch_lab_animal"/)
+  assert.match(settingsSource, /setRanchLabAnimal\(animal\.value/)
+  assert.match(settingsSource, /勾选的动物五色都极曜后，自动培育才会停止/)
+  assert.match(settingsSource, /改了方案、动物或点券设置会马上按新设置重新判断/)
+  assert.match(settingsSource, /Beta 功能，仍需进一步测试/)
+  for (const key of ['ranch_lab_allow_coupon', 'ranch_lab_coupon_limit', 'ranch_lab_plan', 'ranch_lab_animals', 'ranch_lab_animal', 'ranch_shine_stock'])
+    assert.ok(bulkSettingsSource.includes(`'${key}'`), `批量复制牧场设置缺少 ${key}`)
+  const book = read('../src/stores/ranch.ts')
+  assert.match(book, /shine: row\.shine === true/)
+  const panel = read('../src/components/ranch/RanchLabPanel.vue')
+  assert.match(panel, /目标已完成\/休眠/)
+  assert.match(panel, /labAuto\?\.configured/)
 })

@@ -123,6 +123,14 @@ export interface AutomationConfig {
   ranch_illustrated?: boolean
   // 培育所自动培育、闪耀动物自动放置与自动领取掉落礼包。
   ranch_lab_auto?: boolean
+  // 自动培育是否允许使用点券次数、每周点券次数上限、方案、参与动物与固定动物。
+  ranch_lab_allow_coupon?: boolean
+  ranch_lab_coupon_limit?: number
+  ranch_lab_plan?: string
+  ranch_lab_animals?: number[]
+  ranch_lab_animal?: number
+  // 自动放养背包里的闪耀幼崽到空栏位，不替换已有动物。
+  ranch_shine_stock?: boolean
   ranch_decor_place?: boolean
   ranch_decor_gift?: boolean
   ranch_open_shiny_gift?: boolean

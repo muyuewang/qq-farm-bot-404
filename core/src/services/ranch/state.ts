@@ -191,6 +191,7 @@ function inventory(raw: any): any[] {
             // 可与牧场背包「使用」动作对应的消耗类道具（如闪耀礼包）。
             canUse: metadata?.can_use === 1 && Number(metadata?.type) === 11,
             can: canMap.get(Number(item.id)) || null, animalId: animal?.id || null, giantCub: !!animal?.giantCubItemId,
+            shineCub: !!animal?.shineCubItemId,
             husbandryType: animal?.husbandry_type ?? null,
             product: item.item_detail?.ranch_product ? {
                 weightX10: item.item_detail.ranch_product.weight_x10, tier: item.item_detail.ranch_product.tier,
@@ -373,7 +374,14 @@ async function getState(view = 'animals', shopId?: number, hostGid?: string): Pr
             state.dailyBenefit = await require('./daily-benefit').read();
         }
         if (view === 'illustrated') state.book = await require('./book').getBook();
-        if (view === 'lab') state.lab = await require('./lab').getLabInfo(raw);
+        if (view === 'lab') {
+            const lab = require('./lab');
+            state.lab = await lab.getLabInfo(raw);
+            const { getAutomation } = require('../../models/store');
+            state.lab.auto = require('./lab-auto-state').describeLabAutoState(getAutomation(), {
+                nowMs: Date.now(), catalogIds: lab.labCatalogIds(),
+            });
+        }
         if (view === 'decor') state.decor = await require('./decor').getRanchDecorPanel(raw);
         if (view === 'activities') {
             state.dailyShare = require('./daily-share').getState();
