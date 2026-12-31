@@ -48,6 +48,40 @@ test('core/src/services/restaurant/state.ts 快照里的餐厅任务按餐厅场
     assert.deepEqual(recipeSnapshot.tasks[0].params, ['29309', '1902017']);
 });
 
+test('core/src/services/restaurant/state.ts 偷师派驻记录里的 NPC 餐厅补进好友视图并透传 host_type', async (t) => {
+    const friendId = require.resolve('../dist/services/friend');
+    const savedFriend = require.cache[friendId];
+    t.after(() => {
+        if (savedFriend) require.cache[friendId] = savedFriend;
+        else delete require.cache[friendId];
+    });
+    require.cache[friendId] = {
+        id: friendId, filename: friendId, loaded: true,
+        exports: { getFriendsListCacheOnly: () => [{ gid: '1001', name: '普通好友', avatarUrl: '', level: 40 }] },
+    };
+    const loadState = mockRestaurantTransport(t, async (method) => {
+        if (method === 'get') return { restaurant: { profile: { name: '泉畔食坊' } } };
+        if (method === 'studyDispatches') return { records: [
+            { dispatch_id: 42, state: 1, host_gid: '24600', host_type: 1, dish_id: 1904017 },
+            { dispatch_id: 41, state: 3, host_gid: '1209103442', dish_id: 1901003 },
+            { dispatch_id: 40, state: 3, host_gid: '1001', dish_id: 1901003 },
+        ] };
+        return {};
+    });
+    const snapshot = await loadState().readSnapshot('overview');
+    const npc = snapshot.friends.find(f => f.gid === '24600');
+    assert.equal(npc.hostType, 1, '服务端标记 host_type=1 的 NPC 餐厅要以机器人身份进场');
+    assert.equal(npc.virtual, true, '派驻记录补出的主机不写回好友缓存');
+    assert.equal(npc.name, 'NPC 餐厅 24600');
+    const former = snapshot.friends.find(f => f.gid === '1209103442');
+    assert.equal(former.hostType, undefined, '未标记机器人的派驻主机按普通好友处理');
+    assert.equal(former.virtual, true);
+    assert.equal(snapshot.friends.find(f => f.gid === '1001').name, '普通好友', '真实好友不被派驻记录覆盖');
+    assert.equal(snapshot.studyDispatches[0].hostName, 'NPC 餐厅 24600', '偷师主机不再显示纯数字 GID');
+    assert.equal(snapshot.studyDispatches[0].hostType, 1);
+    assert.equal(snapshot.studyDispatches[2].hostName, '普通好友');
+});
+
 function mockRestaurantNetwork(t, gid = '1', level = 0) {
     const networkId = require.resolve('../dist/utils/network');
     const saved = require.cache[networkId];
@@ -546,6 +580,54 @@ test('core/src/services/restaurant/auto-social.ts 定向任务会进入机器人
     assert.ok(calls.filter(([, input]) => input?.host_gid === '29309')
         .every(([method, input]) => method === 'dispatchStudy' || input.host_type === 1));
     assert.equal(calls.some(([method, input]) => method === 'dispatchStudy' && input.host_gid === '1001'), false);
+    assert.deepEqual(run.errors, []);
+});
+
+test('core/src/services/restaurant/auto-social.ts 偷师派驻记录补出的 NPC 餐厅会被扫描、按 host_type=1 派遣且不写回白名单', async (t) => {
+    const calls = [];
+    const run = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 40 },
+        friends: [
+            { gid: '1001', name: '普通好友' },
+            { gid: '24600', name: 'NPC 餐厅 24600', hostType: 1, virtual: true },
+        ],
+        recipes: [],
+        studyDispatches: [],
+        tasks: [],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, async (method, input) => {
+        calls.push([method, input]);
+        if (method === 'enterFriend') return { global_scene_id: 3 };
+        if (method === 'leaveFriend') return {};
+        if (method === 'studyCandidates') {
+            if (input.host_gid !== '24600') return { candidates: [] };
+            return { candidates: [{
+                dish_id: 1902017,
+                total_proficiency: 0,
+                proficiency_cap: 5,
+                preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 1800 } },
+            }] };
+        }
+        if (method === 'dispatchStudy') {
+            return { dispatch_id: '2460001', preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 1800 } } };
+        }
+        return {};
+    });
+
+    const result = await run.automation.runRestaurantAutomation({
+        ...ONLY_STUDY,
+        restaurant_friend_gids: ['1001'],
+        restaurant_study_limit: 5000,
+    });
+
+    assert.equal(result.completed, 1);
+    assert.deepEqual(calls.filter(([method]) => method === 'dispatchStudy'), [
+        ['dispatchStudy', { host_gid: '24600', dish_id: 1902017, host_type: 1 }],
+    ], '只存在于偷师派驻记录里的 NPC 餐厅也要进入扫描并带 host_type=1');
+    assert.ok(calls.filter(([, input]) => input?.host_gid === '24600')
+        .every(([method, input]) => method === 'dispatchStudy' || input.host_type === 1), '进场、候选与离场都要带 host_type');
+    assert.equal(run.automationUpdates.some(([key]) => key === 'restaurant_friend_gids'), false, '动态派驻主机不固化到用户白名单');
     assert.deepEqual(run.errors, []);
 });
 

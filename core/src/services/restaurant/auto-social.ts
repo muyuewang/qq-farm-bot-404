@@ -152,10 +152,11 @@ function hosts(snapshot: any, auto: any, kind: keyof typeof cursor, options?: { 
     const list = [...new Set<string>(configured.map(validId))]
         .filter(id => id && known.has(id) && !blocked.has(id));
     if (kind === 'study') {
-        // 机器人好友默认纳入偷师白名单（受黑名单约束），访问时自动携带 host_type=1。
+        // 机器人好友与偷师派驻记录里的主机（含 NPC 餐厅）默认纳入偷师名单（受黑名单约束），
+        // 访问时按快照 hostType 自动携带 host_type=1；这些动态目标不写回配置白名单。
         const inList = new Set(list);
         for (const f of snapshot.friends) {
-            if (!isBotFriend(f)) continue;
+            if (!isBotFriend(f) && !f?.virtual) continue;
             const id = validId(f.gid);
             if (id && !blocked.has(id) && !inList.has(id)) {
                 inList.add(id);
@@ -333,7 +334,7 @@ function autoExpandStudyWhitelist(
     }
     for (const f of snapshot?.friends || []) {
         const gid = validId(f?.gid);
-        if (!gid || blocked.has(gid) || inList.has(gid)) continue;
+        if (f?.virtual || !gid || blocked.has(gid) || inList.has(gid)) continue;
         if (isBotFriend(f)) {
             tryAdd(gid);
             continue;

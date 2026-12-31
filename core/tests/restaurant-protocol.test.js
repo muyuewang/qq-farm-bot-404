@@ -123,11 +123,12 @@ test('偷师、访客餐厅、装修与任务协议字段可编码/解码', asyn
     assert.equal(Number(candidates.candidates[0].preview.max_tuition.count), 600);
 
     const dispatches = roundTrip(ns, 'GetStudyDispatchesReply', {
-        records: [{ dispatch_id: 1, state: 1, host_gid: '1218027757', dish_id: 1901003, learned_sec: 15, plan_study_sec: 720, expected_proficiency: 2 }],
+        records: [{ dispatch_id: 1, state: 1, host_gid: '1218027757', dish_id: 1901003, learned_sec: 15, plan_study_sec: 720, expected_proficiency: 2, host_type: 1 }],
     });
     assert.equal(Number(dispatches.records[0].dispatch_id), 1);
     assert.equal(String(dispatches.records[0].host_gid), '1218027757');
     assert.equal(Number(dispatches.records[0].plan_study_sec), 720);
+    assert.equal(Number(dispatches.records[0].host_type), 1);
 
     const visitor = roundTrip(ns, 'GetRestaurantVisitorViewReply', {
         restaurant: {

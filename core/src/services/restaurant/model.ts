@@ -1067,6 +1067,7 @@ function mapStudyDispatch(d: any, friends: any[] = []): any {
         endReasonName: STUDY_END_NAMES[num(d.end_reason)] || '',
         hostGid,
         hostName: host?.name || `好友 ${hostGid}`,
+        hostType: num(d.host_type),
         recipeId: dishId,
         dish,
         startMs: num(d.start_at),
