@@ -80,12 +80,14 @@ test('core/src/services/restaurant/state.ts 偷师派驻记录里的 NPC 餐厅�
     assert.equal(npc.hostType, 1, '服务端标记 host_type=1 的 NPC 餐厅要以机器人身份进场');
     assert.equal(npc.virtual, true, '派驻记录补出的主机不写回好友缓存');
     assert.equal(npc.name, 'NPC 餐厅 24600');
-    const former = snapshot.friends.find(f => f.gid === '1209103442');
-    assert.equal(former.hostType, undefined, '未标记机器人的派驻主机按普通好友处理');
-    assert.equal(former.virtual, true);
+    assert.equal(npc.canStudy, true, '兜底补录的虚拟 NPC 需补齐 canStudy=true，避免行内偷师按钮误置灰');
+    assert.equal(npc.canCleanTrash, false, '虚拟 NPC 不支持打扫');
+    assert.equal(snapshot.friends.find(f => f.gid === '1209103442'), undefined, 'host_type=0 的非好友历史派驻记录不再塞进好友列表');
     assert.equal(snapshot.friends.find(f => f.gid === '1001').name, '普通好友', '真实好友不被派驻记录覆盖');
     assert.equal(snapshot.studyDispatches[0].hostName, 'NPC 餐厅 24600', '偷师主机不再显示纯数字 GID');
     assert.equal(snapshot.studyDispatches[0].hostType, 1);
+    assert.equal(snapshot.studyDispatches[1].hostName, '好友 1209103442', '不在好友列表里的历史派驻记录仍能正常映射 hostName');
+    assert.equal(snapshot.studyDispatches[1].hostType, 0);
     assert.equal(snapshot.studyDispatches[2].hostName, '普通好友');
 });
 
@@ -636,6 +638,118 @@ test('core/src/services/restaurant/auto-social.ts 偷师派驻记录补出的 NP
         .every(([method, input]) => method === 'dispatchStudy' || input.host_type === 1), '进场、候选与离场都要带 host_type');
     assert.equal(run.automationUpdates.some(([key]) => key === 'restaurant_friend_gids'), false, '动态派驻主机不固化到用户白名单');
     assert.deepEqual(run.errors, []);
+});
+
+test('core/src/services/restaurant/auto-social.ts 极速偷师主队列同样扫描派驻记录补出的虚拟 NPC（hostType=1）、带 host_type=1 派遣且不写回白名单', async (t) => {
+    const calls = [];
+    const autoCfg = {
+        ...ONLY_STUDY,
+        restaurant_auto_study_fast: true,
+        restaurant_friend_gids: ['1001'],
+        restaurant_study_limit: 5000,
+    };
+    const run = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 40 },
+        friends: [
+            { gid: '1001', name: '普通好友', restaurantLevel: 40, cuisineId: 2 },
+            { gid: '24600', name: 'NPC 餐厅 24600', hostType: 1, virtual: true },
+        ],
+        recipes: [],
+        studyDispatches: [],
+        tasks: [],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, async (method, input) => {
+        calls.push([method, input]);
+        if (method === 'enterFriend') return { global_scene_id: 3 };
+        if (method === 'leaveFriend') return {};
+        if (method === 'studyCandidates') {
+            if (input.host_gid !== '24600') return { candidates: [] };
+            return {
+                candidates: [{
+                    dish_id: 1902017,
+                    total_proficiency: 0,
+                    proficiency_cap: 5,
+                    preview: { plan_study_sec: 1200, expected_proficiency: 5, max_tuition: { id: 1034, count: 1800 } },
+                }],
+            };
+        }
+        if (method === 'dispatchStudy') {
+            return { dispatch_id: '2460002', preview: { plan_study_sec: 1200, max_tuition: { id: 1034, count: 1800 } } };
+        }
+        return {};
+    }, autoCfg);
+
+    const result = await run.automation.runRestaurantAutomation(autoCfg);
+
+    assert.equal(result.completed, 1);
+    assert.deepEqual(calls.filter(([method]) => method === 'dispatchStudy'), [
+        ['dispatchStudy', { host_gid: '24600', dish_id: 1902017, host_type: 1 }],
+    ], '极速偷师无满位阻塞时主队列也必须扫描虚拟 NPC 并带 host_type=1 派遣');
+    assert.ok(calls.filter(([, input]) => input?.host_gid === '24600')
+        .every(([, input]) => input.host_type === 1), '虚拟 NPC 进场、候选、派遣与离场均须携带 host_type=1');
+    assert.deepEqual(autoCfg.restaurant_friend_gids, ['1001'], '不得改写用户巡查/偷师白名单');
+    assert.equal(run.automationUpdates.some(([key]) => key === 'restaurant_friend_gids'), false, '动态虚拟 NPC 不写回配置');
+    assert.deepEqual(run.errors, []);
+});
+
+test('core/src/services/restaurant/auto-social.ts hostType=0 的虚拟非好友在普通与极速偷师（含溢出兜底）下均不得绕过白名单', async (t) => {
+    const normalEntered = [];
+    const runNormal = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 40 },
+        friends: [
+            { gid: '1001', name: '普通好友' },
+            { gid: '1209103442', name: '好友 1209103442', virtual: true },
+        ],
+        recipes: [],
+        studyDispatches: [],
+        tasks: [],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, studyRpc((method, input) => {
+        if (method === 'studyCandidates') {
+            normalEntered.push(String(input.host_gid));
+            return { candidates: [] };
+        }
+        return {};
+    }));
+    await runNormal.automation.runRestaurantAutomation({
+        ...ONLY_STUDY,
+        restaurant_auto_study_fast: false,
+        restaurant_friend_gids: ['1001'],
+        restaurant_study_limit: 5000,
+    });
+    assert.deepEqual(normalEntered, ['1001'], '普通偷师下 virtual 非好友不得绕过 restaurant_friend_gids 白名单');
+
+    const fastEntered = [];
+    const runFast = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 40 },
+        friends: [
+            { gid: '1001', name: '满位好友', restaurantLevel: 40, cuisineId: 2 },
+            { gid: '1209103442', name: '好友 1209103442', hostType: 0, virtual: true },
+        ],
+        recipes: [],
+        studyDispatches: [],
+        tasks: [],
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    }, studyRpc((method, input) => {
+        if (method === 'studyCandidates') {
+            fastEntered.push(String(input.host_gid));
+            if (String(input.host_gid) === '1001') {
+                throw Object.assign(new Error('GetStudyCandidates 错误: code=1054106 店主接待位已满'), { code: 1054106 });
+            }
+            return { candidates: [] };
+        }
+        return {};
+    }));
+    await runFast.automation.runRestaurantAutomation({
+        ...ONLY_STUDY,
+        restaurant_auto_study_fast: true,
+        restaurant_friend_gids: ['1001'],
+        restaurant_study_limit: 5000,
+    });
+    assert.deepEqual(fastEntered, ['1001'], '极速偷师及满位溢出兜底队列均不得混入 hostType=0 的虚拟非好友');
 });
 
 test('core/src/services/restaurant/auto-social.ts 机器人与普通好友同等级时优先普通好友', async (t) => {
