@@ -851,4 +851,134 @@ onBeforeUnmount(() => {
     padding-left: 46px;
   }
 }
+
+/* 暗色模式：任务面板的背景、徽标、奖励与状态全部改为跟随餐厅页 --rest-* 语义变量，
+   避免浅色内置背景与暗色主题继承来的浅色文字叠加造成不可读。 */
+.dark .task-page .task-hero {
+  background:
+    radial-gradient(circle at 88% 18%, rgba(242, 166, 90, 0.16), transparent 42%),
+    linear-gradient(120deg, var(--rest-card, #1c232e), var(--rest-card-soft, #222a36));
+  box-shadow: var(--ui-shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.28));
+}
+.dark .task-page .task-hero__badge {
+  background: var(--rest-ok-bg, rgba(74, 222, 128, 0.13));
+  color: var(--rest-green, #6fd08c);
+}
+.dark .task-page .task-error {
+  background: var(--rest-warn-bg, rgba(248, 113, 113, 0.15));
+  color: var(--rest-danger-ink, #ff9b94);
+}
+.dark .task-page .task-loading,
+.dark .task-page .task-empty {
+  background: var(--rest-soft, #232b36);
+  border-color: var(--rest-line, rgba(255, 255, 255, 0.09));
+}
+.dark .task-page .task-section {
+  background: var(--rest-card, #1c232e);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3);
+}
+.dark .task-page .task-section--daily {
+  background: linear-gradient(180deg, var(--rest-card-soft, #222a36), var(--rest-card, #1c232e));
+}
+.dark .task-page .task-section--growth {
+  background: linear-gradient(180deg, var(--rest-card, #1c232e), var(--rest-card-soft, #222a36));
+}
+.dark .task-page .task-section__icon {
+  background: var(--rest-orange-soft, rgba(242, 166, 90, 0.16));
+  color: var(--rest-accent-ink, #ffc07a);
+}
+.dark .task-page .task-section__icon--daily {
+  background: var(--ui-primary-soft, rgba(125, 211, 252, 0.12));
+  color: var(--ui-primary, #7dd3fc);
+}
+.dark .task-page .task-section__icon--growth {
+  background: var(--rest-ok-bg, rgba(74, 222, 128, 0.13));
+  color: var(--rest-green, #6fd08c);
+}
+.dark .task-page .task-section__count {
+  background: var(--rest-soft, #232b36);
+  color: var(--rest-muted, #b4bdcb);
+}
+.dark .task-page .task-row {
+  background: var(--rest-soft, #232b36);
+  border-color: var(--rest-line, rgba(255, 255, 255, 0.09));
+  color: var(--rest-ink, #e8ecf3);
+}
+.dark .task-page .task-row:hover {
+  border-color: rgba(242, 166, 90, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+}
+.dark .task-page .task-row--ready {
+  border-color: rgba(111, 208, 140, 0.4);
+  background: linear-gradient(100deg, var(--rest-card-soft, #222a36), color-mix(in srgb, #4ade80 10%, var(--rest-card-soft, #222a36)));
+}
+.dark .task-page .task-row--done {
+  background: color-mix(in srgb, var(--rest-card, #1c232e) 70%, var(--rest-soft, #232b36));
+}
+.dark .task-page .task-row--done .task-row__title {
+  color: var(--rest-muted, #b4bdcb);
+}
+.dark .task-page .task-row__state-icon {
+  background: var(--rest-orange-soft, rgba(242, 166, 90, 0.16));
+  color: var(--rest-accent-ink, #ffc07a);
+}
+.dark .task-page .task-row__state-icon.is-ready {
+  background: var(--rest-ok-bg, rgba(74, 222, 128, 0.13));
+  color: var(--rest-green, #6fd08c);
+}
+.dark .task-page .task-row--done .task-row__state-icon {
+  background: var(--rest-track, #333c49);
+  color: var(--rest-muted, #b4bdcb);
+}
+.dark .task-page .task-progress {
+  background: var(--rest-track, #333c49);
+}
+.dark .task-page .task-row--done .task-progress__fill {
+  background: #5b6472;
+}
+.dark .task-page .task-reward {
+  background: var(--rest-input, #1a202a);
+  border-color: var(--rest-line, rgba(255, 255, 255, 0.09));
+  color: var(--rest-ink, #e8ecf3);
+}
+.dark .task-page .task-reward--gold {
+  border-color: rgba(251, 191, 36, 0.32);
+  background: rgba(251, 191, 36, 0.1);
+}
+.dark .task-page .task-reward--green {
+  border-color: rgba(111, 208, 140, 0.32);
+  background: rgba(111, 208, 140, 0.1);
+}
+.dark .task-page .task-reward--blue,
+.dark .task-page .task-reward--sky {
+  border-color: rgba(96, 165, 250, 0.32);
+  background: rgba(96, 165, 250, 0.1);
+}
+.dark .task-page .task-reward--purple {
+  border-color: rgba(167, 139, 250, 0.32);
+  background: rgba(167, 139, 250, 0.1);
+}
+.dark .task-page .task-reward--amber {
+  border-color: rgba(251, 191, 36, 0.32);
+  background: rgba(251, 191, 36, 0.1);
+}
+.dark .task-page .task-reward--orange {
+  border-color: rgba(251, 146, 60, 0.32);
+  background: rgba(251, 146, 60, 0.1);
+}
+.dark .task-page .task-reward--pink {
+  border-color: rgba(244, 114, 182, 0.32);
+  background: rgba(244, 114, 182, 0.1);
+}
+.dark .task-page .task-state {
+  background: var(--rest-track, #333c49);
+  color: var(--rest-muted, #b4bdcb);
+}
+.dark .task-page .task-state--done {
+  background: var(--rest-soft, #232b36);
+  color: var(--rest-muted, #b4bdcb);
+}
+.dark .task-page .task-refresh b {
+  color: var(--rest-ink, #e8ecf3);
+}
 </style>
