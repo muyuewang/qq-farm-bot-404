@@ -50,7 +50,7 @@ export const useRanchStore = defineStore('ranch', () => {
   const quoting = ref(false)
   const acting = ref(false)
   const quoteHandle = ref<RanchQuoteHandle | null>(null)
-  const animalOptions = ref<Array<{ value: number, label: string, kind: string }>>([])
+  const animalOptions = ref<Array<{ value: number, label: string, kind: string, shine?: boolean }>>([])
   /** 动物选项的加载态：设置页要区分「还没拉到」与「确实为空」，否则会误显示成没有可选动物。 */
   const animalOptionsLoading = ref(false)
   const animalOptionsError = ref('')
@@ -369,7 +369,7 @@ export const useRanchStore = defineStore('ranch', () => {
     try {
       const { data } = await api.get(RANCH_OPTIONS_ENDPOINT)
       animalOptions.value = data?.ok && Array.isArray(data.data)
-        ? data.data.map((row: any) => ({ value: Number(row.value), label: String(row.label || ''), kind: String(row.kind || '') }))
+        ? data.data.map((row: any) => ({ value: Number(row.value), label: String(row.label || ''), kind: String(row.kind || ''), shine: row.shine === true }))
         : []
       // 接口成功但列表为空也要说明原因，避免设置页以为「就是没有动物可选」。
       if (!animalOptions.value.length)

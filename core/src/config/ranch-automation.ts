@@ -16,6 +16,14 @@ export type RanchStrategy = typeof RANCH_STRATEGIES[number];
 export const RANCH_FALLBACK_STRATEGIES = ['level', 'preferred'] as const;
 export type RanchFallbackStrategy = typeof RANCH_FALLBACK_STRATEGIES[number];
 
+/** 动物培育所自动化方案：补全极曜图鉴 / 固定培育一种动物。 */
+export const RANCH_LAB_PLANS = ['illustrated', 'fixed'] as const;
+export type RanchLabPlan = typeof RANCH_LAB_PLANS[number];
+/** 图鉴极曜成色档位。 */
+export const RANCH_LAB_MAX_TIER = 5;
+/** 每周点券培育次数上限（服务端点券次数上限为 3）。 */
+export const RANCH_LAB_COUPON_LIMIT_MAX = 3;
+
 /**
  * 默认只开「不改账号状态」的领取类动作（任务/分享/每日福利）；
  * 自动购买、出售、好友互动等会真实改动账号或好友状态的动作一律默认关闭。
@@ -58,6 +66,16 @@ export const RANCH_AUTOMATION_DEFAULTS = {
     ranch_clean: false,
     // 培育会消耗松果/点券，自动放置会调整闪耀动物装扮位，均改动账号状态，保守默认关闭。
     ranch_lab_auto: false,
+    // 默认只用松果培育次数；打开后才允许使用点券次数，并受每周点券次数上限约束。
+    ranch_lab_allow_coupon: false,
+    ranch_lab_coupon_limit: 3,
+    ranch_lab_plan: 'illustrated' as RanchLabPlan,
+    // 补图鉴模式参与培育的闪耀动物；空数组表示全部可培育动物。
+    ranch_lab_animals: [] as number[],
+    // 固定培育模式选择的闪耀动物；0 表示尚未选择。
+    ranch_lab_animal: 0,
+    // 自动放养背包里的闪耀幼崽到空栏位，不替换已有动物，默认关闭。
+    ranch_shine_stock: false,
     ranch_decor_place: false,
     // 领取闪耀动物掉落礼包只收下已掉落的奖励，默认开启。
     ranch_decor_gift: true,
@@ -93,7 +111,9 @@ export const RANCH_AUTOMATION_DEFAULTS = {
 
 export type RanchAutomationConfig = typeof RANCH_AUTOMATION_DEFAULTS;
 export const RANCH_SWITCH_KEYS = Object.keys(RANCH_AUTOMATION_DEFAULTS).filter(key => typeof RANCH_AUTOMATION_DEFAULTS[key as keyof RanchAutomationConfig] === 'boolean');
-export const RANCH_ANIMAL_OPTIONS = [...animalMap.values()].filter(animal => animal.enable_flag).map(animal => ({ value: animal.id, label: animal.name, kind: animal.husbandry_type }));
+export const RANCH_ANIMAL_OPTIONS = [...animalMap.values()].filter(animal => animal.enable_flag).map(animal => ({ value: animal.id, label: animal.name, kind: animal.husbandry_type, shine: Number(animal.shine_item_id) > 0 }));
+/** 动物培育所只能培育配置中带 shine_item_id 的闪耀动物。 */
+export const RANCH_LAB_ANIMAL_OPTIONS = RANCH_ANIMAL_OPTIONS.filter(animal => animal.shine).map(animal => ({ value: animal.value, label: animal.label }));
 
 /** 受「自家牧场」总开关门控的动作。 */
 export const RANCH_OWN_ACTION_KEYS = [
@@ -113,6 +133,7 @@ export const RANCH_OWN_ACTION_KEYS = [
     'ranch_feed_organic',
     'ranch_clean',
     'ranch_lab_auto',
+    'ranch_shine_stock',
     'ranch_decor_place',
     'ranch_decor_gift',
     'ranch_open_shiny_gift',
@@ -188,6 +209,30 @@ export function normalizeRanchSetting(key: string, value: unknown): boolean | nu
     if (key === 'ranch_strategy') {
         if (!RANCH_STRATEGIES.includes(String(value) as RanchStrategy)) throw Object.assign(new Error('请选择有效的养殖策略'), { code: 'INVALID_CONFIG' });
         return String(value) as RanchStrategy;
+    }
+    if (key === 'ranch_lab_plan') {
+        if (!RANCH_LAB_PLANS.includes(value as RanchLabPlan)) throw Object.assign(new Error('请选择有效的自动培育方案'), { code: 'INVALID_CONFIG' });
+        return value as RanchLabPlan;
+    }
+    if (key === 'ranch_lab_animals') {
+        if (!Array.isArray(value) || value.some(id => !RANCH_LAB_ANIMAL_OPTIONS.some(animal => animal.value === Number(id)))) {
+            throw Object.assign(new Error('参与自动培育的动物只能包含可培育的闪耀动物'), { code: 'INVALID_CONFIG' });
+        }
+        return [...new Set<number>(value.map(Number))].sort((a, b) => a - b);
+    }
+    if (key === 'ranch_lab_animal') {
+        const id = Number(value);
+        if (!Number.isInteger(id) || (id !== 0 && !RANCH_LAB_ANIMAL_OPTIONS.some(animal => animal.value === id))) {
+            throw Object.assign(new Error('请选择可培育的闪耀动物'), { code: 'INVALID_CONFIG' });
+        }
+        return id;
+    }
+    if (key === 'ranch_lab_coupon_limit') {
+        const number = Number(value);
+        if (!Number.isInteger(number) || number < 0 || number > RANCH_LAB_COUPON_LIMIT_MAX) {
+            throw Object.assign(new Error(`每周点券培育次数上限必须是 0–${RANCH_LAB_COUPON_LIMIT_MAX} 的整数`), { code: 'INVALID_CONFIG' });
+        }
+        return number;
     }
     if (key === 'ranch_bag_fallback' || key === 'ranch_giant_book_fallback') {
         if (!RANCH_FALLBACK_STRATEGIES.includes(String(value) as RanchFallbackStrategy)) throw Object.assign(new Error('请选择有效的养殖策略'), { code: 'INVALID_CONFIG' });

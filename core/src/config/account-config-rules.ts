@@ -464,6 +464,7 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
         }
         // 幼崽优先顺序是数组，浅拷贝会让各账号共享同一个引用。
         if (key === 'ranch_coop_cub_priority' || key === 'ranch_shed_cub_priority'
+            || key === 'ranch_lab_animals'
             || key === 'travel_auto_invite_uids' || key === 'travel_auto_accept_uids') {
             automation[key] = [...((srcAutomation as any)[key] ?? automation[key])];
             continue;

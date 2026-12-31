@@ -77,6 +77,8 @@ function shinyAnimalDto(entry: any): any {
     return {
         ...item,
         id: Number(entry.fruit_id),
+        animalId: Number(animalCfg?.id || 0),
+        shineItemId: shineCubId,
         rarity: entry.rarity,
         layer: Number(entry.layer || itemMap.get(shineCubId)?.layer || 0),
         unlocked: Boolean(entry.unlocked),
@@ -102,6 +104,11 @@ function buildShinyBook(shiny: any): any {
         nextBuff: shiny.next_buff_effect ? bookBuffDto(shiny.next_buff_effect) : null,
         animals: list.filter((entry: any) => entry.shine).map(shinyAnimalDto).sort((a: any, b: any) => (illustratedSort.get(a.id) ?? a.id) - (illustratedSort.get(b.id) ?? b.id)),
     };
+}
+
+/** 闪耀图鉴当前快照（已归一化五色），供图鉴页面与自动培育选种共用。 */
+async function getShinyBook(): Promise<any> {
+    return buildShinyBook(await readShinyBook());
 }
 
 /**
@@ -298,4 +305,4 @@ async function claimBook(plan: any): Promise<{ rewards: any[]; completed: number
     return { rewards, completed: plan.count };
 }
 
-module.exports = { getBook, getGiantBookEntries: readGiantBookEntries, prepareBookClaim, claimBook, clearGiantBookNew };
+module.exports = { getBook, getShinyBook, getGiantBookEntries: readGiantBookEntries, prepareBookClaim, claimBook, clearGiantBookNew };
