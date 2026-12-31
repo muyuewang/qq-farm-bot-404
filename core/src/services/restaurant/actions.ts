@@ -989,7 +989,12 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 }
                 if (remainingClaimable.length) {
                     const timesByTier = new Map<number, number>();
-                    for (const tier of remainingClaimable) timesByTier.set(tier.tierId, (timesByTier.get(tier.tierId) || 0) + 1);
+                    for (const tier of remainingClaimable) {
+                        // 免费/进阶两条轨道在合并后的档位里各算一次；服务端按 tier_id 逐条领取时
+                        // 两轨都可领需要各发一次请求，不能按合并后的档位数只发一次。
+                        const tracks = (tier.freeCanClaim ? 1 : 0) + (tier.paidCanClaim ? 1 : 0);
+                        timesByTier.set(tier.tierId, Math.max(1, tracks));
+                    }
                     const calls: number[] = [];
                     for (const [tierId, times] of timesByTier) {
                         for (let i = 0; i < times; i += 1) calls.push(tierId);
