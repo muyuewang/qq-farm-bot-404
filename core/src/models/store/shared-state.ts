@@ -33,6 +33,7 @@ const { getDataFile, ensureDataDir } = require('../../config/runtime-paths');
 const { createConfigStorage } = require('./config-storage');
 const { storageError } = require('../../services/json-db');
 const { normalizeWxKickoutRelogin } = require('../../services/wx-login/reconnect-config');
+const { PUSHOO_CHANNELS } = require('../../config/push-channels');
 
 const STORE_FILE: string = getDataFile('store.json');
 const ACCOUNTS_FILE: string = getDataFile('accounts.json');
@@ -42,18 +43,12 @@ const KNOWN_FRIEND_GIDS_DIR: string = getDataFile('known_friend_gids');
 // 别的账号进程只读，避免多进程同时改同一个 JSON 互相覆盖。
 const YISHU_SHARE_KEYS_DIR: string = getDataFile('yishu_share_keys');
 
-const PUSHOO_CHANNELS: Set<string> = new Set([
-    'smtp', 'webhook', 'qmsg', 'serverchan', 'pushplus', 'pushplushxtrip',
-    'dingtalk', 'wecom', 'bark', 'gocqhttp', 'onebot', 'atri',
-    'pushdeer', 'igot', 'telegram', 'feishu', 'ifttt', 'wecombot',
-    'discord', 'wxpusher', 'meow',
-]);
-
 let systemConfigMigrated: boolean = false;
 let accountFallbackConfig: AccountConfig;
 
 const DEFAULT_OFFLINE_REMINDER: OfflineReminder = {
     channel: 'webhook',
+    params: {},
     reloginUrlMode: 'none',
     endpoint: '',
     token: '',

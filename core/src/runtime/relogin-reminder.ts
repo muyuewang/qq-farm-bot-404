@@ -1,5 +1,7 @@
 export {};
 
+const { normalizePushParams, validatePushChannelConfig } = require('../config/push-channels');
+
 interface ReloginReminderOptions {
     store: any;
     sendPushooMessage: (payload: any) => Promise<any>;
@@ -34,6 +36,7 @@ function createReloginReminderService(options: ReloginReminderOptions) {
         smtpPass: string;
         senderName: string;
         recipientEmail: string;
+        params: Record<string, string>;
     } | { ok: false; reason: string } {
         const cfg = store.getOfflineReminder ? store.getOfflineReminder() : null;
         if (!cfg) return { ok: false, reason: '未找到下线提醒配置' };
@@ -48,19 +51,21 @@ function createReloginReminderService(options: ReloginReminderOptions) {
         const smtpPass = String(cfg.smtpPass || '').trim();
         const senderName = String(cfg.senderName || '').trim();
         const recipientEmail = String(cfg.recipientEmail || '').trim();
+        const params = normalizePushParams(cfg.params);
         if (!channel) return { ok: false, reason: '下线提醒配置不完整' };
-        if (channel === 'smtp') {
-            if (!smtpHost || !smtpUser || !smtpPass || !recipientEmail) {
-                return { ok: false, reason: 'SMTP 邮件配置不完整' };
-            }
-        } else if (channel === 'webhook' && !endpoint) {
-            return { ok: false, reason: 'Webhook 渠道未设置接口地址' };
-        } else if (channel === 'dingtalk' && !endpoint && !token) {
-            return { ok: false, reason: '钉钉渠道未设置 Webhook 地址' };
-        } else if (channel !== 'webhook' && channel !== 'dingtalk' && !token) {
-            return { ok: false, reason: '下线提醒渠道未设置 Token' };
-        }
-        return { ok: true, channel, endpoint, token, secret, smtpHost, smtpPort, smtpUser, smtpPass, senderName, recipientEmail };
+        const validationError = validatePushChannelConfig({
+            ...cfg,
+            channel,
+            endpoint,
+            token,
+            params,
+            smtpHost,
+            smtpUser,
+            smtpPass,
+            recipientEmail,
+        });
+        if (validationError) return { ok: false, reason: validationError };
+        return { ok: true, channel, endpoint, token, secret, smtpHost, smtpPort, smtpUser, smtpPass, senderName, recipientEmail, params };
     }
 
     async function sendConfiguredPush(payload: { title?: string; content?: string; accountId?: string; accountName?: string; logLabel?: string } = {}): Promise<void> {
@@ -91,6 +96,7 @@ function createReloginReminderService(options: ReloginReminderOptions) {
                 smtpPass: channelCfg.smtpPass,
                 senderName: channelCfg.senderName,
                 recipientEmail: channelCfg.recipientEmail,
+                params: channelCfg.params,
                 title,
                 content,
             });

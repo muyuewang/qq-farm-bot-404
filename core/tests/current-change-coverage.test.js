@@ -16,6 +16,7 @@ function changedSourcePaths() {
             && fs.existsSync(path.join(ROOT, file))
             && !file.startsWith('.codebuddy/backup/')
             && !file.startsWith('.openidea/')
+            && !file.startsWith('.research-tmp/')
             && !file.startsWith('web/dist/')
             && !file.startsWith('core/dist/')
             && !file.startsWith('core/tests/')

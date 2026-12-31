@@ -413,24 +413,26 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             const senderName = String(cfg.senderName || '').trim();
             const recipientEmail = String(cfg.recipientEmail || '').trim();
             const emailContent = String(cfg.emailContent || '').trim();
+            const { validatePushChannelConfig, normalizePushParams } = require('../../config/push-channels');
+            const params = normalizePushParams(cfg.params);
             const titleBase = String(cfg.title || '账号下线提醒').trim();
             const msgBase = (channel === 'smtp' && emailContent)
                 ? emailContent
                 : String(cfg.msg || '账号下线').trim();
 
-            if (!channel) {
-                return res.status(400).json({ ok: false, error: '推送渠道不能为空' });
-            }
-            if (channel === 'smtp') {
-                if (!smtpHost || !smtpUser || !smtpPass || !recipientEmail) {
-                    return res.status(400).json({ ok: false, error: 'SMTP 邮件需要填写服务器地址、邮箱账号、授权码和收件人邮箱' });
-                }
-            } else if (channel === 'webhook' && !endpoint) {
-                return res.status(400).json({ ok: false, error: 'Webhook 渠道需要填写接口地址' });
-            } else if (channel === 'dingtalk' && !endpoint && !token) {
-                return res.status(400).json({ ok: false, error: '钉钉渠道需要填写 Webhook 地址' });
-            } else if (channel !== 'webhook' && channel !== 'dingtalk' && !token) {
-                return res.status(400).json({ ok: false, error: '当前推送渠道需要填写 Token' });
+            const validationError = validatePushChannelConfig({
+                ...cfg,
+                channel,
+                endpoint,
+                token,
+                params,
+                smtpHost,
+                smtpUser,
+                smtpPass,
+                recipientEmail,
+            });
+            if (validationError) {
+                return res.status(400).json({ ok: false, error: validationError });
             }
 
             // 时间按系统配置时区输出（默认 Asia/Shanghai）；toISOString 是 UTC，
@@ -448,6 +450,7 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                 smtpPass,
                 senderName,
                 recipientEmail,
+                params,
                 title: `${titleBase}（测试）`,
                 content: `${msgBase}\n\n这是一条下线提醒测试消息。\n时间: ${ts}`,
             });

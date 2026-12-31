@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
+import { getChannelFields, getPushFieldValue, setPushFieldValue } from '@/utils/push-channels'
 
 interface OfflineReminderConfig {
   channel: string
+  params: Record<string, string>
   reloginUrlMode: string
   endpoint: string
   token: string
@@ -35,6 +38,7 @@ const emit = defineEmits<{
 }>()
 
 const config = defineModel<OfflineReminderConfig>('config', { required: true })
+const channelFields = computed(() => getChannelFields(config.value.channel))
 </script>
 
 <template>
@@ -130,20 +134,44 @@ const config = defineModel<OfflineReminderConfig>('config', { required: true })
       </template>
 
       <template v-else>
-        <BaseInput
-          v-model="config.endpoint"
-          label="接口地址"
-          type="text"
-          :disabled="config.channel !== 'webhook'"
-          placeholder="Webhook 渠道填写接口地址"
-        />
+        <template v-if="channelFields.length">
+          <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <template v-for="field in channelFields" :key="field.path">
+              <BaseSelect
+                v-if="field.type === 'select'"
+                :model-value="getPushFieldValue(config, field.path)"
+                :label="field.label"
+                :options="field.options || []"
+                @update:model-value="setPushFieldValue(config, field.path, $event)"
+              />
+              <BaseInput
+                v-else
+                :model-value="getPushFieldValue(config, field.path)"
+                :label="field.label"
+                :type="field.type || 'text'"
+                :placeholder="field.placeholder"
+                :autocomplete="field.type === 'password' ? 'new-password' : 'off'"
+                @update:model-value="setPushFieldValue(config, field.path, $event)"
+              />
+            </template>
+          </div>
+        </template>
+        <template v-else>
+          <BaseInput
+            v-if="config.channel === 'webhook'"
+            v-model="config.endpoint"
+            label="接口地址"
+            type="text"
+            placeholder="Webhook 渠道填写接口地址"
+          />
 
-        <BaseInput
-          v-model="config.token"
-          label="Token"
-          type="text"
-          placeholder="接收端 token"
-        />
+          <BaseInput
+            v-model="config.token"
+            label="Token"
+            type="text"
+            placeholder="接收端 token"
+          />
+        </template>
 
         <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
           <BaseInput

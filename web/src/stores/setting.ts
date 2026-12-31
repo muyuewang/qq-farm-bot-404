@@ -178,6 +178,7 @@ export interface FriendQuietHoursConfig {
 
 export interface OfflineConfig {
   channel: string
+  params: Record<string, string>
   reloginUrlMode: string
   endpoint: string
   token: string
@@ -233,6 +234,7 @@ export interface SettingsState {
 function createDefaultOfflineReminder(): OfflineConfig {
   return {
     channel: 'smtp',
+    params: {},
     reloginUrlMode: 'none',
     endpoint: '',
     token: '',
@@ -250,9 +252,13 @@ function createDefaultOfflineReminder(): OfflineConfig {
 }
 
 function normalizeOfflineReminder(input: Partial<OfflineConfig> | null | undefined): OfflineConfig {
+  const defaults = createDefaultOfflineReminder()
   return {
-    ...createDefaultOfflineReminder(),
+    ...defaults,
     ...(input || {}),
+    params: {
+      ...(input?.params || {}),
+    },
   }
 }
 
