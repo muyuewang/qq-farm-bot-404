@@ -45,8 +45,9 @@ test('iOS 点击不获焦时 focusout 不提前关闭下拉菜单', () => {
 })
 
 test('移动端浮层、侧栏、气泡与安全区跟随可视视口', () => {
-  assert.match(read('web/src/components/ConfirmModal.vue'), /var\(--vv-top, 0px\)/)
-  assert.match(read('web/src/components/ConfirmModal.vue'), /env\(safe-area-inset-bottom/)
+  assert.match(read('web/src/components/ConfirmModal.vue'), /styles\/confirm-dialog\.css/)
+  assert.match(read('web/src/styles/confirm-dialog.css'), /var\(--vv-top, 0px\)/)
+  assert.match(read('web/src/styles/confirm-dialog.css'), /env\(safe-area-inset-bottom/)
   assert.match(read('web/src/components/Sidebar.vue'), /height:\s*var\(--vv-height/)
   assert.match(read('web/src/components/LandCard.vue'), /toLayoutRect\(visualRect\)/)
   assert.match(read('web/src/components/ToastContainer.vue'), /var\(--topbar-safe/)

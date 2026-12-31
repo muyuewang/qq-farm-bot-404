@@ -256,7 +256,7 @@ export function removeKnownFriendGid(friendGid: any, friendName?: string, reason
     return true;
 }
 
-export async function fetchFriendsByGids(gids: number[], sceneId: 1 | 2, priority: 'low' | 'normal' = 'normal'): Promise<any[]> {
+export async function fetchFriendsByGids(gids: number[], sceneId: 1 | 2 | 3, priority: 'low' | 'normal' = 'normal'): Promise<any[]> {
     if (!isGatewayHealthyForBusiness(getGatewayLoad())) {
         throw new GatewayBusyError('好友列表读取已让路，等待连接恢复');
     }
@@ -268,7 +268,7 @@ export async function fetchFriendsByGids(gids: number[], sceneId: 1 | 2, priorit
     return extractReplyFriends(types.GetAllFriendsReply.decode(replyBody));
 }
 
-export async function fetchAllFriendsForScene(sceneId: 1 | 2, priority: 'low' | 'normal' = 'normal'): Promise<any> {
+export async function fetchAllFriendsForScene(sceneId: 1 | 2 | 3, priority: 'low' | 'normal' = 'normal'): Promise<any> {
     const body = types.GetAllFriendsRequest.encode(types.GetAllFriendsRequest.create({ global_scene_id: sceneId })).finish();
     const { body: replyBody } = await sendMsgAsync('gamepb.friendpb.FriendService', 'GetAll', body, { priority });
     return types.GetAllFriendsReply.decode(replyBody);

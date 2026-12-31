@@ -5,6 +5,7 @@ const { currentRound, stopOnGatewayYield } = require('./round');
 const { readSnapshot } = require('./state');
 const model = require('./model');
 const { activeStudyTaskTargets, isBotAvatarUrl } = require('./study-targets');
+const { getCachedRestaurantFriends } = require('./friend-roster');
 const { log, logWarn } = require('../../utils/utils');
 
 /**
@@ -80,6 +81,8 @@ function errorCode(cause: any): number {
 
 function isBotFriendGid(gid: string): boolean {
     try {
+        const cached = getCachedRestaurantFriends().find((f: any) => String(f?.gid || '') === gid);
+        if (cached) return Number(cached.hostType || 0) > 0 || isBotAvatarUrl(cached.avatarUrl);
         const match = model.mapFriends().find((f: any) => String(f?.gid || '') === gid);
         return Boolean(match && isBotAvatarUrl(match.avatarUrl));
     } catch {

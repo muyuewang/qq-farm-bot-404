@@ -6,7 +6,7 @@ import { formatQuantity } from '@/utils/ranch'
 /**
  * 牧场生涯。
  *
- * 数据来自生涯接口的 ranch 段（core/src/services/career.ts），只有 overview 视图会带。
+ * 数据来自生涯接口的 ranch 段（core/src/services/career.ts），只有 animals 视图会带。
  * 三个累计数是服务端长期累计值，不是本次会话统计，所以不加「今日」之类的措辞。
  */
 const props = defineProps<{ career: RanchCareer }>()

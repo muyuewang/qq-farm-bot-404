@@ -53,6 +53,11 @@ const {
 } = require('./gid-manager');
 const { PROTECT_DOG_ID, getFriendDogState, getFriendDogId } = require('./pet-cache');
 const { filterCoolingStealLands, markStealLandGone } = require('./steal-gone-cache');
+const {
+    reconcileServerStealNum,
+    recordVerifiedFriendSteal,
+    removeFriendStealGuard,
+} = require('./steal-summary-guard');
 const { getItemById, getItemImageById } = require('../../config/gameConfig');
 
 // 延迟引用 scheduler 模块，避免循环依赖
@@ -537,32 +542,43 @@ function withCloseFriendView(list: any[]): any[] {
  */
 export function cacheFriendsListFromReply(reply: any): any[] {
     const state: any = getUserState();
+    const accountId: string = String(state?.accountId || process.env.FARM_ACCOUNT_ID || '').trim();
+    const plantBlacklist: number[] = getPlantBlacklist(accountId);
     const result: any[] = extractReplyFriends(reply)
         .filter((f: any) => toNum(f.gid) !== state.gid)
-        .map((f: any) => ({
-            gid: toNum(f.gid),
-            name: f.remark || f.name || `GID:${toNum(f.gid)}`,
-            avatarUrl: String(f.avatar_url || '').trim(),
-            level: toNum(f.level),
-            gold: toNum(f.gold),
-            // GetAll 回包 GameFriend.intimacy.value（field 29 / 内层 field 3），无该字段时为 0。
-            intimacy: toNum(f.intimacy?.value),
-            plant: f.plant ? {
-                stealNum: toNum(f.plant.steal_plant_num),
-                dryNum: toNum(f.plant.dry_num),
-                weedNum: toNum(f.plant.weed_num),
-                insectNum: toNum(f.plant.insect_num),
-            } : null,
-            weather: f.weather ? {
-                type: toNum(f.weather.weather_type),
-                status: toNum(f.weather.status),
-                beginTime: toNum(f.weather.begin_time),
-                endTime: toNum(f.weather.end_time),
-                source: toNum(f.weather.source),
-                field8: toNum(f.weather.field_8),
-                friendMarker: toNum(f.weather.field_9),
-            } : null,
-        }))
+        .map((f: any) => {
+            const gid: number = toNum(f.gid);
+            return {
+                gid,
+                name: f.remark || f.name || `GID:${gid}`,
+                avatarUrl: String(f.avatar_url || '').trim(),
+                level: toNum(f.level),
+                gold: toNum(f.gold),
+                // GetAll 回包 GameFriend.intimacy.value（field 29 / 内层 field 3），无该字段时为 0。
+                intimacy: toNum(f.intimacy?.value),
+                plant: f.plant ? {
+                    stealNum: reconcileServerStealNum(
+                        accountId,
+                        gid,
+                        toNum(f.plant.steal_plant_num),
+                        toNum(f.plant.ripe_fruit_id),
+                        plantBlacklist,
+                    ),
+                    dryNum: toNum(f.plant.dry_num),
+                    weedNum: toNum(f.plant.weed_num),
+                    insectNum: toNum(f.plant.insect_num),
+                } : null,
+                weather: f.weather ? {
+                    type: toNum(f.weather.weather_type),
+                    status: toNum(f.weather.status),
+                    beginTime: toNum(f.weather.begin_time),
+                    endTime: toNum(f.weather.end_time),
+                    source: toNum(f.weather.source),
+                    field8: toNum(f.weather.field_8),
+                    friendMarker: toNum(f.weather.field_9),
+                } : null,
+            };
+        })
         .sort((a: any, b: any) => {
             // 固定顺序：先按名称，再按 GID，避免刷新时顺序抖动
             const an: string = String(a.name || '');
@@ -621,6 +637,27 @@ export function getFriendsListCacheOnly(): any[] {
     return withCloseFriendView(withFriendPetView(base));
 }
 
+function patchCachedFriendPlant(
+    friendGid: number,
+    patch: Partial<{ stealNum: number; dryNum: number; weedNum: number; insectNum: number }>,
+): void {
+    const gid: number = toNum(friendGid);
+    if (!gid || !Array.isArray(friendsListCache) || friendsListCache.length === 0) return;
+    const idx: number = friendsListCache.findIndex((item: any) => toNum(item?.gid) === gid);
+    if (idx < 0) return;
+    const prev = friendsListCache[idx];
+    const prevPlant = prev?.plant || { stealNum: 0, dryNum: 0, weedNum: 0, insectNum: 0 };
+    friendsListCache[idx] = {
+        ...prev,
+        plant: {
+            stealNum: patch.stealNum !== undefined ? Math.max(0, toNum(patch.stealNum)) : toNum(prevPlant.stealNum),
+            dryNum: patch.dryNum !== undefined ? Math.max(0, toNum(patch.dryNum)) : toNum(prevPlant.dryNum),
+            weedNum: patch.weedNum !== undefined ? Math.max(0, toNum(patch.weedNum)) : toNum(prevPlant.weedNum),
+            insectNum: patch.insectNum !== undefined ? Math.max(0, toNum(patch.insectNum)) : toNum(prevPlant.insectNum),
+        },
+    };
+}
+
 /**
  * 获取指定好友的农田详情 (进入-获取-离开)
  */
@@ -631,8 +668,26 @@ export async function getFriendLandsDetail(friendGid: number, propagateErrors: b
         entered = true;
         const lands: any[] = enterReply.lands || [];
         const state: any = getUserState();
-        const plantBlacklist: number[] = getPlantBlacklist(state.accountId);
+        const accountId: string = String(state?.accountId || process.env.FARM_ACCOUNT_ID || '').trim();
+        const plantBlacklist: number[] = getPlantBlacklist(accountId);
         const analyzed: AnalyzeResult = analyzeFriendLands(lands, state.gid, '', { plantBlacklist });
+        const plantIdByLand: Map<number, number> = new Map<number, number>(
+            analyzed.stealableInfo.map((info: any) => [toNum(info.landId), toNum(info.plantId)]),
+        );
+        const activeStealable: number[] = filterCoolingStealLands(friendGid, analyzed.stealable, plantIdByLand);
+        const activeStealableSet: Set<number> = new Set<number>(activeStealable);
+        const effectiveAnalyzed: AnalyzeResult = {
+            ...analyzed,
+            stealable: activeStealable,
+            stealableInfo: analyzed.stealableInfo.filter((info: any) => activeStealableSet.has(toNum(info.landId))),
+        };
+        patchCachedFriendPlant(friendGid, {
+            stealNum: activeStealable.length,
+            dryNum: effectiveAnalyzed.needWater.length,
+            weedNum: effectiveAnalyzed.needWeed.length,
+            insectNum: effectiveAnalyzed.needBug.length,
+        });
+        recordVerifiedFriendSteal(accountId, friendGid, activeStealable.length, { plantBlacklist });
 
         const nowSec: number = getServerTimeSec();
         const landsMap: any = buildLandMap(lands);
@@ -640,11 +695,12 @@ export async function getFriendLandsDetail(friendGid: number, propagateErrors: b
             friendMode: true,
             landsMap,
             nowSec,
+            stealableLandIds: activeStealableSet,
         }));
 
         return {
             lands: landsList,
-            summary: analyzed,
+            summary: effectiveAnalyzed,
             career: await getCareerInfoOrNull(friendGid, propagateErrors),
         };
     } finally {
@@ -859,12 +915,23 @@ export async function doFriendOperation(friendGid: any, opType: string, propagat
     try {
         const lands: any[] = enterReply.lands || [];
         const state: any = getUserState();
-        const plantBlacklist: number[] = getPlantBlacklist(state.accountId);
+        const accountId: string = String(state?.accountId || process.env.FARM_ACCOUNT_ID || '').trim();
+        const plantBlacklist: number[] = getPlantBlacklist(accountId);
         const status: AnalyzeResult = analyzeFriendLands(lands, state.gid, '', { plantBlacklist });
         let count: number = 0;
 
         if (opType === 'steal') {
-            if (!status.stealable.length) return { ok: true, opType, count: 0, message: '没有可偷取土地' };
+            const remainingPlant = {
+                stealNum: 0,
+                dryNum: status.needWater.length,
+                weedNum: status.needWeed.length,
+                insectNum: status.needBug.length,
+            };
+            if (!status.stealable.length) {
+                patchCachedFriendPlant(gid, remainingPlant);
+                recordVerifiedFriendSteal(accountId, gid, 0, { plantBlacklist });
+                return { ok: true, opType, count: 0, message: '没有可偷取土地', remainingPlant };
+            }
             const target: number[] = status.stealable;
             const plantIdByLand: Map<number, number> = new Map<number, number>(
                 status.stealableInfo.map((info: any) => [toNum(info.landId), toNum(info.plantId)]),
@@ -872,6 +939,10 @@ export async function doFriendOperation(friendGid: any, opType: string, propagat
             // 手动点击不受短冷却限制：用户明确要试一次，就真的发一次请求。
             const outcome: StealRunResult = await runStealWithFallback(gid, target, plantIdByLand, propagateErrors);
             count = outcome.ok;
+            const remainingStealable: number = Math.max(0, target.length - outcome.ok - outcome.gone);
+            remainingPlant.stealNum = remainingStealable;
+            patchCachedFriendPlant(gid, remainingPlant);
+            recordVerifiedFriendSteal(accountId, gid, remainingStealable, { plantBlacklist });
             if (count > 0) {
                 recordOperation('steal', count);
                 // 手动偷取成功后立即尝试出售一次果实
@@ -889,16 +960,23 @@ export async function doFriendOperation(friendGid: any, opType: string, propagat
             const message: string = count > 0
                 ? `偷取完成 ${count} 块`
                 : (outcome.gone > 0 ? '去晚了，果实已被摘走' : '没有偷到果实');
-            return { ok: true, opType, count, message };
+            return { ok: true, opType, count, message, remainingPlant };
         }
 
         if (opType === 'farming' || opType === 'water' || opType === 'weed' || opType === 'bug') {
+            const remainingPlant = {
+                stealNum: status.stealable.length,
+                dryNum: (opType === 'water' || opType === 'farming') ? 0 : status.needWater.length,
+                weedNum: (opType === 'weed' || opType === 'farming') ? 0 : status.needWeed.length,
+                insectNum: (opType === 'bug' || opType === 'farming') ? 0 : status.needBug.length,
+            };
+            patchCachedFriendPlant(gid, remainingPlant);
             const landIds: number[] = opType === 'farming'
                 ? [...new Set([...status.needWeed, ...status.needBug, ...status.needWater])]
                 : opType === 'water' ? status.needWater
                 : opType === 'weed' ? status.needWeed
                 : status.needBug;
-            if (!landIds.length) return { ok: true, opType, count: 0, message: '没有需要照顾的土地' };
+            if (!landIds.length) return { ok: true, opType, count: 0, message: '没有需要照顾的土地', remainingPlant };
             const outcome: FarmingOutcome = await runFarmingWithFallback(gid, landIds, false, getHelpSnapshotKey(lands), propagateErrors);
             count = outcome.landCount;
             if (outcome.operationCount > 0) recordOperation('helpFarming', outcome.operationCount);
@@ -909,6 +987,7 @@ export async function doFriendOperation(friendGid: any, opType: string, propagat
                 landCount: outcome.landCount,
                 operationCount: outcome.operationCount,
                 dogSkillGiftCount: outcome.dogSkillGiftCount,
+                remainingPlant,
                 message: `一键务农完成 ${outcome.landCount} 块 / ${outcome.operationCount} 项操作${outcome.dogSkillGiftCount > 0 ? `，自动获得同气连枝礼包 x${outcome.dogSkillGiftCount}` : ''}`,
             };
         }
@@ -1263,41 +1342,45 @@ export async function visitFriend(
             stealAllowedNow = false;
         }
     }
-    if (stealAllowedNow && status.stealable.length > 0) {
-        const plantIdByLand: Map<number, number> = new Map<number, number>(
-            status.stealableInfo.map((info: any) => [toNum(info.landId), toNum(info.plantId)]),
-        );
-        // 刚被 1001040 判过「已被摘走」的地块先剔掉：农场快照仍写着可偷，重发只会再失败一次。
-        // 这里不打日志——判定当时那条「去晚了」已经写过，冷却期内的跳过属于预期行为。
-        const targetLands: number[] = filterCoolingStealLands(gid, status.stealable, plantIdByLand);
-
-        if (targetLands.length > 0) {
-            const outcome: StealRunResult = await runStealWithFallback(gid, targetLands, plantIdByLand);
-            if (outcome.ok > 0) {
-                const stolenPlants: string[] = outcome.okLandIds.map((id: number) => {
-                    const info: any = status.stealableInfo.find((x: any) => x.landId === id);
-                    return info ? info.name : '';
-                }).filter(Boolean);
-                const plantNames: string = [...new Set(stolenPlants)].join('/');
-                actions.push(`偷${outcome.ok}${plantNames ? `(${  plantNames  })` : ''}`);
-                totalActions.steal += outcome.ok;
-                recordOperation('steal', outcome.ok);
-                await randomDelay(200, 350);
-            } else if (outcome.gone > 0) {
-                // 用「去晚了」而不是原始协议错误，避免和自家农场被偷混淆。
-                // 这些地块已进短冷却，后续巡查不会再对它们发请求，所以这行最多每个冷却周期出现一次。
-                log('好友', `${name}: 去晚了，果实已被摘走 ${outcome.gone} 块`, {
-                    module: 'friend',
-                    event: '偷菜失败',
-                    result: 'skip',
-                    reason: 'steal_gone',
-                    friendName: name,
-                    friendGid: gid,
-                    count: outcome.gone,
-                });
-            }
+    const plantIdByLand: Map<number, number> = new Map<number, number>(
+        status.stealableInfo.map((info: any) => [toNum(info.landId), toNum(info.plantId)]),
+    );
+    // 刚被 1001040 判过「已被摘走」的地块先剔掉：农场快照仍写着可偷，重发只会再失败一次。
+    // 这里不打日志——判定当时那条「去晚了」已经写过，冷却期内的跳过属于预期行为。
+    const activeStealableLands: number[] = filterCoolingStealLands(gid, status.stealable, plantIdByLand);
+    let remainingStealableCount: number = activeStealableLands.length;
+    if (stealAllowedNow && activeStealableLands.length > 0) {
+        const outcome: StealRunResult = await runStealWithFallback(gid, activeStealableLands, plantIdByLand);
+        remainingStealableCount = Math.max(0, activeStealableLands.length - outcome.ok - outcome.gone);
+        if (outcome.ok > 0) {
+            const stolenPlants: string[] = outcome.okLandIds.map((id: number) => {
+                const info: any = status.stealableInfo.find((x: any) => x.landId === id);
+                return info ? info.name : '';
+            }).filter(Boolean);
+            const plantNames: string = [...new Set(stolenPlants)].join('/');
+            actions.push(`偷${outcome.ok}${plantNames ? `(${  plantNames  })` : ''}`);
+            totalActions.steal += outcome.ok;
+            recordOperation('steal', outcome.ok);
+            await randomDelay(200, 350);
+        } else if (outcome.gone > 0) {
+            // 用「去晚了」而不是原始协议错误，避免和自家农场被偷混淆。
+            // 这些地块已进短冷却，后续巡查不会再对它们发请求，所以这行最多每个冷却周期出现一次。
+            log('好友', `${name}: 去晚了，果实已被摘走 ${outcome.gone} 块`, {
+                module: 'friend',
+                event: '偷菜失败',
+                result: 'skip',
+                reason: 'steal_gone',
+                friendName: name,
+                friendGid: gid,
+                count: outcome.gone,
+            });
         }
     }
+    patchCachedFriendPlant(gid, { stealNum: remainingStealableCount });
+    recordVerifiedFriendSteal(accountId, gid, remainingStealableCount, {
+        plantBlacklist,
+        fallbackServerStealNum: toNum(friend?.stealNum),
+    });
 
     // 2.5 密友帮种：用自己背包里的种子给密友的空地播种
     if (closeHelpPlantEnabled && closeHelpPermission?.canHelpPlant) {
@@ -1398,6 +1481,8 @@ export function clearFriendsListCache(): void {
 export function removeFriendFromFriendsListCache(friendGid: any): void {
     const gid: number = toNum(friendGid);
     if (!gid) return;
+    const state: any = getUserState();
+    removeFriendStealGuard(String(state?.accountId || process.env.FARM_ACCOUNT_ID || '').trim(), gid);
     if (Array.isArray(friendsListCache)) {
         const next: any[] = friendsListCache.filter((friend: any) => toNum(friend.gid) !== gid);
         if (next.length !== friendsListCache.length) {

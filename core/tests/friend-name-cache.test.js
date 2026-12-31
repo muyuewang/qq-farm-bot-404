@@ -88,9 +88,9 @@ test('好友列表缓存落盘后，冷启动未进入好友页时 getFriendsLis
     );
 });
 
-test('餐厅 getState 在好友缓存为空时进入场景前预热一次好友列表，避免偷师主机显示数字 GID', async (t) => {
-    let cachedFriends = [];
-    let fetchCount = 0;
+test('餐厅 getState 通过餐厅专属好友名册解析偷师主机昵称，不再调用农场好友列表', async (t) => {
+    let farmFetchCount = 0;
+    let rosterFetchCount = 0;
     const calls = [];
     const base = '../dist/services/';
     const mocks = {
@@ -108,17 +108,24 @@ test('餐厅 getState 在好友缓存为空时进入场景前预热一次好友�
                 return fn(null);
             },
         },
+        'restaurant/friend-roster': {
+            getRestaurantFriendRoster: async () => {
+                calls.push('getRestaurantFriendRoster');
+                rosterFetchCount++;
+                return [{ gid: 300001, name: '厨神阿明', avatarUrl: '', level: 40, restaurantLevel: 40, hostType: 0 }];
+            },
+            getRestaurantFriendRosterCacheOnly: () => [],
+            clearRestaurantFriendRosterCache: () => {},
+        },
         'restaurant/round': { currentRound: () => null, stopOnGatewayYield: () => false },
         career: { getRestaurantCareerInfo: async () => null },
         '../utils/network': { getUserState: () => ({ gid: 100001 }) },
         '../utils/utils': { logWarn: () => {} },
         friend: {
-            getFriendsListCacheOnly: () => cachedFriends,
+            getFriendsListCacheOnly: () => [],
             getFriendsList: async () => {
-                calls.push('getFriendsList');
-                fetchCount++;
-                cachedFriends = [{ gid: 300001, name: '厨神阿明', avatarUrl: '', level: 40 }];
-                return cachedFriends;
+                farmFetchCount++;
+                return [];
             },
         },
     };
@@ -138,14 +145,9 @@ test('餐厅 getState 在好友缓存为空时进入场景前预热一次好友�
 
     const { getState } = require(base + 'restaurant/state');
     const firstState = await getState('overview');
-    assert.equal(fetchCount, 1);
-    assert.equal(calls[0], 'getFriendsList', '好友预热应在进入餐厅场景前执行');
-    assert.equal(calls[1], 'inScene');
+    assert.equal(farmFetchCount, 0, '餐厅不应再调用农场好友列表');
+    assert.equal(rosterFetchCount, 1);
+    assert.ok(calls.includes('getRestaurantFriendRoster'));
     assert.equal(firstState.friends[0].name, '厨神阿明');
     assert.equal(firstState.studyDispatches[0].hostName, '厨神阿明');
-
-    // 缓存已就绪时不再重复调用 getFriendsList
-    const secondState = await getState('overview');
-    assert.equal(fetchCount, 1);
-    assert.equal(secondState.studyDispatches[0].hostName, '厨神阿明');
 });

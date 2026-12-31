@@ -35,6 +35,51 @@ export const useFriendStore = defineStore('friend', () => {
   const knownFriendSettingsLoading = ref(false)
   const knownFriendSettingsSaving = ref(false)
 
+  type PlantOpField = 'stealNum' | 'dryNum' | 'weedNum' | 'insectNum'
+  const PLANT_OP_FIELDS: PlantOpField[] = ['stealNum', 'dryNum', 'weedNum', 'insectNum']
+  /** 好友刚操作完或已实测无事件时，服务端 GetAll 摘要往往延迟更新（或持续上报不可偷的成熟作物），用短期防回弹守卫压住相同/更小的陈旧计数。 */
+  const STALE_PLANT_OP_GUARD_MS = 10 * 60 * 1000
+  const clearedPlantOps = new Map<string, { observedCount: number, clearedAt: number }>()
+
+  function guardKey(accountId: string, friendId: string, field: PlantOpField) {
+    return `${accountId}:${friendId}:${field}`
+  }
+
+  function markPlantOpCleared(accountId: string, friendId: string, field: PlantOpField, observedCount: number) {
+    const prev = clearedPlantOps.get(guardKey(accountId, friendId, field))
+    const nextObserved = Math.max(Number(observedCount) || 0, prev?.observedCount || 0)
+    clearedPlantOps.set(guardKey(accountId, friendId, field), {
+      observedCount: nextObserved,
+      clearedAt: Date.now(),
+    })
+  }
+
+  function reconcileFriendsPlantWithGuards(accountId: string, list: any[]) {
+    const now = Date.now()
+    return list.map((friend: any) => {
+      const gid = String(friend?.gid ?? '')
+      if (!gid || !friend?.plant)
+        return friend
+      let changed = false
+      const nextPlant = { ...friend.plant }
+      for (const field of PLANT_OP_FIELDS) {
+        const key = guardKey(accountId, gid, field)
+        const entry = clearedPlantOps.get(key)
+        if (!entry)
+          continue
+        const serverNum = Number(nextPlant[field] || 0)
+        // 服务端已降为 0 或出现比上次更多的新事件或守卫超时：释放守卫，让后续新事件正常亮起。
+        if (serverNum <= 0 || serverNum > entry.observedCount || (now - entry.clearedAt) > STALE_PLANT_OP_GUARD_MS) {
+          clearedPlantOps.delete(key)
+          continue
+        }
+        nextPlant[field] = 0
+        changed = true
+      }
+      return changed ? { ...friend, plant: nextPlant } : friend
+    })
+  }
+
   function clearFriendData() {
     friends.value = []
     friendsAccountId.value = ''
@@ -47,6 +92,7 @@ export const useFriendStore = defineStore('friend', () => {
     knownFriendGids.value = []
     knownFriendGidSyncCooldownSec.value = 600
     friendsListCacheTtlSec.value = 60
+    clearedPlantOps.clear()
   }
 
   function isCurrentAccount(accountId: string) {
@@ -56,32 +102,31 @@ export const useFriendStore = defineStore('friend', () => {
   }
 
   function buildPlantSummaryFromDetail(lands: any[], summary: any) {
-    let stealNum = 0
-    let dryNum = 0
-    let weedNum = 0
-    let insectNum = 0
-
     const detailLands = Array.isArray(lands) ? lands : []
-    if (detailLands.length > 0) {
+    const countLands = (predicate: (land: any) => boolean) => {
+      let count = 0
       for (const land of detailLands) {
-        if (!land || !land.unlocked)
+        if (!land || !land.unlocked || land.occupiedByMaster)
           continue
-        if (land.status === 'stealable')
-          stealNum++
-        if (land.needWater)
-          dryNum++
-        if (land.needWeed)
-          weedNum++
-        if (land.needBug)
-          insectNum++
+        if (predicate(land))
+          count++
       }
+      return count
     }
-    else {
-      stealNum = Array.isArray(summary?.stealable) ? summary.stealable.length : 0
-      dryNum = Array.isArray(summary?.needWater) ? summary.needWater.length : 0
-      weedNum = Array.isArray(summary?.needWeed) ? summary.needWeed.length : 0
-      insectNum = Array.isArray(summary?.needBug) ? summary.needBug.length : 0
-    }
+
+    // 后端 summary 已按蔬菜黑名单、多格副地占用与 1001040 冷却过滤，存在时优先采信，避免展开土地反咬清空守卫。
+    const stealNum = Array.isArray(summary?.stealable)
+      ? summary.stealable.length
+      : countLands(land => land.status === 'stealable')
+    const dryNum = Array.isArray(summary?.needWater)
+      ? summary.needWater.length
+      : countLands(land => Boolean(land.needWater))
+    const weedNum = Array.isArray(summary?.needWeed)
+      ? summary.needWeed.length
+      : countLands(land => Boolean(land.needWeed))
+    const insectNum = Array.isArray(summary?.needBug)
+      ? summary.needBug.length
+      : countLands(land => Boolean(land.needBug))
 
     return {
       stealNum: Number(stealNum) || 0,
@@ -91,13 +136,21 @@ export const useFriendStore = defineStore('friend', () => {
     }
   }
 
-  function syncFriendPlantSummary(friendId: string, lands: any[], summary: any) {
+  function syncFriendPlantSummary(accountId: string, friendId: string, lands: any[], summary: any) {
     const key = String(friendId)
     const idx = friends.value.findIndex(f => String(f?.gid || '') === key)
     if (idx < 0)
       return
 
+    const prevPlant = friends.value[idx]?.plant || {}
     const nextPlant = buildPlantSummaryFromDetail(lands, summary)
+    for (const field of PLANT_OP_FIELDS) {
+      const prevNum = Number(prevPlant[field] || 0)
+      if (nextPlant[field] <= 0 && prevNum > 0)
+        markPlantOpCleared(accountId, key, field, prevNum)
+      else if (nextPlant[field] > 0)
+        clearedPlantOps.delete(guardKey(accountId, key, field))
+    }
     friends.value[idx] = {
       ...friends.value[idx],
       plant: nextPlant,
@@ -107,28 +160,36 @@ export const useFriendStore = defineStore('friend', () => {
   /**
    * 拉取好友列表。返回结果而不是只写状态：设置页「刷新好友」需要区分
    * 「成功拿到空列表」和「后端明确拒绝」，否则按钮点了看起来什么都没发生。
+   * silent=true 时走无感后台刷新，不闪动 loading 与错误吐司。
    */
-  async function fetchFriends(accountId: string, forceSync = false): Promise<{ ok: boolean, error?: string }> {
+  async function fetchFriends(accountId: string, forceSync = false, options?: { silent?: boolean }): Promise<{ ok: boolean, error?: string }> {
     if (!accountId)
       return { ok: false, error: '请先选择账号' }
     const requestedId = String(accountId)
-    loading.value = true
+    const silent = options?.silent === true
+    if (!silent)
+      loading.value = true
     try {
       const res = await api.get('/api/friends', {
         headers: { 'x-account-id': accountId },
         params: forceSync ? { forceSync: 'true' } : {},
-      })
+        ...(silent ? { skipErrorToast: true } : {}),
+      } as any)
       if (!isCurrentAccount(requestedId))
         return { ok: false, error: '账号已切换' }
       if (res.data.ok) {
-        friends.value = res.data.data || []
+        friends.value = reconcileFriendsPlantWithGuards(requestedId, res.data.data || [])
         friendsAccountId.value = requestedId
         return { ok: true }
       }
       return { ok: false, error: res.data.error || '读取好友列表失败' }
     }
+    catch (err: any) {
+      return { ok: false, error: err?.response?.data?.error || err?.message || '读取好友列表失败' }
+    }
     finally {
-      loading.value = false
+      if (!silent)
+        loading.value = false
     }
   }
 
@@ -231,7 +292,7 @@ export const useFriendStore = defineStore('friend', () => {
         const lands = res.data.data.lands || []
         const summary = res.data.data.summary || null
         friendLands.value[friendId] = lands
-        syncFriendPlantSummary(friendId, lands, summary)
+        syncFriendPlantSummary(requestedId, friendId, lands, summary)
       }
     }
     finally {
@@ -259,22 +320,75 @@ export const useFriendStore = defineStore('friend', () => {
     }
   }
 
+  function clearPlantOpEvent(
+    accountId: string,
+    friendId: string,
+    opType: string,
+    remainingPlant?: Partial<Record<PlantOpField, number>> | null,
+  ) {
+    const fieldByOp: Record<string, PlantOpField> = {
+      steal: 'stealNum',
+      water: 'dryNum',
+      weed: 'weedNum',
+      bug: 'insectNum',
+    }
+    const field = fieldByOp[opType]
+    if (!field && !remainingPlant)
+      return
+    friends.value = friends.value.map((friend: any) => {
+      if (String(friend?.gid ?? '') !== String(friendId))
+        return friend
+      const prevPlant = friend.plant || {}
+      const nextPlant = { ...prevPlant }
+      if (remainingPlant) {
+        for (const f of PLANT_OP_FIELDS) {
+          if (remainingPlant[f] === undefined)
+            continue
+          const nextNum = Math.max(0, Number(remainingPlant[f]) || 0)
+          const prevNum = Number(prevPlant[f] || 0)
+          nextPlant[f] = nextNum
+          if (nextNum <= 0 && prevNum > 0)
+            markPlantOpCleared(accountId, friendId, f, prevNum)
+          else if (nextNum > 0)
+            clearedPlantOps.delete(guardKey(accountId, friendId, f))
+        }
+      }
+      if (field) {
+        const prevNum = Number(prevPlant[field] || 0)
+        markPlantOpCleared(accountId, friendId, field, Math.max(prevNum, 1))
+        nextPlant[field] = 0
+      }
+      return {
+        ...friend,
+        plant: nextPlant,
+      }
+    })
+  }
+
   async function operate(accountId: string, friendId: string, opType: string) {
     if (!accountId || !friendId)
       return { ok: false, message: '参数无效' }
+    const isNetworkIssue = (msg: string) => /timeout|network|未连接|已断开|未登录|登录失效|账号未运行/i.test(msg)
     try {
       const res = await api.post(`/api/friend/${friendId}/op`, { opType }, {
         headers: { 'x-account-id': accountId },
       })
       const result = res.data?.data || res.data || {}
-      await fetchFriends(accountId)
+      const msg = String(result?.message || res.data?.error || '')
+      // 无论成功执行还是服务端告知事件已消失（非网络断连异常），立即无感清掉该按钮对应事件并挂防回弹守卫；
+      // 不立即 forceSync 拉 GetAll，避免 QQ 服务端陈旧的 steal_plant_num 立刻把刚清掉的按钮重新点亮。
+      if (!isNetworkIssue(msg))
+        clearPlantOpEvent(accountId, friendId, opType, result?.remainingPlant)
       if (friendLands.value[friendId]) {
         await fetchFriendLands(accountId, friendId)
       }
       return result
     }
     catch (e: any) {
-      return { ok: false, message: e?.response?.data?.error || e?.message || '操作失败' }
+      const msg = String(e?.response?.data?.error || e?.message || '操作失败')
+      if (e?.response && !isNetworkIssue(msg))
+        clearPlantOpEvent(accountId, friendId, opType)
+      return { ok: false, message: msg }
     }
   }
 

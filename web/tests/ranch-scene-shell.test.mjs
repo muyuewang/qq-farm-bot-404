@@ -278,3 +278,21 @@ test('停在牧场场景时不重复拉取没有消费方的农场快照', () =>
     assert.match(source, /watch\(scene,/, `${name} 切回农场场景后没有重新读取`)
   }
 })
+
+test('牧场生涯已迁至个人→我的牧场，且写操作回包不丢失生涯状态', () => {
+  const ranchStore = read('../src/stores/ranch.ts')
+  assert.doesNotMatch(overviewPanel, /RanchCareerPanel/, '牧场概览不应再渲染牧场生涯')
+  assert.match(animalsPanel, /import RanchCareerPanel from '@\/components\/ranch\/RanchCareerPanel\.vue'/)
+  assert.match(animalsPanel, /<RanchCareerPanel v-if="state\?\.career" :career="state\.career" \/>/)
+  assert.match(ranchStore, /career:\s*snapshot\.career \?\? state\.value\?\.career \?\? null/, 'animals 视图写操作回包需保留现有 career')
+})
+
+test('餐厅概览偷师中已拆为待处理上方的独立卡片', () => {
+  const restaurantView = read('../src/views/Restaurant.vue')
+  assert.doesNotMatch(restaurantView, /study-banner--embedded/, '不应残留嵌入式偷师卡片样式')
+  assert.match(
+    restaurantView,
+    /<div class="overview-ops__side">[\s\S]{0,160}<section v-if="activeDispatches\.length" class="rest-card study-banner">[\s\S]*?<\/section>\s*(?:<!--[^>]*-->\s*)?<section class="rest-card ov-todo-card">/,
+    '偷师中应作为独立 rest-card 卡片渲染在待处理卡片上方',
+  )
+})

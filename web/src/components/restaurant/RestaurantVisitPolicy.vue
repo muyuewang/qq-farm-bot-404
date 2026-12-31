@@ -4,7 +4,7 @@ import api from '@/api'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSwitch from '@/components/ui/BaseSwitch.vue'
-import { useFriendStore } from '@/stores/friend'
+import { useRestaurantStore } from '@/stores/restaurant'
 
 const props = defineProps<{ accountId: string, disabled?: boolean }>()
 const automation = defineModel<Record<string, any>>({ required: true })
@@ -123,7 +123,7 @@ function createOption(text: string, blacklist: boolean) {
   }
 }
 
-const friendStore = useFriendStore()
+const restaurantStore = useRestaurantStore()
 
 function buildFriendLabels(rows: any[], partial = false) {
   const choices = new Map<string, string>()
@@ -137,16 +137,24 @@ function buildFriendLabels(rows: any[], partial = false) {
   }
   for (const row of rows) {
     const gid = String(row?.gid ?? '')
-    if (validId(gid) && (typeof row.gid === 'string' || Number.isSafeInteger(row.gid)))
-      choices.set(gid, row.name ? `${row.name} · ${gid}` : `GID ${gid}`)
+    if (validId(gid) && (typeof row.gid === 'string' || Number.isSafeInteger(row.gid))) {
+      const restLv = Number(row?.restaurantLevel || 0)
+      const tags = [
+        Number(row?.hostType || 0) > 0 ? '机器人' : '',
+        restLv > 0 ? `餐厅 Lv.${restLv}` : '',
+      ].filter(Boolean).join(' · ')
+      const base = row.name ? `${row.name}${tags ? `（${tags}）` : ''} · ${gid}` : `GID ${gid}`
+      choices.set(gid, base)
+    }
   }
   return choices
 }
 
-function seedFromStore(accountId: string) {
-  if (!accountId || friendStore.friendsAccountId !== accountId || !Array.isArray(friendStore.friends) || !friendStore.friends.length)
+function seedFromStore() {
+  const list = restaurantStore.state?.friends
+  if (!Array.isArray(list) || !list.length)
     return false
-  labels.value = buildFriendLabels(friendStore.friends)
+  labels.value = buildFriendLabels(list)
   return labels.value.size > 0
 }
 
@@ -162,12 +170,12 @@ watch(() => props.accountId, (accountId) => {
   clearCache()
   if (!accountId)
     return
-  seedFromStore(accountId)
-  void loadCache()
+  seedFromStore()
+  void loadCache(false)
 }, { immediate: true })
 onBeforeUnmount(() => controller?.abort())
 
-async function loadCache() {
+async function loadCache(fresh = false) {
   const accountId = props.accountId
   if (!accountId || loading.value)
     return
@@ -175,47 +183,29 @@ async function loadCache() {
   controller = request
   loading.value = true
   try {
-    const { data } = await api.get('/api/friends/cache', {
+    const { data } = await api.get('/api/restaurant/friends', {
+      params: fresh ? { fresh: 1 } : undefined,
       headers: { 'x-account-id': accountId },
       signal: request.signal,
+      timeout: 50000,
       skipErrorToast: true,
     } as any)
     if (request.signal.aborted || props.accountId !== accountId)
       return
-    if (!data?.ok || !Array.isArray(data.data))
-      throw new Error('cache')
-    let rows = data.data
-    let partial = !!data.partial
-    // 冷启动尚未进入农场「好友」页时缓存可能为空，回退到 /api/friends 主动拉取一次避免全员显示数字 GID。
-    if (rows.length === 0) {
-      try {
-        const live = await api.get('/api/friends', {
-          headers: { 'x-account-id': accountId },
-          signal: request.signal,
-          skipErrorToast: true,
-        } as any)
-        if (request.signal.aborted || props.accountId !== accountId)
-          return
-        if (live.data?.ok && Array.isArray(live.data.data) && live.data.data.length > 0) {
-          rows = live.data.data
-          partial = false
-        }
-      }
-      catch {
-        // 账号未连接或拉取失败时保留空缓存提示，不打断手动输入 GID
-      }
-    }
-    const choices = buildFriendLabels(rows, partial)
-    if (choices.size > 0 || !seedFromStore(accountId))
+    const rows = Array.isArray(data?.data?.friends)
+      ? data.data.friends
+      : (Array.isArray(data?.data) ? data.data : null)
+    if (!data?.ok || !Array.isArray(rows))
+      throw new Error('restaurant-friends')
+    const choices = buildFriendLabels(rows)
+    if (choices.size > 0 || !seedFromStore())
       labels.value = choices
     loaded = true
-    hint.value = partial
-      ? '目前只读到部分好友，已保留当前名单。'
-      : labels.value.size ? '' : '暂无好友缓存，可手动添加 GID，或在农场「好友」页刷新后再读取。'
+    hint.value = labels.value.size ? '' : '暂无餐厅好友，可手动添加 GID，或在餐厅「好友」页刷新后再读取。'
   }
   catch {
     if (!request.signal.aborted)
-      hint.value = '未能读取缓存，已保留当前名单，仍可手动添加 GID。'
+      hint.value = '未能读取餐厅好友，已保留当前名单，仍可手动添加 GID。'
   }
   finally {
     if (!request.signal.aborted)
@@ -225,7 +215,7 @@ async function loadCache() {
 
 function onToggle(event: Event) {
   if ((event.currentTarget as HTMLDetailsElement).open && !loaded)
-    void loadCache()
+    void loadCache(false)
 }
 </script>
 
@@ -255,8 +245,8 @@ function onToggle(event: Event) {
       </summary>
       <div class="my-2 flex flex-wrap items-center justify-between gap-2">
         <span class="text-xs text-gray-500 dark:text-gray-400">白名单为空不访问。加入黑名单会移出白名单，解除后需重新添加。</span>
-        <BaseButton variant="ghost" size="sm" :disabled="disabled || !accountId" :loading="loading" @click="loadCache">
-          <span class="i-carbon-renew mr-1" />重读好友缓存
+        <BaseButton variant="ghost" size="sm" :disabled="disabled || !accountId" :loading="loading" @click="loadCache(true)">
+          <span class="i-carbon-renew mr-1" />刷新餐厅好友
         </BaseButton>
       </div>
       <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -314,8 +304,8 @@ function onToggle(event: Event) {
       </summary>
       <div class="my-2 flex flex-wrap items-center justify-between gap-2">
         <span class="text-xs text-gray-500 dark:text-gray-400">仅当开启「自动将餐厅鲜花送给指定好友」时生效；目标为空、每周亲密度已满或非密友无法加亲密时不送花。</span>
-        <BaseButton variant="ghost" size="sm" :disabled="disabled || !accountId" :loading="loading" @click="loadCache">
-          <span class="i-carbon-renew mr-1" />重读好友缓存
+        <BaseButton variant="ghost" size="sm" :disabled="disabled || !accountId" :loading="loading" @click="loadCache(true)">
+          <span class="i-carbon-renew mr-1" />刷新餐厅好友
         </BaseButton>
       </div>
       <div class="visit-picker">

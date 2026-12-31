@@ -31,6 +31,7 @@ const READ_ONLY_PANEL_METHODS: ReadonlySet<string> = new Set([
     'getDailyGiftOverview',
     'getRanchState',
     'getRestaurantState',
+    'getRestaurantFriends',
     'getRestaurantCareer',
     'getRestaurantBag',
     'getRestaurantTasks',
@@ -131,6 +132,9 @@ export class WorkerApiDispatcher {
                     break;
                 case 'operateRestaurant':
                     result = await require('../services/restaurant').operateRestaurant(args[0], args[1] || {});
+                    break;
+                case 'getRestaurantFriends':
+                    result = await require('../services/restaurant/state').getRestaurantFriendsLive(args[0] === true);
                     break;
                 case 'getRestaurantCareer':
                     result = await require('../services/restaurant/state').getRestaurantCareerLive();

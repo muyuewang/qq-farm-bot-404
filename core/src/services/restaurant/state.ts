@@ -7,6 +7,7 @@ const { getRestaurantCareerInfo } = require('../career');
 const { getUserState } = require('../../utils/network');
 const { logWarn } = require('../../utils/utils');
 const { activeStudyTaskTargets, isBotAvatarUrl } = require('./study-targets');
+const { getCachedRestaurantFriends, getRestaurantFriendRoster } = require('./friend-roster');
 
 async function optional(label: string, run: () => Promise<any>): Promise<{ ok: boolean, data?: any, error?: string }> {
     try {
@@ -44,12 +45,21 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
             : { ...mapped.offlineSettlement, settledAtMs: Date.now() })
         : (typeof getLastOfflineSettlement === 'function' ? getLastOfflineSettlement() : null);
 
-    const friends = model.mapFriends();
+    const needRestaurantFriends = view === 'overview' || view === 'recipes' || view === 'personal'
+        || view === 'friends' || view === 'warehouse' || view === 'decor';
+    const restaurantFriendsResult = needRestaurantFriends
+        ? await optional('餐厅好友列表', () => getRestaurantFriendRoster({ fresh: view === 'friends' }))
+        : { ok: true, data: null };
+    // 在线餐厅场景直接使用 global_scene_id=3 独立名单，不再混用农场好友；
+    // 仅在无在线场景连接（如隔离单测直接调 readSnapshot）时允许空列表或已注入缓存兜底。
+    const friends = restaurantFriendsResult.ok && Array.isArray(restaurantFriendsResult.data)
+        ? restaurantFriendsResult.data
+        : getCachedRestaurantFriends();
     const needRecipes = view === 'overview' || view === 'recipes' || (view === 'personal' && knownCuisineId === null);
     const needEmploy = view === 'work';
     // 自动召回后会直接读取 recipes 视图续偷，定向任务目标必须随快照一起刷新。
     const needTasks = view === 'overview' || view === 'personal' || view === 'recipes';
-    const needStudy = view === 'overview' || view === 'recipes';
+    const needStudy = view === 'overview' || view === 'recipes' || view === 'friends';
     const needBag = view === 'overview' || view === 'recipes' || view === 'personal' || view === 'decor' || view === 'mall' || view === 'warehouse';
     const needBuild = view === 'personal' || view === 'decor';
     const needMall = view === 'mall';
@@ -193,24 +203,20 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     return state;
 }
 
-async function ensureFriendsCached(): Promise<void> {
-    try {
-        const friendSvc = require('../friend');
-        const cached = typeof friendSvc.getFriendsListCacheOnly === 'function'
-            ? friendSvc.getFriendsListCacheOnly()
-            : [];
-        if (Array.isArray(cached) && cached.length > 0) return;
-        if (typeof friendSvc.getFriendsList === 'function') {
-            await friendSvc.getFriendsList(false);
-        }
-    } catch {
-        // 好友列表预热失败不阻断餐厅快照读取
-    }
+async function getState(view: string = 'overview', deadline?: number): Promise<any> {
+    return inScene(() => readSnapshot(view), Number.isFinite(deadline) ? { deadline: Number(deadline) } : undefined);
 }
 
-async function getState(view: string = 'overview', deadline?: number): Promise<any> {
-    await ensureFriendsCached();
-    return inScene(() => readSnapshot(view), Number.isFinite(deadline) ? { deadline: Number(deadline) } : undefined);
+/** 餐厅好友列表（global_scene_id=3）：优先返回场景 3 缓存，缺省或强制刷新时进餐厅场景实时同步。 */
+async function getRestaurantFriendsLive(fresh = false): Promise<any> {
+    if (!fresh) {
+        const cached = getCachedRestaurantFriends();
+        if (cached.length > 0) {
+            return { friends: cached, fetchedAt: Date.now(), cached: true };
+        }
+    }
+    const friends = await inScene(async () => (await getRestaurantFriendRoster({ fresh })) || []);
+    return { friends, fetchedAt: Date.now(), cached: false };
 }
 
 /** 个人页餐厅生涯：直接调用官方 CareerInfoGet(scene=3) 实时接口。 */
@@ -322,4 +328,4 @@ async function getRestaurantTasksLive(): Promise<any> {
     });
 }
 
-module.exports = { getState, readSnapshot, getRestaurantCareerLive, getRestaurantBagLive, getRestaurantTasksLive, resetOfflineSettlementCache };
+module.exports = { getState, readSnapshot, getRestaurantFriendsLive, getRestaurantCareerLive, getRestaurantBagLive, getRestaurantTasksLive, resetOfflineSettlementCache };

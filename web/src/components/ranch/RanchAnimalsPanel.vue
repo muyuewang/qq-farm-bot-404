@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { RanchAnimal, RanchDirectRequest, RanchFacility, RanchFeedStage, RanchRequest, RanchState } from '@/utils/ranch'
 import { computed, onBeforeUnmount, watch } from 'vue'
+import RanchCareerPanel from '@/components/ranch/RanchCareerPanel.vue'
 import RanchFeedMenu from '@/components/ranch/RanchFeedMenu.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { batchTargets, formatSeconds, hazardSummaryText, isRanchDirectAction, RANCH_AUTOMATION_DEFAULTS, sortFacilities } from '@/utils/ranch'
@@ -258,5 +259,7 @@ const grassBlockedCount = computed(() => ranches.value
         该{{ facility.name }}为空，可在同一页的「我的背包」里选中幼崽后放养。
       </div>
     </div>
+
+    <RanchCareerPanel v-if="state?.career" :career="state.career" />
   </div>
 </template>

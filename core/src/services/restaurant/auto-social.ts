@@ -22,10 +22,12 @@ const STUDY_SCAN_RESERVE_MS = 2500;
 const STUDY_PENDING_FLIP_RETRY_MS = 10_000;
 /** 本轮因单轮时长将尽未扫完白名单时，短延迟续扫（毫秒）。 */
 const STUDY_INCOMPLETE_RETRY_MS = 30_000;
-/** 极速模式下因好友暂满/暂不可偷未派出时的补醒重试间隔（毫秒）。 */
+/** 极速模式下因好友接待位已满（1054106）暂未派出时的补醒重试间隔（毫秒）。 */
 const STUDY_BUSY_RETRY_MS = 5 * 60_000;
-/** 临时接待位已满或刚偷过时的短降权窗口（毫秒）；若无其他可偷好友仍会兜底尝试。 */
+/** 临时接待位已满（1054106）时的短降权窗口（毫秒），优先切给其他好友。 */
 const STUDY_HOST_BUSY_COOLDOWN_MS = 2 * 60_000;
+/** 补查跨轮续扫时，刚在短窗口内查过的好友后置，确保续扫先看剩余未查好友。 */
+const STUDY_RESCUE_FRESH_WINDOW_MS = 2 * 60_000;
 /** 已确认当前等级无可学菜的好友，在自身未升级时的周期复查间隔（毫秒）。 */
 const STUDY_EXHAUSTED_RECHECK_MS = 6 * 60 * 60_000;
 /** 已确认未开放偷师或餐厅未创建的好友复查间隔（毫秒）。 */
@@ -49,7 +51,8 @@ function errorCode(cause: any): number {
 const FRIEND_UNREACHABLE_CODES = new Set([1054003, 1005030]);
 const ENTER_SCENE_REFUSED_CODE_LIST = [1054003, 1005030, 1000020] as const;
 const ENTER_SCENE_REFUSED_CODES = new Set<number>(ENTER_SCENE_REFUSED_CODE_LIST);
-const STUDY_HOST_UNAVAILABLE_CODES = new Set([1054106, 1054108]);
+const STUDY_HOST_FULL_CODE = 1054106;
+const STUDY_LAST_HOST_CODE = 1054108;
 const STUDY_NOT_OPEN_CODE = 1054101;
 const STUDY_ALREADY_DISPATCHED_CODE = 1054105;
 const STUDY_TUITION_DUE_CODE = 1054111;
@@ -57,11 +60,28 @@ const ITEM_USE_BAD_REQUEST_CODE = 1000020;
 const STUDY_EXPECTED_ERROR_CODES = [
     STUDY_NOT_OPEN_CODE,
     STUDY_ALREADY_DISPATCHED_CODE,
-    1054106,
-    1054108,
+    STUDY_HOST_FULL_CODE,
+    STUDY_LAST_HOST_CODE,
     1054003,
     1005030,
 ] as const;
+
+/**
+ * 判断该好友是否仍处于「上次已在该好友处偷师（1054108）」的连续禁入状态：
+ * 只要服务端仍视其为上次偷师目标（lastHost 未变或暂无新派驻覆盖），等待短冷却重打同一好友无意义；
+ * 一旦在其他好友处成功偷师（lastHost 切走或清除标记），立刻自动恢复候选资格。
+ */
+function isRecentHostBlocked(mark: StudyHostMark | undefined, gid: string, lastHost: string): boolean {
+    if (Number(mark?.lastCode || 0) !== STUDY_LAST_HOST_CODE) return false;
+    return !lastHost || gid === lastHost;
+}
+
+/** 仅 1054106（临时接待位已满）走 2 分钟短冷却；兼容旧档中 1054108 遗留的 busyUntil 不再按满位冷却处理。 */
+function isFullBusyNow(mark: StudyHostMark | undefined, now: number): boolean {
+    if (Number(mark?.lastCode || 0) === STUDY_LAST_HOST_CODE) return false;
+    const busyUntil = Number(mark?.busyUntil || 0);
+    return busyUntil > 0 && now < busyUntil;
+}
 // 记录因待缴学费无法自动结清（非金币、服务端拒绝或未返回金额）而进入阻塞终态的派遣，避免每轮无意义重复打 RPC。
 const blockedTuitionDispatches = new Map<string, string>();
 export function clearStudyTuitionBlock(dispatchId?: string): void {
@@ -135,7 +155,7 @@ function allRobotGids(snapshot: any): Set<string> {
 
 // Each account worker rotates visiting and studying independently, including failed visits.
 const cursor = { patrol: '', study: '' };
-function hosts(snapshot: any, auto: any, kind: keyof typeof cursor, options?: { limit?: number }): string[] {
+function hosts(snapshot: any, auto: any, kind: keyof typeof cursor, options?: { limit?: number; gids?: string[] }): string[] {
     if (!Array.isArray(snapshot.friends)) return [];
     if (kind === 'patrol' && !Array.isArray(auto.restaurant_friend_gids)) return [];
     const blocked = new Set((auto.restaurant_friend_blacklist || []).map(validId));
@@ -148,10 +168,12 @@ function hosts(snapshot: any, auto: any, kind: keyof typeof cursor, options?: { 
         for (const robotGid of activeTaskRobotGids(snapshot)) blocked.add(robotGid);
     }
     const known = new Set(snapshot.friends.map((f: any) => validId(f.gid)));
-    const configured = Array.isArray(auto.restaurant_friend_gids) ? auto.restaurant_friend_gids : [];
+    const configured = Array.isArray(options?.gids)
+        ? options.gids
+        : (Array.isArray(auto.restaurant_friend_gids) ? auto.restaurant_friend_gids : []);
     const list = [...new Set<string>(configured.map(validId))]
         .filter(id => id && known.has(id) && !blocked.has(id));
-    if (kind === 'study') {
+    if (kind === 'study' && !Array.isArray(options?.gids)) {
         // 机器人好友默认纳入偷师白名单（受黑名单约束），访问时自动携带 host_type=1。
         const inList = new Set(list);
         for (const f of snapshot.friends) {
@@ -303,25 +325,22 @@ function requiredRestaurantLevelForHost(
 }
 
 /**
- * 极速偷师开启时，自动将以下目标加入白名单并落盘（跳过黑名单和自己，上限 100）：
+ * 极速偷师每轮独立计算内部候选名单，不复用巡查白名单，也不落盘或展示：
  * 1) 所有机器人好友（含任务机器人与 img_botHead 机器人）；
- * 2) 已知菜系属于我们当前等级尚有未学会菜谱的相应菜系，且其餐厅等级 >= 我们该菜系未学菜谱最低等级的好友；
- *    仅当所有菜系主菜都已学完但仍有未学配菜时，按未学配菜最低等级兜底加入。
+ * 2) 餐厅等级或菜系档案尚未完整的普通好友先纳入一次，等实查后实时收敛；
+ * 3) 已知菜系属于当前等级尚未学完的菜系且餐厅等级达到门槛的好友；
+ * 4) 所有菜系主菜均已学完但仍有未学配菜时，改按配菜门槛筛选。
  */
-function autoExpandStudyWhitelist(
+function buildFastStudyWhitelist(
     snapshot: any,
     auto: any,
     studyHosts: Record<string, StudyHostMark>,
     cuisineProgress: CuisineStudyProgress | null,
-): void {
-    if (auto.restaurant_auto_study_fast !== true) return;
+): string[] {
     const blocked = new Set((auto.restaurant_friend_blacklist || []).map(validId));
     blocked.add(validId(getUserState()?.gid));
-    const existing = Array.isArray(auto.restaurant_friend_gids)
-        ? [...new Set<string>(auto.restaurant_friend_gids.map(validId).filter(Boolean))]
-        : [];
-    const next = [...existing];
-    const inList = new Set(next);
+    const next: string[] = [];
+    const inList = new Set<string>();
     const tryAdd = (gid: string) => {
         if (!gid || blocked.has(gid) || inList.has(gid) || next.length >= STUDY_WHITELIST_LIMIT) return;
         inList.add(gid);
@@ -338,19 +357,26 @@ function autoExpandStudyWhitelist(
             tryAdd(gid);
             continue;
         }
-        if (!cuisineProgress) continue;
         const mark = studyHosts[gid];
         if (mark?.status === 'locked') continue;
-        const knownRestLevel = Math.max(
-            Number(mark?.hostRestaurantLevel || 0),
-            Number(mark?.maxDishLevel || 0),
-            Number(f?.restaurantLevel || 0),
-        );
-        if (knownRestLevel <= 0) continue;
-        const hostCuisineId = Number(mark?.cuisineId || f?.cuisineId || f?.restaurantCuisineId || 0);
+        const friendRestLevel = Number(f?.restaurantLevel || 0);
+        const knownRestLevel = friendRestLevel > 0
+            ? friendRestLevel
+            : Math.max(Number(mark?.hostRestaurantLevel || 0), Number(mark?.maxDishLevel || 0));
+        // 没有饭店档案时先用实查补齐菜系/等级，之后按实时规则收敛。
+        if (knownRestLevel <= 0 || !cuisineProgress) {
+            tryAdd(gid);
+            continue;
+        }
+        const friendCuisineId = Number(f?.cuisineId || f?.restaurantCuisineId || 0);
+        const hostCuisineId = friendCuisineId > 0 ? friendCuisineId : Number(mark?.cuisineId || 0);
         if (cuisineProgress.hasUnmasteredMain) {
             // 必须是尚未学完的相应菜系的人，且餐厅等级 >= 我们该菜系未学菜谱的最低等级。
-            if (hostCuisineId <= 0) continue;
+            if (hostCuisineId <= 0) {
+                // 菜系未知时先实查一次，拿到真实菜系后下一轮自动按门槛收敛。
+                tryAdd(gid);
+                continue;
+            }
             const cuisineStat = cuisineProgress.byCuisine.get(hostCuisineId);
             if (!cuisineStat || cuisineStat.doneAtMyLevel) continue;
             if (knownRestLevel >= cuisineStat.minUnmasteredLevel) {
@@ -362,27 +388,107 @@ function autoExpandStudyWhitelist(
             }
         }
     }
-
-    if (next.length !== existing.length) {
-        auto.restaurant_friend_gids = next;
-        try {
-            const store = require('../../models/store');
-            store.setAutomation('restaurant_friend_gids', next);
-        } catch { /* 自动扩展白名单落盘失败不影响本轮偷师 */ }
-    }
+    return next;
 }
 
 interface PlannedStudyHost {
     gid: string;
-    tier: 'task_target' | 'learnable' | 'unscanned' | 'busy_learnable' | 'busy_unknown' | 'last_host' | 'stale_recheck';
+    tier: 'task_target' | 'learnable' | 'unscanned' | 'busy_learnable' | 'busy_unknown' | 'last_host' | 'stale_recheck' | 'rescue_recheck';
     hostRestaurantLevel: number;
     maxDishLevel: number;
     hasMain: boolean;
     bestLevel: number;
     meetsUnmasteredLevel: boolean;
     order: number;
+    checkedAt?: number;
+    hasSidePotential?: boolean;
     hostType?: number;
     taskRecipeId?: number;
+}
+
+function compareRescueHost(a: PlannedStudyHost, b: PlannedStudyHost, preferMain: boolean, now: number): number {
+    const aFresh = Number(a.checkedAt || 0) > 0 && now - Number(a.checkedAt || 0) < STUDY_RESCUE_FRESH_WINDOW_MS ? 1 : 0;
+    const bFresh = Number(b.checkedAt || 0) > 0 && now - Number(b.checkedAt || 0) < STUDY_RESCUE_FRESH_WINDOW_MS ? 1 : 0;
+    return (aFresh - bFresh)
+        || (Number(Boolean(b.hasSidePotential)) - Number(Boolean(a.hasSidePotential)))
+        || comparePlannedStudyHost(a, b, preferMain);
+}
+
+/**
+ * 极速偷师遇到临时满位（1054106）或上次刚偷过（1054108）时，
+ * 把未进入预筛名单的其余非锁定、非黑名单好友也纳入兜底补查队列（不受 100 人截断限制），
+ * 直到找到可偷目标或扫完所有可用好友。
+ */
+function buildFastStudyOverflowRescue(
+    snapshot: any,
+    auto: any,
+    lastHost: string,
+    preferMain: boolean,
+    studyHosts: Record<string, StudyHostMark>,
+    cuisineProgress: CuisineStudyProgress | null,
+    now: number,
+    alreadyPlannedGids: Set<string>,
+): PlannedStudyHost[] {
+    if (!Array.isArray(snapshot?.friends) || !snapshot.friends.length) return [];
+    const blocked = new Set((auto.restaurant_friend_blacklist || []).map(validId));
+    blocked.add(validId(getUserState()?.gid));
+    for (const robotGid of activeTaskRobotGids(snapshot)) blocked.add(robotGid);
+    const robotGids = allRobotGids(snapshot);
+    const friendByGid = new Map<string, any>();
+    const rawGids: string[] = [];
+    for (const f of snapshot.friends) {
+        const gid = validId(f?.gid);
+        if (!gid || blocked.has(gid) || alreadyPlannedGids.has(gid) || friendByGid.has(gid)) continue;
+        friendByGid.set(gid, f);
+        rawGids.push(gid);
+    }
+    if (!rawGids.length) return [];
+    const offset = rawGids.indexOf(cursor.study) + 1;
+    const rotated = [...rawGids.slice(offset), ...rawGids.slice(0, offset)];
+    const overflow: PlannedStudyHost[] = [];
+    rotated.forEach((gid, order) => {
+        const f = friendByGid.get(gid);
+        const mark = studyHosts[gid];
+        const isLast = !!lastHost && gid === lastHost;
+        if (isLast || isRecentHostBlocked(mark, gid, lastHost) || isFullBusyNow(mark, now)) return;
+        const liveRestLevel = Number(f?.restaurantLevel || 0);
+        const hostLeveledUp = liveRestLevel > 0 && Number(mark?.hostRestaurantLevel || 0) > 0
+            && liveRestLevel > Number(mark.hostRestaurantLevel);
+        if (mark?.status === 'locked') {
+            const permanentRefused = Number(mark.lastCode) === ITEM_USE_BAD_REQUEST_CODE;
+            const unlockedByTime = !permanentRefused && now - Number(mark.checkedAt || 0) >= STUDY_LOCKED_RECHECK_MS;
+            const unlockedByLevel = !permanentRefused && hostLeveledUp;
+            if (!unlockedByTime && !unlockedByLevel) return;
+        }
+        const hostType = robotGids.has(gid) ? HOST_TYPE_BOT : 0;
+        const hostRestaurantLevel = Math.max(Number(mark?.hostRestaurantLevel || 0), liveRestLevel);
+        const maxDishLevel = Number(mark?.maxDishLevel || 0);
+        const knownRestLevel = Math.max(hostRestaurantLevel, maxDishLevel);
+        const hostCuisineId = Number(f?.cuisineId || f?.restaurantCuisineId || mark?.cuisineId || 0);
+        const req = requiredRestaurantLevelForHost(mark, cuisineProgress, hostCuisineId);
+        const meetsUnmasteredLevel = !req.done && knownRestLevel > 0 && knownRestLevel >= req.requiredLevel;
+        const hasSidePotential = Boolean(
+            cuisineProgress
+            && !cuisineProgress.sideDoneAtMyLevel
+            && mark?.hasLearnableSide !== false
+            && (knownRestLevel <= 0 || knownRestLevel >= cuisineProgress.minUnmasteredSideLevel),
+        );
+        overflow.push({
+            gid,
+            tier: 'rescue_recheck',
+            hostRestaurantLevel,
+            maxDishLevel,
+            hasMain: false,
+            bestLevel: 0,
+            meetsUnmasteredLevel,
+            order,
+            checkedAt: Number(mark?.checkedAt || 0),
+            hasSidePotential,
+            ...(hostType > 0 ? { hostType } : {}),
+        });
+    });
+    overflow.sort((a, b) => compareRescueHost(a, b, preferMain, now));
+    return overflow;
 }
 
 function planStudyHosts(
@@ -395,19 +501,22 @@ function planStudyHosts(
     isStudyable: (recipeId: number) => boolean,
     cuisineProgress: CuisineStudyProgress | null,
     now: number,
+    studyGids?: string[],
 ): {
     primary: PlannedStudyHost[];
     fallback: PlannedStudyHost[];
+    rescue: PlannedStudyHost[];
     totalWhitelist: number;
     skippedExhausted: number;
     skippedLocked: number;
     skippedCuisineDone: number;
     skippedHostLevelLow: number;
-    skippedBusy: number;
+    skippedFull: number;
+    skippedRecent: number;
     earliestBusyUntil: number;
     knownLearnableCount: number;
 } {
-    const rotated = hosts(snapshot, auto, 'study');
+    const rotated = hosts(snapshot, auto, 'study', studyGids ? { gids: studyGids } : undefined);
     const robotGids = allRobotGids(snapshot);
     const friendRestLevelByGid = new Map<string, number>();
     const friendCuisineByGid = new Map<string, number>();
@@ -425,17 +534,19 @@ function planStudyHosts(
     const unscanned: PlannedStudyHost[] = [];
     const lastHostFallback: PlannedStudyHost[] = [];
     const staleRecheck: PlannedStudyHost[] = [];
+    const rescueRecheck: PlannedStudyHost[] = [];
     let skippedExhausted = 0;
     let skippedLocked = 0;
     let skippedCuisineDone = 0;
     let skippedHostLevelLow = 0;
-    let skippedBusy = 0;
+    let skippedFull = 0;
+    let skippedRecent = 0;
     let earliestBusyUntil = 0;
-    let busyLearnableCount = 0;
+    let busyFullLearnableCount = 0;
 
-    const noteBusySkip = (busyUntil: number, isLearnable: boolean) => {
-        skippedBusy += 1;
-        if (isLearnable) busyLearnableCount += 1;
+    const noteFullSkip = (busyUntil: number, isLearnable: boolean) => {
+        skippedFull += 1;
+        if (isLearnable) busyFullLearnableCount += 1;
         if (busyUntil > 0 && (earliestBusyUntil === 0 || busyUntil < earliestBusyUntil)) {
             earliestBusyUntil = busyUntil;
         }
@@ -444,15 +555,20 @@ function planStudyHosts(
     rotated.forEach((gid, order) => {
         const mark = studyHosts[gid];
         const hostType = robotGids.has(gid) ? HOST_TYPE_BOT : 0;
-        const hostRestaurantLevel = Math.max(Number(mark?.hostRestaurantLevel || 0), friendRestLevelByGid.get(gid) || 0);
+        const liveRestLevel = friendRestLevelByGid.get(gid) || 0;
+        const liveCuisineId = friendCuisineByGid.get(gid) || 0;
+        const hostRestaurantLevel = Math.max(Number(mark?.hostRestaurantLevel || 0), liveRestLevel);
         const maxDishLevel = Number(mark?.maxDishLevel || 0);
         const knownRestLevel = Math.max(hostRestaurantLevel, maxDishLevel);
-        const hostCuisineId = Number(mark?.cuisineId || friendCuisineByGid.get(gid) || 0);
+        const hostCuisineId = Number(mark?.cuisineId || liveCuisineId || 0);
+        const hostLeveledUp = liveRestLevel > 0 && Number(mark?.hostRestaurantLevel || 0) > 0
+            && liveRestLevel > Number(mark.hostRestaurantLevel);
         const req = requiredRestaurantLevelForHost(mark, cuisineProgress, hostCuisineId);
         const meetsUnmasteredLevel = !req.done && knownRestLevel > 0 && knownRestLevel >= req.requiredLevel;
         const isLast = !!lastHost && gid === lastHost;
         const busyUntil = Number(mark?.busyUntil || 0);
-        const isBusyNow = busyUntil > 0 && now < busyUntil;
+        const recentBlocked = isRecentHostBlocked(mark, gid, lastHost);
+        const fullBusyNow = isFullBusyNow(mark, now);
 
         const makeEntry = (
             tier: PlannedStudyHost['tier'],
@@ -467,8 +583,13 @@ function planStudyHosts(
             bestLevel,
             meetsUnmasteredLevel,
             order,
+            checkedAt: Number(mark?.checkedAt || 0),
             ...(hostType > 0 ? { hostType } : {}),
         });
+        const addRescueRecheck = () => {
+            // 恢复补查不重复打扰当前 lastHost，也不绕过已知未开放/不可进入状态。
+            if (!isLast && !recentBlocked && !fullBusyNow) rescueRecheck.push(makeEntry('rescue_recheck'));
+        };
 
         // 1) 若本地档案明确记录了该好友还有当前等级未掌握的具体菜品，优先直奔目标不误杀。
         if (mark?.status === 'learnable') {
@@ -479,10 +600,15 @@ function planStudyHosts(
                 && isStudyable(d.recipeId));
             if (stillLearnable.length > 0) {
                 const hasMain = stillLearnable.some(d => d.isMain);
-                const bestLevel = Math.max(...stillLearnable.map(d => d.level));
-                if (isBusyNow) {
-                    // 刚满位/刚偷过仍在冷却期内：先跳过看其他人，冷却结束后自动恢复主队列。
-                    noteBusySkip(busyUntil, true);
+                const bestLevel = preferMain && hasMain
+                    ? Math.max(...stillLearnable.filter(d => d.isMain).map(d => d.level))
+                    : Math.max(...stillLearnable.map(d => d.level));
+                if (recentBlocked) {
+                    // 服务端已返回 1054108 且仍为上次偷师目标：不反复重打，等切到别的好友成功后再自动恢复。
+                    skippedRecent += 1;
+                } else if (fullBusyNow) {
+                    // 临时接待位已满仍在冷却期内：先跳过看其他人，冷却结束后自动恢复主队列。
+                    noteFullSkip(busyUntil, true);
                 } else if (isLast) {
                     lastHostFallback.push(makeEntry('last_host', hasMain, bestLevel));
                 } else {
@@ -508,6 +634,7 @@ function planStudyHosts(
 
             if (cuisineStat.doneAtMyLevel && sideCovered) {
                 skippedCuisineDone += 1;
+                addRescueRecheck();
                 return;
             }
             if (!cuisineStat.doneAtMyLevel
@@ -515,13 +642,15 @@ function planStudyHosts(
                 && effectiveHostLevel < cuisineStat.minUnmasteredLevel
                 && sideCovered) {
                 skippedHostLevelLow += 1;
+                addRescueRecheck();
                 return;
             }
         }
 
         if (mark?.status === 'learnable') {
             // 本地记录的可学菜已全部学完且未命中菜系剪枝，复核一次对方是否还有其他可学菜。
-            if (isBusyNow) noteBusySkip(busyUntil, false);
+            if (recentBlocked) skippedRecent += 1;
+            else if (fullBusyNow) noteFullSkip(busyUntil, false);
             else if (isLast) lastHostFallback.push(makeEntry('last_host'));
             else unscanned.push(makeEntry('unscanned'));
             return;
@@ -531,8 +660,9 @@ function planStudyHosts(
             const nextUnlock = Number(mark.nextUnlockLevel || 0);
             const unlockedByMyLevel = myLevel > Number(mark.myLevel || 0)
                 && (!(nextUnlock > 0) || myLevel >= nextUnlock);
-            if (unlockedByMyLevel) {
-                if (isBusyNow) noteBusySkip(busyUntil, false);
+            if (unlockedByMyLevel || hostLeveledUp) {
+                if (recentBlocked) skippedRecent += 1;
+                else if (fullBusyNow) noteFullSkip(busyUntil, false);
                 else if (isLast) lastHostFallback.push(makeEntry('last_host'));
                 else unscanned.push(makeEntry('unscanned'));
                 return;
@@ -541,13 +671,14 @@ function planStudyHosts(
                 staleRecheck.push(makeEntry('stale_recheck'));
             } else {
                 skippedExhausted += 1;
+                addRescueRecheck();
             }
             return;
         }
 
         if (mark?.status === 'locked') {
             const permanentRefused = Number(mark.lastCode) === ITEM_USE_BAD_REQUEST_CODE;
-            if (!permanentRefused && now - Number(mark.checkedAt || 0) >= STUDY_LOCKED_RECHECK_MS) {
+            if (!permanentRefused && (now - Number(mark.checkedAt || 0) >= STUDY_LOCKED_RECHECK_MS || hostLeveledUp)) {
                 staleRecheck.push(makeEntry('stale_recheck'));
             } else {
                 skippedLocked += 1;
@@ -555,8 +686,9 @@ function planStudyHosts(
             return;
         }
 
-        // 未扫描过，或上次仅遇到临时接待位满/刚偷过（busy）
-        if (isBusyNow) noteBusySkip(busyUntil, false);
+        // 未扫描过，或上次仅遇到临时接待位满（1054106）/ 上次刚偷过（1054108）
+        if (recentBlocked) skippedRecent += 1;
+        else if (fullBusyNow) noteFullSkip(busyUntil, false);
         else if (isLast) lastHostFallback.push(makeEntry('last_host'));
         else unscanned.push(makeEntry('unscanned'));
     });
@@ -564,18 +696,21 @@ function planStudyHosts(
     const primary = [...knownLearnable, ...unscanned].sort((a, b) => comparePlannedStudyHost(a, b, preferMain));
     lastHostFallback.sort((a, b) => comparePlannedStudyHost(a, b, preferMain));
     staleRecheck.sort((a, b) => comparePlannedStudyHost(a, b, preferMain));
+    rescueRecheck.sort((a, b) => compareRescueHost(a, b, preferMain, now));
 
     return {
         primary,
         fallback: [...lastHostFallback, ...staleRecheck],
+        rescue: rescueRecheck,
         totalWhitelist: rotated.length,
         skippedExhausted,
         skippedLocked,
         skippedCuisineDone,
         skippedHostLevelLow,
-        skippedBusy,
+        skippedFull,
+        skippedRecent,
         earliestBusyUntil,
-        knownLearnableCount: knownLearnable.length + busyLearnableCount,
+        knownLearnableCount: knownLearnable.length + busyFullLearnableCount,
     };
 }
 
@@ -902,22 +1037,29 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
     const now = Date.now();
     const studyHosts: Record<string, StudyHostMark> = guard?.getStudyHosts?.() || {};
     const cuisineProgress = buildCuisineStudyProgress(myLevel, isStudyable);
-    // 极速偷师模式下自动将餐厅等级满足未学菜谱门槛的好友与机器人加入白名单。
-    autoExpandStudyWhitelist(snapshot, auto, studyHosts, cuisineProgress);
+    // 极速偷师使用每轮实时计算的内部候选名单，不读写巡查与清洁的 restaurant_friend_gids。
+    const fastStudyWhitelist = fastStudy
+        ? buildFastStudyWhitelist(snapshot, auto, studyHosts, cuisineProgress)
+        : undefined;
     const blockedTargets = new Set<string>((auto.restaurant_friend_blacklist || []).map(validId));
     blockedTargets.add(validId(getUserState()?.gid));
     // 餐厅任务指定的是机器人餐厅；即使它出现在普通好友列表里，也必须使用 host_type=1。
     const taskTargets = activeStudyTaskTargets(snapshot.tasks || [])
         .filter(target => !blockedTargets.has(target.gid))
         .map(target => ({ ...target, hostType: HOST_TYPE_BOT }));
-    let taskBusySkipped = 0;
+    let taskFullSkipped = 0;
+    let taskRecentSkipped = 0;
     let taskEarliestBusyUntil = 0;
     const taskQueue: PlannedStudyHost[] = [];
     taskTargets.forEach((target, order) => {
         const mark = studyHosts[target.gid];
-        const busyUntil = Number(mark?.busyUntil || 0);
-        if (busyUntil > 0 && now < busyUntil) {
-            taskBusySkipped += 1;
+        if (isRecentHostBlocked(mark, target.gid, lastHost)) {
+            taskRecentSkipped += 1;
+            return;
+        }
+        if (isFullBusyNow(mark, now)) {
+            const busyUntil = Number(mark?.busyUntil || 0);
+            taskFullSkipped += 1;
             if (taskEarliestBusyUntil === 0 || busyUntil < taskEarliestBusyUntil) {
                 taskEarliestBusyUntil = busyUntil;
             }
@@ -937,25 +1079,41 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
             taskRecipeId: target.recipeId,
         });
     });
-    const plan = planStudyHosts(snapshot, auto, lastHost, myLevel, preferMain, studyHosts, isStudyable, cuisineProgress, now);
-    const totalSkippedBusy = plan.skippedBusy + taskBusySkipped;
+    const plan = planStudyHosts(snapshot, auto, lastHost, myLevel, preferMain, studyHosts, isStudyable, cuisineProgress, now, fastStudyWhitelist);
+    const alreadyPlannedGids = new Set<string>([
+        ...(fastStudyWhitelist || []),
+        ...taskQueue.map(e => e.gid),
+    ]);
+    const overflowRescue = fastStudy
+        ? buildFastStudyOverflowRescue(snapshot, auto, lastHost, preferMain, studyHosts, cuisineProgress, now, alreadyPlannedGids)
+        : [];
+    const allRescue = [...plan.rescue, ...overflowRescue];
+    const totalSkippedFull = plan.skippedFull + taskFullSkipped;
+    const totalSkippedRecent = plan.skippedRecent + taskRecentSkipped;
     const earliestBusyUntil = [plan.earliestBusyUntil, taskEarliestBusyUntil]
         .filter(t => t > now)
         .reduce((min, t) => (min === 0 || t < min ? t : min), 0);
-    if (!taskQueue.length && !taskBusySkipped && !plan.totalWhitelist) return skipped('暂无白名单内可访问的好友');
+    if (!taskQueue.length && !taskFullSkipped && !taskRecentSkipped && !plan.totalWhitelist && !overflowRescue.length) return skipped('暂无白名单内可访问的好友');
     const hasTaskTargets = taskQueue.length > 0;
     const primaryQueue = hasTaskTargets
         ? [...taskQueue, ...plan.primary].sort((a, b) => comparePlannedStudyHost(a, b, preferMain))
         : plan.primary;
-    const queue = [...primaryQueue, ...plan.fallback];
-    if (!queue.length) {
+    const hasTransientBlock = totalSkippedFull > 0 || totalSkippedRecent > 0;
+    const queue = [...primaryQueue, ...allRescue, ...plan.fallback];
+    if (!primaryQueue.length && !plan.fallback.length && !(hasTransientBlock && allRescue.length)) {
         const parts: string[] = [];
-        if (totalSkippedBusy) parts.push(`刚偷过/满位冷却中 ${totalSkippedBusy} 位`);
+        if (totalSkippedFull) parts.push(`接待位已满冷却中 ${totalSkippedFull} 位`);
+        if (totalSkippedRecent) parts.push(`上次刚偷过 ${totalSkippedRecent} 位`);
         if (plan.skippedCuisineDone) parts.push(`菜系当前等级已学完 ${plan.skippedCuisineDone} 位`);
         if (plan.skippedHostLevelLow) parts.push(`好友餐厅等级低于未学门槛 ${plan.skippedHostLevelLow} 位`);
         if (plan.skippedExhausted) parts.push(`已学完 ${plan.skippedExhausted} 位`);
         if (plan.skippedLocked) parts.push(`未开放/不可进入 ${plan.skippedLocked} 位`);
-        const retryAfterMs = fastStudy && totalSkippedBusy > 0
+        if (totalSkippedRecent > 0 && totalSkippedFull === 0) {
+            const otherParts = parts.filter(p => !p.startsWith('上次刚偷过'));
+            const suffix = otherParts.length ? `（其余好友：${otherParts.join('，')}）` : '';
+            return skipped(`上次刚偷过（${totalSkippedRecent} 位）且当前没有其他可偷好友${suffix}`);
+        }
+        const retryAfterMs = fastStudy && totalSkippedFull > 0
             ? Math.max(10_000, Math.min(STUDY_BUSY_RETRY_MS, earliestBusyUntil > now ? earliestBusyUntil - now : STUDY_BUSY_RETRY_MS))
             : 0;
         return skipped(
@@ -969,14 +1127,14 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
         studyHosts[gid] = mark;
         try { guard?.saveStudyHost?.(gid, mark); } catch { /* 档案落盘异常不影响本次偷师 */ }
     };
-    const markBusy = (gid: string, code: number) => {
+    const markHostFull = (gid: string) => {
         const prev = studyHosts[gid];
         const ts = Date.now();
         if (prev?.status === 'learnable') {
             saveMark(gid, {
                 ...prev,
                 checkedAt: ts,
-                lastCode: code,
+                lastCode: STUDY_HOST_FULL_CODE,
                 busyUntil: ts + STUDY_HOST_BUSY_COOLDOWN_MS,
             });
             return;
@@ -988,9 +1146,42 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
             ...(prev?.cuisineId ? { cuisineId: prev.cuisineId } : {}),
             ...(prev?.hostRestaurantLevel ? { hostRestaurantLevel: prev.hostRestaurantLevel } : {}),
             ...(prev?.maxDishLevel ? { maxDishLevel: prev.maxDishLevel } : {}),
-            lastCode: code,
+            lastCode: STUDY_HOST_FULL_CODE,
             busyUntil: ts + STUDY_HOST_BUSY_COOLDOWN_MS,
         });
+    };
+    const markRecentHost = (gid: string) => {
+        const prev = studyHosts[gid];
+        const ts = Date.now();
+        if (prev?.status === 'learnable') {
+            const next: StudyHostMark = {
+                ...prev,
+                checkedAt: ts,
+                lastCode: STUDY_LAST_HOST_CODE,
+            };
+            delete next.busyUntil;
+            saveMark(gid, next);
+            return;
+        }
+        saveMark(gid, {
+            status: 'busy',
+            checkedAt: ts,
+            myLevel,
+            ...(prev?.cuisineId ? { cuisineId: prev.cuisineId } : {}),
+            ...(prev?.hostRestaurantLevel ? { hostRestaurantLevel: prev.hostRestaurantLevel } : {}),
+            ...(prev?.maxDishLevel ? { maxDishLevel: prev.maxDishLevel } : {}),
+            lastCode: STUDY_LAST_HOST_CODE,
+        });
+    };
+    const clearRecentHostMarks = (dispatchedGid: string) => {
+        for (const [otherGid, mark] of Object.entries(studyHosts)) {
+            if (otherGid === dispatchedGid) continue;
+            if (Number(mark?.lastCode || 0) !== STUDY_LAST_HOST_CODE) continue;
+            const next: StudyHostMark = { ...mark };
+            delete next.lastCode;
+            delete next.busyUntil;
+            saveMark(otherGid, next);
+        }
     };
     const markLocked = (gid: string, code: number) => {
         recordLockedHost(guard, studyHosts, gid, code, 0, myLevel);
@@ -1048,12 +1239,14 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
 
     return inRestaurant(async () => {
         let unreachable = 0;
-        let unavailable = 0;
+        let hostFullCount = 0;
+        let recentHostCount = 0;
         let locked = 0;
         let overBudget = 0;
         let stopAll = false;
         let deadlineStopped = false;
         let scanned = 0;
+        let recheckScanned = 0;
         let attemptedAny = false;
         let dispatchedNow: any = null;
         const viable: Array<{ gid: string; chosen: any; hostType: number }> = [];
@@ -1105,9 +1298,14 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                     markLocked(gid, code || STUDY_NOT_OPEN_CODE);
                     return undefined;
                 }
-                if (STUDY_HOST_UNAVAILABLE_CODES.has(code)) {
-                    unavailable += 1;
-                    markBusy(gid, code);
+                if (code === STUDY_HOST_FULL_CODE) {
+                    hostFullCount += 1;
+                    markHostFull(gid);
+                    return undefined;
+                }
+                if (code === STUDY_LAST_HOST_CODE) {
+                    recentHostCount += 1;
+                    markRecentHost(gid);
                     return undefined;
                 }
                 if (isFriendUnreachable(cause)) {
@@ -1121,6 +1319,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                 overBudget += 1;
                 return undefined;
             }
+            clearRecentHostMarks(gid);
             const studyEndAtMs = durationSec > 0 ? Date.now() + durationSec * 1000 : 0;
             return {
                 changed: true,
@@ -1131,6 +1330,23 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
 
         const primaryEnd = primaryQueue.length;
         const compareAcrossHosts = fastStudy || hasTaskTargets;
+        const hasUnmasteredMain = !cuisineProgress || cuisineProgress.hasUnmasteredMain;
+        const transientFailureSeen = (): boolean => hostFullCount + recentHostCount + totalSkippedFull + totalSkippedRecent > 0;
+        const entryCouldHaveMain = (candidateEntry: PlannedStudyHost | undefined, index: number): boolean => {
+            if (!candidateEntry) return false;
+            const rescueActive = candidateEntry.tier === 'rescue_recheck' && transientFailureSeen();
+            if (index >= primaryEnd && !rescueActive) return false;
+            if (rescueActive) return true;
+            const isKnown = candidateEntry.tier === 'learnable' || candidateEntry.tier === 'task_target';
+            return !isKnown || candidateEntry.hasMain;
+        };
+        const seekingMainAt = (index: number): boolean => (
+            preferMain
+            && hasUnmasteredMain
+            && viable.length > 0
+            && viable[0]?.chosen?.dish?.type !== 'main'
+            && entryCouldHaveMain(queue[index], index)
+        );
         let queueIndex = 0;
         while (queueIndex < queue.length && !stopAll && !quiet(auto) && !deadlineStopped) {
             for (; queueIndex < queue.length; queueIndex++) {
@@ -1138,18 +1354,28 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                 const gid = entry.gid;
                 const hostType = Number(entry.hostType || 0);
                 if (quiet(auto) || stopAll) break;
+                const rescueActive = entry.tier === 'rescue_recheck' && transientFailureSeen();
+                if (entry.tier === 'rescue_recheck' && !rescueActive) continue;
                 // 主队列已找到可偷师候选时，不再打扰 lastHost 或刷新已学完的好友。
-                if (queueIndex >= primaryEnd && viable.length > 0) break;
-                // 极速模式下已拿到候选后：达到对比窗口上限，或后续队列中已不可能出现更高优先级候选时，先尝试已收集的目标。
+                if (queueIndex >= primaryEnd && viable.length > 0 && !rescueActive) break;
+                const seekingMain = seekingMainAt(queueIndex);
+                // 极速模式下已拿到候选后：达到对比窗口上限，或后续队列中已不可能出现更高优先级候选时，先尝试已收集的目标；
+                // 但只要当前仅拿到配菜且仍有未学完主菜与可能出主菜的后续好友，不得在 8 人处截断而漏掉主菜。
                 if (compareAcrossHosts && viable.length > 0) {
-                    if (scanned >= STUDY_FAST_SCAN_LIMIT) break;
+                    if (!seekingMain && scanned >= STUDY_FAST_SCAN_LIMIT && !rescueActive) break;
                     if (!canExceedBestViable(entry, viable[0], preferMain)) break;
                 }
                 const round = currentRound();
                 if (round) {
                     const leftMs = round.deadline - Date.now();
-                    if (viable.length > 0 && leftMs < STUDY_DISPATCH_RESERVE_MS) break;
-                    if (viable.length === 0 && leftMs < STUDY_SCAN_RESERVE_MS) {
+                    if (seekingMain) {
+                        if (leftMs < STUDY_SCAN_RESERVE_MS) {
+                            deadlineStopped = true;
+                            break;
+                        }
+                    } else if (viable.length > 0 && leftMs < STUDY_DISPATCH_RESERVE_MS) {
+                        break;
+                    } else if (viable.length === 0 && leftMs < STUDY_SCAN_RESERVE_MS) {
                         deadlineStopped = true;
                         break;
                     }
@@ -1157,6 +1383,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
 
                 cursor.study = gid;
                 scanned += 1;
+                if (rescueActive) recheckScanned += 1;
                 const nextEntry = queue[queueIndex + 1];
 
                 await visit(gid, async () => {
@@ -1179,9 +1406,14 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                             markLocked(gid, code || STUDY_NOT_OPEN_CODE);
                             return;
                         }
-                        if (STUDY_HOST_UNAVAILABLE_CODES.has(code)) {
-                            unavailable += 1;
-                            markBusy(gid, code);
+                        if (code === STUDY_HOST_FULL_CODE) {
+                            hostFullCount += 1;
+                            markHostFull(gid);
+                            return;
+                        }
+                        if (code === STUDY_LAST_HOST_CODE) {
+                            recentHostCount += 1;
+                            markRecentHost(gid);
                             return;
                         }
                         if (isFriendUnreachable(cause)) {
@@ -1213,14 +1445,17 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                     if (!chosen || quiet(auto)) return;
                     recordViable(gid, chosen, hostType);
                     const isBestNow = viable[0]?.gid === gid;
+                    const seekingNextMain = seekingMainAt(queueIndex + 1);
+                    const nextIsRescue = nextEntry?.tier === 'rescue_recheck' && transientFailureSeen();
                     const nextWillStopIfFound = !nextEntry
-                        || (queueIndex + 1 >= primaryEnd)
-                        || (compareAcrossHosts && scanned >= STUDY_FAST_SCAN_LIMIT)
+                        || (queueIndex + 1 >= primaryEnd && !nextIsRescue)
+                        || (compareAcrossHosts && !seekingNextMain && scanned >= STUDY_FAST_SCAN_LIMIT)
                         || (compareAcrossHosts && !canExceedBestViable(nextEntry, viable[0], preferMain));
-                    // 跨好友比较；普通好友已经找到满级主菜或后续已不可能超越当前最优时趁在场直接派遣。
+                    // 跨好友比较；兜底补查（rescue_recheck）阶段只要扫到可偷菜就立刻趁在场派遣，不再拖延；
+                    // 主队列普通好友已经找到满级主菜或后续已不可能超越当前最优时趁在场直接派遣。
                     const priorityCapReached = myLevel > 0 && chosen.level >= myLevel && (!preferMain || chosen.dish?.type === 'main');
                     // 机器人目标不能在普通好友尚未比较完时凭满级短路，否则会抢占普通好友主菜优先级。
-                    if (!compareAcrossHosts || (isBestNow && (nextWillStopIfFound || (!hostType && priorityCapReached)))) {
+                    if (rescueActive || !compareAcrossHosts || (isBestNow && (nextWillStopIfFound || (!hostType && priorityCapReached)))) {
                         dispatchedNow = await dispatchInCurrentScene(gid, chosen, hostType);
                         if (!dispatchedNow) dropViable(gid);
                     }
@@ -1245,6 +1480,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                 if (attemptedAny) onAttempt?.();
                 return skipped('已在其他好友餐厅偷师，等本次结束后再派');
             }
+            if (deadlineStopped) break;
 
             // 已收集的候选若在二次进场时变满或刚偷过，继续从刚才的中断位置扫描剩余好友。
             for (const target of [...viable]) {
@@ -1267,25 +1503,51 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
         }
 
         if (deadlineStopped) {
-            return skipped(`本轮时长将尽（已核查 ${scanned}/${queue.length} 位好友），稍后继续扫描剩余白名单`, {
+            const activeTotal = transientFailureSeen()
+                ? queue.length
+                : queue.filter(e => e.tier !== 'rescue_recheck').length;
+            return skipped(`本轮时长将尽（已核查 ${scanned}/${Math.max(scanned, activeTotal)} 位好友），稍后继续扫描剩余白名单`, {
                 retryAfterMs: STUDY_INCOMPLETE_RETRY_MS,
                 incomplete: true,
             });
         }
         if (attemptedAny) onAttempt?.();
-        const shouldRetryBusy = fastStudy && (unavailable > 0 || totalSkippedBusy > 0 || plan.knownLearnableCount > 0);
-        const busyRetryMs = totalSkippedBusy > 0 && earliestBusyUntil > Date.now()
+        const totalFull = hostFullCount + totalSkippedFull;
+        const totalRecent = recentHostCount + totalSkippedRecent;
+        const shouldRetryFull = fastStudy && totalFull > 0;
+        const fullRetryMs = totalSkippedFull > 0 && earliestBusyUntil > Date.now()
             ? Math.max(10_000, Math.min(STUDY_BUSY_RETRY_MS, earliestBusyUntil - Date.now()))
             : STUDY_BUSY_RETRY_MS;
-        const retryExtra = shouldRetryBusy ? { retryAfterMs: busyRetryMs } : undefined;
-        if (unavailable || totalSkippedBusy) return skipped(`好友餐厅接待位已满或刚偷过（${unavailable + totalSkippedBusy} 位），稍后再试`, retryExtra);
+        const retryExtra = shouldRetryFull ? { retryAfterMs: fullRetryMs } : undefined;
+        const recheckNote = recheckScanned > 0 ? `，已补查剩余 ${recheckScanned} 位` : '';
+        if (totalFull > 0 && totalRecent > 0) {
+            return skipped(
+                `好友餐厅接待位已满（${totalFull} 位）、上次刚偷过（${totalRecent} 位）${recheckNote}，稍后再试其他好友`,
+                retryExtra,
+            );
+        }
+        if (totalFull > 0) {
+            return skipped(`好友餐厅接待位已满（${totalFull} 位）${recheckNote}，稍后再试`, retryExtra);
+        }
+        if (totalRecent > 0) {
+            const otherParts: string[] = [];
+            if (overBudget > 0) otherParts.push(`超预算 ${overBudget} 位`);
+            if (plan.skippedCuisineDone > 0) otherParts.push(`菜系已学完 ${plan.skippedCuisineDone} 位`);
+            if (plan.skippedHostLevelLow > 0) otherParts.push(`等级低于门槛 ${plan.skippedHostLevelLow} 位`);
+            const otherExhausted = plan.skippedExhausted + Math.max(0, scanned - hostFullCount - recentHostCount - locked - unreachable - overBudget);
+            if (otherExhausted > 0) otherParts.push(`无可学 ${otherExhausted} 位`);
+            if (locked + plan.skippedLocked > 0) otherParts.push(`未开放 ${locked + plan.skippedLocked} 位`);
+            if (unreachable > 0) otherParts.push(`不可进入 ${unreachable} 位`);
+            const extraNote = otherParts.length ? `（其余好友：${otherParts.join('，')}）` : '';
+            return skipped(`上次刚偷过（${totalRecent} 位）${recheckNote}且当前没有其他可偷好友${extraNote}`);
+        }
         if (overBudget) return skipped(`发现可偷师菜品但超出学费上限或可用美食金币不足（${overBudget} 位）`);
         if (locked && scanned === locked) return skipped(`偷师未开放（餐厅等级不足，${locked} 位）`);
         if (unreachable && scanned === unreachable) return skipped(`好友餐厅暂不可进入（${unreachable} 位）`);
         const summaryParts: string[] = [];
         if (plan.skippedCuisineDone > 0) summaryParts.push(`菜系当前等级已学完 ${plan.skippedCuisineDone} 位`);
         if (plan.skippedHostLevelLow > 0) summaryParts.push(`好友等级低于未学门槛 ${plan.skippedHostLevelLow} 位`);
-        const totalExhausted = plan.skippedExhausted + (scanned - unavailable - locked - unreachable - overBudget);
+        const totalExhausted = plan.skippedExhausted + Math.max(0, scanned - hostFullCount - recentHostCount - locked - unreachable - overBudget);
         if (totalExhausted > 0) summaryParts.push(`已学完/无可学 ${totalExhausted} 位`);
         if (locked + plan.skippedLocked > 0) summaryParts.push(`未开放/不可进入 ${locked + plan.skippedLocked} 位`);
         if (unreachable > 0) summaryParts.push(`暂不可进入 ${unreachable} 位`);
@@ -1293,7 +1555,6 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
             summaryParts.length
                 ? `当前等级（Lv.${myLevel || '?'}）暂无可偷师菜品（${summaryParts.join('，')}）`
                 : '没有符合条件和学费限制的偷师菜品',
-            retryExtra,
         );
     });
 }

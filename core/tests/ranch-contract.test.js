@@ -37,7 +37,7 @@ test('牧场只读视图在自动化锁繁忙时复用最近快照，避免面�
     assert.match(state, /let latestCareerSnapshot/);
     assert.match(state, /latestRawSnapshot = \{ raw, at: Date\.now\(\) \}/);
     assert.match(state, /\['animals', 'facilities', 'bag', 'overview'\]\.includes\(view\)/);
-    assert.match(state, /if \(view === 'overview'\) state\.career = latestCareerSnapshot\?\.career \?\? null/);
+    assert.match(state, /if \(view === 'animals'\) state\.career = latestCareerSnapshot\?\.career \?\? null/);
     assert.match(state, /latestCareerSnapshot = \{ career: state\.career, at: Date\.now\(\) \}/);
     assert.match(state, /isAutomationTaskBusy\(\)/);
     assert.match(state, /fromCache: true/);
@@ -52,7 +52,8 @@ test('牧场视图白名单包含概览与礼包商城，且两者各有独立�
     for (const view of ['overview', 'mall'])
         assert.ok(line.includes(`'${view}'`), `视图白名单缺少 ${view}`);
 
-    assert.match(state, /if \(view === 'overview'\) \{[\s\S]{0,300}state\.career = /, '概览视图没有下发生涯段');
+    assert.match(state, /if \(view === 'animals'\) \{[\s\S]{0,300}state\.career = /, '我的牧场视图没有下发生涯段');
+    assert.doesNotMatch(state, /if \(view === 'overview'\)[\s\S]{0,160}state\.career\s*=/, '概览视图不再重复下发生涯段');
     assert.match(state, /if \(view === 'mall'\) state\.mall = /, '礼包商城视图没有下发 mall 段');
 });
 

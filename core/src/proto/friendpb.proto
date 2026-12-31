@@ -3,6 +3,7 @@ syntax = "proto3";
 package gamepb.friendpb;
 
 import "avatarframepb.proto";
+import "restaurantpb.proto";
 import "weatherpb.proto";
 
 // ============ 好友农场摘要信息 ============
@@ -53,6 +54,8 @@ message GameFriend {
     Tags tags = 8;
     Plant plant = 9;
     int32 authorized_status = 10;
+    // 2026-12-31 实测 FriendService.GetAll(global_scene_id=3)：0=真实玩家，1=系统机器人（如小饭 25100、小汤 29309）
+    int32 host_type = 11;
     FriendIllustrated illustrated = 12;
     repeated gamepb.avatarframepb.AvatarFrame equip_avatar_frames = 13;
     int64 exp = 14;
@@ -67,9 +70,23 @@ message GameFriend {
     // 自己那条不下发。用于牧场好友按等级从高到低安排拜访与抚摸。
     int64 big_farm_level = 25;
     FriendIntimacy intimacy = 29;
-    // field 11 reserved
-    // Illustrated illustrated = 12;  // 略
-    // repeated AvatarFrame equip_avatar_frames = 13;  // 略
+    // 2026-12-31 实测 FriendService.GetAll(global_scene_id=3)：好友餐厅实时概况（等级、菜系等）
+    FriendRestaurant restaurant = 101;
+}
+
+message FriendRestaurantStatus {
+    int32 trash_count = 1;
+    bool can_study = 2;
+}
+
+message FriendRestaurantInteract {
+    bool can_clean_trash = 2;
+}
+
+message FriendRestaurant {
+    gamepb.restaurantpb.RestaurantBrief brief = 1;
+    FriendRestaurantStatus status = 2;
+    FriendRestaurantInteract interact = 3;
 }
 
 message FriendIllustrated {
