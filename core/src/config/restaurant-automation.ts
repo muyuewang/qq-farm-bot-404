@@ -14,7 +14,7 @@ export function normalizeRestaurantCheckMinutes(value: unknown): number {
 export const RESTAURANT_LIMITS = {
     restaurant_max_actions: [10, 1, 30],
     restaurant_max_seconds: [20, 5, 90],
-    restaurant_restock_threshold: [30, 0, 99],
+    restaurant_restock_threshold: [30, 0, 100],
     restaurant_restock_target: [100, 1, 100],
     restaurant_coin_reserve: [10000, 0, 1000000000],
     restaurant_coin_limit: [5000, 0, 1000000000],

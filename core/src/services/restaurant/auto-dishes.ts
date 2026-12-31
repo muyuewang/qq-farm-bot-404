@@ -68,13 +68,13 @@ async function planKitchen(snapshot: any, auto: any, guard: any) {
     const funds = restock ? await guard.availableCoins() : 0;
     let coins = valid(funds) ? funds : 0;
     const perAction = auto.restaurant_coin_limit ?? 0;
-    if (positive(perAction)) coins = Math.min(coins, perAction);
     const threshold = auto.restaurant_restock_threshold ?? 100;
     const cap = auto.restaurant_restock_count ?? 0;
     const targets = select ? [lowestPriceSlot(slots, 1), lowestPriceSlot(slots, 2)] : [];
     for (const s of slots) {
         if (!s.active || !positive(s.slotId)) continue;
         const current = dishes[s.dishId];
+        const slotBudget = positive(perAction) ? Math.min(coins, perAction) : coins;
         const row: Decision = {
             slotId: s.slotId, currentId: s.dishId, name: current?.name || s.dishName || '空槽',
             reason: '', count: 0, cost: 0, stock: s.stock, maxStock: s.maxStock, kind: s.kind,
@@ -90,7 +90,7 @@ async function planKitchen(snapshot: any, auto: any, guard: any) {
             continue;
         }
         if (targets.includes(s)) {
-            const best = replacement(snapshot, auto, s, coins);
+            const best = replacement(snapshot, auto, s, slotBudget);
             if (best) {
                 const refused = s.stock > 0 && guard.mustSellOut(s.slotId, s.dishId);
                 if (s.stock && (refused || !immediateReplace(auto))) {
@@ -115,10 +115,12 @@ async function planKitchen(snapshot: any, auto: any, guard: any) {
         else {
             const missing = s.maxStock - s.stock;
             const wanted = Math.min(missing, cap || missing);
-            row.count = current.cost ? Math.min(wanted, Number(BigInt(coins) / BigInt(current.cost))) : wanted;
+            row.count = current.cost ? Math.min(wanted, Number(BigInt(slotBudget) / BigInt(current.cost))) : wanted;
             row.cost = row.count * current.cost;
             coins -= row.cost;
-            row.reason = !row.count ? '美食金币不足' : row.count < wanted ? '按预算补货' : wanted < missing ? '按上限补货' : '补满库存';
+            row.reason = !row.count
+                ? (positive(perAction) && current.cost > perAction && coins >= current.cost ? '单次美食金币上限不足' : '美食金币不足')
+                : row.count < wanted ? '按预算补货' : wanted < missing ? '按上限补货' : '补满库存';
         }
     }
     return items;

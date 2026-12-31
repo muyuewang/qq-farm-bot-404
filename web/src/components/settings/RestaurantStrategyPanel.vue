@@ -46,8 +46,6 @@ const validation = computed(() => {
     return '请填写有效的静默开始和结束时间'
   if (auto.restaurant_auto_enabled && auto.restaurant_auto_hire && !auto.restaurant_hire_roles?.length)
     return '请至少选择一个雇佣岗位'
-  if (auto.restaurant_restock_threshold >= auto.restaurant_restock_target)
-    return '目标库存必须高于触发补货库存'
   return ''
 })
 
@@ -164,8 +162,7 @@ const numeric = {
   restaurant_interval_minutes: ['巡查间隔（分钟）', 1, 60],
   restaurant_max_actions: ['每轮最多操作次数', 1, 30],
   restaurant_max_seconds: ['每轮时长上限（秒）', 5, 90],
-  restaurant_restock_threshold: ['触发补货库存（%）', 0, 99],
-  restaurant_restock_target: ['目标库存（%）', 1, 100],
+  restaurant_restock_threshold: ['剩余库存不超过（%）时补货', 0, 100],
   restaurant_coin_limit: ['美食金币单次上限', 0, 1000000000],
   restaurant_coin_daily: ['美食金币每日预算', 0, 1000000000],
   restaurant_coin_reserve: ['最低保留美食金币', 0, 1000000000],
@@ -186,8 +183,6 @@ const mainFields = ['restaurant_interval_minutes', 'restaurant_coin_reserve', 'r
 const safetyFields = [
   'restaurant_max_actions',
   'restaurant_max_seconds',
-  'restaurant_restock_threshold',
-  'restaurant_restock_target',
   'restaurant_coin_limit',
   'restaurant_coin_daily',
   'restaurant_voucher_daily',
@@ -303,7 +298,7 @@ async function runAutomation() {
       <SettingsSection
         id="restaurant-safety"
         title="安全与预算"
-        subtitle="单轮操作限制、补货比例与每日支出保护；额度为 0 表示禁止相应货币自动支出"
+        subtitle="单轮操作限制与每日支出保护；补货阈值与每槽上限在下方「菜品与厨房」设置，额度为 0 表示禁止相应货币自动支出"
         icon="i-carbon-security"
         tone="amber"
       >
@@ -313,9 +308,6 @@ async function runAutomation() {
             type="number" :min="numeric[key][1]" :max="numeric[key][2]" :precision="0" :disabled="busy"
           />
         </div>
-        <p v-if="automation.restaurant_restock_threshold >= automation.restaurant_restock_target" class="mt-2 text-sm text-red-600 dark:text-red-400">
-          请把目标库存调高到触发补货库存以上，否则无法保存或自动补货会暂停。
-        </p>
         <p class="policy-help">
           每日预算按账号时区零点重置。单轮写入超过动作或时长上限会停止后续操作并恢复场景；
           手动补货核价后 7 天内可凭记录自动补货。钻石与厨神券的每日预算和保留余额互相独立。
