@@ -42,3 +42,21 @@ export function normalizeOption(key: string, value: unknown, current: any): any 
     default: return typeof value === 'boolean' ? value : current;
     }
 }
+
+/**
+ * 旧版默认是「库存优先 · 售完再换」，且旧配置没有迁移标记。
+ * 实测直接换菜会按美食金币全额返还库存，因此首次读取旧配置时把旧默认迁移到「收益优先 · 直接换菜」。
+ * 迁移标记写入后，用户之后手动选择的库存优先不会被再次覆盖。
+ */
+export function migrateRestaurantReplacementPolicy(input: any): any {
+    if (!input || typeof input !== 'object') return input;
+    if (input.restaurant_replacement_default_v2 === true) return input;
+    const legacyWaitDefault = input.restaurant_inventory_first === true && input.restaurant_allow_stock_loss === false;
+    if (!legacyWaitDefault) return input;
+    return {
+        ...input,
+        restaurant_inventory_first: false,
+        restaurant_allow_stock_loss: true,
+        restaurant_replacement_default_v2: true,
+    };
+}

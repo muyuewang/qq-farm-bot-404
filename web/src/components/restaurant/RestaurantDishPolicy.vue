@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import ConfirmModal from '@/components/ConfirmModal.vue'
+import { computed } from 'vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import catalog from '@/data/restaurantCatalog.json'
@@ -18,32 +17,18 @@ const replacementModes = [
   { value: 'wait', label: '库存优先 · 售完再换' },
   { value: 'immediate', label: '收益优先 · 尝试直接换菜' },
 ]
-// 旧配置关闭库存优先时仍不会丢弃库存，不能把它当作新授权。
+// 两个字段一起表示换菜时机；直接换菜会按美食金币全额返还剩余库存。
 const immediate = computed(() => automation.value.restaurant_inventory_first === false
   && automation.value.restaurant_allow_stock_loss === true)
-const confirming = ref(false)
 const cannotChoose = computed(() => props.disabled || !automation.value.restaurant_auto_select_dish)
-watch([automation, cannotChoose], () => {
-  confirming.value = false
-})
 
 function chooseMode(mode: string | number | undefined) {
   if (cannotChoose.value)
     return
-  if (mode === 'immediate' && !immediate.value) {
-    confirming.value = true
-  }
-  else if (mode === 'wait') {
-    confirming.value = false
+  if (mode === 'immediate')
+    automation.value = { ...automation.value, restaurant_inventory_first: false, restaurant_allow_stock_loss: true }
+  else if (mode === 'wait')
     automation.value = { ...automation.value, restaurant_inventory_first: true, restaurant_allow_stock_loss: false }
-  }
-}
-
-function confirmReplacement() {
-  if (!confirming.value || cannotChoose.value)
-    return
-  confirming.value = false
-  automation.value = { ...automation.value, restaurant_inventory_first: false, restaurant_allow_stock_loss: true }
 }
 
 function dishOptions(type: 'main' | 'side') {
@@ -93,7 +78,7 @@ const sides = dishOptions('side')
         :disabled="cannotChoose" @update:model-value="chooseMode"
       />
       <p v-if="immediate" class="mt-2 text-xs text-amber-700 leading-relaxed dark:text-amber-400">
-        允许在库存未售完时直接换菜，剩余库存可能损失。若游戏拒绝换菜，将暂停该槽补货并等待售罄。
+        库存未售完时直接换菜，剩余库存会按美食金币全额返还，没有损失。若游戏拒绝换菜，将暂停该槽补货并等待售罄。
       </p>
       <p v-else class="mt-2 text-xs text-gray-500 leading-relaxed dark:text-gray-400">
         选好新菜后，暂停该槽补货，等旧菜售完再换。其他槽位照常补货。
@@ -101,12 +86,6 @@ const sides = dishOptions('side')
       <p class="mt-2 text-xs text-gray-500 leading-relaxed dark:text-gray-400">
         补货阈值只决定何时补货，不决定何时换菜。
       </p>
-      <ConfirmModal
-        :show="confirming" type="danger" title="允许未售完就换菜？"
-        message="保存后，每次巡查选中新菜时都会尝试直接替换。旧菜剩余库存可能损失，且无法撤回。"
-        confirm-text="允许损失库存" cancel-text="保持库存优先"
-        @confirm="confirmReplacement" @cancel="confirming = false"
-      />
     </div>
     <p class="text-xs text-gray-500 leading-relaxed dark:text-gray-400">
       主菜和配餐每轮各调整一个槽位，先用空槽，再选售价最低的槽位。只选已掌握且未上架的菜品。

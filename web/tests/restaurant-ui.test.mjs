@@ -172,6 +172,11 @@ test('餐厅页面沿用本地组件与分区页签，不引入 Naive UI 或农�
   assert.doesNotMatch(view, /已获得熟练度 \{\{ d\.gainedMastery \}\}/, 'gained_proficiency 在召回结算前恒为 0，不能作为进行中进度')
   assert.doesNotMatch(overviewBlock, /claimOpeningAll|claimBattlePassAll/, '开业大吉与爆单计划不应再堆在概览里')
   assert.match(view, /template v-else-if="section === 'opening'"/)
+  assert.match(view, /openingDayGroups/, '开业大吉任务需按天分组展示')
+  assert.match(view, /class="opening-day__arrow"/, '每个天数分组需要可点击的小箭头')
+  assert.match(view, /@click="toggleOpeningDay\(group\)"/)
+  assert.match(view, /v-show="isOpeningDayExpanded\(group\)"/)
+  assert.doesNotMatch(view, /第\{\{ task\.unlockDay \}\}天/, '天数标题应移到分组头，不再重复显示在每条任务上')
   assert.match(view, /template v-else-if="section === 'battlePass'"/)
   assert.match(view, /class="slot-groups"/)
   assert.match(view, /class="currency-list"/)
@@ -179,6 +184,15 @@ test('餐厅页面沿用本地组件与分区页签，不引入 Naive UI 或农�
   assert.match(view, /recipe\.cardState\.kind === 'proficiency'/)
   assert.match(view, /\/restaurant-assets\/dishes\//)
   assert.match(view, /restaurant\.reset\(String\(currentAccountId\.value \|\| ''\)\)/)
+})
+
+test('换菜时机默认直接换菜，界面说明全额返还且不再弹出库存损失确认', () => {
+  const policy = read('web/src/components/restaurant/RestaurantDishPolicy.vue')
+  assert.match(policy, /收益优先 · 尝试直接换菜/)
+  assert.match(policy, /剩余库存会按美食金币全额返还，没有损失/)
+  assert.doesNotMatch(policy, /ConfirmModal|可能损失|允许损失库存/)
+  assert.match(policy, /restaurant_inventory_first: false, restaurant_allow_stock_loss: true/)
+  assert.match(policy, /restaurant_inventory_first: true, restaurant_allow_stock_loss: false/)
 })
 
 test('餐厅 store 按账号隔离读取与操作，并走本地错误处理', () => {

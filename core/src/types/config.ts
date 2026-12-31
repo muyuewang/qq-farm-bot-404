@@ -191,6 +191,7 @@ export interface AutomationConfig extends RanchAutomationConfig {
   restaurant_fallback_strategy: 'level' | 'exp' | 'profit' | 'none';
   restaurant_inventory_first: boolean;
   restaurant_allow_stock_loss: boolean;
+  restaurant_replacement_default_v2: boolean;
   restaurant_decor_budget: number;
   restaurant_auto_reveal_hint: boolean;
   restaurant_auto_study: boolean;
