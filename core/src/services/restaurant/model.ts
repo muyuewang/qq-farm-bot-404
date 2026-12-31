@@ -1535,7 +1535,7 @@ function mapBattlePassActivity(reply: any): any {
     if (!entry) return null;
     const head = entry.activity || {};
     const fund = entry.growth_fund || {};
-const fundUnlocked = !!fund.unlocked;
+    const fundUnlocked = !!fund.unlocked;
     const groupUnlockedById = new Map<number, boolean>();
     const groups = (fund.groups || []).map((g: any) => {
         const groupId = num(g.group_id);
@@ -1547,25 +1547,30 @@ const fundUnlocked = !!fund.unlocked;
             level: num(g.level),
             hasClaimable: !!g.has_claimable_reward,
             tiers: (g.tiers || [])
-                .map((t: any) => mapGrowthTier(t, { groupId, groupUnlocked: unlocked, fundUnlocked }))
+                .map((t: any) => mapGrowthTrackTier(t, { groupId, groupUnlocked: unlocked, fundUnlocked }))
                 .sort((a: any, b: any) => a.tierId - b.tierId),
         };
     });
-    const tiers = (Array.isArray(fund.tiers) && fund.tiers.length
-        ? fund.tiers.map((t: any) => {
-            const gid = num(t.group_id);
-            return mapGrowthTier(t, {
-                groupId: gid,
-                groupUnlocked: groupUnlockedById.has(gid) ? groupUnlockedById.get(gid) : undefined,
-                fundUnlocked,
-            });
-        })
-        : groups.flatMap((g: any) => g.tiers)
-    ).sort((a: any, b: any) => a.groupId - b.groupId || a.tierId - b.tierId);
+    const trackTiers = groups.flatMap((g: any) => g.tiers);
+    // 官方客户端按 group 展示双轨：group 1（免费档）的 tiers 决定等级列表，免费/进阶奖励分别取两组档位的 reward(3)。
+    // 顶层 legacy tiers 只在服务端没有返回 groups 档位时兜底，不能覆盖 groups 中以 reward 承载的轨道奖励。
+    const legacyTiers = (Array.isArray(fund.tiers) ? fund.tiers : []).map((t: any) => {
+        const gid = num(t.group_id);
+        return mapGrowthTier(t, {
+            groupId: gid,
+            groupUnlocked: groupUnlockedById.has(gid) ? groupUnlockedById.get(gid) : undefined,
+            fundUnlocked,
+        });
+    }).sort((a: any, b: any) => a.groupId - b.groupId || a.tierId - b.tierId);
+    const tiers = trackTiers.length
+        ? mergeGrowthTrackTiers(trackTiers)
+        : legacyTiers;
     const claimableTierIds = Array.from(new Set(tiers.filter((t: any) => t.canClaim).map((t: any) => t.tierId)));
     const beginSec = num(head.begin_time);
     const endSec = num(head.end_time);
     const scoreItemId = num(fund.score_item_id);
+    const freeGroup = groups.find((g: any) => g.groupId === 1) || groups[0];
+    const paidUnlocked = groups.some((g: any) => g.groupId !== 1 && g.groupId !== 0 && g.unlocked);
     return {
         activityId: num(head.activity_id),
         title: str(head.name) || '爆单计划',
@@ -1573,8 +1578,8 @@ const fundUnlocked = !!fund.unlocked;
         endSec,
         beginMs: tsMs(beginSec),
         endMs: tsMs(endSec),
-        unlocked: fundUnlocked,
-        level: num(fund.level),
+        unlocked: fundUnlocked || paidUnlocked,
+        level: freeGroup?.level || num(fund.level) || groups.find((g: any) => g.level > 0)?.level || 0,
         score: num(fund.score),
         passType: num(fund.pass_type),
         expPerDiamond: num(fund.exp_per_diamond),
@@ -1601,6 +1606,9 @@ function mapGrowthTier(t: any, context?: { groupId?: number; groupUnlocked?: boo
     const groupLocked = context?.groupUnlocked === false;
     const claimedAllAvailable = freeClaimed && (paidClaimed || context?.fundUnlocked === false);
     const canClaim = !!t.claimable || (!groupLocked && !claimedAllAvailable && num(t.state) === 2 && reached);
+    const conditions = (t.conditions || []).map((c: any) => ({
+        type: str(c.type), current: num(c.current_value), target: num(c.target_value), reached: !!c.reached,
+    }));
     return {
         tierId: num(t.tier_id),
         groupId,
@@ -1613,13 +1621,97 @@ function mapGrowthTier(t: any, context?: { groupId?: number; groupUnlocked?: boo
         reward: paidRewards,
         claimable: canClaim,
         canClaim,
+        freeCanClaim: canClaim && freeRewards.length > 0,
+        paidCanClaim: canClaim && paidRewards.length > 0,
         // 服务端原样标记，与上面带兜底推断的 reached/canClaim 区分，用于诊断空领。
         serverClaimable: !!t.claimable,
         serverReached: !!t.reached,
-        conditions: (t.conditions || []).map((c: any) => ({
-            type: str(c.type), current: num(c.current_value), target: num(c.target_value), reached: !!c.reached,
-        })),
+        conditions,
+        threshold: conditions[0]?.target || 0,
     };
+}
+
+function mapGrowthTrackTier(t: any, context: { groupId: number; groupUnlocked?: boolean; fundUnlocked?: boolean }): any {
+    const groupId = num(t.group_id) || num(context.groupId);
+    const freeTrack = groupId === 1 || groupId === 0;
+    const state = num(t.state);
+    const reached = !!t.reached || state === 2;
+    const freeClaimed = !!t.free_claimed;
+    const paidClaimed = !!t.paid_claimed;
+    const rewardField = mapItemChanges(t.reward || []);
+    const freeRewardField = mapItemChanges(t.free_reward || []);
+    // 官方双轨页面：group 1/2 的档位都以 reward(3) 作为该轨道自己的奖励；
+    // 免费轨道只在 reward 为空时兼容旧字段 free_reward(5)。
+    const rewards = rewardField.length ? rewardField : freeTrack ? freeRewardField : [];
+    // 官方组内档位以 paid_claimed 表示该轨道是否已领；免费轨道同时兼容 free_claimed。
+    const claimed = freeTrack ? freeClaimed || paidClaimed : paidClaimed;
+    const groupLocked = !freeTrack && (context.groupUnlocked === false || context.fundUnlocked === false);
+    const canClaim = !groupLocked && reached && rewards.length > 0 && !claimed;
+    const conditions = (t.conditions || []).map((c: any) => ({
+        type: str(c.type), current: num(c.current_value), target: num(c.target_value), reached: !!c.reached,
+    }));
+    return {
+        tierId: num(t.tier_id),
+        groupId,
+        track: freeTrack ? 'free' : 'paid',
+        state,
+        reached,
+        freeClaimed,
+        paidClaimed,
+        claimed,
+        reward: rewards,
+        freeReward: freeRewardField,
+        freeRewards: freeTrack ? rewards : [],
+        paidRewards: freeTrack ? [] : rewards,
+        claimable: canClaim,
+        canClaim,
+        freeCanClaim: freeTrack && canClaim,
+        paidCanClaim: !freeTrack && canClaim,
+        serverClaimable: !!t.claimable,
+        serverReached: !!t.reached,
+        conditions,
+        threshold: conditions[0]?.target || 0,
+    };
+}
+
+function mergeGrowthTrackTiers(entries: any[]): any[] {
+    const lanes = new Map<number, { free?: any; paid?: any }>();
+    for (const entry of entries) {
+        const tierId = num(entry.tierId);
+        if (!tierId) continue;
+        const pair: { free?: any; paid?: any } = lanes.get(tierId) || {};
+        if (entry.track === 'paid') {
+            if (!pair.paid) pair.paid = entry;
+        } else if (!pair.free) {
+            pair.free = entry;
+        }
+        lanes.set(tierId, pair);
+    }
+    return Array.from(lanes.entries()).map(([tierId, pair]) => {
+        const free = pair.free;
+        const paid = pair.paid;
+        const ref = free || paid;
+        const freeCanClaim = !!free?.canClaim;
+        const paidCanClaim = !!paid?.canClaim;
+        return {
+            tierId,
+            groupId: free?.groupId ?? paid?.groupId ?? 0,
+            state: ref?.state ?? 0,
+            reached: !!ref?.reached,
+            freeClaimed: !!free?.claimed,
+            paidClaimed: !!paid?.claimed,
+            freeRewards: free?.reward || [],
+            paidRewards: paid?.reward || [],
+            freeCanClaim,
+            paidCanClaim,
+            claimable: freeCanClaim || paidCanClaim,
+            canClaim: freeCanClaim || paidCanClaim,
+            serverClaimable: !!(free?.serverClaimable || paid?.serverClaimable),
+            serverReached: !!(free?.serverReached || paid?.serverReached),
+            conditions: ref?.conditions || [],
+            threshold: ref?.threshold || 0,
+        };
+    }).sort((a: any, b: any) => a.tierId - b.tierId);
 }
 
 function mapRestaurantActivities(reply: any): any {

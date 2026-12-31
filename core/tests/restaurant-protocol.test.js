@@ -378,8 +378,7 @@ test('餐厅活动子字段 122 内部子字段 wire type 冲突时按字段降�
             state: 2,
             reached: true,
             claimable: true,
-            free_reward: [{ id: 1036, count: 30 }],
-            reward: [{ id: 1034, count: 500 }],
+            reward: [{ id: 1036, count: 30 }],
         }],
     }).finish();
 
@@ -466,7 +465,8 @@ test('餐厅活动子字段 122 内部子字段 wire type 冲突时按字段降�
         assert.equal(mapped.battlePass?.tiers.length, 1);
         assert.equal(mapped.battlePass?.tiers[0].tierId, 7);
         assert.equal(mapped.battlePass?.tiers[0].groupId, 2);
-        assert.equal(mapped.battlePass?.tiers[0].canClaim, true);
+        assert.equal(mapped.battlePass?.tiers[0].serverClaimable, true);
+        assert.equal(mapped.battlePass?.tiers[0].canClaim, false, '未解锁的进阶组即使服务端标记可领也不能误判');
     } finally {
         network.sendMsgAsync = originalSend;
     }

@@ -133,10 +133,86 @@ test('core/src/services/restaurant/model.ts 未解锁的爆单计划奖励组不
     const unlocked = model.mapBattlePassActivity({ activities: [{
         activity: { activity_id: 13 },
         growth_fund: { groups: [{ group_id: 1, unlocked: true, tiers: [
-            { tier_id: 1, group_id: 1, state: 2, reached: true, claimable: false },
+            { tier_id: 1, group_id: 1, state: 2, reached: true, claimable: false, reward: [{ id: 1036, count: 1 }] },
         ] }] },
     }] });
     assert.equal(unlocked.claimableCount, 1, '已解锁奖励组继续兼容 state=2 兜底');
+});
+
+test('core/src/services/restaurant/model.ts 爆单计划按 groups 双轨读取 reward，不被顶层 legacy tiers 覆盖', () => {
+    const model = require('../dist/services/restaurant/model');
+    const activity = model.mapBattlePassActivity({ activities: [{
+        activity: { activity_id: 222, name: '爆单计划', begin_time: 1, end_time: 2 },
+        growth_fund: {
+            unlocked: false,
+            level: 0,
+            score: 30,
+            // 顶层 legacy tiers 只带普通档奖励，且同样放在 reward 字段；旧实现会把它误当进阶奖励展示。
+            tiers: [
+                { tier_id: 1, group_id: 1, state: 2, reached: true, reward: [{ id: 1036, count: 50 }] },
+                { tier_id: 2, group_id: 1, state: 2, reached: true, reward: [{ id: 80041, count: 1 }] },
+                { tier_id: 3, group_id: 1, state: 2, reached: true, reward: [{ id: 6021, count: 1 }] },
+            ],
+            groups: [
+                {
+                    group_id: 1,
+                    unlocked: true,
+                    level: 3,
+                    tiers: [
+                        { tier_id: 1, group_id: 1, state: 2, reached: true, reward: [{ id: 1036, count: 50 }] },
+                        { tier_id: 2, group_id: 1, state: 2, reached: true, reward: [{ id: 80041, count: 1 }] },
+                        { tier_id: 3, group_id: 1, state: 2, reached: true, reward: [{ id: 6021, count: 1 }] },
+                    ],
+                },
+                {
+                    group_id: 2,
+                    unlocked: false,
+                    tiers: [
+                        { tier_id: 1, group_id: 2, state: 1, reward: [{ id: 101673, count: 1 }] },
+                        { tier_id: 2, group_id: 2, state: 1, reward: [{ id: 6022, count: 1 }] },
+                        { tier_id: 3, group_id: 2, state: 1, reward: [{ id: 1036, count: 50 }] },
+                    ],
+                },
+            ],
+        },
+    }] });
+    assert.ok(activity);
+    assert.equal(activity.level, 3, '计划等级取免费组 level，而不是顶层恒为 0 的 level');
+    assert.equal(activity.unlocked, false);
+    assert.equal(activity.tiers.length, 3, '同一等级的免费/进阶轨道合并为一行');
+    assert.deepEqual(activity.tiers.map((tier) => tier.freeRewards.map((r) => [r.itemId, r.amount])), [
+        [[1036, 50]],
+        [[80041, 1]],
+        [[6021, 1]],
+    ]);
+    assert.deepEqual(activity.tiers.map((tier) => tier.paidRewards.map((r) => [r.itemId, r.amount])), [
+        [[101673, 1]],
+        [[6022, 1]],
+        [[1036, 50]],
+    ]);
+    assert.ok(activity.tiers.every((tier) => tier.freeCanClaim && !tier.paidCanClaim));
+    assert.equal(activity.claimableCount, 3);
+
+    const paidUnlocked = model.mapBattlePassActivity({ activities: [{
+        activity: { activity_id: 223, name: '爆单计划' },
+        growth_fund: {
+            unlocked: true,
+            groups: [
+                { group_id: 1, unlocked: true, level: 1, tiers: [
+                    { tier_id: 1, group_id: 1, state: 3, reached: true, free_claimed: true, reward: [{ id: 1036, count: 50 }] },
+                ] },
+                { group_id: 2, unlocked: true, tiers: [
+                    { tier_id: 1, group_id: 2, state: 2, reached: true, reward: [{ id: 101673, count: 1 }] },
+                ] },
+            ],
+        },
+    }] });
+    assert.equal(paidUnlocked.tiers[0].freeClaimed, true);
+    assert.equal(paidUnlocked.tiers[0].paidClaimed, false);
+    assert.equal(paidUnlocked.tiers[0].freeCanClaim, false);
+    assert.equal(paidUnlocked.tiers[0].paidCanClaim, true);
+    assert.equal(paidUnlocked.tiers[0].canClaim, true);
+    assert.equal(paidUnlocked.claimableCount, 1);
 });
 
 test('core/src/services/restaurant/actions.ts 未解锁的爆单计划档位不发送领取请求', async (t) => {
