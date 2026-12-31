@@ -46,12 +46,21 @@ function errorCode(cause: any): number {
     return match ? Number(match[1]) : 0;
 }
 const FRIEND_UNREACHABLE_CODES = new Set([1054003, 1005030]);
-const ENTER_SCENE_REFUSED_CODES = new Set([1054003, 1005030, 1000020]);
+const ENTER_SCENE_REFUSED_CODE_LIST = [1054003, 1005030, 1000020] as const;
+const ENTER_SCENE_REFUSED_CODES = new Set<number>(ENTER_SCENE_REFUSED_CODE_LIST);
 const STUDY_HOST_UNAVAILABLE_CODES = new Set([1054106, 1054108]);
 const STUDY_NOT_OPEN_CODE = 1054101;
 const STUDY_ALREADY_DISPATCHED_CODE = 1054105;
 const STUDY_TUITION_DUE_CODE = 1054111;
 const ITEM_USE_BAD_REQUEST_CODE = 1000020;
+const STUDY_EXPECTED_ERROR_CODES = [
+    STUDY_NOT_OPEN_CODE,
+    STUDY_ALREADY_DISPATCHED_CODE,
+    1054106,
+    1054108,
+    1054003,
+    1005030,
+] as const;
 // 记录因待缴学费无法自动结清（非金币、服务端拒绝或未返回金额）而进入阻塞终态的派遣，避免每轮无意义重复打 RPC。
 const blockedTuitionDispatches = new Map<string, string>();
 export function clearStudyTuitionBlock(dispatchId?: string): void {
@@ -100,18 +109,69 @@ function quiet(auto: any): boolean {
     return start < end ? now >= start && now < end : now >= start || now < end;
 }
 
+function taskRobotGids(snapshot: any): Set<string> {
+    const ids = new Set<string>();
+    for (const f of snapshot?.friends || []) {
+        if (Number(f?.hostType || 0) > 0) {
+            const id = validId(f.gid);
+            if (id) ids.add(id);
+        }
+    }
+    for (const target of activeStudyTaskTargets(snapshot?.tasks || [])) {
+        if (target.gid) ids.add(target.gid);
+    }
+    return ids;
+}
+
 // Each account worker rotates visiting and studying independently, including failed visits.
 const cursor = { patrol: '', study: '' };
-function hosts(snapshot: any, auto: any, kind: keyof typeof cursor): string[] {
+function hosts(snapshot: any, auto: any, kind: keyof typeof cursor, options?: { limit?: number }): string[] {
     if (!Array.isArray(auto.restaurant_friend_gids) || !Array.isArray(snapshot.friends)) return [];
     const blocked = new Set((auto.restaurant_friend_blacklist || []).map(validId));
     blocked.add(validId(getUserState()?.gid));
+    // 任务机器人只能以 host_type=1 在偷师 taskQueue 中访问；绝不能当成普通好友（host_type=0）巡查或重复偷师，否则服务端报 1000020。
+    for (const robotGid of taskRobotGids(snapshot)) blocked.add(robotGid);
     const known = new Set(snapshot.friends.map((f: any) => validId(f.gid)));
     const list = [...new Set<string>(auto.restaurant_friend_gids.map(validId))]
         .filter(id => id && known.has(id) && !blocked.has(id));
     const offset = list.indexOf(cursor[kind]) + 1;
     const rotated = [...list.slice(offset), ...list.slice(0, offset)];
-    return kind === 'patrol' ? rotated.slice(0, 3) : rotated;
+    const limit = options?.limit ?? (kind === 'patrol' ? 3 : 0);
+    return limit > 0 ? rotated.slice(0, limit) : rotated;
+}
+
+function isEnterSceneLocked(mark: StudyHostMark | undefined, friendFarmLevel: number, now: number): boolean {
+    if (mark?.status !== 'locked') return false;
+    const code = Number(mark.lastCode || 0);
+    // 1054101 只是偷师未开放，好友餐厅本身已创建，仍可正常进入巡查；只有进场被拒（1054003/1005030/1000020）才跳过巡查。
+    if (!ENTER_SCENE_REFUSED_CODES.has(code)) return false;
+    if (code === ITEM_USE_BAD_REQUEST_CODE) return true;
+    const hostFarmLevelGrew = Number(mark.hostFarmLevel || 0) > 0 && friendFarmLevel > Number(mark.hostFarmLevel || 0);
+    if (hostFarmLevelGrew) return false;
+    return now - Number(mark.checkedAt || 0) < STUDY_LOCKED_RECHECK_MS;
+}
+
+function recordLockedHost(
+    guard: any,
+    studyHosts: Record<string, StudyHostMark>,
+    gid: string,
+    code: number,
+    friendFarmLevel: number,
+    myLevel: number,
+): void {
+    const prev = studyHosts[gid];
+    const hostFarmLevel = friendFarmLevel || Number(prev?.hostFarmLevel || 0);
+    const mark: StudyHostMark = {
+        status: 'locked',
+        checkedAt: Date.now(),
+        myLevel,
+        ...(prev?.cuisineId ? { cuisineId: prev.cuisineId } : {}),
+        ...(prev?.hostRestaurantLevel ? { hostRestaurantLevel: prev.hostRestaurantLevel } : {}),
+        ...(hostFarmLevel > 0 ? { hostFarmLevel } : {}),
+        lastCode: code,
+    };
+    studyHosts[gid] = mark;
+    try { guard?.saveStudyHost?.(gid, mark); } catch { /* 档案落盘异常不影响主流程 */ }
 }
 
 interface CuisineStudyProgress {
@@ -438,7 +498,9 @@ async function visit<T>(
                     hooks?.onEnterSent?.();
                     parent?.onSent(service, method);
                 },
-            }, () => rpc('enterFriend', { ...host, reason: 2 }, true));
+            }, () => rpc('enterFriend', { ...host, reason: 2 }, true, {
+                expectedErrorCodes: ENTER_SCENE_REFUSED_CODE_LIST,
+            }));
         } catch (error: any) {
             // 服务端明确拒绝进入（含 1000020 如农场 NPC 小果无法进餐厅）说明未入场，不补发 LeaveScene；超时等无错误码场景保持保守离场。
             if (isEnterSceneRefused(error)) {
@@ -531,13 +593,19 @@ export async function runFriendPatrol(snapshot: any, auto: any, guard?: any) {
         !stack.locked && !stack.is_locked && placeItemBlockedDay !== todayKey() ? Number(stack.realCount ?? stack.count) : 0;
     if (!positive(stock)) stock = 0;
     if (!clean && !stock && auto.restaurant_auto_patrol !== true) return skipped('暂无餐厅垃圾道具');
-    const ids = hosts(snapshot, auto, 'patrol');
-    if (!ids.length) return skipped('暂无白名单内可访问的好友');
+    const allIds = hosts(snapshot, auto, 'patrol', { limit: 0 });
+    if (!allIds.length) return skipped('暂无白名单内可访问的好友');
     const friendLevelByGid = new Map<string, number>();
     for (const f of snapshot.friends || []) {
         const id = validId(f?.gid);
         if (id) friendLevelByGid.set(id, Number(f?.level || 0));
     }
+    const now = Date.now();
+    const studyHosts: Record<string, StudyHostMark> = guard?.getStudyHosts?.() || {};
+    const ids = allIds
+        .filter(gid => !isEnterSceneLocked(studyHosts[gid], friendLevelByGid.get(gid) || 0, now))
+        .slice(0, 3);
+    if (!ids.length) return skipped('白名单内好友暂不可进入餐厅（未创建或不可访问）');
     const myLevel = Number(snapshot.info?.level || 0);
     return inRestaurant(async () => {
         let visited = 0, cleaned = 0, placed = 0;
@@ -558,7 +626,7 @@ export async function runFriendPatrol(snapshot: any, auto: any, guard?: any) {
                     try {
                         const reply = await rpc('useItem', {
                             item: { id: RESTAURANT_TRASH, uid: stack?.uid, count: 1 }, target: { host_gid: gid },
-                        }, true);
+                        }, true, { expectedErrorCodes: [ITEM_USE_BAD_REQUEST_CODE] });
                         if (reply?.used_items?.length !== 1 || Number(reply.used_items[0].id) !== RESTAURANT_TRASH ||
                             Number(reply.used_items[0].count) !== 1) throw Error('放置餐厅垃圾未确认，请核对库存');
                         stock--;
@@ -571,6 +639,10 @@ export async function runFriendPatrol(snapshot: any, auto: any, guard?: any) {
                         }
                     }
                 }
+            }, {
+                onRefused: (code: number) => {
+                    recordLockedHost(guard, studyHosts, gid, code, friendLevelByGid.get(gid) || 0, myLevel);
+                },
             });
             if (!clean && !stock && auto.restaurant_auto_patrol !== true) break;
         }
@@ -706,17 +778,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
         });
     };
     const markLocked = (gid: string, code: number) => {
-        const prev = studyHosts[gid];
-        const hostFarmLevel = friendLevelByGid.get(gid) || Number(prev?.hostFarmLevel || 0);
-        saveMark(gid, {
-            status: 'locked',
-            checkedAt: Date.now(),
-            myLevel,
-            ...(prev?.cuisineId ? { cuisineId: prev.cuisineId } : {}),
-            ...(prev?.hostRestaurantLevel ? { hostRestaurantLevel: prev.hostRestaurantLevel } : {}),
-            ...(hostFarmLevel > 0 ? { hostFarmLevel } : {}),
-            lastCode: code,
-        });
+        recordLockedHost(guard, studyHosts, gid, code, friendLevelByGid.get(gid) || 0, myLevel);
     };
     const markFromCandidates = (gid: string, mapped: any[]) => {
         const prev = studyHosts[gid];
@@ -805,7 +867,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                         host_gid: gid,
                         dish_id: chosen.recipeId,
                         ...(Number.isSafeInteger(hostType) && hostType > 0 ? { host_type: hostType } : {}),
-                    }, true);
+                    }, true, { expectedErrorCodes: STUDY_EXPECTED_ERROR_CODES });
                     const item = receipt?.preview?.max_tuition;
                     if (!validId(receipt?.dispatch_id) || !positive(Number(item?.id)) || !Object.hasOwn(item, 'count') ||
                         !/^\d+$/.test(String(item.count)) || !Number.isSafeInteger(Number(item.count))) {
@@ -891,7 +953,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                     const reply = await rpc('studyCandidates', {
                         host_gid: gid,
                         ...(Number.isSafeInteger(hostType) && hostType > 0 ? { host_type: hostType } : {}),
-                    });
+                    }, false, { expectedErrorCodes: STUDY_EXPECTED_ERROR_CODES });
                     candidates = reply?.candidates || [];
                 } catch (cause: any) {
                     const msg = String(cause?.message || cause || '');
@@ -950,7 +1012,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                 onEnterSent: () => { attemptedAny = true; },
                 onRefused: (code: number) => {
                     unreachable += 1;
-                    markLocked(gid, code);
+                    if (!hostType) markLocked(gid, code);
                 },
                 hostType,
             });
@@ -1102,7 +1164,9 @@ export async function runRecall(snapshot: any, auto: any, guard?: any) {
                 continue;
             }
             try {
-                const reply = await rpc('recallStudy', { dispatch_id: id }, true);
+                const reply = await rpc('recallStudy', { dispatch_id: id }, true, {
+                    expectedErrorCodes: [STUDY_TUITION_DUE_CODE],
+                });
                 if (!reply?.gain_result) throw Error('偷师召回结果未确认，请核对');
                 blockedTuitionDispatches.delete(id);
                 done++;
