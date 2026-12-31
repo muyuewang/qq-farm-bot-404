@@ -8,6 +8,7 @@ import {
   mergeSceneLogs,
   normalizeRuntimeLog,
   recentSceneLogs,
+  runtimeLogBadge,
   runtimeLogModule,
 } from '../src/utils/runtime-log.ts'
 
@@ -96,4 +97,27 @@ test('餐厅与系统英文事件标识统一转为中文展示名，不再裸�
   assert.equal(formatRuntimeEventLabel('antidata_roundtrip'), '安全数据上报')
   assert.equal(formatRuntimeEventLabel('close_friend_auto'), '密友互动')
   assert.equal(runtimeLogModule(log({ tag: '餐厅' })), 'restaurant')
+})
+
+test('运行日志徽章映射：统一完成/跳过/失败/警告，兼容历史 skip 与读取失败码，纯过程 info 不误标', () => {
+  assert.equal(runtimeLogBadge(log({ meta: { result: 'ok' } }))?.text, '完成')
+  assert.equal(runtimeLogBadge(log({ meta: { result: 'success' } }))?.text, '完成')
+  for (const res of ['skipped', 'skip', 'none', 'ignored', 'already_claimed', 'unavailable', 'locked', 'not_open']) {
+    assert.equal(runtimeLogBadge(log({ meta: { result: res } }))?.text, '跳过', `result=${res} 应显示跳过`)
+  }
+  for (const res of ['error', 'failed', 'queue_timeout', 'enter_failed', 'read_failed', 'restore_failed', 'custom_error']) {
+    assert.equal(runtimeLogBadge(log({ meta: { result: res } }))?.text, '失败', `result=${res} 应显示失败`)
+  }
+  for (const res of ['warn', 'degraded', 'tolerated']) {
+    assert.equal(runtimeLogBadge(log({ meta: { result: res } }))?.text, '警告', `result=${res} 应显示警告`)
+  }
+  // 无 result 时按 level 兜底
+  assert.equal(runtimeLogBadge(log({ isWarn: true }))?.text, '警告')
+  assert.equal(runtimeLogBadge(log({ level: 'error' }))?.text, '失败')
+  // 纯过程 info 或非终态 result 返回 null，避免误标「完成」
+  assert.equal(runtimeLogBadge(log({ level: 'info' })), null)
+  assert.equal(runtimeLogBadge(log({ meta: { result: 'start' } })), null)
+  assert.equal(runtimeLogBadge(log({ meta: { result: 'info' } })), null)
+  // 徽章样式同时包含浅色与暗色主题类
+  assert.match(runtimeLogBadge(log({ meta: { result: 'skipped' } }))?.class || '', /dark:bg-gray-700\/60/)
 })

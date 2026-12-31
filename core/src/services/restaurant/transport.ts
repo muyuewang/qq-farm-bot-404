@@ -336,6 +336,7 @@ function decodeRestaurantActivityDataSafe(buf: Uint8Array, lookup: (name: string
                         logWarn('餐厅', `餐厅活动子字段 122 降级解码（${fundErr?.message || fundErr}${fallback.skipped.length ? `；跳过 ${fallback.skipped.join(', ')}` : ''}）`, {
                             module: 'restaurant',
                             event: 'restaurant_activity_field_fallback',
+                            result: 'warn',
                             fieldNo: 122,
                             skipped: fallback.skipped,
                         });
@@ -344,7 +345,7 @@ function decodeRestaurantActivityDataSafe(buf: Uint8Array, lookup: (name: string
                     out.task = ActivityBodyTask.decode(slice);
                 }
             } catch (err: any) {
-                logWarn('餐厅', `餐厅活动子字段 ${fieldNo} 解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_field_skip' });
+                logWarn('餐厅', `餐厅活动子字段 ${fieldNo} 解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_field_skip', result: 'skipped' });
             }
         } else {
             reader.skipType(wireType);
@@ -372,7 +373,7 @@ function decodeRestaurantActivityListFallback(buf: Uint8Array, replyType: any): 
                 const entry = decodeRestaurantActivityDataSafe(slice, lookup, 0);
                 if (entry) activities.push(entry);
             } catch (err: any) {
-                logWarn('餐厅', `餐厅活动条目解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_entry_skip' });
+                logWarn('餐厅', `餐厅活动条目解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_entry_skip', result: 'skipped' });
             }
         } else if (fieldNo === 2 && wireType === 2 && ActivityWindow) {
             const slice = reader.bytes();
@@ -417,7 +418,7 @@ function decodeRestaurantActivityOperateFallback(buf: Uint8Array, replyType: any
                 else if (fieldNo === 182 && TaskClaimRsp) out.task_claim = TaskClaimRsp.decode(slice);
                 else if (fieldNo === 183 && TaskTierClaimRsp) out.task_tier_claim = TaskTierClaimRsp.decode(slice);
             } catch (err: any) {
-                logWarn('餐厅', `餐厅活动操作回包字段 ${fieldNo} 解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_operate_field_skip' });
+                logWarn('餐厅', `餐厅活动操作回包字段 ${fieldNo} 解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_operate_field_skip', result: 'skipped' });
             }
         } else {
             reader.skipType(wireType);
@@ -580,11 +581,11 @@ async function inScene<T>(run: (scene: any) => Promise<T>, query?: { deadline: n
                         restored = true;
                     } catch (retryError: any) {
                         lastError = retryError;
-                        logWarn('餐厅', `恢复场景 ${previous} 重试仍失败：${retryError.message}`, { module: 'restaurant', event: 'restaurant_scene_restore_retry' });
+                        logWarn('餐厅', `恢复场景 ${previous} 重试仍失败：${retryError.message}`, { module: 'restaurant', event: 'restaurant_scene_restore_retry', result: 'error' });
                     }
                 }
                 if (!restored) {
-                    logWarn('餐厅', `恢复场景 ${previous} 失败：${lastError?.message || lastError}`, { module: 'restaurant', event: 'restaurant_scene_restore' });
+                    logWarn('餐厅', `恢复场景 ${previous} 失败：${lastError?.message || lastError}`, { module: 'restaurant', event: 'restaurant_scene_restore', result: 'error' });
                     if (result && typeof result === 'object') {
                         Object.assign(result, { sceneRestored: false, refreshRequired: true, notice: '场景恢复未确认，请刷新页面核对操作结果' });
                     }

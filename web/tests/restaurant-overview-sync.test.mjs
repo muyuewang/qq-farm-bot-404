@@ -56,6 +56,12 @@ test('web/src/utils/restaurant-overview-sync.ts 只识别会改变餐厅状态�
     meta: { module: 'restaurant', event: 'restaurant_auto_restock', result: 'skip' },
   }), false)
   assert.equal(isRestaurantOverviewSyncLog({
+    id: '3b',
+    level: 'info',
+    msg: '餐厅自动化「按空岗雇佣员工」暂未雇佣：在岗 4/7，候选不满足岗位、时长或单次费用上限',
+    meta: { module: 'restaurant', event: 'restaurant_auto_hire', result: 'skipped' },
+  }), false)
+  assert.equal(isRestaurantOverviewSyncLog({
     id: '4',
     level: 'error',
     msg: '餐厅自动化失败',
@@ -65,7 +71,7 @@ test('web/src/utils/restaurant-overview-sync.ts 只识别会改变餐厅状态�
     id: '5',
     level: 'warn',
     msg: '爆单计划回包没有奖励',
-    meta: { module: 'restaurant', event: 'restaurant_battle_pass_empty_claim' },
+    meta: { module: 'restaurant', event: 'restaurant_battle_pass_empty_claim', result: 'warn' },
   }), false)
 })
 

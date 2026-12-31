@@ -94,7 +94,7 @@ function todayKey(): string {
     return require('../utils/utils').getSystemDateKey(Date.now());
 }
 
-function logEvent(event: string, message: string, result: 'ok' | 'skip' | 'error' = 'ok', extra: Record<string, any> = {}): void {
+function logEvent(event: string, message: string, result: 'ok' | 'skipped' | 'error' = 'ok', extra: Record<string, any> = {}): void {
     try {
         const { log } = require('../utils/utils');
         log('餐厅', message, { module: 'restaurant', event, result, ...extra });
@@ -106,7 +106,7 @@ function skipOnce(reason: string, message: string): void {
     if (day === lastSkipDay && reason === lastSkipReason) return;
     lastSkipDay = day;
     lastSkipReason = reason;
-    logEvent('restaurant_auto', message, 'skip', { reason });
+    logEvent('restaurant_auto', message, 'skipped', { reason });
 }
 
 /** 同一异常签名当天只记录一次，避免已知协议限制每 30 分钟重复报错。 */
@@ -522,7 +522,7 @@ async function autoUseDecorItems(snapshot: any): Promise<StepOutcome> {
                 || /1000020|1020001/.test(msg)
                 || /摆放|次数|位置|已满/.test(msg);
             if (expected) {
-                logEvent('restaurant_auto_use_decor', `自动摆放「${item.name}」未成功：${msg}`, 'skip');
+                logEvent('restaurant_auto_use_decor', `自动摆放「${item.name}」未成功：${msg}`, 'skipped');
                 break;
             }
             logErrorOnce(`use-decor:${item.itemId}:${errorSignature(cause)}`, 'restaurant_auto_use_decor',
@@ -575,14 +575,14 @@ async function autoGiftDecorToFriends(
                     const weekly = await fetchWeeklyIntimacy(hostGid, stack.itemId);
                     if (!(Number(weekly?.remaining) > 0)) {
                         skippedIntimacyFull += 1;
-                        logEvent('restaurant_auto_gift_decor', `好友 ${hostGid} 本周亲密度已满，跳过送花「${stack.name}」`, 'skip');
+                        logEvent('restaurant_auto_gift_decor', `好友 ${hostGid} 本周亲密度已满，跳过送花「${stack.name}」`, 'skipped');
                         hostDone = true;
                         break;
                     }
                 } catch (cause: any) {
                     if (stopOnGatewayYield(cause)) throw cause;
                     skippedIntimacyFull += 1;
-                    logEvent('restaurant_auto_gift_decor', `好友 ${hostGid} 无法确认亲密度余量（${cause?.message || cause}），跳过送花`, 'skip');
+                    logEvent('restaurant_auto_gift_decor', `好友 ${hostGid} 无法确认亲密度余量（${cause?.message || cause}），跳过送花`, 'skipped');
                     hostDone = true;
                     break;
                 }
@@ -608,7 +608,7 @@ async function autoGiftDecorToFriends(
                         || /1000020|1020001|1054003|1005030/.test(msg)
                         || /摆放|次数|位置|已满|上限|餐厅未创建|非双方同玩好友/.test(msg);
                     if (expected) {
-                        logEvent('restaurant_auto_gift_decor', `自动送花「${stack.name}」到好友 ${hostGid} 未成功：${msg}`, 'skip');
+                        logEvent('restaurant_auto_gift_decor', `自动送花「${stack.name}」到好友 ${hostGid} 未成功：${msg}`, 'skipped');
                         if (/位置|已满|上限|餐厅未创建|非双方同玩好友|1054003|1005030/.test(msg)) hostDone = true;
                         break;
                     }
@@ -767,12 +767,12 @@ async function runRestaurantAutomationInner(automation: any, options: RunOptions
                         && !outcome.detail.startsWith('已有偷师进行中')
                         && outcome.detail !== lastStudySkipMsg) {
                         lastStudySkipMsg = outcome.detail;
-                        logEvent(event, `餐厅自动化「${label}」暂未派出：${outcome.detail}`, 'skip');
+                        logEvent(event, `餐厅自动化「${label}」暂未派出：${outcome.detail}`, 'skipped');
                     }
                     if (event === 'restaurant_auto_hire'
                         && outcome.detail !== lastHireSkipMsg) {
                         lastHireSkipMsg = outcome.detail;
-                        logEvent(event, `餐厅自动化「${label}」暂未雇佣：${outcome.detail}`, 'skip');
+                        logEvent(event, `餐厅自动化「${label}」暂未雇佣：${outcome.detail}`, 'skipped');
                     }
                 }
             } catch (cause: any) {

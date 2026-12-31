@@ -391,7 +391,7 @@ function mockRestaurantAutomation(t, snapshot, rpcImpl, autoCfg, options = {}) {
     const skips = [];
     utils.setLogHook((tag, msg, isWarn, meta) => {
         if (meta?.result === 'error') errors.push(msg);
-        if (meta?.result === 'skip') skips.push(msg);
+        if (meta?.result === 'skipped') skips.push(msg);
     });
     t.after(() => {
         utils.setLogHook(null);
@@ -3498,4 +3498,33 @@ test('core/src/services/restaurant/auto-social.ts 极速偷师遇满位后突破
     }), auto3);
     await run3.automation.runRestaurantAutomation(auto3);
     assert.deepEqual(dispatched3, [{ host_gid: '29309', dish_id: mainLv7.id, host_type: 1 }], '普通好友满位后应立刻切换并带 host_type=1 派遣小汤');
+});
+
+test('core/src/services/restaurant-automation.ts 按空岗雇佣员工暂未雇佣时统一发出 result=skipped', async (t) => {
+    const run = mockRestaurantAutomation(t, {
+        exists: true,
+        info: { level: 30 },
+        staff: {
+            capacity: 7,
+            employed: [
+                { staffId: 1, role: 1 },
+                { staffId: 2, role: 2 },
+                { staffId: 3, role: 3 },
+                { staffId: 4, role: 4 },
+            ],
+            candidates: [
+                { staffId: 99, name: '高薪候选', role: 1, wage: 99999, durationSec: 3600 },
+            ],
+        },
+        bag: { bagType: 3, allItems: [{ itemId: 1034, count: 50000, realCount: 50000 }] },
+    });
+    await run.automation.runRestaurantAutomation({
+        restaurant_auto_enabled: true,
+        restaurant_auto_hire: true,
+        restaurant_hire_limit: 100,
+        restaurant_auto_mall_free: false,
+        restaurant_auto_mall_daily_welfare: false,
+        restaurant_auto_mall_opening_share: false,
+    });
+    assert.ok(run.skips.some(m => m.includes('按空岗雇佣员工') && m.includes('暂未雇佣')), '暂未雇佣应以 result=skipped 写入日志');
 });
