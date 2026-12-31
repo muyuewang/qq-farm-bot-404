@@ -12,9 +12,26 @@ export type RestaurantSection = 'overview' | 'opening' | 'battlePass' | 'activit
 /** 侧栏入口对应的餐厅大分区；个人、活动下再用页内页签细分到 RestaurantSection。 */
 export type RestaurantPage = 'overview' | 'personal' | 'friends' | 'activity' | 'mall' | 'recipes'
 
+export interface RestaurantOfflineSettlement {
+  offlineSeconds: number
+  startedAtMs: number
+  mainSoldCount: number
+  sideSoldCount: number
+  coin: number
+  exp: number
+  settledAtMs: number
+}
+
+export interface RestaurantState {
+  exists?: boolean
+  offlineSettlement?: Omit<RestaurantOfflineSettlement, 'settledAtMs'> | null
+  lastOfflineSettlement?: RestaurantOfflineSettlement | null
+  [key: string]: any
+}
+
 export interface RestaurantOperationResult {
   status: 'confirmed' | 'skipped'
-  snapshot?: any
+  snapshot?: RestaurantState | null
   notice?: string
   refreshRequired?: boolean
   sceneRestored?: boolean
@@ -29,7 +46,7 @@ export interface RestaurantOperationResult {
 
 export const useRestaurantStore = defineStore('restaurant', () => {
   const accounts = useAccountStore()
-  const state = ref<any>(null)
+  const state = ref<RestaurantState | null>(null)
   const loading = ref(false)
   const busy = ref(false)
   const error = ref('')

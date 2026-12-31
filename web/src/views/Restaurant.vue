@@ -369,14 +369,6 @@ const battleScoreText = computed(() => {
     return `${Math.max(0, Number(pass.score || 0) - base)}/${target - base}`
   return fmt(pass.score)
 })
-const overviewStats = computed(() => [
-  { key: 'slots', label: '在售菜品', value: `${(state.value?.slots || []).filter((slot: any) => slot.active && slot.dishId > 0).length} 道`, icon: 'i-carbon-restaurant', tone: 'amber' },
-  { key: 'orders', label: '当前订单', value: `${state.value?.orders?.length || 0} 单`, icon: 'i-carbon-receipt', tone: 'sky' },
-  { key: 'recipes', label: '已掌握菜谱', value: `${masteredRecipes.value.length} 道`, icon: 'i-carbon-book', tone: 'orange' },
-  { key: 'employees', label: '店铺员工', value: `${state.value?.employees?.length || 0} 人`, icon: 'i-carbon-user-multiple', tone: 'emerald' },
-  { key: 'warehouse', label: '餐厅仓库', value: `${state.value?.bag?.usedSlots || 0}/${state.value?.bag?.capacity || '—'}`, icon: 'i-carbon-cube', tone: 'teal' },
-  { key: 'study', label: '偷师进行中', value: `${activeDispatches.value.length} 个`, icon: 'i-carbon-education', tone: 'violet' },
-])
 const overviewForecast = computed(() => {
   const f = state.value?.businessForecast
   if (!f)
@@ -389,6 +381,100 @@ const overviewForecast = computed(() => {
     return null
   return { coinPerHour, expPerHour, ordersPerHour, sellOutAtMs }
 })
+const orderDisplay = computed(() => {
+  const liveCount = state.value?.orders?.length || 0
+  const ordersPerHour = Number(overviewForecast.value?.ordersPerHour || 0)
+  if (liveCount > 0) {
+    return {
+      mode: 'live' as const,
+      kpiValue: `${liveCount} 单`,
+      kpiTone: 'sky',
+      badgeText: `${liveCount} 单接待中`,
+      badgeClass: '',
+      emptyIcon: '',
+      emptyTitle: '',
+      emptyDesc: '',
+    }
+  }
+  if (ordersPerHour > 0) {
+    return {
+      mode: 'background' as const,
+      kpiValue: '后台营业中',
+      kpiTone: 'emerald',
+      badgeText: '后台营业中',
+      badgeClass: 'rest-tag--ok',
+      emptyIcon: 'i-carbon-checkmark-outline text-emerald-500',
+      emptyTitle: '后台正常营业中，暂无实时桌单',
+      emptyDesc: `实时桌单仅在游戏客户端停留餐厅时出现，当前按约 ${fmt(ordersPerHour)} 单/时 自动结算`,
+    }
+  }
+  const activeSlots = (state.value?.slots || []).filter((slot: any) => slot.active && slot.dishId > 0)
+  const totalStock = activeSlots.reduce((sum: number, slot: any) => sum + Math.max(0, Number(slot.stock || 0)), 0)
+  if (!activeSlots.length) {
+    return {
+      mode: 'stopped' as const,
+      kpiValue: '未上架菜品',
+      kpiTone: 'orange',
+      badgeText: '未上架菜品',
+      badgeClass: 'rest-tag--warn',
+      emptyIcon: 'i-carbon-warning-alt text-amber-500',
+      emptyTitle: '当前未产生营业订单',
+      emptyDesc: '尚未上架在售菜品，前往「菜品」上架后即可开始营业',
+    }
+  }
+  if (totalStock <= 0) {
+    return {
+      mode: 'stopped' as const,
+      kpiValue: '已售罄',
+      kpiTone: 'orange',
+      badgeText: '已售罄',
+      badgeClass: 'rest-tag--warn',
+      emptyIcon: 'i-carbon-warning-alt text-amber-500',
+      emptyTitle: '当前未产生营业订单',
+      emptyDesc: '在售菜品库存已全部售罄，补货后即可恢复后台营业',
+    }
+  }
+  return {
+    mode: 'stopped' as const,
+    kpiValue: '暂无产出',
+    kpiTone: 'orange',
+    badgeText: '暂无产出',
+    badgeClass: 'rest-tag--warn',
+    emptyIcon: 'i-carbon-warning-alt text-amber-500',
+    emptyTitle: '当前未产生营业订单',
+    emptyDesc: '经营预测为 0 单/时，请检查餐桌摆放或餐厅状态',
+  }
+})
+const lastOfflineSettlement = computed(() => state.value?.lastOfflineSettlement || null)
+function formatOfflineDuration(seconds: number): string {
+  const total = Math.max(0, Math.floor(Number(seconds || 0)))
+  if (!total)
+    return ''
+  if (total < 60)
+    return `${total} 秒`
+  const minutes = Math.floor(total / 60)
+  if (minutes < 60)
+    return `${minutes} 分钟`
+  const hours = Math.floor(minutes / 60)
+  const remMinutes = minutes % 60
+  return remMinutes ? `${hours} 小时 ${remMinutes} 分` : `${hours} 小时`
+}
+function formatSettlementClock(ms: number): string {
+  const n = Number(ms || 0)
+  if (!Number.isFinite(n) || n <= 0)
+    return ''
+  const d = new Date(n)
+  const pad = (v: number) => String(v).padStart(2, '0')
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+const overviewStats = computed(() => [
+  { key: 'slots', label: '在售菜品', value: `${(state.value?.slots || []).filter((slot: any) => slot.active && slot.dishId > 0).length} 道`, icon: 'i-carbon-restaurant', tone: 'amber' },
+  { key: 'orders', label: '当前订单', value: orderDisplay.value.kpiValue, icon: 'i-carbon-receipt', tone: orderDisplay.value.kpiTone },
+  { key: 'recipes', label: '已掌握菜谱', value: `${masteredRecipes.value.length} 道`, icon: 'i-carbon-book', tone: 'orange' },
+  { key: 'employees', label: '店铺员工', value: `${state.value?.employees?.length || 0} 人`, icon: 'i-carbon-user-multiple', tone: 'emerald' },
+  { key: 'warehouse', label: '餐厅仓库', value: `${state.value?.bag?.usedSlots || 0}/${state.value?.bag?.capacity || '—'}`, icon: 'i-carbon-cube', tone: 'teal' },
+  { key: 'study', label: '偷师进行中', value: `${activeDispatches.value.length} 个`, icon: 'i-carbon-education', tone: 'violet' },
+])
 const overviewTodo = computed(() => [
   { label: '待补货', value: lowStockSlots.value.length, icon: 'i-carbon-inventory-management text-amber-500' },
   { label: '待领任务', value: claimableTasks.value, icon: 'i-carbon-task text-primary' },
@@ -1435,12 +1521,16 @@ function markImageFailed(key: string) {
                     <span class="i-carbon-receipt text-sky-500" aria-hidden="true" />
                     <span>当前订单</span>
                   </h3>
-                  <span v-if="state.orders.length" class="rest-tag">{{ state.orders.length }} 单接待中</span>
-                  <span v-else class="rest-tag rest-tag--muted">空闲</span>
+                  <span class="rest-tag" :class="orderDisplay.badgeClass">{{ orderDisplay.badgeText }}</span>
                 </div>
-                <div v-if="!state.orders.length" class="rest-empty rest-empty--icon">
-                  <span class="i-carbon-cafe" aria-hidden="true" />
-                  <span>当前没有正在接待的订单</span>
+                <div v-if="!state.orders.length" class="rest-empty rest-empty--icon rest-empty--stack">
+                  <div class="rest-empty__main">
+                    <span :class="orderDisplay.emptyIcon" aria-hidden="true" />
+                    <span>{{ orderDisplay.emptyTitle }}</span>
+                  </div>
+                  <div v-if="orderDisplay.emptyDesc" class="rest-muted-text rest-empty__desc">
+                    {{ orderDisplay.emptyDesc }}
+                  </div>
                 </div>
                 <div v-for="order in state.orders" :key="`${order.orderId}:${order.tableId}`" class="rest-row">
                   <div class="rest-row__dish">
@@ -1451,6 +1541,23 @@ function markImageFailed(key: string) {
                     </div>
                   </div>
                   <span class="rest-tag">{{ order.remainingSec > 0 ? `剩余 ${order.remainingSec} 秒` : '已完成' }}</span>
+                </div>
+                <div v-if="lastOfflineSettlement" class="ov-settlement">
+                  <div class="ov-settlement__head">
+                    <span class="ov-settlement__label">
+                      <span class="i-carbon-recently-viewed" aria-hidden="true" />
+                      最近离线结算
+                    </span>
+                    <span class="ov-settlement__meta tabular-nums">
+                      {{ formatSettlementClock(lastOfflineSettlement.settledAtMs) }}<template v-if="formatOfflineDuration(lastOfflineSettlement.offlineSeconds)"> · 离线 {{ formatOfflineDuration(lastOfflineSettlement.offlineSeconds) }}</template>
+                    </span>
+                  </div>
+                  <div class="ov-settlement__stats tabular-nums">
+                    <span>主菜 {{ fmt(lastOfflineSettlement.mainSoldCount) }} 份</span>
+                    <span>配餐 {{ fmt(lastOfflineSettlement.sideSoldCount) }} 份</span>
+                    <span>金币 +{{ fmt(lastOfflineSettlement.coin) }}</span>
+                    <span>经验 +{{ fmt(lastOfflineSettlement.exp) }}</span>
+                  </div>
                 </div>
               </section>
             </div>
@@ -2502,8 +2609,21 @@ function markImageFailed(key: string) {
   display: inline-flex; align-items: center; width: fit-content; padding: 2px 8px; border-radius: 999px;
   background: var(--rest-orange-soft); color: var(--rest-accent-ink); font-size: 12px; line-height: 1.5; white-space: nowrap;
 }
+.rest-tag--ok { background: var(--rest-ok-bg); color: var(--rest-green); }
 .rest-tag--warn { background: var(--rest-warn-bg); color: var(--rest-danger-ink); }
 .rest-tag--muted { background: var(--rest-track); color: var(--rest-muted); }
+.rest-empty--stack { flex-direction: column; gap: 6px; padding: 14px 8px; }
+.rest-empty__main { display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--rest-ink); font-weight: 500; }
+.rest-empty__desc { font-size: 12px; line-height: 1.5; max-width: 100%; }
+.ov-settlement {
+  margin-top: 8px; padding: 8px 10px; border-radius: 10px;
+  border: 1px solid var(--rest-line); background: var(--rest-soft);
+  display: flex; flex-direction: column; gap: 4px; font-size: 12px;
+}
+.ov-settlement__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ov-settlement__label { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--rest-ink); }
+.ov-settlement__meta { color: var(--rest-muted); font-size: 11px; }
+.ov-settlement__stats { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; color: var(--rest-muted); }
 .rest-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .rest-card__title { margin: 0; font-size: 16px; font-weight: 700; }
 .rest-card__title small { margin-left: 6px; color: var(--rest-muted); font-size: 12px; font-weight: 400; }
@@ -3060,9 +3180,13 @@ function markImageFailed(key: string) {
   background: color-mix(in srgb, #f05c52 14%, var(--ui-surface));
 }
 .dark .restaurant-page :is(.rest-inline-error, .rest-error__title) { color: var(--rest-danger); }
-.dark .restaurant-page :is(.rest-alert--ok, .recipe-state-pill--full) {
+.dark .restaurant-page :is(.rest-tag--ok, .rest-alert--ok, .recipe-state-pill--full) {
   color: var(--rest-green);
   background: color-mix(in srgb, #36c783 14%, var(--ui-surface));
+}
+.dark .restaurant-page .ov-settlement {
+  background: var(--ui-surface);
+  border-color: var(--ui-border-strong);
 }
 .dark .restaurant-page :is(.activity-progress, .slot-card__bar, .decor-progress__bar, .warehouse-bar, .recipe-proficiency__bar) {
   background: var(--ui-border-strong);
