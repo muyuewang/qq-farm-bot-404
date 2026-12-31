@@ -1074,3 +1074,106 @@ test('餐厅自动化汇总日志在存在失败步骤时直接标明失败步�
     assert.match(summaryLog.msg, /失败 1 项（领取兼职工资 code=1054999）/);
     assert.deepEqual(summaryLog.meta.failedStepsDetail, ['领取兼职工资 code=1054999']);
 });
+
+// 覆盖本次自动补货修复相关源码路径（Issue #181）：
+// core/src/services/restaurant/auto-dishes.ts
+// core/src/services/restaurant-automation.ts
+// core/src/config/restaurant-automation.ts
+// web/src/components/settings/RestaurantStrategyPanel.vue
+// web/src/views/Restaurant.vue
+test('多槽位按单次金币上限独立限额补货，4 个约 82% 槽位在 95% 阈值与补满模式下全部补货', async t => {
+    const f = fixture(t, {
+        restaurant_auto_restock: true,
+        restaurant_restock_threshold: 95,
+        restaurant_restock_count: 0,
+        restaurant_coin_limit: 100,
+        restaurant_coin_daily: 5000,
+        restaurant_coin_reserve: 1000,
+        restaurant_max_actions: 10,
+    });
+    const slots = [1, 2, 3, 4].map(slot_id => ({
+        slot_id,
+        dish_id: 1900001,
+        remaining: 82,
+        capacity: 100,
+        unlocked: true,
+    }));
+    f.shop.dish_slots = { side_slot: slots };
+    f.handlers.bag = () => ({ global_scene_id: 3, virtual_items: [{ id: 1034, count: 100000 }] });
+    f.handlers.restock = ({ slot }) => {
+        const target = slots.find(s => s.slot_id === slot.slot_id);
+        target.remaining += slot.count;
+        return { slots: [{ ...target }], costs: [{ id: 1034, count: slot.count * 5 }] };
+    };
+
+    const r = await f.run();
+    assert.equal(r.ok, true);
+    assert.equal(r.failed, 0);
+    const sent = f.sent('restock');
+    assert.equal(sent.length, 4, '单次上限 100 金币按单槽位生效，4 个槽位各 90 金币均应触发补货');
+    assert.deepEqual(
+        sent.map(x => ({ slotId: x.slot.slot_id, count: x.slot.count })),
+        [
+            { slotId: 1, count: 18 },
+            { slotId: 2, count: 18 },
+            { slotId: 3, count: 18 },
+            { slotId: 4, count: 18 },
+        ],
+    );
+    assert.equal(f.budget().spent, 360);
+});
+
+test('补货阈值边界（0/95/100）、固定份数与未归一化配置不误判为配置变更', async t => {
+    // 1) 未归一化字符串阈值 '95' 不应触发 current() 误判跳过，且 94% <= 95% 触发补货
+    const f1 = fixture(t, {
+        restaurant_auto_restock: true,
+        restaurant_restock_threshold: '95',
+        restaurant_restock_count: 5,
+        restaurant_coin_limit: 5000,
+        restaurant_coin_daily: 5000,
+        restaurant_coin_reserve: 0,
+    });
+    const slot1 = { slot_id: 2, dish_id: 1900001, remaining: 94, capacity: 100, unlocked: true };
+    f1.shop.dish_slots = { side_slot: [slot1] };
+    f1.handlers.restock = ({ slot }) => {
+        slot1.remaining += slot.count;
+        return { slots: [{ ...slot1 }], costs: [{ id: 1034, count: slot.count * 5 }] };
+    };
+    const r1 = await f1.run();
+    assert.equal(r1.ok, true);
+    assert.equal(f1.sent('restock').length, 1, '字符串阈值 95 归一化后不应误判配置变化而跳过');
+    assert.equal(f1.sent('restock')[0].slot.count, 5, '固定补货份数 5 生效');
+
+    // 2) 阈值 100 允许生效（剩余 99% <= 100% 时补满 1 份）
+    const f2 = fixture(t, {
+        restaurant_auto_restock: true,
+        restaurant_restock_threshold: 100,
+        restaurant_restock_count: 0,
+        restaurant_coin_limit: 5000,
+        restaurant_coin_daily: 5000,
+        restaurant_coin_reserve: 0,
+    });
+    const slot2 = { slot_id: 2, dish_id: 1900001, remaining: 99, capacity: 100, unlocked: true };
+    f2.shop.dish_slots = { side_slot: [slot2] };
+    f2.handlers.restock = ({ slot }) => {
+        slot2.remaining += slot.count;
+        return { slots: [{ ...slot2 }], costs: [{ id: 1034, count: slot.count * 5 }] };
+    };
+    const r2 = await f2.run();
+    assert.equal(r2.ok, true);
+    assert.equal(f2.sent('restock').length, 1, '阈值 100 时剩余 99% 应触发补货');
+    assert.equal(f2.sent('restock')[0].slot.count, 1);
+
+    // 3) 阈值 0 时仅售罄（0%）才补货，剩余 1 份不触发
+    const f3 = fixture(t, {
+        restaurant_auto_restock: true,
+        restaurant_restock_threshold: 0,
+        restaurant_restock_count: 0,
+        restaurant_coin_limit: 5000,
+        restaurant_coin_daily: 5000,
+    });
+    f3.shop.dish_slots = { side_slot: [{ slot_id: 2, dish_id: 1900001, remaining: 1, capacity: 100, unlocked: true }] };
+    await f3.run();
+    assert.equal(f3.sent('restock').length, 0, '阈值 0 时未售罄槽位不补货');
+});
+
