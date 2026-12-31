@@ -98,11 +98,14 @@ export const RESTAURANT_AUTOMATION_GROUPS: RestaurantSwitchGroup[] = [
   {
     id: 'restaurant-staff',
     title: '员工管理',
-    subtitle: '只有岗位有空缺且工资已核实，才会选择匹配班次的系统员工。',
+    subtitle: '支持系统员工与好友候选自动招聘、按特长品阶匹配班次、按灶台配比调岗，以及发现高阶特长时安全裁员替换。',
     icon: 'i-carbon-user-multiple',
     tone: 'rose',
     items: [
-      ['restaurant_auto_hire', '按空岗雇佣系统员工'],
+      ['restaurant_auto_hire', '自动招聘员工（优先招满人数）'],
+      ['restaurant_hire_allow_no_buff', '允许招聘无特长员工补齐人数'],
+      ['restaurant_hire_duration_by_grade', '按特长等级自动匹配班次时长'],
+      ['restaurant_auto_dismiss', '发现优质特长自动裁员替换'],
       ['restaurant_auto_claim_reward', '领取已结束的兼职工资'],
     ],
   },

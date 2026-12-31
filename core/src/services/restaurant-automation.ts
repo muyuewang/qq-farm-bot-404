@@ -29,6 +29,7 @@ function resetSchedule() {
     retryAt = failureCount = 0;
     lastClaimPassAt = null;
     lastRecallBlockMsg = '';
+    lastHireSkipMsg = '';
     try { require('./restaurant/auto-social').clearStudyTuitionBlock?.(); } catch { /* ignore */ }
 }
 function nextRunAt() {
@@ -42,6 +43,7 @@ let lastStudyAttemptAt = 0;
 let lastSkipDay = '';
 let lastSkipReason = '';
 let lastStudySkipMsg = '';
+let lastHireSkipMsg = '';
 let lastRecallBlockMsg = '';
 let notifyHooksInstalled = false;
 let lastClaimPassAt: number | null = null;
@@ -748,6 +750,7 @@ async function runRestaurantAutomationInner(automation: any, options: RunOptions
                 if (outcome.changed) {
                     changedSteps += 1;
                     if (event === 'restaurant_auto_study') lastStudySkipMsg = '';
+                    if (event === 'restaurant_auto_hire') lastHireSkipMsg = '';
                     if (event === 'restaurant_auto_recall_study' && !outcome.blocked) lastRecallBlockMsg = '';
                     logEvent(event, `餐厅自动化「${label}」完成：${outcome.detail}`, 'ok');
                 } else {
@@ -765,6 +768,11 @@ async function runRestaurantAutomationInner(automation: any, options: RunOptions
                         && outcome.detail !== lastStudySkipMsg) {
                         lastStudySkipMsg = outcome.detail;
                         logEvent(event, `餐厅自动化「${label}」暂未派出：${outcome.detail}`, 'skip');
+                    }
+                    if (event === 'restaurant_auto_hire'
+                        && outcome.detail !== lastHireSkipMsg) {
+                        lastHireSkipMsg = outcome.detail;
+                        logEvent(event, `餐厅自动化「${label}」暂未雇佣：${outcome.detail}`, 'skip');
                     }
                 }
             } catch (cause: any) {

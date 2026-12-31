@@ -41,6 +41,7 @@ export interface RestaurantOperationResult {
   visit?: any
   layoutPreview?: any
   previewResign?: any
+  previewDismissStaff?: any
   trustCheck?: any
 }
 

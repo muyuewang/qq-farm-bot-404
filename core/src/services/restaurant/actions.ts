@@ -37,6 +37,8 @@ const LABELS: Record<string, string> = {
     hire: '雇佣员工',
     changeStaffJob: '调整员工岗位',
     rebalanceStaffJobs: '按灶台配比调整员工岗位',
+    previewDismissStaff: '预览解雇员工',
+    dismissStaff: '解雇员工',
     cleanTrash: '清理餐厅垃圾',
     cleanSocialItems: '清理餐厅社交物品',
     processOrders: '处理餐厅订单',
@@ -218,6 +220,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
         let recipeHint: any = null;
         let trialResult: any = null;
         let previewResign: any = null;
+        let previewDismissStaff: any = null;
         let trustCheck: any = null;
         let restockResult: any = null;
 
@@ -506,9 +509,47 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const before = await staffAuto.verifyStaffJobChange(staffId, job, policy, rpc);
             const reply = await rpc('changeStaffJob', { employment_id: staffId, job }, true);
             const updated = staffAuto.confirmStaffJobChange(staffId, job, reply);
+            if (!policy) {
+                try { staffAuto.clearSeatLocksOnManualDismiss(0); } catch { /* ignore */ }
+            }
             const name = model.str(updated?.profile?.name) || model.str(before.staff?.profile?.name) || `员工 ${staffId}`;
             notice = `已将 ${name} 从${model.roleName(before.from)}调整为${model.roleName(job)}`;
             event = 'restaurant_change_staff_job';
+            completed = 1;
+            break;
+        }
+        case 'previewDismissStaff': {
+            const staffAuto = require('./auto-staff');
+            const staffId = staffAuto.employmentId(payload.employmentId ?? payload.employment_id);
+            if (!staffId) throw error('RESTAURANT_INVALID_INPUT', '员工雇佣编号无效');
+            const reply = await rpc('previewDismissStaff', { employment_id: staffId }, true);
+            const refund = model.num(reply?.refund);
+            previewDismissStaff = { employmentId: staffId, refund };
+            notice = refund > 0 ? `提前解雇预计返还美食金币 ×${refund}` : '提前解雇预计无美食金币返还';
+            return { status: 'confirmed', previewDismissStaff, notice, refreshRequired: false, completed: 1 };
+        }
+        case 'dismissStaff': {
+            const staffAuto = require('./auto-staff');
+            const policy = payload[staffAuto.AUTO_STAFF];
+            const staffId = staffAuto.employmentId(payload.employmentId ?? payload.employment_id);
+            if (!staffId) throw error('RESTAURANT_INVALID_INPUT', '员工雇佣编号无效');
+            let staffName = '';
+            if (policy) {
+                const before = await staffAuto.verifyDismissStaff(staffId, policy, rpc);
+                staffName = model.str(before?.staff?.profile?.name);
+            }
+            const reply = await rpc('dismissStaff', { employment_id: staffId }, true);
+            if (policy) staffAuto.confirmDismissStaff(staffId, reply, policy);
+            else {
+                try { staffAuto.clearSeatLocksOnManualDismiss(Number(payload.role || 0)); }
+                catch { /* 清理本地席位冷却失败不影响手动解雇结果 */ }
+            }
+            rewards = reply?.refund && model.num(reply.refund.id) > 0 && model.num(reply.refund.count) > 0
+                ? model.mapItemChanges([reply.refund])
+                : [];
+            const displayName = staffName || String(payload.name || '').trim() || `#${staffId}`;
+            notice = `已解雇员工 ${displayName}${rewards.length ? `，返还 ${rewards.map((r: any) => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
+            event = 'restaurant_dismiss_staff';
             completed = 1;
             break;
         }
@@ -569,6 +610,9 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 }
             }
             if (!completed) throw error('RESTAURANT_STAFF_REBALANCE_FAILED', failures[0] || '员工岗位调整失败');
+            if (!policy) {
+                try { staffAuto.clearSeatLocksOnManualDismiss(0); } catch { /* ignore */ }
+            }
             notice = details.length === 1 ? details[0] : `已调整 ${completed} 名员工岗位：${details.join('；')}`;
             if (failures.length) notice += `；${failures.length} 项失败：${failures.join('；')}`;
             event = 'restaurant_rebalance_staff';
@@ -1246,6 +1290,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
             recipeHint,
             trialResult,
             previewResign,
+            previewDismissStaff,
             trustCheck,
             restockResult,
             visit,

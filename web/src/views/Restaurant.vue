@@ -238,7 +238,7 @@ watch(currentAccountId, (next, prev) => {
   accountGeneration++
   liveCareer.value = liveBag.value = null
   liveCareerLoading.value = bagLoading.value = false
-  resignPreview.value = trustCheck.value = detailDish.value = selectedFurniture.value = null
+  resignPreview.value = dismissPreview.value = trustCheck.value = detailDish.value = selectedFurniture.value = null
   if (!next || (prev && next !== prev))
     restaurant.reset(String(currentAccountId.value || ''))
 })
@@ -487,10 +487,18 @@ function formatSettlementClock(ms: number): string {
   const pad = (v: number) => String(v).padStart(2, '0')
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
-const overviewStats = computed(() => [
+const overviewStats = computed<Array<{ key: string, label: string, value: string, sub?: string, title?: string, icon: string, tone: string }>>(() => [
   { key: 'slots', label: '在售菜品', value: `${(state.value?.slots || []).filter((slot: any) => slot.active && slot.dishId > 0).length} 道`, icon: 'i-carbon-restaurant', tone: 'amber' },
   { key: 'orders', label: '当前订单', value: orderDisplay.value.kpiValue, icon: 'i-carbon-receipt', tone: orderDisplay.value.kpiTone },
-  { key: 'recipes', label: '已掌握菜谱', value: `${masteredRecipes.value.length} 道`, icon: 'i-carbon-book', tone: 'orange' },
+  {
+    key: 'recipes',
+    label: '已掌握菜谱',
+    value: `${recipeMasteryStats.value.mastered} / ${recipeMasteryStats.value.learnable} 道`,
+    sub: '已学会 / 当前等级可学习',
+    title: `已学会 ${recipeMasteryStats.value.mastered} 道 / 当前等级可学习 ${recipeMasteryStats.value.learnable} 道（主菜 ${recipeMasteryStats.value.mainMastered}/${recipeMasteryStats.value.mainLearnable}，配餐 ${recipeMasteryStats.value.sideMastered}/${recipeMasteryStats.value.sideLearnable}）`,
+    icon: 'i-carbon-book',
+    tone: 'orange',
+  },
   { key: 'employees', label: '店铺员工', value: `${state.value?.employees?.length || 0} 人`, icon: 'i-carbon-user-multiple', tone: 'emerald' },
 ])
 const overviewTodo = computed(() => [
@@ -710,6 +718,40 @@ const completedRecipes = computed(() => {
 })
 
 const masteredRecipes = computed(() => completedRecipes.value.filter((recipe: any) => recipe.mastered))
+const recipeMasteryStats = computed(() => {
+  let mastered = 0
+  let learnable = 0
+  let mainMastered = 0
+  let mainLearnable = 0
+  let sideMastered = 0
+  let sideLearnable = 0
+  for (const recipe of completedRecipes.value) {
+    if (recipe.levelLocked)
+      continue
+    learnable += 1
+    const isMastered = Boolean(recipe.mastered)
+    if (isMastered)
+      mastered += 1
+    if (recipe.isSide) {
+      sideLearnable += 1
+      if (isMastered)
+        sideMastered += 1
+    }
+    else {
+      mainLearnable += 1
+      if (isMastered)
+        mainMastered += 1
+    }
+  }
+  return {
+    mastered,
+    learnable,
+    mainMastered,
+    mainLearnable,
+    sideMastered,
+    sideLearnable,
+  }
+})
 
 const filteredRecipes = computed(() => completedRecipes.value.filter((recipe: any) => {
   if (recipe.type !== recipeKind.value)
@@ -815,6 +857,10 @@ function handleModalKeydown(event: KeyboardEvent) {
   }
   if (showRename.value) {
     showRename.value = false
+    return
+  }
+  if (dismissPreview.value) {
+    dismissPreview.value = null
     return
   }
   if (resignPreview.value) {
@@ -938,6 +984,7 @@ function avatarInitial(name: unknown): string {
 }
 
 const resignPreview = ref<any>(null)
+const dismissPreview = ref<any>(null)
 const trustCheck = ref<any>(null)
 const trustOption = ref(1)
 async function previewResign(job: any) {
@@ -955,6 +1002,222 @@ async function confirmResign() {
     await reload()
   }
 }
+async function previewDismissStaff(employee: any) {
+  if (!hasStaffEmploymentId(employee) || employee?.expired)
+    return
+  const result = await act('previewDismissStaff', { employmentId: employee.employmentId })
+  if (result?.previewDismissStaff) {
+    dismissPreview.value = {
+      ...result.previewDismissStaff,
+      name: employee.name,
+      role: Number(employee.role || 0),
+      roleName: employee.roleName,
+    }
+  }
+}
+async function confirmDismissStaff() {
+  const employmentId = dismissPreview.value?.employmentId
+  if (!employmentId)
+    return
+  const result = await act('dismissStaff', {
+    employmentId,
+    name: dismissPreview.value?.name,
+    role: dismissPreview.value?.role,
+  })
+  if (result) {
+    dismissPreview.value = null
+    await reload()
+  }
+}
+
+const stoveRecommendedRatio = computed(() => {
+  const capacity = Number(state.value?.employ?.capacity || 0)
+  const placements = state.value?.layout?.placements
+  if (!capacity || !Array.isArray(placements) || !placements.length)
+    return null
+  const stoves = placements.filter((p: any) => p?.furnitureType === '灶台' || Number(p?.furnitureTypeCode) === 2 || /灶台/.test(String(p?.furnitureName || ''))).length
+  if (!stoves)
+    return null
+  const guard = capacity >= 2 ? 1 : 0
+  const chef = Math.min(stoves, Math.max(0, capacity - guard))
+  const waiter = Math.max(0, capacity - chef - guard)
+  return { stoves, chef, waiter, guard }
+})
+
+function staffBuffMatchesRole(b: any, role: number): boolean {
+  const type = Number(b?.type || 0)
+  if (!type)
+    return false
+  const scopeRole = Number(b?.scopeRole ?? b?.scope_role ?? 0)
+  const scopeKind = Number(b?.scopeKind ?? b?.scope_kind ?? 0)
+  if (scopeKind === 1 || scopeRole === 0)
+    return true
+  return scopeRole === role
+}
+
+const activeStaffBuffMap = computed(() => {
+  const map = new Map<number, { type: number, grade: number, name: string }>()
+  const pushBuff = (b: any) => {
+    const type = Number(b?.type || 0)
+    const grade = Number(b?.grade || 0)
+    if (!type)
+      return
+    const prev = map.get(type)
+    if (!prev || grade > prev.grade)
+      map.set(type, { type, grade, name: String(b?.name || `特长#${type}`) })
+  }
+  for (const b of state.value?.employ?.activeBuffs || [])
+    pushBuff(b)
+  for (const emp of state.value?.employees || []) {
+    if (emp?.expired)
+      continue
+    const empRole = Number(emp?.role || 0)
+    for (const b of emp?.buffs || []) {
+      if (staffBuffMatchesRole(b, empRole))
+        pushBuff(b)
+    }
+  }
+  return map
+})
+
+const activeStaffBuffSummary = computed(() =>
+  Array.from(activeStaffBuffMap.value.values()).sort((a, b) => b.grade - a.grade || a.type - b.type),
+)
+
+function buffGradeClass(grade: unknown): string {
+  const g = Number(grade || 0)
+  if (g >= 3)
+    return 'buff-grade--3'
+  if (g === 2)
+    return 'buff-grade--2'
+  if (g === 1)
+    return 'buff-grade--1'
+  return ''
+}
+
+function buffGradeLabel(buff: any): string {
+  const name = String(buff?.name || '特长')
+  const grade = Number(buff?.grade || 0)
+  return grade > 0 ? `${name} Lv.${grade}` : name
+}
+
+function employeeBuffStatus(employee: any): { key: 'active' | 'dup' | 'none', label: string } {
+  const allBuffs = (employee?.buffs || []).filter((b: any) => Number(b?.type || 0) > 0)
+  if (!allBuffs.length)
+    return { key: 'none', label: '无特长' }
+  const empRole = Number(employee?.role || 0)
+  const buffs = allBuffs.filter((b: any) => staffBuffMatchesRole(b, empRole))
+  if (!buffs.length)
+    return { key: 'none', label: '岗位未生效' }
+  const others = (state.value?.employees || []).filter((e: any) =>
+    e !== employee
+    && !e?.expired
+    && (String(e?.employmentId || '') !== String(employee?.employmentId || '') || String(e?.id || '') !== String(employee?.id || '')),
+  )
+  const otherMaxByType = new Map<number, number>()
+  for (const other of others) {
+    const otherRole = Number(other?.role || 0)
+    for (const b of other?.buffs || []) {
+      if (!staffBuffMatchesRole(b, otherRole))
+        continue
+      const type = Number(b?.type || 0)
+      const grade = Number(b?.grade || 0)
+      if (type > 0 && grade > (otherMaxByType.get(type) ?? -1))
+        otherMaxByType.set(type, grade)
+    }
+  }
+  const allCovered = buffs.every((b: any) => {
+    const type = Number(b?.type || 0)
+    const grade = Number(b?.grade || 0)
+    return (otherMaxByType.get(type) ?? -1) >= grade
+  })
+  if (allCovered)
+    return { key: 'dup', label: '重复低阶' }
+  return { key: 'active', label: '生效中' }
+}
+
+function staffRemainingText(employee: any): string {
+  if (employee?.expired)
+    return '已到期'
+  const endMs = Number(employee?.expireAtMs || (employee?.expireAt ? Number(employee.expireAt) * 1000 : 0))
+  if (!endMs)
+    return '长期雇佣'
+  const sec = Math.max(0, Math.floor((endMs - nowMs.value) / 1000))
+  if (sec <= 0)
+    return '已到期'
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  const s = sec % 60
+  return h > 0 ? `剩余 ${h}时${String(m).padStart(2, '0')}分` : `剩余 ${m}分${String(s).padStart(2, '0')}秒`
+}
+
+const candidateFilter = ref<'all' | 'hireable' | 'buffed'>('all')
+
+function candidateEval(candidate: any): { key: 'new' | 'upgrade' | 'dup' | 'none', label: string, score: number, peakGrade: number } {
+  const buffs = (candidate?.buffs || []).filter((b: any) => Number(b?.type || 0) > 0)
+  if (!buffs.length)
+    return { key: 'none', label: '无特长', score: 0, peakGrade: 0 }
+  const active = activeStaffBuffMap.value
+  let hasNew = false
+  let hasUpgrade = false
+  let peakGrade = 0
+  let score = 0
+  for (const b of buffs) {
+    const type = Number(b?.type || 0)
+    const grade = Number(b?.grade || 0)
+    if (grade > peakGrade)
+      peakGrade = grade
+    const existing = active.get(type)
+    if (!existing) {
+      hasNew = true
+      score += 300 + grade * 40
+    }
+    else if (grade > existing.grade) {
+      hasUpgrade = true
+      score += 200 + (grade - existing.grade) * 50 + grade * 20
+    }
+  }
+  if (hasNew)
+    return { key: 'new', label: '新增特长', score, peakGrade }
+  if (hasUpgrade)
+    return { key: 'upgrade', label: '升级特长', score, peakGrade }
+  return { key: 'dup', label: '重复特长', score: 10 + peakGrade, peakGrade }
+}
+
+const candidateFilterOptions = computed(() => {
+  const list = state.value?.candidates || []
+  return [
+    { key: 'all' as const, label: '全部', count: list.length },
+    { key: 'hireable' as const, label: '可雇佣', count: list.filter((c: any) => !!c?.hireable).length },
+    { key: 'buffed' as const, label: '带特长', count: list.filter((c: any) => (c?.buffs || []).some((b: any) => Number(b?.type || 0) > 0)).length },
+  ]
+})
+
+const filteredSortedCandidates = computed(() => {
+  const list = [...(state.value?.candidates || [])].filter((c: any) => {
+    if (candidateFilter.value === 'hireable')
+      return !!c?.hireable
+    if (candidateFilter.value === 'buffed')
+      return (c?.buffs || []).some((b: any) => Number(b?.type || 0) > 0)
+    return true
+  })
+  const minWage = (c: any) => {
+    const wages = (c?.options || []).map((o: any) => Number(o?.wage || 0)).filter((w: number) => Number.isFinite(w) && w >= 0)
+    return wages.length ? Math.min(...wages) : Number.MAX_SAFE_INTEGER
+  }
+  return list.sort((a: any, b: any) => {
+    const hireDiff = Number(!!b?.hireable) - Number(!!a?.hireable)
+    if (hireDiff)
+      return hireDiff
+    const ea = candidateEval(a)
+    const eb = candidateEval(b)
+    if (eb.score !== ea.score)
+      return eb.score - ea.score
+    if (eb.peakGrade !== ea.peakGrade)
+      return eb.peakGrade - ea.peakGrade
+    return minWage(a) - minWage(b)
+  })
+})
 async function startTrustCheck(job: any) {
   const result = await act('trustCheckStart', { employmentId: job.employmentId, option: Number(trustOption.value) || 1 })
   if (result?.trustCheck)
@@ -1010,8 +1273,9 @@ const friendTargetOptions = computed(() => (state.value?.friends || []).filter((
   label: `${f.name}（${f.gid}）`,
   value: String(f.gid),
 })))
+type RestaurantFriendFilterKey = 'all' | 'actionable' | 'hireable' | 'buffed' | 'study' | 'clean' | 'bot'
 const restaurantFriendKeyword = ref('')
-const restaurantFriendFilter = ref<'all' | 'actionable' | 'study' | 'clean' | 'bot'>('all')
+const restaurantFriendFilter = ref<RestaurantFriendFilterKey>('all')
 const restaurantFriendCuisine = ref<string>('all')
 const restaurantFriends = computed<any[]>(() => Array.isArray(state.value?.friends) ? state.value.friends : [])
 const hasActiveStudy = computed(() =>
@@ -1019,6 +1283,8 @@ const hasActiveStudy = computed(() =>
 )
 const pendingCleanFriend = ref<any>(null)
 const expandedFriendGid = ref('')
+const quickHireFriendGid = ref('')
+const friendHireRoles = reactive<Record<string, number>>({})
 const visitLoadingGid = ref('')
 const visitDetails = ref<Record<string, any>>({})
 
@@ -1066,11 +1332,109 @@ const cleanFriendModalTarget = computed(() => {
     badgeTone: 'emerald' as const,
   }
 })
+function hasFriendBuffs(friend: any): boolean {
+  return !friend?.hostType && (friend?.staffInfo?.todayBuffs || []).some((b: any) => Number(b?.type || 0) > 0)
+}
+
+function defaultFriendHireRole(info: any): number {
+  const buffs = (info?.todayBuffs || []).filter((b: any) => Number(b?.type || 0) > 0)
+  let bestRole = 0
+  let bestGrade = -1
+  for (const b of buffs) {
+    const role = Number(b?.scopeRole || 0)
+    const grade = Number(b?.grade || 0)
+    if (role >= 1 && role <= 3 && grade > bestGrade) {
+      bestGrade = grade
+      bestRole = role
+    }
+  }
+  return bestRole || 1
+}
+
+function friendBuffEval(info: any): { key: 'new' | 'upgrade' | 'dup' | 'none', label: string } {
+  const buffs = (info?.todayBuffs || []).filter((b: any) => Number(b?.type || 0) > 0)
+  if (!buffs.length)
+    return { key: 'none', label: '无特长' }
+  const active = activeStaffBuffMap.value
+  let hasNew = false
+  let hasUpgrade = false
+  for (const b of buffs) {
+    const type = Number(b?.type || 0)
+    const grade = Number(b?.grade || 0)
+    const existing = active.get(type)
+    if (!existing)
+      hasNew = true
+    else if (grade > existing.grade)
+      hasUpgrade = true
+  }
+  if (hasNew)
+    return { key: 'new', label: '新增' }
+  if (hasUpgrade)
+    return { key: 'upgrade', label: '升级' }
+  return { key: 'dup', label: '已有' }
+}
+
+function friendStaffRemainingText(info: any): string {
+  const endMs = Number(info?.endAtMs || (info?.endAt ? Number(info.endAt) * 1000 : 0))
+  if (!endMs)
+    return ''
+  const sec = Math.max(0, Math.floor((endMs - nowMs.value) / 1000))
+  if (sec <= 0)
+    return ''
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  const s = sec % 60
+  return h > 0 ? `${h}时${String(m).padStart(2, '0')}分` : `${m}分${String(s).padStart(2, '0')}秒`
+}
+
+function friendStaffStatusPill(info: any): { text: string, cls: string } | null {
+  if (!info)
+    return null
+  const rem = friendStaffRemainingText(info)
+  const rolePart = info.workingJobName ? `·${info.workingJobName}` : ''
+  if (info.canHire)
+    return { text: '可招聘', cls: 'friend-staff-pill--hireable' }
+  if (info.inMyShop)
+    return { text: `本店打工中${rolePart}${rem ? ` · 剩余 ${rem}` : ''}`, cls: 'friend-staff-pill--mine' }
+  if (info.isWorking) {
+    const shopPart = info.employerShopName ? `（${info.employerShopName}）` : ''
+    return { text: `打工中${shopPart}${rolePart}${rem ? ` · 剩余 ${rem}` : ''}`, cls: 'friend-staff-pill--working' }
+  }
+  if (info.isResting)
+    return { text: `休息中${rem ? ` · 剩余 ${rem}` : ''}`, cls: 'friend-staff-pill--resting' }
+  return null
+}
+
+function toggleQuickHire(friend: any) {
+  const key = String(friend?.gid ?? '')
+  if (!key)
+    return
+  quickHireFriendGid.value = quickHireFriendGid.value === key ? '' : key
+}
+
+async function hireFriendFromList(friend: any, option: any) {
+  const gidKey = String(friend?.gid ?? '')
+  const info = friend?.staffInfo
+  if (!gidKey || !info?.canHire || !option?.optionId)
+    return
+  const role = Number(friendHireRoles[gidKey] || defaultFriendHireRole(info))
+  await act('hire', {
+    staffCfgId: Number(friend.gid) || 0,
+    optionId: Number(option.optionId),
+    role,
+    source: 2,
+    targetId: gidKey,
+  })
+  quickHireFriendGid.value = ''
+}
+
 const restaurantFriendFilterOptions = computed(() => {
   const list = restaurantFriends.value
   return [
     { key: 'all', label: '全部好友', count: list.length },
     { key: 'actionable', label: '可互动', count: list.filter(f => Boolean(f.canStudy || f.canCleanTrash)).length },
+    { key: 'hireable', label: '可招聘', count: list.filter(f => Boolean(!f.hostType && f.staffInfo?.canHire)).length },
+    { key: 'buffed', label: '有特长', count: list.filter(f => hasFriendBuffs(f)).length },
     { key: 'study', label: '可偷师', count: list.filter(f => Boolean(f.canStudy)).length },
     { key: 'clean', label: '可打扫', count: list.filter(f => Boolean(f.canCleanTrash && !f.hostType)).length },
     { key: 'bot', label: '机器人', count: list.filter(f => Boolean(f.hostType)).length },
@@ -1091,6 +1455,10 @@ const filteredRestaurantFriends = computed(() => {
   const kw = restaurantFriendKeyword.value.trim().toLowerCase()
   return restaurantFriends.value.filter((friend) => {
     if (restaurantFriendFilter.value === 'actionable' && !(friend.canStudy || friend.canCleanTrash))
+      return false
+    if (restaurantFriendFilter.value === 'hireable' && !(!friend.hostType && friend.staffInfo?.canHire))
+      return false
+    if (restaurantFriendFilter.value === 'buffed' && !hasFriendBuffs(friend))
       return false
     if (restaurantFriendFilter.value === 'study' && !friend.canStudy)
       return false
@@ -1611,12 +1979,13 @@ function markImageFailed(key: string) {
                   </span>
                 </div>
                 <div class="ov-tiles ov-tiles--icon">
-                  <div v-for="item in overviewStats" :key="item.key" class="ov-tile ov-tile--rich" :class="`ov-tile--${item.tone}`">
+                  <div v-for="item in overviewStats" :key="item.key" class="ov-tile ov-tile--rich" :class="`ov-tile--${item.tone}`" :title="item.title || undefined">
                     <span class="ov-tile__label">
                       <span class="ov-tile__badge"><i :class="item.icon" aria-hidden="true" /></span>
                       {{ item.label }}
                     </span>
-                    <strong class="ov-tile__value">{{ item.value }}</strong>
+                    <strong class="ov-tile__value tabular-nums">{{ item.value }}</strong>
+                    <span v-if="item.sub" class="ov-tile__sub">{{ item.sub }}</span>
                   </div>
                 </div>
               </section>
@@ -2389,7 +2758,7 @@ function markImageFailed(key: string) {
           <!-- 菜谱列表 -->
           <section class="rest-card recipe-book">
             <div class="rest-card__head">
-              <h3 class="rest-card__title">菜谱图鉴 <small>共 {{ completedRecipes.length }} 道 · 官方菜谱数据</small></h3>
+              <h3 class="rest-card__title">菜谱图鉴 <small class="tabular-nums">共 {{ completedRecipes.length }} 道 · 主菜 {{ recipeMasteryStats.mainMastered }}/{{ recipeMasteryStats.mainLearnable }} · 配餐 {{ recipeMasteryStats.sideMastered }}/{{ recipeMasteryStats.sideLearnable }} · 官方菜谱数据</small></h3>
               <div class="kind-switch">
                 <button type="button" class="kind-btn" :class="{ 'kind-btn--active': recipeKind === 'main' }" @click="recipeKind = 'main'; detailDish = null">
                   <img src="/restaurant-assets/ui/tab-main.png" alt="">主菜
@@ -2632,28 +3001,50 @@ function markImageFailed(key: string) {
                 <BaseButton variant="secondary" size="sm" :loading="busy" :disabled="!state.employees.length" @click="rebalanceStaffJobs">按配比调整岗位</BaseButton>
               </div>
               <div v-if="state.employ.slots?.length" class="rest-muted-text">岗位配额：{{ state.employ.slots.map((q: any) => `${q.roleName} ${q.count}/${q.max > 0 ? q.max : '不限'}`).join(' · ') }}</div>
+              <div v-if="stoveRecommendedRatio" class="rest-muted-text">推荐配比（{{ stoveRecommendedRatio.stoves }} 灶台）：厨师 {{ stoveRecommendedRatio.chef }} · 服务员 {{ stoveRecommendedRatio.waiter }} · 安保 {{ stoveRecommendedRatio.guard }}</div>
+              <div v-if="activeStaffBuffSummary.length" class="staff-summary-bar">
+                <span class="rest-muted-text">团队生效特长：</span>
+                <span v-for="b in activeStaffBuffSummary" :key="`team-buff-${b.type}`" class="rest-tag" :class="buffGradeClass(b.grade)">{{ buffGradeLabel(b) }}</span>
+              </div>
               <div v-if="!state.employees.length" class="rest-empty">暂无员工，可在下方人才市场雇佣</div>
               <div v-for="employee in state.employees" :key="employee.id || employee.instanceId" class="employee-row">
                 <img v-if="employee.avatar && !avatarFailed(`employee-${employee.id || employee.instanceId}`)" class="employee-avatar employee-avatar--img" :src="employee.avatar" :alt="employee.name" @error="markAvatarFailed(`employee-${employee.id || employee.instanceId}`)">
                 <div v-else class="employee-avatar">{{ avatarInitial(employee.name) }}</div>
                 <div class="employee-row__body">
-                  <b>{{ employee.name }}</b>
-                  <BaseSelect
-                    v-if="hasStaffEmploymentId(employee)"
-                    size="sm"
-                    class="inline-flex w-24 align-middle"
-                    :model-value="employee.role"
-                    :options="STAFF_ROLE_OPTIONS"
-                    :disabled="busy || employee.expired || employee.canChangeJob === false"
-                    :title="employee.canChangeJob === false ? '该员工当前不可调整岗位' : '调整岗位'"
-                    @change="changeStaffJob(employee, $event)"
-                  />
-                  <span v-else class="rest-tag">{{ employee.roleName }}</span>
-                  <span v-if="employee.sourceName" class="rest-tag rest-tag--muted">{{ employee.sourceName }}</span>
-                  <span v-for="b in employee.buffs || []" :key="`${employee.id}:${b.cfgId}:${b.type}`" class="rest-tag rest-tag--muted">{{ b.name }}</span>
-                  <div class="rest-muted-text">{{ employee.expireAt ? `到期：${fmtSec(employee.expireAt)}` : '长期雇佣' }}</div>
+                  <div class="employee-row__head">
+                    <b>{{ employee.name }}</b>
+                    <BaseSelect
+                      v-if="hasStaffEmploymentId(employee)"
+                      size="sm"
+                      class="inline-flex w-24 align-middle"
+                      :model-value="employee.role"
+                      :options="STAFF_ROLE_OPTIONS"
+                      :disabled="busy || employee.expired || employee.canChangeJob === false"
+                      :title="employee.canChangeJob === false ? '该员工当前不可调整岗位' : '调整岗位'"
+                      @change="changeStaffJob(employee, $event)"
+                    />
+                    <span v-else class="rest-tag">{{ employee.roleName }}</span>
+                    <span v-if="employee.sourceName" class="rest-tag rest-tag--muted">{{ employee.sourceName }}</span>
+                    <span class="rest-tag" :class="`staff-status--${employeeBuffStatus(employee).key}`">{{ employeeBuffStatus(employee).label }}</span>
+                  </div>
+                  <div v-if="employee.buffs?.length" class="employee-row__buffs">
+                    <span v-for="b in employee.buffs" :key="`${employee.id}:${b.cfgId}:${b.type}`" class="rest-tag" :class="buffGradeClass(b.grade) || 'rest-tag--muted'">{{ buffGradeLabel(b) }}</span>
+                  </div>
+                  <div class="rest-muted-text">{{ staffRemainingText(employee) }}<template v-if="employee.expireAt"> · 到期 {{ fmtSec(employee.expireAt) }}</template></div>
                 </div>
-                <span class="rest-tag" :class="{ 'rest-tag--warn': employee.expired }">{{ employee.expired ? '已到期' : '在岗' }}</span>
+                <div class="employee-row__actions">
+                  <span class="rest-tag" :class="{ 'rest-tag--warn': employee.expired }">{{ employee.expired ? '已到期' : '在岗' }}</span>
+                  <BaseButton
+                    v-if="hasStaffEmploymentId(employee) && !employee.expired"
+                    size="sm"
+                    variant="ghost"
+                    class="!h-7 !px-2 text-xs text-red-600 dark:text-red-400"
+                    :loading="busy"
+                    @click="previewDismissStaff(employee)"
+                  >
+                    解雇
+                  </BaseButton>
+                </div>
               </div>
             </div>
             <div class="rest-card">
@@ -2695,25 +3086,41 @@ function markImageFailed(key: string) {
 
           <section class="rest-card">
             <div class="rest-card__head">
-              <h3 class="rest-card__title">人才市场 <small>{{ state.candidates.length }} 位候选</small></h3>
-              <span class="rest-tag">官方 GetStaffCandidates · 好友候选需在游戏内雇佣</span>
+              <h3 class="rest-card__title">人才市场 <small>{{ filteredSortedCandidates.length }}/{{ state.candidates.length }} 位候选</small></h3>
+              <span class="rest-tag">官方 GetStaffCandidates · 支持系统员工与好友直接雇佣</span>
+            </div>
+            <div v-if="state.candidates.length" class="filter-bar">
+              <button
+                v-for="opt in candidateFilterOptions"
+                :key="opt.key"
+                type="button"
+                class="filter-chip"
+                :class="{ 'filter-chip--active': candidateFilter === opt.key }"
+                @click="candidateFilter = opt.key"
+              >
+                {{ opt.label }}
+                <small>{{ opt.count }}</small>
+              </button>
             </div>
             <div v-if="state.candidateError" class="rest-inline-error">人才市场读取失败：{{ state.candidateError }}</div>
-            <div v-else-if="!state.candidates.length" class="rest-empty">暂无可雇佣候选</div>
+            <div v-else-if="!filteredSortedCandidates.length" class="rest-empty">暂无符合条件的候选人</div>
             <div class="candidate-grid">
-              <div v-for="candidate in state.candidates" :key="`${candidate.type}:${candidate.staffCfgId}:${candidate.person?.uid || candidate.name}`" class="candidate-card">
+              <div v-for="candidate in filteredSortedCandidates" :key="`${candidate.type}:${candidate.staffCfgId}:${candidate.person?.uid || candidate.name}`" class="candidate-card">
                 <div class="candidate-card__info">
                   <img v-if="candidate.avatar && !avatarFailed(`candidate-${candidate.type}:${candidate.staffCfgId}:${candidate.person?.uid || candidate.name}`)" class="employee-avatar employee-avatar--img employee-avatar--candidate" :src="candidate.avatar" :alt="candidate.name" @error="markAvatarFailed(`candidate-${candidate.type}:${candidate.staffCfgId}:${candidate.person?.uid || candidate.name}`)">
                   <div v-else class="employee-avatar employee-avatar--candidate">{{ avatarInitial(candidate.name) }}</div>
-                  <div>
+                  <div class="min-w-0 flex-1">
                     <div class="candidate-card__head">
                       <b>{{ candidate.name }}</b>
                       <span class="rest-tag">{{ candidate.typeName }}</span>
+                      <span class="rest-tag" :class="`cand-eval--${candidateEval(candidate).key}`">{{ candidateEval(candidate).label }}</span>
                     </div>
                     <div v-if="candidate.restaurant" class="rest-muted-text">所属餐厅：{{ candidate.restaurant.name }} · Lv.{{ candidate.restaurant.level }} · 装修评分 {{ candidate.restaurant.decorScore }}</div>
                     <div v-if="candidate.employerShop && candidate.type === 2" class="rest-muted-text">当前在职：{{ candidate.employerShop.name }}</div>
                     <div v-if="candidate.job?.roleName" class="rest-muted-text">擅长职位：{{ candidate.job.roleName }}{{ candidate.job.specialty ? ` · 今日特长：${candidate.job.specialty}` : '' }}</div>
-                    <div v-if="candidate.buffs?.length" class="rest-muted-text">增益：<span v-for="b in candidate.buffs" :key="`${candidate.staffCfgId}:${b.cfgId}`" class="rest-tag rest-tag--muted">{{ b.name }}</span></div>
+                    <div v-if="candidate.buffs?.length" class="candidate-card__buffs">
+                      <span v-for="b in candidate.buffs" :key="`${candidate.staffCfgId}:${b.cfgId}:${b.type}`" class="rest-tag" :class="buffGradeClass(b.grade) || 'rest-tag--muted'">{{ buffGradeLabel(b) }}</span>
+                    </div>
                   </div>
                 </div>
                 <div v-if="candidate.hireable" class="candidate-card__hire">
@@ -2764,7 +3171,7 @@ function markImageFailed(key: string) {
               :total-count="restaurantFriends.length"
               :filtered-count="filteredRestaurantFriends.length"
               :refreshing="loading"
-              @update:active-filter="restaurantFriendFilter = $event as 'all' | 'actionable' | 'study' | 'clean' | 'bot'"
+              @update:active-filter="restaurantFriendFilter = $event as RestaurantFriendFilterKey"
               @refresh="reload"
             >
               <template #extra>
@@ -2843,6 +3250,13 @@ function markImageFailed(key: string) {
                   >
                     密友 Lv.{{ friend.closeFriendLevel }}
                   </span>
+                  <span
+                    v-if="!friend.hostType && friendStaffStatusPill(friend.staffInfo)"
+                    class="friend-staff-pill tabular-nums"
+                    :class="friendStaffStatusPill(friend.staffInfo)!.cls"
+                  >
+                    {{ friendStaffStatusPill(friend.staffInfo)!.text }}
+                  </span>
                 </template>
 
                 <template #meta>
@@ -2864,15 +3278,72 @@ function markImageFailed(key: string) {
                   >
                     暂无可互动
                   </span>
+                  <template v-if="!friend.hostType && friend.staffInfo">
+                    <span
+                      v-for="b in friend.staffInfo.todayBuffs || []"
+                      :key="`fbuff-${friend.gid}-${b.cfgId || b.type}-${b.grade}`"
+                      class="rest-tag"
+                      :class="buffGradeClass(b.grade)"
+                      :title="b.desc || buffGradeLabel(b)"
+                    >
+                      {{ buffGradeLabel(b) }}
+                    </span>
+                    <span
+                      v-if="friendBuffEval(friend.staffInfo).key === 'new' || friendBuffEval(friend.staffInfo).key === 'upgrade'"
+                      class="rest-tag"
+                      :class="`cand-eval--${friendBuffEval(friend.staffInfo).key}`"
+                    >
+                      {{ friendBuffEval(friend.staffInfo).label }}
+                    </span>
+                    <span
+                      v-if="!(friend.staffInfo.todayBuffs || []).length"
+                      class="rest-tag staff-status--none"
+                    >
+                      无特长
+                    </span>
+                  </template>
                   <span
                     v-if="friend.restaurantName && friend.restaurantName !== friend.name"
                     class="truncate text-[var(--text-3)]"
                   >
                     店名：{{ friend.restaurantName }}
                   </span>
+                  <div
+                    v-if="!friend.hostType && friend.staffInfo?.canHire && quickHireFriendGid === String(friend.gid)"
+                    class="friend-hire-bar"
+                    @click.stop
+                  >
+                    <BaseSelect
+                      size="sm"
+                      class="w-24"
+                      :model-value="friendHireRoles[String(friend.gid)] ?? defaultFriendHireRole(friend.staffInfo)"
+                      :options="STAFF_ROLE_OPTIONS"
+                      @update:model-value="friendHireRoles[String(friend.gid)] = Number($event)"
+                    />
+                    <BaseButton
+                      v-for="option in friend.staffInfo.options"
+                      :key="option.optionId"
+                      size="sm"
+                      variant="secondary"
+                      :loading="busy"
+                      @click.stop="hireFriendFromList(friend, option)"
+                    >
+                      {{ option.durationName }} · {{ fmt(option.wage) }} 金币
+                    </BaseButton>
+                  </div>
                 </template>
 
                 <template #actions>
+                  <button
+                    v-if="!friend.hostType && friend.staffInfo?.canHire"
+                    type="button"
+                    class="inline-flex h-8 items-center gap-1 rounded-lg bg-sky-100 px-2.5 text-xs font-medium text-sky-800 transition hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-sky-900/35 dark:text-sky-300 dark:hover:bg-sky-900/55"
+                    :disabled="busy"
+                    title="选择岗位与时长，直接雇佣该好友"
+                    @click.stop="toggleQuickHire(friend)"
+                  >
+                    <span>{{ quickHireFriendGid === String(friend.gid) ? '收起招聘' : '招聘' }}</span>
+                  </button>
                   <button
                     type="button"
                     class="inline-flex h-8 items-center gap-1 rounded-lg bg-amber-100 px-2.5 text-xs font-medium text-amber-800 transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-amber-900/35 dark:text-amber-300 dark:hover:bg-amber-900/55"
@@ -3067,6 +3538,22 @@ function markImageFailed(key: string) {
         @confirm="confirmResign"
         @close="!busy && (resignPreview = null)"
         @cancel="!busy && (resignPreview = null)"
+      />
+
+      <!-- 解雇员工确认弹层：先预览返还工资再确认解雇 -->
+      <ConfirmModal
+        :show="!!dismissPreview"
+        :loading="busy"
+        eyebrow="店铺员工 · 解雇确认"
+        icon="i-carbon-warning-alt"
+        tone="danger"
+        type="danger"
+        title="确认解雇员工"
+        :message="dismissPreview ? `解雇「${dismissPreview.name || '当前员工'}」（${dismissPreview.roleName || '员工'}），预计返还 ${fmt(dismissPreview.refund)} 美食金币并立即释放该岗位空位。` : ''"
+        confirm-text="确认解雇"
+        @confirm="confirmDismissStaff"
+        @close="!busy && (dismissPreview = null)"
+        @cancel="!busy && (dismissPreview = null)"
       />
 
       <!-- 互动（信任检查）面板 -->
@@ -3646,6 +4133,10 @@ function markImageFailed(key: string) {
   display: inline-grid; width: 22px; height: 22px; place-items: center;
   border-radius: 7px; background: var(--tile-tint); color: var(--tile-accent); font-size: 13px;
 }
+.ov-tile__sub {
+  font-size: 11px; line-height: 1.3; color: var(--rest-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
 .ov-auto-strip {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
   padding: 8px 11px; border-radius: 12px;
@@ -3886,12 +4377,29 @@ function markImageFailed(key: string) {
 .recipe-card__detail-link:hover { color: var(--rest-ink); background: var(--rest-soft); }
 
 .rest-card--staff { background-image: linear-gradient(135deg, color-mix(in srgb, var(--surface-1) 95%, transparent), color-mix(in srgb, var(--theme-primary) 7%, var(--surface-2))), url('/restaurant-assets/ui/bg-staff.png'); background-size: cover; background-position: center; }
+.staff-summary-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .employee-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--rest-line); }
 .employee-row:first-of-type { border-top: 0; }
 .employee-role-select { height: 28px; padding: 0 26px 0 8px; border: 1px solid var(--rest-line-strong); border-radius: 8px; background: var(--rest-input); color: var(--rest-ink); font-size: 12px; font-weight: 600; }
 .employee-avatar { width: 38px; height: 38px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 50%; background: var(--theme-gradient); color: var(--on-primary); font-weight: 700; }
 .employee-avatar--candidate { background: linear-gradient(145deg, #4ade80, #16a34a); }
-.employee-row__body { flex: 1 1 auto; min-width: 0; }
+.employee-row__body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.employee-row__head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.employee-row__buffs, .candidate-card__buffs { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 2px; }
+.employee-row__actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.buff-grade--1 { background: rgba(16, 185, 129, 0.14); color: #047857; }
+.buff-grade--2 { background: rgba(59, 130, 246, 0.15); color: #1d4ed8; }
+.buff-grade--3 { background: rgba(245, 158, 11, 0.18); color: #b45309; font-weight: 600; }
+.staff-status--active, .cand-eval--new { background: rgba(16, 185, 129, 0.14); color: #047857; }
+.cand-eval--upgrade { background: rgba(59, 130, 246, 0.15); color: #1d4ed8; font-weight: 600; }
+.staff-status--dup, .cand-eval--dup { background: rgba(245, 158, 11, 0.15); color: #b45309; }
+.staff-status--none, .cand-eval--none { background: var(--rest-track); color: var(--rest-muted); }
+.friend-staff-pill { display: inline-flex; align-items: center; border-radius: 9999px; padding: 2px 8px; font-size: 11px; font-weight: 500; line-height: 1.4; }
+.friend-staff-pill--hireable { background: rgba(16, 185, 129, 0.14); color: #047857; }
+.friend-staff-pill--mine { background: rgba(14, 165, 233, 0.14); color: #0369a1; }
+.friend-staff-pill--working { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+.friend-staff-pill--resting { background: var(--surface-inset); color: var(--text-3); }
+.friend-hire-bar { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--surface-border); border-radius: 10px; background: var(--surface-inset); }
 .candidate-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .candidate-card { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--rest-line-strong); border-radius: 14px; background: var(--rest-card-soft); }
 .candidate-card__info { display: flex; gap: 10px; align-items: flex-start; }
@@ -4242,6 +4750,22 @@ function markImageFailed(key: string) {
 }
 .dark .restaurant-page :is(.activity-progress, .slot-card__bar, .decor-progress__bar, .warehouse-bar, .recipe-proficiency__bar, .study-banner__track) {
   background: var(--ui-border-strong);
+}
+.dark .restaurant-page :is(.buff-grade--1, .staff-status--active, .cand-eval--new, .friend-staff-pill--hireable) {
+  background: rgba(52, 211, 153, 0.16);
+  color: #6ee7b7;
+}
+.dark .restaurant-page :is(.buff-grade--2, .cand-eval--upgrade, .friend-staff-pill--mine) {
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
+}
+.dark .restaurant-page :is(.buff-grade--3, .staff-status--dup, .cand-eval--dup, .friend-staff-pill--working) {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fcd34d;
+}
+.dark .restaurant-page :is(.staff-status--none, .cand-eval--none, .friend-staff-pill--resting) {
+  background: var(--ui-surface);
+  color: var(--rest-muted);
 }
 .dark .restaurant-page :is(.recipe-action-btn--restock, .recipe-action-btn--place) { color: var(--on-primary); }
 .dark .restaurant-page .recipe-action-btn--replace { color: #fff; }
