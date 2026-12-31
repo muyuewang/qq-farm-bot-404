@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { RanchCareer } from '@/utils/ranch'
-import { computed } from 'vue'
+import { computed, reactive } from 'vue'
 import { formatQuantity } from '@/utils/ranch'
 
 /**
@@ -10,6 +10,8 @@ import { formatQuantity } from '@/utils/ranch'
  * 三个累计数是服务端长期累计值，不是本次会话统计，所以不加「今日」之类的措辞。
  */
 const props = defineProps<{ career: RanchCareer }>()
+
+const failedIcons = reactive<Record<string, boolean>>({})
 
 const metrics = computed(() => [
   {
@@ -34,34 +36,93 @@ const metrics = computed(() => [
     value: formatQuantity(props.career.steal),
   },
 ])
+
+function toBigIntCount(raw: string): bigint {
+  return /^-?\d+$/.test(raw) ? BigInt(raw) : 0n
+}
+
+/** 产物列表按累计产出倒序展示全部已产出种类，count 可能超出安全整数，用 BigInt 比较。 */
+const products = computed(() => [...props.career.products]
+  .sort((left, right) => {
+    const a = toBigIntCount(left.count)
+    const b = toBigIntCount(right.count)
+    return a === b ? 0 : (a > b ? -1 : 1)
+  })
+  .map((product, index) => ({
+    ...product,
+    rank: index + 1,
+  })))
+
+function markIconFailed(productId: string) {
+  failedIcons[productId] = true
+}
+
+function getFallbackLabel(name: string) {
+  const trimmed = name.trim()
+  return trimmed ? trimmed.slice(0, 1) : '产'
+}
 </script>
 
 <template>
   <section class="ui-card ranch-career">
-    <div class="ranch-career__title-wrap">
-      <span class="ranch-career__emblem">
-        <span class="i-carbon-trophy" aria-hidden="true" />
-      </span>
-      <h3 class="ranch-career__title">
-        牧场生涯
-      </h3>
-      <span class="ranch-career__tag">历史累计</span>
+    <div class="ranch-career__top">
+      <div class="ranch-career__title-wrap">
+        <span class="ranch-career__emblem">
+          <span class="i-carbon-trophy" aria-hidden="true" />
+        </span>
+        <h3 class="ranch-career__title">
+          牧场生涯
+        </h3>
+        <span class="ranch-career__tag">历史累计</span>
+      </div>
+
+      <div class="ranch-career__metrics">
+        <div
+          v-for="metric in metrics"
+          :key="metric.key"
+          class="ranch-career__metric"
+          :data-tone="metric.tone"
+        >
+          <span class="ranch-career__metric-icon">
+            <span :class="metric.icon" aria-hidden="true" />
+          </span>
+          <span class="ranch-career__metric-label">{{ metric.label }}</span>
+          <strong class="ranch-career__metric-value tabular-nums" :title="metric.value">
+            {{ metric.value }}
+          </strong>
+        </div>
+      </div>
     </div>
 
-    <div class="ranch-career__metrics">
-      <div
-        v-for="metric in metrics"
-        :key="metric.key"
-        class="ranch-career__metric"
-        :data-tone="metric.tone"
-      >
-        <span class="ranch-career__metric-icon">
-          <span :class="metric.icon" aria-hidden="true" />
-        </span>
-        <span class="ranch-career__metric-label">{{ metric.label }}</span>
-        <strong class="ranch-career__metric-value tabular-nums" :title="metric.value">
-          {{ metric.value }}
-        </strong>
+    <div v-if="products.length" class="ranch-career__products-wrap">
+      <div class="ranch-career__products-head">
+        <span>热门产物</span>
+        <span class="tabular-nums">共 {{ products.length }} 种</span>
+      </div>
+      <div class="ranch-career__products">
+        <div
+          v-for="product in products"
+          :key="product.id"
+          class="ranch-career__product"
+        >
+          <div class="ranch-career__thumb">
+            <img
+              v-if="product.image && !failedIcons[product.id]"
+              :src="product.image"
+              :alt="product.name"
+              loading="lazy"
+              @error="markIconFailed(product.id)"
+            >
+            <span v-else class="ranch-career__thumb-fallback" aria-hidden="true">
+              {{ getFallbackLabel(product.name) }}
+            </span>
+            <span v-if="product.rank <= 3" class="ranch-career__rank" :data-rank="product.rank">{{ product.rank }}</span>
+          </div>
+          <span class="ranch-career__product-name" :title="product.name">{{ product.name }}</span>
+          <strong class="ranch-career__product-count tabular-nums" :title="formatQuantity(product.count)">
+            {{ formatQuantity(product.count) }}
+          </strong>
+        </div>
       </div>
     </div>
   </section>
@@ -70,11 +131,17 @@ const metrics = computed(() => [
 <style scoped>
 .ranch-career {
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 14px;
+}
+
+.ranch-career__top {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
-  padding: 10px 14px;
 }
 
 .ranch-career__title-wrap {
@@ -133,7 +200,7 @@ const metrics = computed(() => [
   align-items: center;
   gap: 7px;
   min-width: 0;
-  padding: 6px 11px;
+  padding: 5px 10px;
   border: 1px solid color-mix(in srgb, var(--metric-color) 18%, var(--surface-border));
   border-radius: 8px;
   background: color-mix(in srgb, var(--metric-color) 5%, var(--surface-2));
@@ -195,6 +262,117 @@ const metrics = computed(() => [
   letter-spacing: -0.015em;
   line-height: 1.2;
   white-space: nowrap;
+}
+
+.ranch-career__products-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border-top: 1px solid var(--surface-border);
+  padding-top: 9px;
+}
+
+.ranch-career__products-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ranch-career__products {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+  gap: 6px;
+}
+
+.ranch-career__product {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 5px 9px 5px 6px;
+  border: 1px solid var(--surface-border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  transition: border-color 140ms ease;
+}
+
+.ranch-career__product:hover {
+  border-color: color-mix(in srgb, var(--theme-primary) 32%, var(--surface-border));
+}
+
+.ranch-career__thumb {
+  position: relative;
+  display: flex;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--surface-border);
+  border-radius: 6px;
+  background: var(--surface-1);
+}
+
+.ranch-career__thumb img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.ranch-career__thumb-fallback {
+  color: var(--theme-primary);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.ranch-career__rank {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  display: inline-flex;
+  min-width: 14px;
+  height: 14px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 3px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+}
+
+.ranch-career__rank[data-rank='1'] {
+  background: #f59e0b;
+}
+
+.ranch-career__rank[data-rank='2'] {
+  background: #64748b;
+}
+
+.ranch-career__rank[data-rank='3'] {
+  background: #c27803;
+}
+
+.ranch-career__product-name {
+  min-width: 0;
+  flex: 1;
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ranch-career__product-count {
+  flex: 0 0 auto;
+  color: var(--text-1);
+  font-size: 0.8125rem;
+  font-weight: 700;
 }
 
 @media (max-width: 640px) {
