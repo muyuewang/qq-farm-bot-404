@@ -1,0 +1,81 @@
+export {};
+
+export const PUSHOO_CHANNELS = new Set([
+    'smtp', 'webhook', 'qmsg', 'serverchan', 'pushplus', 'pushplushxtrip',
+    'dingtalk', 'wecom', 'bark', 'gocqhttp', 'onebot', 'atri',
+    'pushdeer', 'igot', 'telegram', 'feishu', 'ifttt', 'wecombot',
+    'discord', 'wxpusher', 'meow',
+    'gotify', 'ntfy', 'pushme', 'wxpusherspt', 'wpush', 'opush', 'openilink',
+    'synologychat', 'weplusbot', 'aibotk', 'chronocat', 'qywxam', 'meowpush',
+]);
+
+export function normalizePushParams(input: unknown): Record<string, string> {
+    const src: Record<string, any> = (input && typeof input === 'object' && !Array.isArray(input)) ? input as Record<string, any> : {};
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(src)) {
+        if (value === undefined || value === null) continue;
+        const text = String(value).trim();
+        if (text) out[key] = text;
+    }
+    return out;
+}
+
+/** 返回不完整原因；空串表示配置完整。旧的单渠道字段和新渠道的 params 字段都在这校验。 */
+export function validatePushChannelConfig(payload: Record<string, any> = {}): string {
+    const channel = String(payload.channel || '').trim().toLowerCase();
+    const endpoint = String(payload.endpoint || '').trim();
+    const token = String(payload.token || '').trim();
+    const smtpHost = String(payload.smtpHost || '').trim();
+    const smtpUser = String(payload.smtpUser || '').trim();
+    const smtpPass = String(payload.smtpPass || '').trim();
+    const recipientEmail = String(payload.recipientEmail || '').trim();
+    const params = normalizePushParams(payload.params);
+    if (!channel) return '推送渠道不能为空';
+    if (channel === 'smtp') {
+        if (!smtpHost || !smtpUser || !smtpPass || !recipientEmail) {
+            return 'SMTP 邮件需要填写服务器地址、邮箱账号、授权码和收件人邮箱';
+        }
+        return '';
+    }
+    if (channel === 'webhook') return endpoint ? '' : 'Webhook 渠道需要填写接口地址';
+    if (channel === 'dingtalk') return (endpoint || token) ? '' : '钉钉渠道需要填写 Webhook 地址';
+    switch (channel) {
+        case 'gotify':
+            return endpoint && token ? '' : 'Gotify 需要填写服务器地址和 Token';
+        case 'ntfy':
+            return params.topic ? '' : 'Ntfy 需要填写 Topic';
+        case 'pushme':
+            return token ? '' : 'PushMe 需要填写 Push Key';
+        case 'wxpusherspt':
+            return token ? '' : 'WxPusher 极简推送需要填写 SPT';
+        case 'wpush':
+            return token ? '' : 'WPush 需要填写 API Key';
+        case 'opush':
+            return token ? '' : 'Opush 需要填写推送 Key';
+        case 'openilink':
+            return token ? '' : 'OpeniLink 需要填写 App Token';
+        case 'synologychat':
+            return endpoint ? '' : 'Synology Chat 需要填写 Webhook 地址';
+        case 'weplusbot':
+            return token ? '' : '微加机器人需要填写用户令牌';
+        case 'aibotk':
+            return token && params.type && params.name ? '' : '智能微秘书需要填写 ApiKey、发送目标和名称';
+        case 'chronocat':
+            return endpoint && token && params.qq ? '' : 'Chronocat 需要填写地址、Token 和 QQ 目标';
+        case 'qywxam':
+            return params.corpId && params.corpSecret && params.touser && params.agentId
+                ? '' : '企业微信应用消息需要填写 CorpID、CorpSecret、成员 ID 和 AgentID';
+        case 'meowpush':
+            if (!token) return '喵Push 需要填写推送密钥';
+            if (!token.startsWith('mp')) return '喵Push 推送密钥需以 mp 开头';
+            return '';
+        default:
+            return token ? '' : '当前推送渠道需要填写 Token';
+    }
+}
+
+module.exports = {
+    PUSHOO_CHANNELS,
+    normalizePushParams,
+    validatePushChannelConfig,
+};

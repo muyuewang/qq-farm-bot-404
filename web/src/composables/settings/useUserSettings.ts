@@ -25,6 +25,20 @@ const CHANNEL_DOCS: Record<string, string> = {
   ifttt: 'https://ifttt.com/maker_webhooks',
   discord: 'https://discord.com/developers/docs/resources/webhook#execute-webhook',
   wxpusher: 'https://wxpusher.zjiecode.com/docs/#/',
+  meow: 'https://api.chuckfang.com/',
+  gotify: 'https://gotify.net/',
+  ntfy: 'https://docs.ntfy.sh/',
+  pushme: 'https://push.i-i.me/',
+  wxpusherspt: 'https://wxpusher.zjiecode.com/docs/#/?id=spt',
+  wpush: 'https://wpush.cn/docs',
+  opush: 'https://opu.sh/docs',
+  openilink: 'https://openilink.com/docs/hub/apps',
+  synologychat: '',
+  weplusbot: 'https://www.weplusbot.com/',
+  aibotk: 'http://wechat.aibotk.com/docs/about',
+  chronocat: 'https://chronocat.vercel.app/install/docker/official/',
+  qywxam: 'https://developer.work.weixin.qq.com/document/path/90236',
+  meowpush: 'https://docs.meowpush.com/zh/developer/connect/',
 }
 
 export function useUserSettings(showAlert: (message: string, type?: AlertType) => void) {
@@ -36,6 +50,7 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
 
   const localOffline = ref({
     channel: 'smtp',
+    params: {},
     reloginUrlMode: 'none',
     endpoint: '',
     token: '',
@@ -72,6 +87,20 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
     { label: '企业微信群机器人', value: 'wecombot' },
     { label: 'Discord', value: 'discord' },
     { label: 'WxPusher', value: 'wxpusher' },
+    { label: 'MeoW', value: 'meow' },
+    { label: 'Gotify', value: 'gotify' },
+    { label: 'Ntfy', value: 'ntfy' },
+    { label: 'PushMe', value: 'pushme' },
+    { label: 'WxPusher 极简 (SPT)', value: 'wxpusherspt' },
+    { label: 'WPush', value: 'wpush' },
+    { label: 'Opush', value: 'opush' },
+    { label: 'OpeniLink', value: 'openilink' },
+    { label: 'Synology Chat', value: 'synologychat' },
+    { label: '微加机器人', value: 'weplusbot' },
+    { label: '智能微秘书', value: 'aibotk' },
+    { label: 'Chronocat', value: 'chronocat' },
+    { label: '企业微信应用消息', value: 'qywxam' },
+    { label: '喵Push', value: 'meowpush' },
   ]
 
   const reloginUrlModeOptions = [

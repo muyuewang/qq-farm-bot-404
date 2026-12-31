@@ -8,6 +8,8 @@ const net = require('node:net');
 const tls = require('node:tls');
 const axios = require('axios').default;
 const pushoo = require('pushoo').default;
+const { normalizePushParams } = require('../config/push-channels');
+const { hasNewChannelSender, sendNewChannelMessage } = require('./push-extra');
 
 const DINGTALK_WEBHOOK_PREFIX = 'https://oapi.dingtalk.com/robot/send?access_token=';
 const MEOW_DEFAULT_BASE_URL = 'https://api.chuckfang.com';
@@ -276,7 +278,9 @@ async function sendPushooMessage(payload: any = {}): Promise<{ ok: boolean; code
     const endpoint: string = String(payload.endpoint || '').trim();
     const rawToken: string = String(payload.token || '').trim();
     const secret: string = String(payload.secret || '').trim();
-    const token: string = channel === 'webhook' || channel === 'dingtalk' || channel === 'smtp'
+    const params: Record<string, string> = normalizePushParams(payload.params);
+    const isNewChannel: boolean = hasNewChannelSender(channel);
+    const token: string = channel === 'webhook' || channel === 'dingtalk' || channel === 'smtp' || isNewChannel
         ? rawToken
         : assertRequiredText('token', rawToken);
     const title: string = assertRequiredText('title', payload.title);
@@ -292,13 +296,15 @@ async function sendPushooMessage(payload: any = {}): Promise<{ ok: boolean; code
     if (token) request.token = token;
     if (channel === 'webhook') request.options = options;
 
-    const result: any = channel === 'smtp'
-        ? await sendSmtpMessage({ ...payload, title, content })
-        : channel === 'dingtalk'
-            ? await sendDingTalkMessage({ endpoint, token, secret, title, content })
-            : channel === 'meow'
-                ? await sendMeowMessage({ endpoint, token, title, content })
-                : await pushoo(channel, request);
+    const result: any = isNewChannel
+        ? await sendNewChannelMessage(channel, { title, content, endpoint, token: rawToken, secret, params })
+        : channel === 'smtp'
+            ? await sendSmtpMessage({ ...payload, title, content })
+            : channel === 'dingtalk'
+                ? await sendDingTalkMessage({ endpoint, token, secret, title, content })
+                : channel === 'meow'
+                    ? await sendMeowMessage({ endpoint, token, title, content })
+                    : await pushoo(channel, request);
 
     const raw: any = (result && typeof result === 'object') ? result : { data: result };
     const hasError: boolean = !!(raw && raw.error);

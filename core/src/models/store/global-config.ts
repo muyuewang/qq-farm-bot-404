@@ -3,6 +3,7 @@ export {};
 
 const { DEFAULT_CLIENT_VERSION, DEFAULT_WX_CLIENT_VERSION, DEFAULT_TIME_ZONE, normalizeTimeZone, resolveClientVersionUpdatedAt } = require('../../config/config');
 const { normalizeWxKickoutRelogin } = require('../../services/wx-login/reconnect-config');
+const { normalizePushParams } = require('../../config/push-channels');
 
 const sharedState = require('./shared-state');
 
@@ -75,8 +76,10 @@ function normalizeOfflineReminder(input: unknown): OfflineReminder {
     const emailContent = (src.emailContent !== undefined && src.emailContent !== null)
         ? String(src.emailContent).trim()
         : DEFAULT_OFFLINE_REMINDER.emailContent;
+    const params = normalizePushParams(src.params);
     return {
         channel,
+        params,
         endpoint,
         token,
         secret,
@@ -154,7 +157,11 @@ function setLoginSettings(cfg: Partial<LoginSettings> | undefined): LoginSetting
 
 function setOfflineReminder(cfg: Partial<OfflineReminder> | undefined): OfflineReminder {
     const current = normalizeOfflineReminder(globalConfig.offlineReminder);
-    const next = normalizeOfflineReminder({ ...current, ...(cfg || {}) });
+    const merged: Record<string, any> = { ...current, ...(cfg || {}) };
+    if (cfg?.params && typeof cfg.params === 'object') {
+        merged.params = { ...current.params, ...cfg.params };
+    }
+    const next = normalizeOfflineReminder(merged);
     saveGlobalConfig({ offlineReminder: next });
     return getOfflineReminder();
 }
