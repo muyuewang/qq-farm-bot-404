@@ -77,10 +77,19 @@ const MASTER_KEYS = ['ranch_enabled', 'ranch_own_enabled', 'ranch_friend_enabled
 const OPTION_KEYS = ['ranch_lab_allow_coupon']
 const actionSwitchKeys = backendSwitchKeys.filter(key => ![...LEGACY_KEYS, ...MASTER_KEYS, ...OPTION_KEYS].includes(key))
 
-test('牧场设置卡使用存在的本地牧场图标资源', () => {
-  const iconPath = '../public/game-config/module_icons/ranch.png'
-  assert.ok(existsSync(new URL(iconPath, import.meta.url)), `${iconPath} 不存在`)
-  assert.match(settingsSource, /ranch:\s*\{[^\n]*image:\s*'\/game-config\/module_icons\/ranch\.png'/)
+test('账号设置全部模块卡片使用统一的 Carbon 图标与独立图标容器', () => {
+  const infoBlock = settingsSource.match(/const moduleInfo:[\s\S]*?\n\}/)
+  assert.ok(infoBlock, '应能定位 moduleInfo 定义')
+  const iconMatches = [...infoBlock[0].matchAll(/icon:\s*'i-carbon-([a-z0-9-]+)'/g)]
+  assert.equal(iconMatches.length, 9, '全部 9 个模块卡片都应声明 i-carbon-* 图标')
+  const carbonJson = JSON.parse(readFileSync(new URL('../node_modules/@iconify-json/carbon/icons.json', import.meta.url), 'utf8'))
+  for (const [, name] of iconMatches)
+    assert.ok(carbonJson.icons[name], `图标 i-carbon-${name} 在 @iconify-json/carbon 中不存在`)
+  assert.match(settingsSource, /ranch:\s*\{[^\n]*icon:\s*'i-carbon-wheat'/)
+  assert.match(settingsSource, /rare_shop:\s*\{[^\n]*icon:\s*'i-carbon-flash'/)
+  assert.match(settingsSource, /restaurant:\s*\{[^\n]*icon:\s*'i-carbon-restaurant'/)
+  assert.match(settingsSource, /:class="moduleToneClass\[info\.tone\]"[\s\S]*?<span class="text-xl" :class="info\.icon"/)
+  assert.match(settingsSource, /:class="moduleToneClass\[activeInfo\.tone\]"[\s\S]*?<span class="text-2xl" :class="activeInfo\.icon"/)
 })
 
 test('牧场开关清单与后端默认值逐 key、逐值一致', () => {

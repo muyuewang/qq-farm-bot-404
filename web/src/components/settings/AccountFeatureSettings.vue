@@ -148,16 +148,27 @@ function ranchAnimalOptions(kind: string) {
   ]
 }
 
-const moduleInfo: Record<ModuleKey, { title: string, description: string, icon: string, image: string, tone: string }> = {
-  planting: { title: '种植与收获', description: '选种、收获、出售和巡田节奏', icon: 'i-carbon-sprout', image: '/game-config/module_icons/planting.png', tone: 'emerald' },
-  fertilizer: { title: '土地与施肥', description: '土地升级、施肥和化肥补充', icon: 'i-carbon-soil-moisture', image: '/game-config/module_icons/fertilizer.png', tone: 'amber' },
-  friends: { title: '好友', description: '帮助、捣乱和好友申请', icon: 'i-carbon-user-multiple', image: '/game-config/module_icons/friends-friendship.png', tone: 'sky' },
-  steal: { title: '偷菜', description: '偷菜对象、成熟后延迟与好友间隔', icon: 'i-carbon-crop-health', image: '/game-config/module_icons/steal.png', tone: 'lime' },
-  merchant: { title: '神秘商人', description: '商品类型、种子要求和货币范围', icon: 'i-carbon-store', image: '/game-config/module_icons/merchant.png', tone: 'orange' },
-  rare_shop: { title: '稀有商店', description: '自动购买稀有种子并看广告换架', icon: 'i-carbon-flash', image: '', tone: 'amber' },
-  activity: { title: '日常与活动', description: '日常任务、活动奖励和活动道具', icon: 'i-carbon-events', image: '/game-config/module_icons/activity-task.png', tone: 'violet' },
-  ranch: { title: '牧场', description: '栏舍养殖、牧草罐头、好友牧场与每日奖励', icon: 'i-carbon-wheat', image: '/game-config/module_icons/ranch.png', tone: 'lime' },
-  restaurant: { title: '餐厅', description: '每日领取、外卖、菜品厨房、偷师、巡查与员工', icon: 'i-carbon-restaurant', image: '', tone: 'orange' },
+type ModuleTone = 'emerald' | 'amber' | 'sky' | 'lime' | 'orange' | 'violet'
+
+const moduleToneClass: Record<ModuleTone, string> = {
+  emerald: 'bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-200/70 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-800/60',
+  amber: 'bg-amber-50 text-amber-600 ring-1 ring-inset ring-amber-200/70 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-800/60',
+  sky: 'bg-sky-50 text-sky-600 ring-1 ring-inset ring-sky-200/70 dark:bg-sky-950/40 dark:text-sky-300 dark:ring-sky-800/60',
+  lime: 'bg-lime-50 text-lime-700 ring-1 ring-inset ring-lime-200/70 dark:bg-lime-950/40 dark:text-lime-300 dark:ring-lime-800/60',
+  orange: 'bg-orange-50 text-orange-600 ring-1 ring-inset ring-orange-200/70 dark:bg-orange-950/40 dark:text-orange-300 dark:ring-orange-800/60',
+  violet: 'bg-violet-50 text-violet-600 ring-1 ring-inset ring-violet-200/70 dark:bg-violet-950/40 dark:text-violet-300 dark:ring-violet-800/60',
+}
+
+const moduleInfo: Record<ModuleKey, { title: string, description: string, icon: string, tone: ModuleTone }> = {
+  planting: { title: '种植与收获', description: '选种、收获、出售和巡田节奏', icon: 'i-carbon-sprout', tone: 'emerald' },
+  fertilizer: { title: '土地与施肥', description: '土地升级、施肥和化肥补充', icon: 'i-carbon-soil-moisture', tone: 'amber' },
+  friends: { title: '好友', description: '帮助、捣乱和好友申请', icon: 'i-carbon-user-multiple', tone: 'sky' },
+  steal: { title: '偷菜', description: '偷菜对象、成熟后延迟与好友间隔', icon: 'i-carbon-crop-health', tone: 'lime' },
+  merchant: { title: '神秘商人', description: '商品类型、种子要求和货币范围', icon: 'i-carbon-store', tone: 'orange' },
+  rare_shop: { title: '稀有商店', description: '自动购买稀有种子并看广告换架', icon: 'i-carbon-flash', tone: 'amber' },
+  activity: { title: '日常与活动', description: '日常任务、活动奖励和活动道具', icon: 'i-carbon-events', tone: 'violet' },
+  ranch: { title: '牧场', description: '栏舍养殖、牧草罐头、好友牧场与每日奖励', icon: 'i-carbon-wheat', tone: 'lime' },
+  restaurant: { title: '餐厅', description: '每日领取、外卖、菜品厨房、偷师、巡查与员工', icon: 'i-carbon-restaurant', tone: 'orange' },
 }
 
 const activeInfo = computed(() => activeModule.value ? moduleInfo[activeModule.value] : null)
@@ -656,8 +667,10 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0 flex items-center gap-3">
-              <img v-if="info.image" :src="info.image" alt="" class="h-10 w-10 shrink-0 rounded-lg bg-gray-100 object-contain p-1.5 dark:bg-gray-700">
-              <span v-else class="inline-grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-gray-100 text-xl dark:bg-gray-700" :class="info.icon" /><div>
+              <div class="h-10 w-10 flex shrink-0 items-center justify-center rounded-xl" :class="moduleToneClass[info.tone]">
+                <span class="text-xl" :class="info.icon" aria-hidden="true" />
+              </div>
+              <div class="min-w-0">
                 <h4 class="text-gray-900 font-semibold dark:text-gray-100">
                   {{ info.title }}
                 </h4><p class="mt-0.5 text-xs text-gray-500">
@@ -701,8 +714,9 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
         <section class="max-h-[94vh] max-w-4xl w-full flex flex-col overflow-hidden border border-gray-200 rounded-lg bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-800">
           <header class="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-gray-700 sm:px-6">
             <div class="min-w-0 flex items-start gap-3">
-              <img v-if="activeInfo.image" :src="activeInfo.image" alt="" class="h-11 w-11 shrink-0 rounded-lg bg-gray-100 object-contain p-1.5 dark:bg-gray-700">
-              <span v-else class="inline-grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-gray-100 text-xl dark:bg-gray-700" :class="activeInfo.icon" />
+              <div class="h-11 w-11 flex shrink-0 items-center justify-center rounded-xl" :class="moduleToneClass[activeInfo.tone]">
+                <span class="text-2xl" :class="activeInfo.icon" aria-hidden="true" />
+              </div>
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
                   <h3 class="text-lg text-gray-900 font-semibold dark:text-gray-100">
