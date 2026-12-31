@@ -60,7 +60,7 @@ let ownRecheckUsed = false;
 const completedPhases = new Set<string>();
 const completedSteps = new Set<string>();
 // 本轮收获过成熟动物后待补领的图鉴种类；让路时保留，下个切片继续。
-const pendingBookKinds = new Set<'normal' | 'giant'>();
+const pendingBookKinds = new Set<'normal' | 'giant' | 'shiny'>();
 // 巨大图鉴没有可靠的奖励通知，按五分钟重新报价，兼顾登录前就可领的档位。
 const BOOK_CHECK_INTERVAL_MS = 5 * 60_000;
 let nextBookCheckAt = 0;
@@ -179,18 +179,28 @@ function wakeRanchCheck(key: string): void {
     }
 }
 
-/** 设施变更通知：只关心「待激活的一级棚」，重复通知不重复排队。 */
+/** 设施变更通知：关心「待激活的一级棚」与「动物培育所变为已激活」，重复通知不重复排队。 */
 function noteRanchFacilities(facilities: any[]): boolean {
-    if (!facilities.some(isPendingShed)) return false;
-    shedNotifyRevision++;
-    if (shedCheckPending) return false;
-    shedCheckPending = true;
-    wakeRanchCheck('ranch_activate_shed');
-    return true;
+    let woke = false;
+    if (facilities.some(isPendingShed)) {
+        shedNotifyRevision++;
+        if (!shedCheckPending) {
+            shedCheckPending = true;
+            wakeRanchCheck('ranch_activate_shed');
+            woke = true;
+        }
+    }
+    const labActive = facilities.some((f: any) => Number(f?.module_type) === 10 && Number(f?.facility_id) === 8001001 && Number(f?.state) === 1);
+    if (labActive && labAutoState.readLabAutoState()?.status === 'inactive') {
+        labAutoState.clearLabAutoState();
+        wakeRanchCheck('ranch_lab_auto');
+        woke = true;
+    }
+    return woke;
 }
 
 /** 图鉴红点通知：记录待补领种类，返回是否真的改变了状态。 */
-function noteBookReward(kind: 'normal' | 'giant', available: boolean): boolean {
+function noteBookReward(kind: 'normal' | 'giant' | 'shiny', available: boolean): boolean {
     if (pendingBookKinds.has(kind) === available) return false;
     if (available) {
         pendingBookKinds.add(kind);
@@ -581,7 +591,7 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                 if (pauseNow.paused) return;
                 const usableCount = (info: any, settings: any) => lab.usableLabCount(
                     info, settings.ranch_lab_allow_coupon === true, settings.ranch_lab_coupon_limit);
-                const pauseLab = (status: 'exhausted' | 'goal_complete', resetTimeMs = 0) => {
+                const pauseLab = (status: 'exhausted' | 'goal_complete' | 'inactive', resetTimeMs = 0) => {
                     const state = labAutoState.buildLabPauseState({
                         auto: getAutomation(),
                         catalogIds,
@@ -592,6 +602,13 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                     });
                     labAutoState.writeLabAutoState(state);
                     return state;
+                };
+                const pauseForInactive = () => {
+                    const state = pauseLab('inactive');
+                    log('牧场', `自动培育已暂停查询：动物培育所未解锁或未激活（牧场 26 级开放，激活后或修改配置会自动恢复），下次检查 ${formatSystemDateTime24(Number(state.pausedUntilMs))}`, {
+                        module: 'ranch', event: 'ranch_lab_inactive', result: 'skipped', status: 'inactive',
+                        pausedUntilMs: state.pausedUntilMs, jitterMs: state.jitterMs,
+                    });
                 };
                 const logGoalComplete = () => log('牧场',
                     '自动培育目标已完成，进入「目标已完成/休眠」：已选闪耀动物五色全部极曜，不再查询闪耀图鉴与培育所；修改方案、参与动物或点券设置后会立即重新评估', {
@@ -623,7 +640,10 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                     }
                 };
                 let info = await lab.getLabInfo(raw);
-                if (!info.active) return;
+                if (!info.active) {
+                    pauseForInactive();
+                    return;
+                }
                 autoNow = getAutomation();
                 let book: any = null;
                 if (autoNow.ranch_lab_plan !== 'fixed') {
@@ -695,14 +715,17 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                         `lab:${info.resetTimeMs || 0}:${used}`, Number(target.shineItemId), stillValid);
                     if (!progressed) return;
                     // 培育成功后重新读取培育所：使用服务端已用次数/剩余次数和重置时间决定下一目标或暂停。
+                    // 培育只产出幼崽进背包，不会立即改写闪耀图鉴，本轮复用已读闪耀图鉴即可。
                     info = await lab.getLabInfo(raw);
                     autoNow = getAutomation();
-                    if (!info.active) return;
+                    if (!info.active) {
+                        pauseForInactive();
+                        return;
+                    }
                     const autoCouponLimit = autoNow.ranch_lab_allow_coupon === true ? Number(autoNow.ranch_lab_coupon_limit ?? 3) : 0;
                     log('牧场', `自动培育进度：已培育 ${target.name || `动物${target.id}`}，本周松果 ${Number(info.freeUsed || 0)}/${Number(info.freeTotal || 0)}、点券 ${Number(info.paidUsed || 0)}/${Number(info.paidTotal || 0)}（自动点券上限 ${autoCouponLimit}），剩余可用 ${usableCount(info, autoNow)} 次`, {
                         module: 'ranch', event: 'ranch_lab_progress', result: 'ok', animalId: Number(target.id),
                     });
-                    if (autoNow.ranch_lab_plan !== 'fixed') book = null;
                 }
             });
 
@@ -742,28 +765,29 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                     const stock = inventory(raw).filter((item: any) => item.shineCub && !item.locked
                         && item.animalId && BigInt(item.count) > 0n);
                     if (!stock.length) return;
-                    const ids = [...new Set<number>(stock.map((item: any) => Number(item.id)).filter((id: number) => Number.isFinite(id) && id > 0))];
-                    const ordered = lab.rankLabAnimalIdsByBook(ids, book);
+                    const animalIds = [...new Set<number>(stock.map((item: any) => Number(item.animalId)).filter((id: number) => Number.isFinite(id) && id > 0))];
+                    const ordered = lab.rankLabAnimalIdsByBook(animalIds, book);
                     let acted = false;
-                    for (const id of ordered) {
-                        const usable = available(id);
-                        if (usable <= 0n) continue;
-                        const sample = stock.find((item: any) => Number(item.id) === id);
+                    for (const animalId of ordered) {
+                        const sample = stock.find((item: any) => Number(item.animalId) === animalId && available(Number(item.id)) > 0n);
                         if (!sample) continue;
+                        const itemId = Number(sample.id);
+                        const usable = available(itemId);
+                        if (usable <= 0n) continue;
                         const housing = sample.husbandryType === '窝' ? 1 : 2;
                         const pen = raw.cells.facilities.find((facility: any) => facility.state === 1 && facility.ranch
                             && Number(facility.ranch.husbandry_type) === housing
                             && Number(facility.ranch.animal_count) < Number(facility.ranch.capacity));
-                        if (!pen) return;
+                        if (!pen) continue;
                         const room = Number(pen.ranch.capacity) - Number(pen.ranch.animal_count);
                         const count = Number(usable < BigInt(room) ? usable : BigInt(room));
                         if (count <= 0) continue;
-                        const cubName = cubMap.get(id)?.name ? `闪耀${cubMap.get(id).name}幼崽` : `闪耀幼崽#${id}`;
+                        const cubName = cubMap.get(itemId)?.name ? `闪耀${cubMap.get(itemId).name}幼崽` : (sample.name || `闪耀幼崽#${itemId}`);
                         log('牧场', `自动放养闪耀幼崽：按${book ? '图鉴需求' : '品阶/等级'}顺序放养 ${cubName} ×${count}（空位 ${room}，库存 ${usable}）`, {
-                            module: 'ranch', event: 'ranch_shine_stock', result: 'ok', animalId: Number(cubMap.get(id)?.id || 0),
+                            module: 'ranch', event: 'ranch_shine_stock', result: 'ok', animalId, itemId,
                         });
                         const progressed = await act('ranch_shine_stock', 'place', {
-                            ranchId: quantity(pen.instance_id), itemId: id, count,
+                            ranchId: quantity(pen.instance_id), itemId, count,
                         }, undefined, `${usable}:${room}`);
                         if (!progressed) return;
                         acted = true;
@@ -814,8 +838,9 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                 nextBookCheckAt = Date.now() + BOOK_CHECK_INTERVAL_MS;
                 pendingBookKinds.add('normal');
                 pendingBookKinds.add('giant');
+                pendingBookKinds.add('shiny');
             }
-            for (const kind of ['normal', 'giant'] as const) {
+            for (const kind of ['normal', 'giant', 'shiny'] as const) {
                 if (!enabled('ranch_illustrated') || !pendingBookKinds.delete(kind)) continue;
                 completedSteps.delete(`claimIllustrated:${JSON.stringify({ kind })}`);
                 try {

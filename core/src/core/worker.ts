@@ -195,15 +195,16 @@ function onRanchMarketVisitChanged(rotation: any): void {
     if (ranchAutomation.noteMarketVisit(rotation)) scheduleUnifiedNextTick();
 }
 
-// 图鉴奖励红点：普通图鉴的可领状态变化时补排一次巡检。
-function onRanchBookReward(kind: 'normal' | 'giant', available: boolean): void {
+// 图鉴奖励红点：普通、巨大或闪耀图鉴的可领状态变化时补排一次巡检。
+function onRanchBookReward(kind: 'normal' | 'giant' | 'shiny', available: boolean): void {
     if (ranchAutomation.noteBookReward(kind, available) && session.loginReady
         && isRanchActionActive(getAutomation(), 'ranch_illustrated')) scheduleUnifiedNextTick();
 }
 
-// 设施变更通知：只有开启一级棚激活时才关心，未开启直接丢弃避免无谓唤醒。
+// 设施变更通知：开启一级棚激活或自动培育时关心（培育所激活可解除未激活冷却）。
 function onRanchFacilitiesChanged(facilities: any[]): void {
-    if (!session.loginReady || !isRanchActionActive(getAutomation(), 'ranch_activate_shed')) return;
+    const auto = getAutomation();
+    if (!session.loginReady || (!isRanchActionActive(auto, 'ranch_activate_shed') && !isRanchActionActive(auto, 'ranch_lab_auto'))) return;
     if (ranchAutomation.noteRanchFacilities(facilities)) scheduleUnifiedNextTick();
 }
 

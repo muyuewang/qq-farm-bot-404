@@ -1065,7 +1065,7 @@ export interface RanchLabAutoStatus {
   configured: boolean
   enabled: boolean
   paused: boolean
-  status: 'off' | 'active' | 'disabled' | 'goal_complete' | 'waiting_reset' | string
+  status: 'off' | 'active' | 'disabled' | 'goal_complete' | 'waiting_reset' | 'inactive' | string
   label: string
   pausedUntilMs: number | null
   resetAtMs: number | null
@@ -1541,7 +1541,7 @@ export const RANCH_AUTOMATION_SWITCHES: ReadonlyArray<{ key: string, label: stri
   { key: 'ranch_friend_clean', label: '自动清理好友栏舍', desc: '清理好友栏舍的蚊子、便便', group: 'friend' },
   { key: 'ranch_friend_mosquito', label: '自动放蚊子', desc: '向好友栏舍投放蚊子', group: 'friend' },
   { key: 'ranch_task', label: '自动领取牧场任务', desc: '领取已完成的牧场任务奖励', group: 'reward' },
-  { key: 'ranch_illustrated', label: '自动领取图鉴奖励', desc: '动物成熟腾栏后顺带核对普通与巨大图鉴，只领已达标的奖励', group: 'reward' },
+  { key: 'ranch_illustrated', label: '自动领取图鉴奖励', desc: '动物成熟腾栏后顺带核对普通、巨大与闪耀图鉴，只领已达标的奖励', group: 'reward' },
   { key: 'ranch_share', label: '自动领取每日分享', desc: '上报分享并领取每日首次分享礼包', group: 'reward' },
   { key: 'ranch_daily_benefit', label: '自动领取每日福利', desc: '领取牧场商店每日免费福利，每天一次', group: 'reward' },
 ]

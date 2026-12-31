@@ -36,12 +36,12 @@ function harness(options = {}) {
         ranch_check_minutes: 5,
         ...options.auto,
     };
-    const book = makeBook(options.book);
+    const book = options.rawBook || makeBook(options.book);
     const labState = {
         used: 0,
         freeTotal: 3,
         paidTotal: 3,
-        active: true,
+        active: options.labActive !== false,
         resetTimeMs: clock.now + 3_600_000,
         quoteCount: 0,
         denyQuotes: new Set(options.denyQuotes || []),
@@ -80,6 +80,7 @@ function harness(options = {}) {
         './transport': { isUnlocked: () => true, inScene: fn => fn({}) },
         './state': {
             loadRaw: async () => raw,
+            isPendingShed: () => false,
             snapshot: () => ({ facilities: [], serverTime: clock.now }),
             inventory: () => stockItems.map(item => ({ ...item })),
             balance: (bag, id) => {
@@ -122,12 +123,15 @@ function harness(options = {}) {
                 return id ? { target: { id, shineItemId: shineByAnimal[id] }, reason: '' } : { target: null, reason: 'no target' };
             },
             describeLabAnimalNeed: () => ({ minTierName: '未收集', tierGap: 25, maxedColors: 0, colors: 5 }),
-            rankLabAnimalIdsByBook: ids => (options.stock?.order || [...ids]).filter(id => ids.map(Number).includes(Number(id))),
+            rankLabAnimalIdsByBook: options.useRealRank
+                ? realRequire('./lab').rankLabAnimalIdsByBook
+                : (ids => (options.stock?.order || [...ids]).filter(id => ids.map(Number).includes(Number(id)))),
         },
         './book': {
             getGiantBookEntries: async () => [],
             getShinyBook: async () => {
                 bookCalls++;
+                if (options.bookError) throw options.bookError;
                 return book;
             },
         },
@@ -155,6 +159,14 @@ function harness(options = {}) {
                     return { expected: {}, label: `领取${input.slot}`, costItems: [], rewards: [{ id: 300001, count: '2' }], skipped: false, count: 1 };
                 if (action === 'place')
                     return { expected: {}, label: `放养${input.itemId}`, costItems: [], rewards: [], skipped: false, count: input.count };
+                if (action === 'claimIllustrated') {
+                    if (options.claimBookOfferChanged?.has(input.kind)) {
+                        options.claimBookOfferChanged.delete(input.kind);
+                        throw Object.assign(new Error('图鉴报价变化'), { code: 'RANCH_OFFER_CHANGED' });
+                    }
+                    const claimable = options.claimableBooks ? options.claimableBooks.has(input.kind) : false;
+                    return { expected: {}, label: `领取${input.kind}图鉴`, costItems: [], rewards: claimable ? [{ id: 1007, count: '10' }] : [], skipped: !claimable, count: claimable ? 1 : 0 };
+                }
                 return { expected: {}, label: action, costItems: [], rewards: [], skipped: true, count: 0 };
             },
             operate: async (action, input) => {
@@ -218,7 +230,7 @@ test('牧场自动化：按最新目标逐次培育，次数用完后暂停查�
     assert.deepEqual(h.researchIds(), [60005, 60005, 60005, 60004, 60004, 60002]);
     assert.equal(h.labState.used, 6);
     assert.equal(h.counts().labCalls, 7);
-    assert.equal(h.counts().bookCalls, 7, '每次培育后都重新读取闪耀图鉴');
+    assert.equal(h.counts().bookCalls, 1, '单轮多次培育复用首读闪耀图鉴，避免重复查询');
     assert.equal(h.counts().selectCalls, 6);
     assert.deepEqual(h.writes.filter(row => row.action === 'placeDecor').map(row => row.uid), [11, 10]);
     assert.deepEqual(h.writes.filter(row => row.action === 'claimDecorReward').map(row => row.slot), [1]);
@@ -361,7 +373,7 @@ function stockOptions(overrides = {}) {
             { id: 67002, count: '2', animalId: 60002, shineCub: true, husbandryType: '窝', locked: false },
             { id: 67005, count: '1', animalId: 60005, shineCub: true, husbandryType: '窝', locked: false },
         ],
-        order: [67005, 67002],
+        order: [60005, 60002],
         ...overrides,
     };
 }
@@ -380,6 +392,129 @@ test('牧场自动化：自动放养闪耀幼崽按图鉴顺序占空栏位，�
     assert.equal(h.stockItems.find(item => item.id === 67002).count, '1');
     assert.equal(h.stockItems.find(item => item.id === 67005).count, '0');
     assert.ok(h.logs.some(args => String(args[1] || '').includes('自动放养闪耀幼崽：按图鉴需求顺序放养')), '应输出自动放养日志');
+});
+
+test('牧场自动化：自动放养使用真实图鉴排序（传 animalId 而非 itemId），未极曜优先于已满五色极曜', async () => {
+    const rawBook = {
+        animals: [
+            { animalId: 60002, colors: [1, 2, 3, 4, 5].map(colorId => ({ colorId, count: 1, collected: true, tier: 5, score: 100 })) },
+            { animalId: 60005, colors: [1, 2, 3, 4, 5].map(colorId => ({ colorId, count: 0, collected: false, tier: 0, score: 0 })) },
+        ],
+    };
+    const stock = stockOptions({
+        pens: [{ instance_id: '1001', state: 1, module_type: 6, facility_id: 60001, ranch: { husbandry_type: 1, capacity: 2, animal_count: 1, animals: [], shelves: [] } }],
+        order: undefined,
+    });
+    const h = harness({
+        auto: { ranch_lab_auto: false, ranch_decor_place: false, ranch_decor_gift: false, ranch_shine_stock: true },
+        stock,
+        rawBook,
+        useRealRank: true,
+    });
+    await h.routine.run();
+    const places = h.writes.filter(row => row.action === 'place');
+    assert.deepEqual(places.map(row => row.itemId), [67005], '鸭已全极曜、火鸡未极曜时应优先放养火鸡闪耀幼崽 67005');
+});
+
+test('牧场自动化：自动放养跳过已满栏舍类型继续放养有空位的另一类栏舍', async () => {
+    const stock = stockOptions({
+        pens: [
+            { instance_id: '1001', state: 1, module_type: 6, facility_id: 60001, ranch: { husbandry_type: 1, capacity: 2, animal_count: 2, animals: [], shelves: [] } },
+            { instance_id: '2001', state: 1, module_type: 7, facility_id: 6002001, ranch: { husbandry_type: 2, capacity: 2, animal_count: 0, animals: [], shelves: [] } },
+        ],
+        items: [
+            { id: 67002, count: '1', animalId: 60002, shineCub: true, husbandryType: '窝', locked: false },
+            { id: 67004, count: '1', animalId: 60004, shineCub: true, husbandryType: '棚', locked: false },
+        ],
+        order: [60002, 60004],
+    });
+    const h = harness({
+        auto: { ranch_lab_auto: false, ranch_decor_place: false, ranch_decor_gift: false, ranch_shine_stock: true },
+        stock,
+    });
+    await h.routine.run();
+    const places = h.writes.filter(row => row.action === 'place');
+    assert.deepEqual(places.map(row => ({ ranchId: row.ranchId, itemId: row.itemId, count: row.count })), [{ ranchId: '2001', itemId: 67004, count: 1 }], '窝满时应跳过窝动物继续放养有空位的棚动物');
+});
+
+test('牧场自动化：闪耀图鉴异常时自动培育直接跳过不写休眠也不发培育，自动放养降级按品阶放养', async () => {
+    const bookError = Object.assign(new Error('闪耀图鉴列表为空'), { code: 'RANCH_RESPONSE_MISMATCH' });
+    const stock = stockOptions({
+        pens: [{ instance_id: '1001', state: 1, module_type: 6, facility_id: 60001, ranch: { husbandry_type: 1, capacity: 2, animal_count: 1, animals: [], shelves: [] } }],
+        order: undefined,
+    });
+    const h = harness({
+        auto: { ranch_lab_auto: true, ranch_decor_place: false, ranch_decor_gift: false, ranch_shine_stock: true },
+        stock,
+        bookError,
+        useRealRank: true,
+    });
+    await h.routine.run();
+    assert.equal(h.researchIds().length, 0, '图鉴异常时不发培育写请求');
+    assert.equal(h.labAutoState.readLabAutoState(), null, '图鉴异常时不写休眠状态');
+    assert.equal(h.writes.filter(row => row.action === 'place').length, 1, '自动放养在图鉴异常时降级按品阶/等级继续放养');
+});
+
+test('牧场自动化：培育所未激活时写入 6h+随机延迟冷却并只记一次日志，激活通知或到期可恢复', async () => {
+    const h = harness({
+        auto: { ranch_lab_auto: true, ranch_decor_place: false, ranch_decor_gift: false },
+        labActive: false,
+    });
+    await h.routine.run();
+    assert.equal(h.researchIds().length, 0);
+    assert.equal(h.counts().bookCalls, 0, '培育所未激活时不读取闪耀图鉴');
+    const inactiveState = h.labAutoState.readLabAutoState();
+    assert.equal(inactiveState.status, 'inactive');
+    assert.ok(inactiveState.pausedUntilMs >= h.clock.now + h.labAutoState.LAB_INACTIVE_RETRY_MS + 60_000);
+    assert.ok(inactiveState.pausedUntilMs <= h.clock.now + h.labAutoState.LAB_INACTIVE_RETRY_MS + 15 * 60_000);
+    const inactiveLogs = h.logs.filter(args => args[2]?.event === 'ranch_lab_inactive');
+    assert.equal(inactiveLogs.length, 1, '只记一次未激活日志');
+
+    const routineState = h.routine.getRoutineState();
+    assert.equal(routineState.doneToday, true);
+    assert.equal(routineState.nextCheckAt, inactiveState.pausedUntilMs);
+    const beforeCounts = h.counts();
+    await h.routine.run();
+    assert.deepEqual(h.counts(), beforeCounts, '冷却期内不再查询培育所');
+
+    // 收到培育所激活通知后立即清除冷却并唤醒。
+    assert.equal(h.routine.noteRanchFacilities([{ module_type: 10, facility_id: 8001001, state: 1 }]), true);
+    assert.equal(h.labAutoState.readLabAutoState(), null);
+    assert.equal(h.routine.getRoutineState().doneToday, false);
+    h.labState.active = true;
+    await h.routine.run();
+    assert.equal(h.researchIds().length, 6, '激活后恢复正常自动培育');
+});
+
+test('牧场自动化：自动领取图鉴奖励包含闪耀图鉴，报价变化时只重排闪耀图鉴', async () => {
+    const claimableBooks = new Set(['normal', 'shiny']);
+    const claimBookOfferChanged = new Set(['shiny']);
+    const h = harness({
+        auto: {
+            ranch_lab_auto: false,
+            ranch_decor_place: false,
+            ranch_decor_gift: false,
+            ranch_reward_enabled: true,
+            ranch_illustrated: true,
+        },
+        claimableBooks,
+        claimBookOfferChanged,
+    });
+    await h.routine.run();
+    const quotedKinds = h.quotes.filter(q => q.action === 'claimIllustrated').map(q => q.input.kind);
+    assert.deepEqual(quotedKinds, ['normal', 'giant', 'shiny'], '定时核对应覆盖普通、巨大与闪耀三种图鉴');
+    assert.deepEqual(h.writes.filter(w => w.action === 'claimIllustrated').map(w => w.kind), ['normal'], '闪耀首次报价变化被跳过，普通图鉴正常领取');
+
+    // 闪耀图鉴报价变化后仍保留待补领标记，下次进入直接重试闪耀图鉴。
+    h.clock.now += 30_000;
+    await h.routine.run();
+    assert.deepEqual(h.writes.filter(w => w.action === 'claimIllustrated').map(w => w.kind), ['normal', 'shiny'], '下一轮应自动重试并完成闪耀图鉴领取');
+
+    // noteBookReward('shiny', true) 可直接触发补领。
+    assert.equal(h.routine.noteBookReward('shiny', true), true);
+    h.clock.now += 30_000;
+    await h.routine.run();
+    assert.deepEqual(h.writes.filter(w => w.action === 'claimIllustrated').map(w => w.kind), ['normal', 'shiny', 'shiny']);
 });
 
 test('牧场自动化：闪耀幼崽放养只使用空位，没有空位或未开启开关时不动作', async () => {
@@ -403,7 +538,7 @@ test('牧场自动化：自动放养与普通补栏分工，开启时闪耀幼�
             { id: 67002, count: '1', animalId: 60002, shineCub: true, husbandryType: '窝', locked: false },
             { id: 60002, count: '1', animalId: 60002, shineCub: false, husbandryType: '窝', locked: false },
         ],
-        order: [67002],
+        order: [60002],
     });
     const on = mixed();
     const hOn = harness({

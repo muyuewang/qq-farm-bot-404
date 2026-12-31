@@ -802,6 +802,10 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
         });
 
         if (result.harvestedGiant) require('../../utils/network').networkEvents.emit('ranchBookReward', 'giant', true);
+        if (action === 'activateFacility' && plan.marker?.moduleType === 10 && result.status === 'confirmed') {
+            const labAutoState = require('./lab-auto-state');
+            if (labAutoState.readLabAutoState()?.status === 'inactive') labAutoState.clearLabAutoState();
+        }
         // 只有界面明确要求「喂养并生产」时才顺手催产，普通的喂养不会额外改动动物状态。
         if (!direct || action !== 'feed' || input.produceAfterFeed !== true || result.status !== 'confirmed') return result;
         if (!after) throw error('RANCH_STATE_CHANGED', '喂养已完成，未能读取栏舍状态，未发起生产');

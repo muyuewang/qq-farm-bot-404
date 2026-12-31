@@ -106,9 +106,19 @@ function buildShinyBook(shiny: any): any {
     };
 }
 
-/** 闪耀图鉴当前快照（已归一化五色），供图鉴页面与自动培育选种共用。 */
+/**
+ * 闪耀图鉴当前快照（已归一化五色），供自动培育选种与自动放养排序共用。
+ * 列表为空、协议格式异常或缺少任何可识别闪耀动物条目时抛错，由自动化跳过或回退，避免误判“五色全部未收集”或“图鉴目标已完成”。
+ */
 async function getShinyBook(): Promise<any> {
-    return buildShinyBook(await readShinyBook());
+    const shiny = await readShinyBook();
+    if (!Array.isArray(shiny.list)) throw error('RANCH_RESPONSE_MISMATCH', '闪耀图鉴列表格式无效，无法确认闪耀图鉴进度');
+    if (!shiny.list.length) throw error('RANCH_RESPONSE_MISMATCH', '闪耀图鉴列表为空，无法确认闪耀图鉴进度');
+    const built = buildShinyBook(shiny);
+    if (!built.animals.length || !built.animals.some((entry: any) => Number(entry?.animalId) > 0)) {
+        throw error('RANCH_RESPONSE_MISMATCH', '闪耀图鉴动物条目缺失，无法确认闪耀图鉴进度');
+    }
+    return built;
 }
 
 /**
