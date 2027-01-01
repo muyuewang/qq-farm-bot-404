@@ -15,7 +15,12 @@ const { types } = require('./proto');
 const { toLong, toNum, syncServerTime, getServerTimeSec, formatDateKeyInTimeZone, log, logWarn, sleep } = require('./utils');
 const cryptoWasm = require('./crypto-wasm');
 const { GatewayTokenProvider } = require('./gateway-token');
-const { resolveHeartbeatPolicy, shouldTerminateForHeartbeat } = require('./keepalive-policy');
+const {
+    resolveHeartbeatPolicy,
+    resolveHeartbeatTimeoutAction,
+    shouldTerminateForHeartbeat,
+    evaluateHeartbeatTimeout,
+} = require('./keepalive-policy');
 const { HeartbeatMonitor } = require('./network-heartbeat');
 const { ShareInfoCache } = require('./network-share-info');
 const { countBlockingQueuedRequests, shouldLogRequestPressure } = require('./request-pressure');
@@ -59,6 +64,7 @@ interface ConnectionContext {
     startedMono?: number;
     onlineMono?: number;
     heartbeat?: { attempts: number; replies: number; failures: number };
+    heartbeatDegraded?: boolean;
 }
 
 /** 业务动作在发请求时声明的流水归因，见 currency-ledger.ts。 */
@@ -165,6 +171,7 @@ const TRAFFIC_ALERT_BACKLOG = 5;
 let nextRequestId = 1;
 let wsErrorState = { code: 0, at: 0, message: '' };
 let lastRequestPressureLogAt = 0;
+let autoReloginCapable: boolean | undefined = undefined;
 const networkScheduler = createScheduler('network');
 const gatewayTokens = new GatewayTokenProvider();
 const heartbeatMonitor = new HeartbeatMonitor({
@@ -1303,12 +1310,15 @@ function startHeartbeat(context: ConnectionContext): void {
             // 不判死也不需要人工，这里数一下续命次数方便统计这类抖动有多频繁。
             const recoveredMisses = heartbeatMonitor.getMissCount();
             const heartbeatOutageMs = heartbeatMonitor.getSilence().heartbeatMs;
+            const wasDegraded = !!context.heartbeatDegraded;
+            context.heartbeatDegraded = false;
             heartbeatMonitor.noteSuccess();
             const { maxMisses } = resolveHeartbeatPolicy();
             if (recoveredMisses > 0) {
                 logWarn('心跳', `心跳恢复 · 连续 ${recoveredMisses}/${maxMisses} 次未响应后重新收到回包`
+                    + `${wasDegraded ? '（已从静默保活探测恢复）' : ''}`
                     + ` · 静默 ${Math.round(heartbeatOutageMs / 1000)}s · 近60s ${trafficMeter.formatWindow(60000)}`,
-                    { gid: userState.gid, event: 'heartbeat_recovered', misses: recoveredMisses });
+                    { gid: userState.gid, event: 'heartbeat_recovered', misses: recoveredMisses, wasDegraded });
             }
             try {
                 const reply = types.HeartbeatReply.decode(replyBody);
@@ -1319,7 +1329,12 @@ function startHeartbeat(context: ConnectionContext): void {
             heartbeat.failures += 1;
             const failure = heartbeatMonitor.noteFailure(performance.now());
             const { inboundSilenceMs, heartbeatSilenceMs } = failure;
-            const { maxMisses } = resolveHeartbeatPolicy();
+            const decision = evaluateHeartbeatTimeout(
+                failure.silentMisses,
+                inboundSilenceMs,
+                { autoReloginCapable },
+            );
+            const { maxMisses } = decision;
             const silentMissText = failure.silentMisses !== failure.misses
                 ? ` · 静默失拍 ${failure.silentMisses}/${maxMisses}`
                 : '';
@@ -1332,7 +1347,32 @@ function startHeartbeat(context: ConnectionContext): void {
                 + ` · 近60s ${trafficMeter.formatWindow(60000)} · ${formatTcpSnapshot(context.socket)}`,
                 { gid: userState.gid },
             );
-            if (!failure.shouldTerminate) return;
+            if (decision.shouldProbeKeepalive) {
+                const firstDegraded = !context.heartbeatDegraded;
+                context.heartbeatDegraded = true;
+                if (firstDegraded || failure.silentMisses % maxMisses === 0) {
+                    logWarn(
+                        '心跳',
+                        `连续 ${failure.silentMisses} 次心跳静默未响应，但当前账号不支持自动换码连回或已配置禁用超时停机；`
+                        + `保持连接并暂停业务请求，继续静默探测等待服务端恢复`,
+                        {
+                            gid: userState.gid,
+                            event: 'heartbeat_degraded_keepalive',
+                            misses: failure.misses,
+                            silentMisses: failure.silentMisses,
+                            inboundSilenceMs,
+                        },
+                    );
+                }
+                // 发送轻量 WS Ping 帧探测传输层存活；若底层 TCP 已断会由 ws 触发 close 事件。
+                try {
+                    if (context.socket.readyState === WebSocket.OPEN && typeof (context.socket as any).ping === 'function') {
+                        (context.socket as any).ping();
+                    }
+                } catch {}
+                return;
+            }
+            if (!decision.shouldTerminate) return;
 
             log('心跳', '连续心跳超时且连接无入站数据，账号将停止运行...');
             finalizeConnection(context, {
@@ -1375,6 +1415,8 @@ function getConnectionDiagnostics(context: ConnectionContext | null) {
         lastInboundAgeMs: silence.inboundMs,
         lastHeartbeatAgeMs: silence.heartbeatMs,
         heartbeatMissCount: heartbeatMonitor.getMissCount(),
+        heartbeatDegraded: !!context?.heartbeatDegraded,
+        heartbeatTimeoutAction: resolveHeartbeatTimeoutAction({ autoReloginCapable }),
         pendingRequests: describePendingRequests(),
         queuedRequests: describeQueuedRequests(),
         traffic: trafficMeter.formatWindow(60000),
@@ -1510,6 +1552,12 @@ function connect(code: string | null, onLoginSuccess?: () => void): void {
         handleMessage(buf);
     });
 
+    (socket as any).on('pong', () => {
+        if (!isCurrentConnection(context)) return;
+        // 收到 WS 控制帧 Pong 证明传输层仍通畅，清零静默失拍但保留 misses 维持业务退避直到心跳回包恢复。
+        heartbeatMonitor.noteInbound();
+    });
+
     (socket as any).on('close', (closeCode: any, closeReason: any) => {
         const reason = Buffer.isBuffer(closeReason) ? closeReason.toString('utf8') : String(closeReason || '');
         console.warn(`[WS] 连接关闭 (code=${closeCode})`);
@@ -1544,6 +1592,10 @@ function cleanup(reason = '网络清理'): void {
 
 function getWs(): WebSocket | null { return ws; }
 
+function setAutoReloginCapable(capable: boolean | undefined): void {
+    autoReloginCapable = typeof capable === 'boolean' ? capable : undefined;
+}
+
 function invalidateGameScene(reason = '游戏场景状态未知，需要重新登录'): void {
     const context = currentConnection;
     if (!context) return;
@@ -1552,7 +1604,7 @@ function invalidateGameScene(reason = '游戏场景状态未知，需要重新�
 }
 
 module.exports = {
-    connect, cleanup, getWs,
+    connect, cleanup, getWs, setAutoReloginCapable,
     buildLoginBody, buildHeartbeatBody,
     sendMsgAsync, sendMsgNoReply,
     getGatewayLoad, isGatewayIdleForBackground, waitForGatewayIdle,

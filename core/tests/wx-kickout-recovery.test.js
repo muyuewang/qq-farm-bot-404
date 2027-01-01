@@ -613,3 +613,31 @@ test('Worker 未真正停机时跳过恢复，不消耗预算反复重排', asyn
     assert.equal(h.service.getStatus('1').attempts, 0);
     assert.equal(h.logs.some(entry => entry.action === 'auto_relogin_skipped'), true);
 });
+
+test('canAutoRelogin 准确区分微信长凭据、QQ、阻断、关闭与预算耗尽', async t => {
+    const h = createHarness({ settings: { dailyLimit: 1 } });
+    t.after(h.cleanup);
+    assert.equal(h.service.canAutoRelogin('1'), true);
+
+    h.accounts[0].platform = 'qq';
+    assert.equal(h.service.canAutoRelogin('1'), false);
+    h.accounts[0].platform = 'wx';
+    assert.equal(h.service.canAutoRelogin('1'), true);
+
+    h.settings.wxKickoutRelogin.enabled = false;
+    assert.equal(h.service.canAutoRelogin('1'), false);
+    h.settings.wxKickoutRelogin.enabled = true;
+
+    h.credentialStore.markBlocked('1');
+    assert.equal(h.service.canAutoRelogin('1'), false);
+    h.credentialStore.clearBlocked('1');
+    assert.equal(h.service.canAutoRelogin('1'), true);
+
+    // 消耗完今日预算后不再具备当日自动连回能力
+    assert.equal(h.service.onTerminalEvent('1', 'kickout', {}), true);
+    await h.scheduler.run('relogin_1');
+    assert.equal(h.service.canAutoRelogin('1'), false);
+
+    h.credentialStore.delete('1');
+    assert.equal(h.service.canAutoRelogin('1'), false);
+});

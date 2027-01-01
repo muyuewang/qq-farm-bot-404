@@ -109,6 +109,10 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
             if (!wxRecovery) return false;
             return wxRecovery.onTerminalEvent(accountId, kind, payload);
         },
+        canAutoReloginAccount: (accountId: string) => {
+            if (!wxRecovery) return false;
+            return wxRecovery.canAutoRelogin(accountId);
+        },
     });
 
     wxRecovery = createWxKickoutRecoveryService({
@@ -165,8 +169,16 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
         onManualStart: (accountId: string) => wxRecovery?.onManualStart(accountId),
         onManualStop: (accountId: string) => wxRecovery?.onManualStop(accountId),
         onAccountDeleted: (accountId: string) => wxRecovery?.forgetAccount(accountId),
-        onWxCredentialBound: (accountId: string) => wxRecovery?.bindCredential(accountId),
-        onWxReloginConfigChanged: () => wxRecovery?.rescheduleAll(),
+        onWxCredentialBound: (accountId: string) => {
+            const status = wxRecovery?.bindCredential(accountId);
+            broadcastConfigToWorkers(accountId);
+            return status;
+        },
+        onWxReloginConfigChanged: () => {
+            const count = wxRecovery?.rescheduleAll();
+            broadcastConfigToWorkers();
+            return count;
+        },
         getWxRecoveryStatus: (accountId: string) => wxRecovery?.getStatus(accountId) || null,
         prepareAccountForStart: (accountId: string, prepareOptions?: any) => accountStartup.prepareAccountForStart(accountId, prepareOptions),
     });
@@ -185,7 +197,10 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
         const targetId = String(targetAccountId || '').trim();
         for (const [accId, worker] of Object.entries(workers)) {
             if (targetId && String(accId) !== targetId) continue;
-            const snapshot = buildConfigSnapshotForAccount(accId);
+            const snapshot = {
+                ...buildConfigSnapshotForAccount(accId),
+                autoReloginCapable: !!(wxRecovery && wxRecovery.canAutoRelogin(accId)),
+            };
             try {
                 (worker as any).process.send({ type: 'config_sync', config: snapshot });
             } catch {

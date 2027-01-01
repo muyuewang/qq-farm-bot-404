@@ -21,7 +21,8 @@ export {};
 const { TRAVEL_ACTIVITY_BEGIN_SEC, TRAVEL_ACTIVITY_END_SEC, isTravelActivityActive } = require('../config/travel-activity-window');
 const { normalizeTravelDogPriority } = require('../config/travel-dog-priority');
 const { normalizeTravelFoodCount, normalizeTravelToyCount } = require('../config/travel-carry');
-const { runWithLedgerSource } = require('../utils/request-context');
+const { runWithLedgerSource, runWithRequestClass } = require('../utils/request-context');
+const { isGatewayHealthyForBusiness } = require('../utils/low-priority-gate');
 
 const TRAVEL_CHECK_INTERVAL_MS = 10 * 60 * 1000;
 /** 与节令 19 / 神秘商人 37 / 稀有商店 7 分钟的相位错开。 */
@@ -957,7 +958,9 @@ const collectCheckState = { lastAt: 0 };
 /** 单轮定时器回调：注入 worker 进程内的旅行服务（连接上下文由 sendMsgAsync 持有）。 */
 async function runTravelTick(scheduler: any, isReady: () => boolean): Promise<void> {
     const { log } = require('../utils/utils');
+    const { getGatewayLoad } = require('../utils/network');
     if (!isReady()) return;
+    if (!isGatewayHealthyForBusiness(getGatewayLoad())) return;
     const { getAutomation } = require('../models/store');
     const { runExclusiveAutomationTask } = require('./automation-lock');
     const automation = getAutomation() || {};
@@ -1017,10 +1020,10 @@ async function runTravelTick(scheduler: any, isReady: () => boolean): Promise<vo
         });
     }
     await runExclusiveAutomationTask('travel', async () => {
-        if (!isReady()) return;
+        if (!isReady() || !isGatewayHealthyForBusiness(getGatewayLoad())) return;
         try {
             // 本次自动化发出的购买/领奖请求带上来源前缀，货币流水归因显示「宠物旅行自动」。
-            await runWithLedgerSource('宠物旅行自动', () => travelAutomation(getAutomation() || {}));
+            await runWithRequestClass('farm', () => runWithLedgerSource('宠物旅行自动', () => travelAutomation(getAutomation() || {})));
         } catch (error: any) {
             log('活动', `宠物旅行自动化本轮异常: ${error?.message || error}`, {
                 module: 'activity', event: '宠物旅行自动', result: 'error',
