@@ -22,6 +22,36 @@ function hasBrief(shop: any): boolean {
     return Boolean(name || (Number.isFinite(level) && level > 0));
 }
 
+/** 判断映射后的候选人是否为系统机器人（兼容 protobuf 省略默认 source=0 的情况）。 */
+function isRobotCandidate(c: any): boolean {
+    const rawSource = Number(c?.type ?? c?.person?.source ?? 0);
+    if (rawSource !== 1 && rawSource !== 0) return false;
+    const personSource = c?.person?.source;
+    if (personSource != null && Number(personSource) !== 0 && Number(personSource) !== 1) return false;
+    if (hasBrief(c?.host) || hasBrief(c?.employerShop)) return false;
+    if (c?.person?.uid && String(c.person.uid) !== '0') return false;
+    return positive(Number(c?.staffCfgId));
+}
+
+/** 判断原始 RPC 候选人是否为系统机器人（兼容 target.source 缺省为 0）。 */
+function isRawRobotCandidate(c: any): boolean {
+    const src = c?.target?.source;
+    if (src != null && Number(src) !== 0 && Number(src) !== 1) return false;
+    if (c?.target?.gid != null && String(c.target.gid) !== '' && String(c.target.gid) !== '0') return false;
+    if (hasBrief(c?.shop) || hasBrief(c?.employer_shop)) return false;
+    return positive(Number(c?.cfg_id));
+}
+
+/** 判断在岗员工是否为系统机器人。 */
+function isRobotEmployee(emp: any): boolean {
+    const rawSource = Number(emp?.type ?? emp?.source ?? emp?.person?.source ?? 0);
+    if (rawSource === 1) return true;
+    if (rawSource === 2) return false;
+    const uid = String(emp?.person?.uid ?? emp?.profile?.gid ?? '');
+    const cfgId = Number(emp?.staffCfgId ?? emp?.cfg_id ?? 0);
+    return (!uid || uid === '0') && positive(cfgId);
+}
+
 function isNoClaimableWageError(cause: any): boolean {
     if (cause?.outcomeUnknown) return false;
     const numericCode = Number(cause?.code);
@@ -77,7 +107,7 @@ function matchingEmployee(target: any, reply: any) {
     if (source === 1) {
         if (target.target_id || !employmentId(staff?.staff_id) ||
             Number(staff.cfg_id) !== Number(target.cfg_id) ||
-            (staff.profile?.source != null && Number(staff.profile.source) !== 1)) return;
+            (staff.profile?.source != null && Number(staff.profile.source) !== 0 && Number(staff.profile.source) !== 1)) return;
     } else if (source === 2) {
         const wantGid = employmentId(target.target_id);
         const gotGid = employmentId(result.gid) || employmentId(staff?.profile?.gid);
@@ -116,6 +146,57 @@ function vacancy(staffs: any[], capacity: number, quotas: any[], role: number) {
     return rawMax === 0 || count < rawMax;
 }
 
+/**
+ * 手动招聘前置校验：实时拉取 employOverview，拦截已达总人数上限、单岗配额上限或已在岗重复招聘。
+ */
+export async function verifyManualHire(target: any, rpc: any) {
+    const overview = await rpc('employOverview');
+    const employer = overview?.employer_state;
+    const capacity = Number(employer?.max_staffs);
+    if (!employer || !positive(capacity)) {
+        throw Object.assign(Error('员工名额数据不可用，请刷新后重试'), { code: 'RESTAURANT_EMPLOYEE_UNKNOWN' });
+    }
+    const staffs = Array.isArray(employer.staffs) ? employer.staffs : [];
+    const quotas = Array.isArray(employer.quotas) ? employer.quotas : [];
+    const nowMs = getServerTimeSec() * 1000;
+    const activeStaffs = staffs.filter((s: any) => {
+        const endMs = tsMs(s?.end_at);
+        return !(positive(endMs) && endMs <= nowMs);
+    });
+    const totalQuotaCount = quotas.reduce((sum: number, q: any) => {
+        const c = Number(q?.count);
+        return sum + (Number.isSafeInteger(c) && c > 0 ? c : 0);
+    }, 0);
+    const occupied = Math.max(activeStaffs.length, totalQuotaCount);
+    if (occupied >= capacity) {
+        throw Object.assign(Error(`员工已满（${occupied}/${capacity}），无法继续招聘`), { code: 'RESTAURANT_STAFF_FULL' });
+    }
+
+    const role = Number(target?.job);
+    const quotaRow = quotas.find((q: any) => Number(q?.job ?? q?.role) === role);
+    if (quotaRow) {
+        const rawMax = Object.hasOwn(quotaRow, 'field3') ? Number(quotaRow.field3) : Number(quotaRow.max);
+        const roleActive = activeStaffs.filter((s: any) => Number(s?.job ?? s?.role) === role).length;
+        const quotaCount = Number(quotaRow.count);
+        const roleOccupied = Math.max(roleActive, Number.isSafeInteger(quotaCount) && quotaCount >= 0 ? quotaCount : 0);
+        if (Number.isSafeInteger(rawMax) && rawMax > 0 && roleOccupied >= rawMax) {
+            throw Object.assign(Error(`${roleName(role)}岗位名额已满（${roleOccupied}/${rawMax}）`), { code: 'RESTAURANT_ROLE_FULL' });
+        }
+    }
+
+    const source = Number(target?.source ?? 1);
+    if (source === 1 && positive(Number(target?.cfg_id))) {
+        if (activeStaffs.some((s: any) => Number(s?.cfg_id) === Number(target.cfg_id))) {
+            throw Object.assign(Error('该系统员工已在本店在岗，无需重复招聘'), { code: 'RESTAURANT_ALREADY_HIRED' });
+        }
+    } else if (source === 2) {
+        const targetGid = employmentId(target?.target_id);
+        if (targetGid && activeStaffs.some((s: any) => employmentId(s?.profile?.gid) === targetGid)) {
+            throw Object.assign(Error('该好友已在本店在岗，无需重复招聘'), { code: 'RESTAURANT_ALREADY_HIRED' });
+        }
+    }
+}
+
 // Re-read raw candidates: the public DTO maps absent wages to 0 and can infer an NPC source.
 export async function verifyOffer(target: any, policy: any, rpc: any) {
     const source = Number(target.source ?? 1);
@@ -126,7 +207,7 @@ export async function verifyOffer(target: any, policy: any, rpc: any) {
     if (source === 1) {
         if (employer.staffs.some((s: any) => Number(s.cfg_id) === Number(target.cfg_id))) throw Error('员工名额已变化');
         matches = candidates.filter((c: any) => Number(c.cfg_id) === Number(target.cfg_id) &&
-            Number(c.target?.source) === 1 && String(c.target?.gid ?? '0') === '0' && !hasBrief(c.shop) && !hasBrief(c.employer_shop) &&
+            isRawRobotCandidate(c) &&
             (Number(c.working_job) === 0 || Number(c.working_job) === Number(target.job)) && Number(c.state) === 1);
     } else if (source === 2) {
         const targetGid = employmentId(target.target_id);
@@ -263,7 +344,8 @@ export interface DismissReplacePlan {
     dismissEmploymentId: string;
     dismissName: string;
     dismissRole: number;
-    dismissPriority: 1 | 2;
+    dismissPriority: 1 | 2 | 3;
+    dismissIsRobot: 0 | 1;
     dismissReason: string;
     dismissMaxGrade: number;
     dismissExpireAtMs: number;
@@ -274,6 +356,20 @@ export interface DismissReplacePlan {
         toRole: StaffRole;
     };
     hire: HirePlanChoice;
+}
+
+export interface StaffCountdownWatch {
+    key: string;
+    source: 1 | 2;
+    cfg: number;
+    targetId: string;
+    name: string;
+    state: 2 | 3;
+    availableUntilMs: number;
+    role: number;
+    peakGrade: number;
+    gradeGain: number;
+    specialty: string;
 }
 
 export interface RoleTargets {
@@ -735,17 +831,17 @@ export function selectBestHirePlan(
     const rawChoices: HirePlanChoice[] = [];
     for (const c of state.candidates || []) {
         if (Number(c.state) !== 1) continue;
-        const source = Number(c.type ?? c.person?.source);
+        let source: 1 | 2;
         let cfg = 0;
         let targetId = '';
-        if (source === 1) {
-            if (c.person?.source !== 1 || hasBrief(c.host) || hasBrief(c.employerShop) ||
-                (c.person.uid && c.person.uid !== '0') || !positive(c.staffCfgId) ||
-                employedCfgIds.has(Number(c.staffCfgId))) continue;
+        if (isRobotCandidate(c)) {
+            if (employedCfgIds.has(Number(c.staffCfgId))) continue;
+            source = 1;
             cfg = Number(c.staffCfgId);
-        } else if (source === 2) {
+        } else if (Number(c.type ?? c.person?.source) === 2) {
             const friendGid = employmentId(c.person?.uid);
             if (!friendGid || hasBrief(c.employerShop) || blockedGids.has(friendGid) || employedFriendGids.has(friendGid)) continue;
+            source = 2;
             targetId = friendGid;
         } else {
             continue;
@@ -821,7 +917,8 @@ export function selectBestHirePlan(
         || b.hasMatchingBuff - a.hasMatchingBuff
         || b.backupGrade - a.backupGrade
         || a.roleCount - b.roleCount
-        || a.wage - b.wage,
+        || a.wage - b.wage
+        || (a.source === 1 ? 0 : 1) - (b.source === 1 ? 0 : 1),
     );
     return rawChoices[0] || null;
 }
@@ -836,7 +933,7 @@ export function selectBestDismissReplacePlan(
     auto: any,
     ctx: { gid: string; availableCoins: number },
 ): DismissReplacePlan | null {
-    if (auto?.restaurant_auto_dismiss !== true) return null;
+    const allowFullDismiss = auto?.restaurant_auto_dismiss === true;
     const roles: number[] = Array.isArray(auto?.restaurant_hire_roles) ? auto.restaurant_hire_roles : [1, 2, 3];
     const allowedRoles = [...new Set(roles.map(Number).filter(isStaffRole))];
     const baseHours = auto?.restaurant_hire_hours ?? 6;
@@ -862,6 +959,10 @@ export function selectBestDismissReplacePlan(
         && isStaffRole(Number(emp?.role ?? emp?.job)),
     );
     if (!dismissibleEmployees.length) return null;
+    // 未开启全面自动裁员时，仅允许替换无特长系统机器人占位员工，不主动解雇好友或带特长员工。
+    if (!allowFullDismiss && !dismissibleEmployees.some((emp: any) => isRobotEmployee(emp) && (!Array.isArray(emp.buffs) || !emp.buffs.length))) {
+        return null;
+    }
 
     const slots = Array.isArray(state.employ.slots) ? state.employ.slots : [];
     const capacity = Number(state.employ.capacity || 0);
@@ -871,17 +972,17 @@ export function selectBestDismissReplacePlan(
 
     for (const c of candidates) {
         if (Number(c.state) !== 1) continue;
-        const source = Number(c.type ?? c.person?.source);
+        let source: 1 | 2;
         let cfg = 0;
         let targetId = '';
-        if (source === 1) {
-            if (c.person?.source !== 1 || hasBrief(c.host) || hasBrief(c.employerShop) ||
-                (c.person.uid && c.person.uid !== '0') || !positive(c.staffCfgId) ||
-                employedCfgIds.has(Number(c.staffCfgId))) continue;
+        if (isRobotCandidate(c)) {
+            if (employedCfgIds.has(Number(c.staffCfgId))) continue;
+            source = 1;
             cfg = Number(c.staffCfgId);
-        } else if (source === 2) {
+        } else if (Number(c.type ?? c.person?.source) === 2) {
             const friendGid = employmentId(c.person?.uid);
             if (!friendGid || hasBrief(c.employerShop) || blockedGids.has(friendGid) || employedFriendGids.has(friendGid)) continue;
+            source = 2;
             targetId = friendGid;
         } else {
             continue;
@@ -922,16 +1023,21 @@ export function selectBestDismissReplacePlan(
                 const empId = employmentId(emp.employmentId ?? emp.employment_id);
                 const empRole = Number(emp.role ?? emp.job);
                 const empBuffs = Array.isArray(emp.buffs) ? emp.buffs : [];
+                const empIsRobot = isRobotEmployee(emp);
                 const activeEmpBuffs = empBuffs.filter((b: any) => buffMatchesRole(b, empRole));
                 const anyAllowedBuff = empBuffs.some((b: any) => allowedRoles.some(r => buffMatchesRole(b, r)));
 
-                let dismissPriority: 1 | 2 | null = null;
+                if (!allowFullDismiss && (!empIsRobot || activeEmpBuffs.length > 0 || anyAllowedBuff)) {
+                    continue;
+                }
+
+                let dismissPriority: 1 | 2 | 3 | null = null;
                 let dismissReason = '';
                 let dismissMaxGrade = 0;
 
                 if (!activeEmpBuffs.length && !anyAllowedBuff) {
                     dismissPriority = 1;
-                    dismissReason = '无有效特长';
+                    dismissReason = empIsRobot ? '无特长机器人占位' : '无有效特长';
                     dismissMaxGrade = 0;
                 } else {
                     const others = employees.filter((other: any) => other !== emp && !other?.expired);
@@ -953,15 +1059,21 @@ export function selectBestDismissReplacePlan(
                             const upgradedByIncoming = Boolean(incoming && incoming.grade > grade);
                             if (!upgradedByIncoming) {
                                 safeToDismiss = false;
-                                break;
                             }
                         }
                     }
-                    if (!safeToDismiss) continue;
-                    dismissPriority = !activeEmpBuffs.length ? 1 : 2;
-                    dismissReason = !activeEmpBuffs.length
-                        ? '当前岗位特长未生效'
-                        : allCoveredByOthers ? '特长重复低阶' : '同特长低阶升级替换';
+                    if (safeToDismiss) {
+                        dismissPriority = !activeEmpBuffs.length ? 1 : 2;
+                        dismissReason = !activeEmpBuffs.length
+                            ? '当前岗位特长未生效'
+                            : allCoveredByOthers ? '特长重复低阶' : '同特长低阶升级替换';
+                    } else if (allowFullDismiss && dismissMaxGrade > 0 && dismissMaxGrade < minGrade && dismissMaxGrade < scoreVsCurrent.peakGrade) {
+                        // 仅当在岗员工最高特长严格低于门槛品阶及新候选品阶时，作为兜底第 3 优先级替换，绝不解雇核心高阶员工。
+                        dismissPriority = 3;
+                        dismissReason = `低阶特长（${dismissMaxGrade}级）替换为高阶特长`;
+                    } else {
+                        continue;
+                    }
                 }
 
                 // 模拟解雇后的阵容与岗位空位；若跨岗位裁员（如解雇无特长服务员、拟招 3 级厨师/安保），
@@ -1058,6 +1170,7 @@ export function selectBestDismissReplacePlan(
                     dismissName: String(emp?.name || emp?.person?.name || `员工 #${empId}`),
                     dismissRole: empRole,
                     dismissPriority,
+                    dismissIsRobot: empIsRobot ? 0 : 1,
                     dismissReason,
                     dismissMaxGrade,
                     dismissExpireAtMs: expireAtMs > 0 ? expireAtMs : Number.MAX_SAFE_INTEGER,
@@ -1093,11 +1206,169 @@ export function selectBestDismissReplacePlan(
         b.hire.gradeGain - a.hire.gradeGain
         || b.hire.peakGrade - a.hire.peakGrade
         || a.dismissPriority - b.dismissPriority
+        || a.dismissIsRobot - b.dismissIsRobot
         || a.dismissMaxGrade - b.dismissMaxGrade
         || a.dismissExpireAtMs - b.dismissExpireAtMs
         || a.hire.wage - b.hire.wage,
     );
     return plans[0] || null;
+}
+
+const watchedCountdownsByGid = new Map<string, Map<string, StaffCountdownWatch>>();
+
+/** 获取当前已记录的高阶候选倒计时列表（按最早可雇时间排序）。 */
+export function getStaffCountdownWatches(gid?: string): StaffCountdownWatch[] {
+    if (gid) {
+        const map = watchedCountdownsByGid.get(String(gid));
+        return map ? [...map.values()].sort((a, b) => a.availableUntilMs - b.availableUntilMs) : [];
+    }
+    const all: StaffCountdownWatch[] = [];
+    for (const map of watchedCountdownsByGid.values()) all.push(...map.values());
+    return all.sort((a, b) => a.availableUntilMs - b.availableUntilMs);
+}
+
+/** 清理已记录的高阶候选倒计时（关闭自动化、切号或停止调度时调用）。 */
+export function clearStaffCountdownWatches(gid?: string): void {
+    if (gid) watchedCountdownsByGid.delete(String(gid));
+    else watchedCountdownsByGid.clear();
+}
+
+function hasReplaceableStaffForCountdown(state: any, auto: any, allowedRoles: StaffRole[], minGrade: number): boolean {
+    const employees = Array.isArray(state?.employees) ? state.employees : [];
+    const capacity = Number(state?.employ?.capacity || 0);
+    if (!positive(capacity)) return false;
+    if (employees.length < capacity) return true;
+    const allowFullDismiss = auto?.restaurant_auto_dismiss === true;
+    const activeEmployees = employees.filter((emp: any) =>
+        Boolean(employmentId(emp?.employmentId ?? emp?.employment_id))
+        && emp?.expired !== true
+        && isStaffRole(Number(emp?.role ?? emp?.job)),
+    );
+    for (const emp of activeEmployees) {
+        const empRole = Number(emp.role ?? emp.job);
+        const empBuffs = Array.isArray(emp.buffs) ? emp.buffs : [];
+        const activeEmpBuffs = empBuffs.filter((b: any) => buffMatchesRole(b, empRole));
+        const anyAllowedBuff = empBuffs.some((b: any) => allowedRoles.some(r => buffMatchesRole(b, r)));
+        if (!activeEmpBuffs.length && !anyAllowedBuff) {
+            if (allowFullDismiss || isRobotEmployee(emp)) return true;
+            continue;
+        }
+        if (!allowFullDismiss) continue;
+        const maxGrade = activeEmpBuffs.reduce((m: number, b: any) => Math.max(m, Math.max(1, Number(b?.grade) || 1)), 0);
+        if (maxGrade < minGrade) return true;
+        const othersActive = collectBuffsFromEmployees(employees.filter((o: any) => o !== emp && !o?.expired));
+        const allCovered = activeEmpBuffs.every((b: any) => {
+            const other = othersActive.get(Number(b?.type));
+            const grade = Math.max(1, Number(b?.grade) || 1);
+            const effectValue = Math.max(0, Number(b?.effectValue ?? b?.effect_value) || 0);
+            return Boolean(other && (other.grade > grade || (other.grade === grade && other.effectValue >= effectValue)));
+        });
+        if (allCovered) return true;
+    }
+    return false;
+}
+
+/**
+ * 扫描人才市场中处于倒计时（打工中 state=2 / 休息中 state=3）的高阶特长候选人，
+ * 返回值得在倒计时结束后自动唤醒并雇佣/替换的倒计时观察列表（按结束时间升序）。
+ */
+export function collectHighBuffCountdowns(
+    state: any,
+    auto: any,
+    ctx: { gid: string; availableCoins?: number; nowMs?: number },
+): StaffCountdownWatch[] {
+    const roles: number[] = Array.isArray(auto?.restaurant_hire_roles) ? auto.restaurant_hire_roles : [1, 2, 3];
+    const allowedRoles = [...new Set(roles.map(Number).filter(isStaffRole))];
+    const baseHours = auto?.restaurant_hire_hours ?? 6;
+    const cap = auto?.restaurant_hire_limit ?? 0;
+    const perAction = auto?.restaurant_coin_limit ?? 0;
+    const durationByGrade = auto?.restaurant_hire_duration_by_grade === true;
+    const minGrade = Number(auto?.restaurant_dismiss_min_grade) === 3 ? 3 : 2;
+    if (![6, 12, 24].includes(baseHours) || !allowedRoles.length || !state?.employ) return [];
+    if (!hasReplaceableStaffForCountdown(state, auto, allowedRoles, minGrade)) return [];
+
+    const nowMs = positive(Number(ctx.nowMs)) ? Number(ctx.nowMs) : getServerTimeSec() * 1000;
+    const employees = Array.isArray(state.employees) ? state.employees : [];
+    const blockedGids = new Set((auto?.restaurant_friend_blacklist || []).map(employmentId).filter(Boolean));
+    if (ctx.gid) blockedGids.add(ctx.gid);
+    const employedCfgIds = new Set(employees.map((s: any) => Number(s.staffCfgId)).filter(positive));
+    const employedFriendGids = new Set(employees.map((s: any) => employmentId(s.person?.uid)).filter(Boolean));
+    const activeByType = collectActiveBuffs(state);
+    const byKey = new Map<string, StaffCountdownWatch>();
+
+    for (const c of state.candidates || []) {
+        const st = Number(c?.state);
+        if (st !== 2 && st !== 3) continue;
+        const availableUntilMs = Number(c?.availableUntilMs || tsMs(c?.availableUntil) || 0);
+        if (!positive(availableUntilMs) || availableUntilMs <= nowMs || availableUntilMs > nowMs + WEEK) continue;
+
+        let source: 1 | 2;
+        let cfg = 0;
+        let targetId = '';
+        if (isRobotCandidate(c)) {
+            if (employedCfgIds.has(Number(c.staffCfgId))) continue;
+            source = 1;
+            cfg = Number(c.staffCfgId);
+        } else if (Number(c?.type ?? c?.person?.source) === 2) {
+            const friendGid = employmentId(c?.person?.uid);
+            if (!friendGid || blockedGids.has(friendGid) || employedFriendGids.has(friendGid)) continue;
+            source = 2;
+            targetId = friendGid;
+        } else {
+            continue;
+        }
+
+        const workingJob = Number(c?.workingJob || 0);
+        const candRoles = allowedRoles.filter(r => workingJob === 0 || workingJob === r);
+        if (!candRoles.length) continue;
+
+        let bestForCand: StaffCountdownWatch | null = null;
+        const key = source === 2 ? `f:${targetId}` : `n:${cfg}`;
+        for (const role of candRoles) {
+            const score = evaluateBuffsForRole(c.buffs || [], role, activeByType);
+            if (score.gradeGain <= 0 || score.peakGrade < minGrade) continue;
+            // 若协议返回了报价档位且提供了当前金币余额，先校验至少有一档在预算内，避免无意义的唤醒。
+            if (Array.isArray(c.options) && c.options.length > 0 && ctx.availableCoins !== undefined) {
+                const targetHours = resolveTargetHireHours(auto, score.peakGrade);
+                const tier = selectHireTierForCandidate(
+                    c.options,
+                    targetHours,
+                    { cap, perAction, availableCoins: ctx.availableCoins },
+                    durationByGrade,
+                );
+                if (!tier) continue;
+            }
+            const candidateWatch: StaffCountdownWatch = {
+                key,
+                source,
+                cfg,
+                targetId,
+                name: String(c.name || (cfg > 0 ? `员工 ${cfg}` : `好友 ${targetId}`)),
+                state: st as 2 | 3,
+                availableUntilMs,
+                role,
+                peakGrade: score.peakGrade,
+                gradeGain: score.gradeGain,
+                specialty: score.specialty,
+            };
+            if (!bestForCand
+                || candidateWatch.gradeGain > bestForCand.gradeGain
+                || (candidateWatch.gradeGain === bestForCand.gradeGain && candidateWatch.peakGrade > bestForCand.peakGrade)) {
+                bestForCand = candidateWatch;
+            }
+        }
+        if (!bestForCand) continue;
+        const prev = byKey.get(key);
+        if (!prev || bestForCand.availableUntilMs < prev.availableUntilMs || bestForCand.gradeGain > prev.gradeGain) {
+            byKey.set(key, bestForCand);
+        }
+    }
+
+    return [...byKey.values()].sort((a, b) =>
+        a.availableUntilMs - b.availableUntilMs
+        || b.peakGrade - a.peakGrade
+        || b.gradeGain - a.gradeGain,
+    );
 }
 
 /** 自动解雇前复核在岗状态与待雇替换候选人报价，避免先裁员却雇不到人。 */
@@ -1128,7 +1399,7 @@ export async function verifyDismissStaff(staffId: string, policy: any, rpc: any)
         let matches: any[] = [];
         if (Number(rep.source) === 1) {
             matches = candidates.filter((c: any) => Number(c.cfg_id) === Number(rep.cfg) &&
-                Number(c.target?.source) === 1 && String(c.target?.gid ?? '0') === '0' && !hasBrief(c.shop) && !hasBrief(c.employer_shop) &&
+                isRawRobotCandidate(c) &&
                 (Number(c.working_job) === 0 || Number(c.working_job) === Number(rep.role)) && Number(c.state) === 1);
         } else if (Number(rep.source) === 2) {
             const targetGid = employmentId(rep.targetId);
@@ -1164,6 +1435,8 @@ export async function autoHire(auto: any, guard: any) {
     let lastSkip = '没有符合岗位、时长和费用限制的可雇佣员工';
     let rebalanced = false;
     let dismissCount = 0;
+    let lastState: any = null;
+    let lastAvailableCoins: number | undefined = undefined;
 
     for (let step = 0; step < maxRounds; step++) {
         let state = await getRestaurantState('work');
@@ -1171,6 +1444,7 @@ export async function autoHire(auto: any, guard: any) {
             if (notices.length) break;
             return skipped('人才市场或岗位数据不可用');
         }
+        lastState = state;
         if (!rebalanced) {
             if (planRoleRebalance(state, roles).length) {
                 const rebalance = await operateRestaurant('rebalanceStaffJobs', {
@@ -1187,6 +1461,7 @@ export async function autoHire(auto: any, guard: any) {
                     if (notices.length) break;
                     return skipped('人才市场或岗位数据不可用');
                 }
+                lastState = state;
             }
             rebalanced = true;
         }
@@ -1195,9 +1470,10 @@ export async function autoHire(auto: any, guard: any) {
             return skipped('人才市场或岗位数据不可用');
         }
         const availableCoins = await guard.availableCoins();
+        lastAvailableCoins = availableCoins;
         let best = selectBestHirePlan(state, auto, { gid, lockedSeats: data, availableCoins });
 
-        if (!best && auto.restaurant_auto_dismiss === true && dismissCount < MAX_AUTO_DISMISS_PER_ROUND) {
+        if (!best && dismissCount < MAX_AUTO_DISMISS_PER_ROUND) {
             const replacePlan = selectBestDismissReplacePlan(state, auto, { gid, availableCoins });
             if (replacePlan) {
                 const dismissPolicy: any = {
@@ -1332,8 +1608,28 @@ export async function autoHire(auto: any, guard: any) {
         notices.push(`${result.notice}${tag}`);
     }
 
-    if (!notices.length) return skipped(lastSkip);
-    return { changed: true, detail: notices.join('；') };
+    let watchedCountdowns: StaffCountdownWatch[] = [];
+    let nextStaffWakeAtMs = 0;
+    if (lastState?.exists && lastState.employ && !lastState.candidateError) {
+        watchedCountdowns = collectHighBuffCountdowns(lastState, auto, { gid, availableCoins: lastAvailableCoins });
+        if (watchedCountdowns.length) {
+            const map = new Map<string, StaffCountdownWatch>();
+            for (const w of watchedCountdowns) map.set(w.key, w);
+            watchedCountdownsByGid.set(gid, map);
+            nextStaffWakeAtMs = watchedCountdowns[0].availableUntilMs;
+        } else {
+            watchedCountdownsByGid.delete(gid);
+        }
+    }
+
+    const wakeExtra = nextStaffWakeAtMs > 0 ? { nextStaffWakeAtMs, watchedCountdowns } : {};
+    if (!notices.length) {
+        const watchNote = watchedCountdowns.length
+            ? `；已跟踪 ${watchedCountdowns.length} 位倒计时高阶候选（${watchedCountdowns[0].name}）`
+            : '';
+        return { changed: false, detail: `${lastSkip}${watchNote}`, ...wakeExtra };
+    }
+    return { changed: true, detail: notices.join('；'), ...wakeExtra };
 }
 
 export async function autoClaimWage(guard: any) {

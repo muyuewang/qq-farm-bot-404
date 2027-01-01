@@ -22,7 +22,7 @@ function fixture(t, overrides = {}, extra = {}) {
     };
     const calls = [];
     const logs = [];
-    let now = 1800000000;
+    let now = extra.nowSec || 1800000000;
     const shop = {
         profile: { name: '策略测试餐厅' },
         dish_slots: { side_slot: [] },
@@ -778,4 +778,406 @@ test('readSnapshot(friends) 合并好友今日特长与打工状态，且 candid
     assert.equal(degraded.friends.length, 5);
     assert.equal(degraded.friends.find(x => String(x.gid) === '3001').staffInfo, null);
     assert.equal(degraded.friends.find(x => String(x.gid) === '3002').staffInfo.inMyShop, true, '即使 candidates 失败，本店员工状态仍可从 employOverview 补齐');
+});
+
+test('readSnapshot 按视图精确标记 recipesLoaded 与 employLoaded，避免窄视图误充概览缓存', async t => {
+    const f = fixture(t);
+    f.handlers.recipes = () => ({
+        recipes: [{ recipe_id: 1001, status: 2, proficiency: 100 }],
+    });
+    f.handlers.employOverview = () => ({
+        employer_state: { max_staffs: 6, staffs: [], quotas: [{ job: 1, count: 0, max: 0 }] },
+        active_buffs: [],
+    });
+
+    const overview = await f.state.readSnapshot('overview');
+    assert.equal(overview.recipesLoaded, true);
+    assert.equal(overview.employLoaded, true);
+    assert.equal(overview.employ.capacity, 6);
+
+    const friends = await f.state.readSnapshot('friends');
+    assert.equal(friends.recipesLoaded, false, 'friends 视图未拉取菜谱时应标记 recipesLoaded=false');
+    assert.equal(friends.employLoaded, true, 'friends 视图已拉取雇佣概览时应标记 employLoaded=true');
+
+    // personal 在首次已知菜系后不再拉取 recipes，且始终不拉取 employOverview
+    const personal = await f.state.readSnapshot('personal');
+    assert.equal(personal.employLoaded, false, 'personal 视图未拉取雇佣上限时应标记 employLoaded=false');
+    assert.equal(personal.employ.capacity, 0);
+});
+
+test('无特长机器人兜底补满 + 倒计时高阶候选追踪 + 准点唤醒自动替换无特长机器人', async t => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const f = fixture(t, {
+        restaurant_auto_hire: true,
+        restaurant_auto_dismiss: false,
+        restaurant_dismiss_min_grade: 2,
+        restaurant_hire_allow_no_buff: true,
+        restaurant_hire_duration_by_grade: true,
+        restaurant_hire_hours_grade0: 6,
+        restaurant_hire_hours_grade1: 6,
+        restaurant_hire_hours_grade2: 12,
+        restaurant_hire_hours_grade3: 24,
+        restaurant_hire_roles: [1, 2, 3],
+        restaurant_hire_hours: 6,
+        restaurant_hire_limit: 50000,
+        restaurant_coin_limit: 50000,
+        restaurant_coin_daily: 100000,
+        restaurant_coin_reserve: 1000,
+        restaurant_auto_task: true,
+    }, { nowSec });
+
+    const employerState = {
+        max_staffs: 2,
+        staffs: [
+            {
+                staff_id: 1, employment_id: '1001', cfg_id: 0, job: 1, can_change_job: true,
+                end_at: nowSec + 36000,
+                profile: { source: 2, gid: '5001', name: '在岗金卡厨师' },
+                buffs: [{ type: 1, grade: 3, effect_value: 500, name: '日进斗金', scope_kind: 1, scope_role: 0 }],
+            },
+        ],
+        quotas: [
+            { job: 1, count: 1, max: 0 },
+            { job: 2, count: 0, max: 0 },
+            { job: 3, count: 0, max: 1 },
+        ],
+    };
+    f.shop.staffs = employerState.staffs;
+    const countdownEndSec = nowSec + 90;
+    const rawCandidates = [
+        // 省略 target.source（默认 0）的无特长系统机器人，应能被正确识别并用于补满空位
+        {
+            cfg_id: 501,
+            target: { gid: '0', name: '无特长机器人一号' },
+            working_job: 0,
+            state: 1,
+            buffs: [],
+            hire_costs: [
+                { tier_id: 1, wage: 600, hire_sec: 21600 },
+                { tier_id: 2, wage: 1100, hire_sec: 43200 },
+            ],
+        },
+        // 处于倒计时中的 3 级高阶特长好友（state=2 打工中，90 秒后可雇佣）
+        {
+            cfg_id: 0,
+            target: { gid: '8801', name: '倒计时金卡好友', source: 2 },
+            working_job: 0,
+            state: 2,
+            end_at: countdownEndSec,
+            buffs: [{ type: 3, grade: 3, effect_value: 300, name: '炉火纯青', scope_kind: 2, scope_role: 1 }],
+            hire_costs: [
+                { tier_id: 1, wage: 1000, hire_sec: 21600 },
+                { tier_id: 2, wage: 1800, hire_sec: 43200 },
+                { tier_id: 3, wage: 3200, hire_sec: 86400 },
+            ],
+        },
+    ];
+    let nextId = 2000;
+    f.handlers.employOverview = () => ({ employer_state: employerState, active_buffs: employerState.staffs.flatMap(s => s.buffs || []) });
+    f.handlers.candidates = () => ({ candidates: rawCandidates });
+    f.handlers.dismissStaff = ({ employment_id }) => {
+        const idx = employerState.staffs.findIndex(s => String(s.employment_id) === String(employment_id));
+        if (idx < 0) throw Error('员工不存在');
+        const [removed] = employerState.staffs.splice(idx, 1);
+        const q = employerState.quotas.find(x => x.job === removed.job);
+        if (q) q.count = Math.max(0, q.count - 1);
+        return { employment_id, refund: { id: 1034, count: 200 } };
+    };
+    f.handlers.hire = ({ targets }) => {
+        const target = targets[0];
+        const isRobot = Number(target.source) === 1;
+        const cand = isRobot
+            ? rawCandidates.find(c => Number(c.cfg_id) === Number(target.cfg_id))
+            : rawCandidates.find(c => String(c.target.gid) === String(target.target_id));
+        const cost = cand.hire_costs.find(x => x.tier_id === target.tier_id);
+        cand.state = 2;
+        cand.working_job = target.job;
+        const staff = {
+            staff_id: ++nextId,
+            employment_id: String(nextId),
+            cfg_id: isRobot ? target.cfg_id : 0,
+            job: target.job,
+            can_change_job: true,
+            end_at: nowSec + cost.hire_sec,
+            profile: isRobot ? { source: 1, gid: '0', name: cand.target.name } : cand.target,
+            buffs: cand.buffs,
+        };
+        employerState.staffs.push(staff);
+        const q = employerState.quotas.find(x => x.job === target.job);
+        if (q) q.count += 1;
+        return {
+            results: [{ source: target.source, gid: isRobot ? '0' : target.target_id, code: 0, staff }],
+            total_cost: { id: 1034, count: cost.wage },
+        };
+    };
+
+    // 启动调度器以允许 scheduleStaffWake 生效
+    f.service.startRestaurantTimer(null, () => true, () => {}, () => true, true);
+    const res1 = await f.service.runRestaurantAutomation();
+    assert.equal(res1.ok, true);
+    assert.equal(res1.failed, 0);
+
+    // 1. 应先雇佣无特长机器人补满 2/2 上限
+    const hires1 = f.sent('hire').map(x => x.targets[0]);
+    assert.equal(hires1.length, 1, '空位应先雇佣无特长机器人补满');
+    assert.equal(hires1[0].source, 1);
+    assert.equal(hires1[0].cfg_id, 501);
+    assert.equal(employerState.staffs.length, 2);
+
+    // 2. 应记录倒计时高阶候选并安排准点唤醒
+    const watches1 = f.staff.getStaffCountdownWatches(f.gid);
+    assert.equal(watches1.length, 1);
+    assert.equal(watches1[0].targetId, '8801');
+    assert.equal(watches1[0].availableUntilMs, countdownEndSec * 1000);
+    const scheduledWake = f.service.nextRunAt();
+    assert.ok(Number.isFinite(scheduledWake) && scheduledWake <= (countdownEndSec + 10) * 1000, '应按倒计时结束时间安排准点唤醒');
+
+    // 3. 模拟倒计时结束，候选人变为可雇佣（state=1），执行 staffWakeOnly 唤醒轮次
+    rawCandidates[1].state = 1;
+    rawCandidates[1].end_at = 0;
+    f.handlers.tasks = () => ({ task_info: { daily_tasks: [{ id: 1, is_unlocked: true, is_claimed: false, progress: 1, total_progress: 1 }] } });
+    const res2 = await f.service.runRestaurantAutomation(undefined, { staffWakeOnly: true });
+    assert.equal(res2.ok, true);
+    assert.equal(f.sent('claimTask').length, 0, 'staffWakeOnly 唤醒轮次不应执行无关的任务领取步骤');
+
+    // 应自动解雇无特长机器人并雇佣 3 级金卡好友（24h）
+    const dismisses2 = f.sent('dismissStaff');
+    const hires2 = f.sent('hire').map(x => x.targets[0]);
+    assert.equal(dismisses2.length, 1, '应解雇占位的无特长机器人');
+    assert.equal(String(dismisses2[0].employment_id), '2001');
+    assert.equal(hires2.length, 2);
+    assert.equal(String(hires2[1].target_id), '8801');
+    assert.equal(hires2[1].tier_id, 3, '3 级金卡好友应按品阶匹配 24h 档位');
+    assert.equal(f.staff.getStaffCountdownWatches(f.gid).length, 0, '倒计时候选已雇佣后应清理观察记录');
+
+    // 4. 停止/重置调度时应彻底清理唤醒时间与倒计时缓存
+    f.service.resetSchedule();
+    assert.equal(f.service.nextRunAt(), Infinity, 'resetSchedule 应清理 nextStaffWake');
+    assert.equal(f.staff.getStaffCountdownWatches().length, 0);
+});
+
+test('替换优先级：无特长机器人优先于无特长好友；全面裁员模式下允许低阶(1级)让位高阶(3级)且不解雇核心高阶', t => {
+    const f = fixture(t);
+    const { selectBestDismissReplacePlan } = f.staff;
+
+    const baseAuto = {
+        restaurant_auto_dismiss: true,
+        restaurant_dismiss_min_grade: 2,
+        restaurant_hire_roles: [1, 2, 3],
+        restaurant_hire_hours: 6,
+        restaurant_hire_duration_by_grade: true,
+        restaurant_hire_hours_grade2: 12,
+        restaurant_hire_hours_grade3: 24,
+        restaurant_hire_limit: 10000,
+        restaurant_coin_limit: 10000,
+    };
+
+    // 同时存在无特长好友与无特长机器人时，优先替换无特长机器人
+    const stateRobotVsFriend = {
+        employ: {
+            capacity: 2,
+            slots: [{ role: 1, count: 1, max: 0 }, { role: 2, count: 1, max: 0 }],
+            activeBuffs: [],
+        },
+        employees: [
+            { employmentId: '301', name: '无特长好友', role: 1, expired: false, expireAt: 1800010000, person: { source: 2, uid: '6001' }, buffs: [] },
+            { employmentId: '302', name: '无特长机器人', role: 2, staffCfgId: 502, expired: false, expireAt: 1800050000, person: { source: 1, uid: '0' }, buffs: [] },
+        ],
+        candidates: [
+            {
+                type: 2, state: 1, staffCfgId: 0, workingJob: 0, name: '新3级特长好友',
+                person: { source: 2, uid: '7001' },
+                buffs: [{ type: 1, grade: 3, effectValue: 500, name: '日进斗金', scopeKind: 1, scopeRole: 0 }],
+                options: makeOptions(1000, 1800, 3200),
+            },
+        ],
+    };
+    const planRobotFirst = selectBestDismissReplacePlan(stateRobotVsFriend, baseAuto, { gid: f.gid, availableCoins: 20000 });
+    assert.equal(planRobotFirst?.dismissEmploymentId, '302', '同样无特长时应优先替换无特长机器人');
+
+    // 没有无特长/重复员工时，允许用 3 级高阶候选替换唯一 1 级低阶员工（低于 minGrade=2），绝不替换 2 级核心员工
+    const stateLowGrade = {
+        employ: {
+            capacity: 2,
+            slots: [{ role: 1, count: 1, max: 0 }, { role: 2, count: 1, max: 0 }],
+            activeBuffs: [],
+        },
+        employees: [
+            { employmentId: '401', name: '唯一2级核心', role: 1, expired: false, expireAt: 1800010000, person: { source: 2, uid: '6011' }, buffs: [{ type: 3, grade: 2, effectValue: 200, name: '炉火纯青', scopeKind: 2, scopeRole: 1 }] },
+            { employmentId: '402', name: '唯一1级低阶', role: 2, expired: false, expireAt: 1800050000, person: { source: 2, uid: '6012' }, buffs: [{ type: 4, grade: 1, effectValue: 100, name: '初级跑堂', scopeKind: 2, scopeRole: 2 }] },
+        ],
+        candidates: [
+            {
+                type: 2, state: 1, staffCfgId: 0, workingJob: 0, name: '新3级高阶',
+                person: { source: 2, uid: '7002' },
+                buffs: [{ type: 1, grade: 3, effectValue: 500, name: '日进斗金', scopeKind: 1, scopeRole: 0 }],
+                options: makeOptions(1000, 1800, 3200),
+            },
+        ],
+    };
+    const planLowGrade = selectBestDismissReplacePlan(stateLowGrade, baseAuto, { gid: f.gid, availableCoins: 20000 });
+    assert.equal(planLowGrade?.dismissEmploymentId, '402', '应替换 1 级低阶员工而非 2 级核心员工');
+    assert.equal(planLowGrade?.dismissPriority, 3);
+});
+
+test('手动招聘前置校验：满员、单岗配额满与重复招聘均在发包前拦截，绝不突破上限', async t => {
+    const nowSec = 1800000000;
+    const f = fixture(t, {}, { nowSec });
+
+    const makeStaff = (id, job, gid) => ({
+        staff_id: id,
+        employment_id: String(id),
+        cfg_id: 0,
+        job,
+        end_at: nowSec + 7200,
+        profile: { source: 2, gid: String(gid), name: `员工${id}` },
+        buffs: [],
+    });
+
+    // 1. 总人数已满（9/9）：拒绝招聘且不发 hire RPC
+    const full9 = [
+        makeStaff(1, 1, 5001), makeStaff(2, 1, 5002), makeStaff(3, 1, 5003), makeStaff(4, 1, 5004),
+        makeStaff(5, 2, 5005), makeStaff(6, 2, 5006), makeStaff(7, 2, 5007), makeStaff(8, 2, 5008),
+        makeStaff(9, 3, 5009),
+    ];
+    f.handlers.employOverview = () => ({
+        employer_state: {
+            max_staffs: 9,
+            staffs: full9,
+            quotas: [
+                { job: 1, count: 4, max: 0 },
+                { job: 2, count: 4, max: 0 },
+                { job: 3, count: 1, max: 1 },
+            ],
+        },
+        active_buffs: [],
+    });
+    await assert.rejects(
+        f.operate('hire', { source: 2, targetId: '5099', role: 2, optionId: 1 }),
+        err => err?.code === 'RESTAURANT_STAFF_FULL' && /9\/9/.test(err.message),
+        '总人数达到 9/9 时手动招聘必须被拦截',
+    );
+    assert.equal(f.sent('hire').length, 0, '满员拦截后不得向服务端发送 hire 请求');
+
+    // 2. 总人数未满（8/9）但安保单岗配额已满（1/1）：拒绝招聘安保
+    const eightWithGuard = full9.filter(s => s.staff_id !== 8);
+    f.handlers.employOverview = () => ({
+        employer_state: {
+            max_staffs: 9,
+            staffs: eightWithGuard,
+            quotas: [
+                { job: 1, count: 4, max: 0 },
+                { job: 2, count: 3, max: 0 },
+                { job: 3, count: 1, max: 1 },
+            ],
+        },
+        active_buffs: [],
+    });
+    await assert.rejects(
+        f.operate('hire', { source: 2, targetId: '5099', role: 3, optionId: 1 }),
+        err => err?.code === 'RESTAURANT_ROLE_FULL' && /安保/.test(err.message),
+        '安保单岗 1/1 已满时必须拦截',
+    );
+    assert.equal(f.sent('hire').length, 0);
+
+    // 3. 候选好友已在本店在岗：拦截重复招聘
+    await assert.rejects(
+        f.operate('hire', { source: 2, targetId: '5001', role: 2, optionId: 1 }),
+        err => err?.code === 'RESTAURANT_ALREADY_HIRED',
+        '已在岗好友必须拦截重复招聘',
+    );
+    assert.equal(f.sent('hire').length, 0);
+});
+
+test('手动招聘回执严格校验：空 results、非零错误码或缺少 staff 均视为失败，不再误报招聘成功', async t => {
+    const nowSec = 1800000000;
+    const f = fixture(t, {}, { nowSec });
+    f.handlers.employOverview = () => ({
+        employer_state: {
+            max_staffs: 9,
+            staffs: [],
+            quotas: [{ job: 1, count: 0, max: 0 }, { job: 2, count: 0, max: 0 }, { job: 3, count: 0, max: 1 }],
+        },
+        active_buffs: [],
+    });
+
+    // 空 results
+    f.handlers.hire = () => ({ results: [] });
+    await assert.rejects(
+        f.operate('hire', { source: 2, targetId: '6001', role: 2, optionId: 1 }),
+        err => err?.code === 'RESTAURANT_HIRE_FAILED' && /未返回雇佣结果/.test(err.message),
+    );
+
+    // 非零错误码（包括负码）
+    f.handlers.hire = () => ({ results: [{ code: -1, staff: { staff_id: 1, employment_id: '1' } }] });
+    await assert.rejects(
+        f.operate('hire', { source: 2, targetId: '6001', role: 2, optionId: 1 }),
+        err => err?.code === 'RESTAURANT_HIRE_FAILED' && /-1/.test(err.message),
+    );
+
+    // 缺少有效 staff 信息
+    f.handlers.hire = () => ({ results: [{ code: 0, staff: null }] });
+    await assert.rejects(
+        f.operate('hire', { source: 2, targetId: '6001', role: 2, optionId: 1 }),
+        err => err?.code === 'RESTAURANT_HIRE_FAILED' && /未返回有效员工信息/.test(err.message),
+    );
+
+    // 正常回执确认成功
+    f.handlers.hire = () => ({
+        results: [{
+            code: 0,
+            source: 2,
+            gid: '6001',
+            staff: { staff_id: 77, employment_id: '7701', job: 2, end_at: nowSec + 21600, profile: { source: 2, gid: '6001', name: '小美' } },
+        }],
+        total_cost: { id: 1034, count: 1000 },
+    });
+    const ok = await f.operate('hire', { source: 2, targetId: '6001', role: 2, optionId: 1 });
+    assert.equal(ok.status, 'confirmed');
+    assert.equal(ok.completed, 1);
+    assert.match(ok.notice, /已雇佣 小美/);
+});
+
+test('readSnapshot 对齐 employOverview.staffs 并去重，避免 get.staffs 残留/重复导致 10/9 虚高', async t => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const f = fixture(t, {}, { nowSec });
+    const activeStaffs = Array.from({ length: 9 }, (_, i) => ({
+        staff_id: i + 1,
+        employment_id: String(100 + i),
+        cfg_id: 0,
+        job: i < 4 ? 1 : (i < 8 ? 2 : 3),
+        end_at: nowSec + 7200,
+        profile: { source: 2, gid: String(8000 + i), name: `在岗${i + 1}` },
+        buffs: [],
+    }));
+    // get 返回了 10 条（含 1 条已过期的残留记录），employOverview 返回权威 9 条在岗员工
+    f.shop.staffs = [
+        ...activeStaffs,
+        {
+            staff_id: 99,
+            employment_id: '199',
+            cfg_id: 0,
+            job: 2,
+            end_at: nowSec - 3600,
+            profile: { source: 2, gid: '8099', name: '已过期残留' },
+            buffs: [],
+        },
+    ];
+    f.handlers.employOverview = () => ({
+        employer_state: {
+            max_staffs: 9,
+            staffs: [...activeStaffs, activeStaffs[0]], // 即使重复也应去重
+            quotas: [
+                { job: 1, count: 4, max: 0 },
+                { job: 2, count: 4, max: 0 },
+                { job: 3, count: 1, max: 1 },
+            ],
+        },
+        active_buffs: [],
+    });
+
+    const snap = await f.state.readSnapshot('work');
+    assert.equal(snap.employ.capacity, 9);
+    assert.equal(snap.employees.length, 9, '应以 employOverview.staffs 为准并去重，不出现 10/9');
+    assert.equal(snap.employees.some(e => e.employmentId === '199'), false, '不应混入 get 中已过期的残留员工');
 });

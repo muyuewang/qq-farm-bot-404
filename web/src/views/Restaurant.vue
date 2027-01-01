@@ -489,21 +489,62 @@ function formatSettlementClock(ms: number): string {
 }
 const employeeOverviewStats = computed(() => {
   const list = state.value?.employees || []
-  const hired = list.length
+  const active = list.filter((emp: any) => !emp?.expired).length
   const expired = list.filter((emp: any) => emp?.expired).length
   const rawCapacity = Number(state.value?.employ?.capacity || 0)
   const capacity = Number.isFinite(rawCapacity) && rawCapacity > 0 ? rawCapacity : 0
-  const expiredSuffix = expired > 0 ? `（含已到期 ${expired} 人）` : ''
+  const expiredSuffix = expired > 0 ? `（另有已到期 ${expired} 人待结算）` : ''
   return {
-    hired,
+    hired: active,
+    active,
     expired,
     capacity,
-    value: capacity > 0 ? `${hired} / ${capacity} 人` : `${hired} / — 人`,
-    sub: '已雇佣 / 当前等级可雇佣',
+    value: capacity > 0 ? `${active} / ${capacity} 人` : `${active} / — 人`,
+    sub: expired > 0 ? `在岗 / 可雇佣（另有 ${expired} 人已到期）` : '在岗 / 当前等级可雇佣',
     title: capacity > 0
-      ? `已雇佣 ${hired} 人 / 当前等级可雇佣 ${capacity} 人${expiredSuffix}`
-      : `已雇佣 ${hired} 人 / 当前等级可雇佣上限待同步${expiredSuffix}`,
+      ? `当前在岗 ${active} 人 / 当前等级可雇佣 ${capacity} 人${expiredSuffix}`
+      : `当前在岗 ${active} 人 / 当前等级可雇佣上限待同步${expiredSuffix}`,
   }
+})
+const isStaffCapacityFull = computed(() => {
+  const { active, capacity } = employeeOverviewStats.value
+  const quotas = Array.isArray(state.value?.employ?.slots) ? state.value.employ.slots : []
+  const totalQuotaCount = quotas.reduce((sum: number, q: any) => sum + Math.max(0, Number(q?.count) || 0), 0)
+  return capacity > 0 && Math.max(active, totalQuotaCount) >= capacity
+})
+function roleQuotaStatus(role: number) {
+  const r = Number(role || 0)
+  const slots = Array.isArray(state.value?.employ?.slots) ? state.value.employ.slots : []
+  const row = slots.find((q: any) => Number(q?.role ?? q?.job) === r)
+  const max = Number(row?.max ?? row?.field3 ?? 0)
+  const activeInRole = (state.value?.employees || []).filter((emp: any) => !emp?.expired && Number(emp?.role ?? emp?.job) === r).length
+  const slotCount = Number(row?.count ?? 0)
+  const count = Math.max(activeInRole, Number.isFinite(slotCount) && slotCount >= 0 ? slotCount : 0)
+  const full = Number.isFinite(max) && max > 0 && count >= max
+  return { count, max, full }
+}
+function hireBlockReason(role?: number): string {
+  if (isStaffCapacityFull.value) {
+    const { active, capacity } = employeeOverviewStats.value
+    return `员工已满（${active}/${capacity}），请先解雇或等待到期后再招聘`
+  }
+  if (role) {
+    const quota = roleQuotaStatus(role)
+    if (quota.full) {
+      const label = STAFF_ROLE_OPTIONS.find(opt => Number(opt.value) === Number(role))?.label || `岗位 ${role}`
+      return `${label}岗位名额已满（${quota.count}/${quota.max}）`
+    }
+  }
+  return ''
+}
+const recipesReady = computed(() => {
+  if (state.value?.recipesLoaded === true)
+    return true
+  if (state.value?.recipesLoaded === false)
+    return false
+  return (Array.isArray(state.value?.recipes) && state.value.recipes.length > 0)
+    || state.value?.view === 'overview'
+    || state.value?.view === 'recipes'
 })
 const overviewStats = computed<Array<{ key: string, label: string, value: string, sub?: string, title?: string, icon: string, tone: string }>>(() => [
   { key: 'slots', label: '在售菜品', value: `${(state.value?.slots || []).filter((slot: any) => slot.active && slot.dishId > 0).length} 道`, icon: 'i-carbon-restaurant', tone: 'amber' },
@@ -511,9 +552,13 @@ const overviewStats = computed<Array<{ key: string, label: string, value: string
   {
     key: 'recipes',
     label: '已掌握菜谱',
-    value: `${recipeMasteryStats.value.mastered} / ${recipeMasteryStats.value.learnable} 道`,
+    value: recipesReady.value
+      ? `${recipeMasteryStats.value.mastered} / ${recipeMasteryStats.value.learnable} 道`
+      : `— / ${recipeMasteryStats.value.learnable} 道`,
     sub: '已学会 / 当前等级可学习',
-    title: `已学会 ${recipeMasteryStats.value.mastered} 道 / 当前等级可学习 ${recipeMasteryStats.value.learnable} 道（主菜 ${recipeMasteryStats.value.mainMastered}/${recipeMasteryStats.value.mainLearnable}，配餐 ${recipeMasteryStats.value.sideMastered}/${recipeMasteryStats.value.sideLearnable}）`,
+    title: recipesReady.value
+      ? `已学会 ${recipeMasteryStats.value.mastered} 道 / 当前等级可学习 ${recipeMasteryStats.value.learnable} 道（主菜 ${recipeMasteryStats.value.mainMastered}/${recipeMasteryStats.value.mainLearnable}，配餐 ${recipeMasteryStats.value.sideMastered}/${recipeMasteryStats.value.sideLearnable}）`
+      : '已掌握菜谱数据同步中…',
     icon: 'i-carbon-book',
     tone: 'orange',
   },
@@ -1435,6 +1480,10 @@ function toggleQuickHire(friend: any) {
   const key = String(friend?.gid ?? '')
   if (!key)
     return
+  if (quickHireFriendGid.value !== key && isStaffCapacityFull.value) {
+    toast.warning(hireBlockReason())
+    return
+  }
   quickHireFriendGid.value = quickHireFriendGid.value === key ? '' : key
 }
 
@@ -1444,6 +1493,11 @@ async function hireFriendFromList(friend: any, option: any) {
   if (!gidKey || !info?.canHire || !option?.optionId)
     return
   const role = Number(friendHireRoles[gidKey] || defaultFriendHireRole(info))
+  const blocked = hireBlockReason(role)
+  if (blocked) {
+    toast.warning(blocked)
+    return
+  }
   await act('hire', {
     staffCfgId: Number(friend.gid) || 0,
     optionId: Number(option.optionId),
@@ -1515,6 +1569,11 @@ function replaceRecipe(recipe: any) {
 }
 function hire(candidate: any, option: any) {
   const role = Number(hireRoles[candidateRoleKey(candidate)] || defaultCandidateRole(candidate))
+  const blocked = hireBlockReason(role)
+  if (blocked) {
+    toast.warning(blocked)
+    return
+  }
   const targetId = candidate.person?.uid && candidate.person.uid !== '0' ? String(candidate.person.uid) : ''
   void act('hire', { staffCfgId: candidate.staffCfgId, optionId: option.optionId, role, source: candidate.type || 1, targetId })
 }
@@ -3023,7 +3082,7 @@ function markImageFailed(key: string) {
           <section class="rest-grid">
             <div class="rest-card rest-card--staff">
               <div class="rest-card__head">
-                <h3 class="rest-card__title">店铺员工 <small>{{ state.employees.length }}/{{ state.employ.capacity || '—' }}</small></h3>
+                <h3 class="rest-card__title">店铺员工 <small>{{ employeeOverviewStats.active }}/{{ employeeOverviewStats.capacity || '—' }}<template v-if="employeeOverviewStats.expired > 0">（已到期 {{ employeeOverviewStats.expired }}）</template></small></h3>
                 <BaseButton variant="secondary" size="sm" :loading="busy" :disabled="!state.employees.length" @click="rebalanceStaffJobs">按配比调整岗位</BaseButton>
               </div>
               <div v-if="state.employ.slots?.length" class="rest-muted-text">岗位配额：{{ state.employ.slots.map((q: any) => `${q.roleName} ${q.count}/${q.max > 0 ? q.max : '不限'}`).join(' · ') }}</div>
@@ -3157,7 +3216,18 @@ function markImageFailed(key: string) {
                     :options="STAFF_ROLE_OPTIONS"
                     @update:model-value="hireRoles[candidateRoleKey(candidate)] = Number($event)"
                   />
-                  <BaseButton v-for="option in candidate.options" :key="option.optionId" size="sm" variant="secondary" :loading="busy" @click="hire(candidate, option)">{{ option.durationName }} · {{ fmt(option.wage) }} 金币</BaseButton>
+                  <BaseButton
+                    v-for="option in candidate.options"
+                    :key="option.optionId"
+                    size="sm"
+                    variant="secondary"
+                    :loading="busy"
+                    :disabled="busy || Boolean(hireBlockReason(hireRoles[candidateRoleKey(candidate)] ?? defaultCandidateRole(candidate)))"
+                    :title="hireBlockReason(hireRoles[candidateRoleKey(candidate)] ?? defaultCandidateRole(candidate)) || undefined"
+                    @click="hire(candidate, option)"
+                  >
+                    {{ option.durationName }} · {{ fmt(option.wage) }} 金币
+                  </BaseButton>
                 </div>
                 <span v-else class="rest-tag rest-tag--muted">{{ candidate.stateName }} · 暂不可雇佣</span>
               </div>
@@ -3352,6 +3422,8 @@ function markImageFailed(key: string) {
                       size="sm"
                       variant="secondary"
                       :loading="busy"
+                      :disabled="busy || Boolean(hireBlockReason(friendHireRoles[String(friend.gid)] ?? defaultFriendHireRole(friend.staffInfo)))"
+                      :title="hireBlockReason(friendHireRoles[String(friend.gid)] ?? defaultFriendHireRole(friend.staffInfo)) || undefined"
                       @click.stop="hireFriendFromList(friend, option)"
                     >
                       {{ option.durationName }} · {{ fmt(option.wage) }} 金币
@@ -3364,11 +3436,11 @@ function markImageFailed(key: string) {
                     v-if="!friend.hostType && friend.staffInfo?.canHire"
                     type="button"
                     class="inline-flex h-8 items-center gap-1 rounded-lg bg-sky-100 px-2.5 text-xs font-medium text-sky-800 transition hover:bg-sky-200 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-sky-900/35 dark:text-sky-300 dark:hover:bg-sky-900/55"
-                    :disabled="busy"
-                    title="选择岗位与时长，直接雇佣该好友"
+                    :disabled="busy || isStaffCapacityFull"
+                    :title="isStaffCapacityFull ? hireBlockReason() : '选择岗位与时长，直接雇佣该好友'"
                     @click.stop="toggleQuickHire(friend)"
                   >
-                    <span>{{ quickHireFriendGid === String(friend.gid) ? '收起招聘' : '招聘' }}</span>
+                    <span>{{ isStaffCapacityFull ? '已满员' : (quickHireFriendGid === String(friend.gid) ? '收起招聘' : '招聘') }}</span>
                   </button>
                   <button
                     type="button"

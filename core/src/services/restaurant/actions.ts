@@ -487,16 +487,27 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 }
             }
             if (policy) await staffAuto.verifyOffer(target, policy, rpc);
+            else await staffAuto.verifyManualHire(target, rpc);
             const reply = await rpc('hire', { targets: [target] }, true);
             if (policy) staffAuto.confirmHire(target, reply, policy);
             else if (source === 1) {
                 try { staffAuto.recordManualHire(target, reply); }
                 catch { /* Recording an optional price reference must not invalidate a manual hire. */ }
             }
-            costs = reply.total_cost ? model.mapItemChanges([reply.total_cost]) : [];
-            const result = (reply.results || [])[0];
-            if (result && model.num(result.code) > 0) throw error('RESTAURANT_HIRE_FAILED', `雇佣失败（错误码 ${model.num(result.code)}）`);
+            costs = reply?.total_cost ? model.mapItemChanges([reply.total_cost]) : [];
+            const results = Array.isArray(reply?.results) ? reply.results : [];
+            if (!results.length) {
+                throw error('RESTAURANT_HIRE_FAILED', '雇佣未确认：服务端未返回雇佣结果');
+            }
+            const result = results[0];
+            const resultCode = model.num(result?.code);
+            if (resultCode !== 0) {
+                throw error('RESTAURANT_HIRE_FAILED', `雇佣失败（错误码 ${resultCode}）`);
+            }
             const staff = result?.staff;
+            if (!staff || (!staffAuto.employmentId(staff.staff_id) && !staffAuto.employmentId(staff.employment_id))) {
+                throw error('RESTAURANT_HIRE_FAILED', '雇佣未确认：服务端未返回有效员工信息');
+            }
             const name = model.str(staff?.profile?.name) || (staffCfgId > 0 ? `员工 ${staffCfgId}` : `好友 ${targetId}`);
             notice = `已雇佣 ${name}（${model.roleName(role)}）${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
             event = 'restaurant_hire';
