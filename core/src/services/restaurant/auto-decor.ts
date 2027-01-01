@@ -368,17 +368,27 @@ function resolveTypeLimits(snapshot: any, currentDecorLevel: number): Map<number
     return limits;
 }
 
-function resolveBudget(snapshot: any, options: AutoDecorOptions): number {
-    if (options.onlyOwned) return 0;
+function resolveOwnedGold(snapshot: any): number | null {
+    const allItems = snapshot?.bag?.allItems || snapshot?.bag?.virtualItems;
+    if (!Array.isArray(allItems) || allItems.length === 0) return null;
+    const coin = allItems.find((x: any) => num(x?.itemId ?? x?.id) === GOURMET_COIN_ID);
+    if (!coin) return 0;
+    return Math.max(0, Math.floor(num(coin.count ?? coin.realCount)));
+}
+
+function resolveBudget(snapshot: any, options: AutoDecorOptions): { budget: number; ownedGold: number | null; requestedBudget: number | null; budgetClamped: boolean } {
+    const ownedGold = resolveOwnedGold(snapshot);
+    if (options.onlyOwned) {
+        return { budget: 0, ownedGold, requestedBudget: 0, budgetClamped: false };
+    }
     if (options.budget !== undefined && options.budget !== null) {
-        return Math.max(0, Math.floor(num(options.budget)));
+        const requestedBudget = Math.max(0, Math.floor(num(options.budget)));
+        if (ownedGold !== null && requestedBudget > ownedGold) {
+            return { budget: ownedGold, ownedGold, requestedBudget, budgetClamped: true };
+        }
+        return { budget: requestedBudget, ownedGold, requestedBudget, budgetClamped: false };
     }
-    const allItems = snapshot?.bag?.allItems || snapshot?.bag?.virtualItems || [];
-    if (Array.isArray(allItems) && allItems.length > 0) {
-        const coin = allItems.find((x: any) => num(x?.itemId ?? x?.id) === GOURMET_COIN_ID);
-        if (coin) return Math.max(0, Math.floor(num(coin.count ?? coin.realCount)));
-    }
-    return 0;
+    return { budget: ownedGold ?? 0, ownedGold, requestedBudget: null, budgetClamped: false };
 }
 
 /** 4-Layer 空间排布器：严格遵守分区边界、朝向旋转与叠放白名单。 */
@@ -773,22 +783,66 @@ function solveMaxScoreGroupedKnapsack(
             bestC = c;
         }
     }
-    if (bestGain <= 0) return { cost: 0, gain: 0, chosen: [] };
 
-    const chosen: DpOption[] = [];
-    let cur = bestC;
-    for (let gi = nonEmptyGroups.length - 1; gi >= 0; gi--) {
-        const oi = parentOpt[gi][cur];
-        const prev = parentPrev[gi][cur];
-        if (oi >= 0) {
-            chosen.push(nonEmptyGroups[gi][oi]);
+    let bestResult: { cost: number; gain: number; chosen: DpOption[] } = { cost: 0, gain: 0, chosen: [] };
+    if (bestGain > 0) {
+        const chosen: DpOption[] = [];
+        let cur = bestC;
+        for (let gi = nonEmptyGroups.length - 1; gi >= 0; gi--) {
+            const oi = parentOpt[gi][cur];
+            const prev = parentPrev[gi][cur];
+            if (oi >= 0) {
+                chosen.push(nonEmptyGroups[gi][oi]);
+            }
+            cur = prev;
         }
-        cur = prev;
+        chosen.reverse();
+        bestResult = {
+            cost: chosen.reduce((sum, x) => sum + x.cost, 0),
+            gain: chosen.reduce((sum, x) => sum + x.gain, 0),
+            chosen,
+        };
     }
-    chosen.reverse();
-    const actualCost = chosen.reduce((sum, x) => sum + x.cost, 0);
-    const actualGain = chosen.reduce((sum, x) => sum + x.gain, 0);
-    return { cost: actualCost, gain: actualGain, chosen };
+
+    // 离散化兜底：当大额预算缩放导致贴近预算上限的候选被向上取整过滤时，使用精确贪心与单件最大收益对比补齐
+    if (step > g || bestResult.gain <= 0) {
+        const runGreedy = (mode: 'ratio' | 'gain') => {
+            const candidates: Array<{ gi: number; opt: DpOption }> = [];
+            for (let gi = 0; gi < nonEmptyGroups.length; gi++) {
+                for (const opt of nonEmptyGroups[gi]) {
+                    candidates.push({ gi, opt });
+                }
+            }
+            candidates.sort((a, b) => {
+                if (mode === 'gain') {
+                    return b.opt.gain - a.opt.gain || a.opt.cost - b.opt.cost;
+                }
+                const ra = a.opt.gain / Math.max(1, a.opt.cost);
+                const rb = b.opt.gain / Math.max(1, b.opt.cost);
+                return rb - ra || b.opt.gain - a.opt.gain || a.opt.cost - b.opt.cost;
+            });
+            const usedGroups = new Set<number>();
+            const picked: DpOption[] = [];
+            let spent = 0;
+            let gained = 0;
+            for (const entry of candidates) {
+                if (usedGroups.has(entry.gi)) continue;
+                if (spent + entry.opt.cost > budget) continue;
+                usedGroups.add(entry.gi);
+                picked.push(entry.opt);
+                spent += entry.opt.cost;
+                gained += entry.opt.gain;
+            }
+            return { cost: spent, gain: gained, chosen: picked };
+        };
+        for (const candResult of [runGreedy('ratio'), runGreedy('gain')]) {
+            if (candResult.gain > bestResult.gain || (candResult.gain === bestResult.gain && candResult.gain > 0 && candResult.cost < bestResult.cost)) {
+                bestResult = candResult;
+            }
+        }
+    }
+
+    return bestResult;
 }
 
 function applySkinMeta(item: NormalizedFurniture, skin: CatalogSkin | null): NormalizedFurniture {
@@ -834,7 +888,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
     const decorLevels = resolveDecorLevels(snapshot);
     const typeLimits = resolveTypeLimits(snapshot, currentDecorLevel);
     const { cols, rows } = computeGridBounds(snapshot);
-    const budget = resolveBudget(snapshot, options);
+    const { budget, ownedGold, requestedBudget, budgetClamped } = resolveBudget(snapshot, options);
 
     // 1. 建立目录索引（家具与皮肤）
     const furnitureCatalogMap = new Map<number, any>();
@@ -1073,9 +1127,12 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
         const price = Math.max(0, num(item?.price));
         const baseScore = resolveBaseScore(itemId, furnitureCatalogMap, item);
         if (baseScore <= 0) continue;
-        const rawLimit = num(item?.limit);
         const boughtNum = num(item?.boughtNum);
-        const perGoodsCap = rawLimit > 0 ? Math.max(0, rawLimit - boughtNum) : MAX_LAYOUT_CHANGE_ITEMS;
+        // goodsLimitCount 为官方 GoodsInfo.limit_count（0=单品不限购，仅受类型上限约束）；
+        // 旧调用方未传 goodsLimitCount 时回退到 limit 字段以兼容单测。
+        const hasExplicitGoodsLimit = item?.goodsLimitCount !== undefined && item?.goodsLimitCount !== null;
+        const goodsLimit = hasExplicitGoodsLimit ? num(item.goodsLimitCount) : num(item?.limit);
+        const perGoodsCap = goodsLimit > 0 ? Math.max(0, goodsLimit - boughtNum) : MAX_LAYOUT_CHANGE_ITEMS;
         if (perGoodsCap <= 0) continue;
         const baseId = num(item?.baseId ?? info?.baseId) || itemId;
         purchasableFurniture.push({
@@ -1176,7 +1233,9 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
     ) => {
         let safePlacements = chosenPlacements;
         let safePurchased = purchasedItems;
-        let safeNotes = [...notes];
+        let safeNotes = budgetClamped && requestedBudget !== null
+            ? [`输入预算（${requestedBudget}）超过当前拥有餐厅金币，已自动调整为当前全部余额（${budget}）`, ...notes]
+            : [...notes];
         let finalScore = staticBaseScore + safePlacements.reduce((sum, p) => sum + p.totalScore, 0);
         let diff = buildLayoutDiff(serverPlacements, safePlacements, layoutId);
 
@@ -1230,6 +1289,9 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             plannedScore: finalScore,
             reachedTarget: finalScore >= targetScore,
             budget,
+            ownedGold,
+            requestedBudget,
+            budgetClamped,
             estimatedCost,
             ownedReusedCount,
             newFurnitureCount,

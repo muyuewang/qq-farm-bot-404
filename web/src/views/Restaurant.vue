@@ -1792,10 +1792,39 @@ const autoDecorTargetOptions = computed(() => {
     .sort((a: any, b: any) => Number(a.level) - Number(b.level))
 })
 
+function clampAutoDecorBudgetInput(normalizeInteger = false) {
+  const raw = String(autoDecorForm.budgetInput ?? '').trim()
+  if (raw === '') {
+    autoDecorForm.budgetInput = ''
+    return
+  }
+  const parsed = Number(raw)
+  if (!Number.isFinite(parsed)) {
+    if (normalizeInteger)
+      autoDecorForm.budgetInput = currentGoldBalance.value !== null ? String(currentGoldBalance.value) : ''
+    return
+  }
+  let clamped = normalizeInteger ? Math.floor(parsed) : parsed
+  if (clamped < 0)
+    clamped = 0
+  if (currentGoldBalance.value !== null && clamped > currentGoldBalance.value)
+    clamped = currentGoldBalance.value
+  if (clamped !== parsed || typeof autoDecorForm.budgetInput !== 'string')
+    autoDecorForm.budgetInput = String(Math.floor(clamped))
+}
+
+watch(currentGoldBalance, () => {
+  if (showAutoDecor.value)
+    clampAutoDecorBudgetInput(true)
+})
+
 function openAutoDecorModal() {
   autoDecorError.value = ''
-  if (autoDecorForm.budgetInput === '' && currentGoldBalance.value !== null)
+  const raw = String(autoDecorForm.budgetInput ?? '').trim()
+  if (raw === '' && currentGoldBalance.value !== null)
     autoDecorForm.budgetInput = String(currentGoldBalance.value)
+  else
+    clampAutoDecorBudgetInput(true)
   showAutoDecor.value = true
 }
 
@@ -1810,16 +1839,24 @@ async function runAutoDecorPlan() {
       onlyOwned,
       allowDiamond: autoDecorForm.allowDiamond,
     }
-    if (!onlyOwned && autoDecorForm.budgetInput.trim() !== '') {
-      const parsedBudget = Number(autoDecorForm.budgetInput)
-      if (!Number.isFinite(parsedBudget) || parsedBudget < 0) {
-        autoDecorError.value = '预算请输入非负整数'
-        return
+    if (!onlyOwned) {
+      clampAutoDecorBudgetInput(true)
+      const budgetText = String(autoDecorForm.budgetInput ?? '').trim()
+      if (budgetText !== '') {
+        const parsedBudget = Number(budgetText)
+        if (!Number.isFinite(parsedBudget) || parsedBudget < 0) {
+          autoDecorError.value = '预算请输入非负整数'
+          return
+        }
+        const maxGold = currentGoldBalance.value
+        const finalBudget = maxGold !== null ? Math.min(Math.floor(parsedBudget), maxGold) : Math.floor(parsedBudget)
+        autoDecorForm.budgetInput = String(finalBudget)
+        payload.budget = finalBudget
       }
-      payload.budget = Math.floor(parsedBudget)
     }
-    if (autoDecorForm.targetLevel.trim() !== '') {
-      const parsedTarget = Number(autoDecorForm.targetLevel)
+    const targetText = String(autoDecorForm.targetLevel ?? '').trim()
+    if (targetText !== '') {
+      const parsedTarget = Number(targetText)
       if (Number.isFinite(parsedTarget) && parsedTarget > 0)
         payload.targetLevel = Math.floor(parsedTarget)
     }
@@ -3754,14 +3791,18 @@ function markImageFailed(key: string) {
             </div>
             <div class="auto-decor-row">
               <div v-if="autoDecorForm.strategy === 'minCostThreshold'" class="auto-decor-field">
-                <label>餐厅金币预算<small v-if="currentGoldBalance !== null">（当前余额 {{ fmt(currentGoldBalance) }}）</small></label>
+                <label>餐厅金币预算<small v-if="currentGoldBalance !== null">（上限 {{ fmt(currentGoldBalance) }}）</small></label>
                 <input
                   v-model="autoDecorForm.budgetInput"
                   class="rename-input"
                   type="number"
                   min="0"
+                  :max="currentGoldBalance ?? undefined"
                   step="100"
                   placeholder="留空则按当前余额"
+                  @input="clampAutoDecorBudgetInput(false)"
+                  @change="clampAutoDecorBudgetInput(true)"
+                  @blur="clampAutoDecorBudgetInput(true)"
                 >
               </div>
               <div class="auto-decor-field">

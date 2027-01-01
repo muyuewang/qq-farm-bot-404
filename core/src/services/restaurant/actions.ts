@@ -859,7 +859,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const { planOptimalDecorLayout } = require('./auto-decor');
             const onlyOwned = Boolean(payload.onlyOwned);
             const allowDiamond = payload.allowDiamond === true;
-            const budget = payload.budget === undefined || payload.budget === null || payload.budget === ''
+            const requestedBudget = payload.budget === undefined || payload.budget === null || payload.budget === ''
                 ? null
                 : intValue(payload.budget, '装修预算', 0);
             const rawTargetLevel = payload.targetLevelOverride ?? payload.targetLevel;
@@ -868,6 +868,17 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 : intValue(rawTargetLevel, '目标装修等级', 1, 999);
             const snapshot = await readSnapshot('decor');
             if (!snapshot?.exists) throw error('RESTAURANT_NOT_CREATED', '餐厅尚未创建');
+
+            // 预算上限强制钳位到当前拥有餐厅金币（1034），防止前端或外部调用传入超额预算
+            const bagItems = snapshot?.bag?.allItems || snapshot?.bag?.virtualItems;
+            let ownedGold: number | null = null;
+            if (Array.isArray(bagItems) && bagItems.length > 0) {
+                const coinItem = bagItems.find((x: any) => Number(x?.itemId ?? x?.id) === 1034);
+                ownedGold = coinItem ? Math.max(0, Math.floor(Number(coinItem.count ?? coinItem.realCount ?? 0))) : 0;
+            }
+            const budget = requestedBudget !== null && ownedGold !== null
+                ? Math.min(requestedBudget, ownedGold)
+                : requestedBudget;
 
             const excludedIds = new Set<number>(
                 Array.isArray(payload.excludeItemIds)
@@ -878,9 +889,10 @@ async function operate(action: string, input: any = {}): Promise<any> {
             let preview: any = null;
             let diamondExcluded = false;
             const layoutId = optionalLayoutId(payload) || Number(snapshot?.layout?.layoutId || 0);
+            const MAX_DIAMOND_RETRY_ATTEMPTS = 20;
 
-            for (let attempt = 0; attempt < 6; attempt++) {
-                const forceOnlyOwned = onlyOwned || attempt === 5;
+            for (let attempt = 0; attempt < MAX_DIAMOND_RETRY_ATTEMPTS; attempt++) {
+                const forceOnlyOwned = onlyOwned || attempt === MAX_DIAMOND_RETRY_ATTEMPTS - 1;
                 plan = planOptimalDecorLayout(snapshot, {
                     onlyOwned: forceOnlyOwned,
                     budget,
@@ -914,17 +926,26 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 const diamondCost = previewCosts.reduce((sum: number, item: any) => (
                     Number(item?.itemId) === 1004 ? sum + Math.abs(Number(item?.amount || 0)) : sum
                 ), 0);
+                const coinCost = previewCosts.reduce((sum: number, item: any) => (
+                    Number(item?.itemId) === 1034 ? sum + Math.abs(Number(item?.amount || 0)) : sum
+                ), 0);
                 if (diamondCost > 0 && !allowDiamond) {
                     diamondExcluded = true;
+                    const purchasedList = Array.isArray(plan.purchasedItems) ? plan.purchasedItems : [];
+                    // 若同时包含金币与钻石消耗，单价大于本次钻石总消耗的项目必然是金币项，避免误剔除正常金币家具/皮肤
+                    const suspectItems = coinCost > 0
+                        ? purchasedList.filter((item: any) => Number(item?.unitPrice || 0) <= diamondCost)
+                        : purchasedList;
+                    const itemsToExclude = suspectItems.length > 0 ? suspectItems : purchasedList;
                     const newlyExcluded: number[] = [];
-                    for (const item of plan.purchasedItems || []) {
+                    for (const item of itemsToExclude) {
                         const id = Number(item?.itemId || 0);
                         if (id > 0 && !excludedIds.has(id)) {
                             excludedIds.add(id);
                             newlyExcluded.push(id);
                         }
                     }
-                    if (newlyExcluded.length > 0 && attempt < 5) {
+                    if (newlyExcluded.length > 0 && attempt < MAX_DIAMOND_RETRY_ATTEMPTS - 1) {
                         continue;
                     }
                     if (!forceOnlyOwned) {
@@ -934,6 +955,16 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 break;
             }
 
+            if (plan && requestedBudget !== null && ownedGold !== null && requestedBudget > ownedGold) {
+                const clampTip = `输入预算（${requestedBudget}）超过当前拥有餐厅金币，已自动调整为当前全部余额（${ownedGold}）`;
+                plan.budget = ownedGold;
+                plan.requestedBudget = requestedBudget;
+                plan.ownedGold = ownedGold;
+                plan.budgetClamped = true;
+                if (!(plan.notes || []).some((n: string) => n.includes('已自动调整为当前全部余额'))) {
+                    plan.notes = [clampTip, ...(plan.notes || [])];
+                }
+            }
             if (diamondExcluded && plan) {
                 plan.notes = [...(plan.notes || []), '已自动排除需消耗钻石的家具/皮肤，确保零钻石消耗'];
             }

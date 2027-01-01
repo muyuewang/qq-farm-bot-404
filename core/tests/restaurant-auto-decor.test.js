@@ -987,3 +987,330 @@ test('前端层叠上下文静态契约：弹窗挂载至 body 且 z-index 高�
     assert.match(roomSrc, /\.decor-stage\s*\{[\s\S]*?isolation:\s*isolate\s*;/, '装修画布容器必须隔离层叠上下文');
 });
 
+test('无法升级但预算 > 0：单品不限购(goodsLimitCount=0)且历史 boughtNum>=typeLimit、以及大额贴边预算下仍主动购入最优家具与皮肤', () => {
+    // 场景 A：mapFurnitureItem 映射 goods.limit_count=0、typeLimit=4、bought_num=4 时不应误判 perGoodsCap=0
+    const mappedGoods = model.mapFurnitureItem(
+        { id: 101, item_id: 18090003, price: 800, limit_count: 0, bought_num: 4, unlocked: true },
+        { limit_by_furniture_type: { '9': 4 }, owned_by_furniture_type: { '9': 0 }, skin_ids: [] },
+        false,
+    );
+    assert.equal(mappedGoods.goodsLimitCount, 0);
+    assert.equal(mappedGoods.typeLimit, 4);
+
+    // 场景 B：当前 Lv.6（22,547 分），下一级 Lv.7 需 40,000 分，无法升级；
+    // 输入预算 50,005（大额贴边测试），有一件 50,004 金币的高分摆件（历史 boughtNum=4 但 goodsLimitCount=0）
+    // 以及一套 500 金币的桌椅皮肤，验证在预算内确实会买进最高分组合而不是 0 购买
+    const snapshot = makeBaseSnapshot({
+        decor: { level: 6, score: 22547, nextLevelScore: 40000, expansionScore: 22447 },
+        bag: {
+            allItems: [{ itemId: 1034, count: 60000 }],
+        },
+        decorLevels: [
+            { level: 6, requiredScore: 20000, buffs: [] },
+            { level: 7, requiredScore: 40000, buffs: [] },
+        ],
+        furnitureLimits: [
+            {
+                decorLevel: 6,
+                limits: [
+                    { type: 1, limit: 4 },
+                    { type: 6, limit: 1 },
+                    { type: 9, limit: 4 },
+                ],
+            },
+        ],
+        build: {
+            owned: [],
+            ownedSkinIds: [],
+            items: [
+                {
+                    furnitureCfgId: 18090003,
+                    itemId: 18090003,
+                    baseId: 18090003,
+                    isSkin: false,
+                    name: '高分大摆件',
+                    furnitureType: '摆件',
+                    furnitureTypeCode: 9,
+                    gridWidth: 1,
+                    gridHeight: 1,
+                    defaultDirection: 1,
+                    directionMask: 9,
+                    canDrag: true,
+                    baseScore: 600,
+                    price: 50004,
+                    currencyId: 1034,
+                    limit: 4,
+                    goodsLimitCount: 0,
+                    boughtNum: 4,
+                    unlocked: true,
+                },
+                {
+                    furnitureCfgId: 180100010002,
+                    itemId: 180100010002,
+                    baseId: 18010001,
+                    isSkin: true,
+                    name: '金币桌椅皮肤',
+                    furnitureType: '桌椅',
+                    category: '基础设施',
+                    skinScore: 120,
+                    price: 500,
+                    currencyId: 1034,
+                    owned: 0,
+                    unlocked: true,
+                },
+            ],
+        },
+    });
+
+    const plan = planOptimalDecorLayout(snapshot, { budget: 50005 });
+    assert.equal(plan.plannedLevel, 6);
+    assert.ok(plan.purchasedItems.length > 0, '预算 > 0 且存在可提分家具时必须主动购入');
+    assert.equal(plan.estimatedCost, 50004, '应买进 50,004 金币的 +600 分摆件，不因大额预算离散化漏选');
+    assert.equal(plan.plannedScore, 22547 + 600);
+    assert.ok(plan.estimatedCost <= 50005);
+    assertSpatialValidity(plan);
+
+    // 预算 1000 时买不起摆件，但买得起 500 金币的桌椅皮肤，应主动买皮肤提分
+    const skinPlan = planOptimalDecorLayout(snapshot, { budget: 1000 });
+    assert.equal(skinPlan.purchasedItems.length, 1);
+    assert.equal(skinPlan.purchasedItems[0].kind, 'skin');
+    assert.equal(skinPlan.purchasedItems[0].itemId, 180100010002);
+    assert.equal(skinPlan.estimatedCost, 500);
+    assert.equal(skinPlan.plannedScore, 22547 + 120);
+});
+
+test('actions.planAutoDecor：商店含大量未标币种钻石商品且混排金币商品时，不耗尽重试也不误剔金币商品，最终在预算内买进纯金币方案', async t => {
+    const actionsId = require.resolve('../dist/services/restaurant/actions');
+    const stateId = require.resolve('../dist/services/restaurant/state');
+    const transportId = require.resolve('../dist/services/restaurant/transport');
+    const oldActions = require.cache[actionsId];
+    const oldState = require.cache[stateId];
+    const oldTransport = require.cache[transportId];
+    t.after(() => {
+        for (const [id, mod] of [[actionsId, oldActions], [stateId, oldState], [transportId, oldTransport]]) {
+            if (mod) require.cache[id] = mod;
+            else delete require.cache[id];
+        }
+    });
+
+    // 构造 7 件未标 currencyId 的隐藏钻石摆件（单价 20~80）+ 1 件纯金币摆件（单价 1200，+150 分）
+    const hiddenDiamondIds = new Set([18090011, 18090012, 18090013, 18090014, 18090015, 18090016, 18090017]);
+    const items = Array.from(hiddenDiamondIds).map((id, idx) => ({
+        furnitureCfgId: id,
+        itemId: id,
+        baseId: id,
+        isSkin: false,
+        name: `隐藏钻石摆件#${idx + 1}`,
+        furnitureType: '摆件',
+        furnitureTypeCode: 9,
+        gridWidth: 1,
+        gridHeight: 1,
+        defaultDirection: 1,
+        directionMask: 9,
+        canDrag: true,
+        baseScore: 200 - idx * 5,
+        price: 20 + idx * 10,
+        limit: 1,
+        goodsLimitCount: 1,
+        boughtNum: 0,
+        unlocked: true,
+    }));
+    items.push({
+        furnitureCfgId: 18090003,
+        itemId: 18090003,
+        baseId: 18090003,
+        isSkin: false,
+        name: '纯金币高分摆件',
+        furnitureType: '摆件',
+        furnitureTypeCode: 9,
+        gridWidth: 1,
+        gridHeight: 1,
+        defaultDirection: 1,
+        directionMask: 9,
+        canDrag: true,
+        baseScore: 150,
+        price: 1200,
+        limit: 2,
+        goodsLimitCount: 2,
+        boughtNum: 0,
+        unlocked: true,
+    });
+
+    const fakeSnapshot = makeBaseSnapshot({
+        exists: true,
+        decor: { level: 6, score: 22547, nextLevelScore: 40000, expansionScore: 22447 },
+        bag: { allItems: [{ itemId: 1034, count: 5000 }] },
+        decorLevels: [
+            { level: 6, requiredScore: 20000, buffs: [] },
+            { level: 7, requiredScore: 40000, buffs: [] },
+        ],
+        furnitureLimits: [
+            { decorLevel: 6, limits: [{ type: 1, limit: 2 }, { type: 6, limit: 1 }, { type: 9, limit: 2 }] },
+        ],
+        build: { owned: [], ownedSkinIds: [], items },
+    });
+
+    require.cache[stateId] = {
+        id: stateId,
+        filename: stateId,
+        loaded: true,
+        exports: { readSnapshot: async () => fakeSnapshot },
+    };
+    require.cache[transportId] = {
+        id: transportId,
+        filename: transportId,
+        loaded: true,
+        exports: {
+            inScene: async fn => await fn(),
+            error: (code, msg) => Object.assign(new Error(msg), { code }),
+            rpc: async (method, payload) => {
+                if (method === 'previewLayout') {
+                    const added = payload?.change?.added || [];
+                    let diamondSum = 0;
+                    let coinSum = 0;
+                    let scoreAdd = 0;
+                    for (const a of added) {
+                        const id = Number(a.item_id || a.furniture_cfg_id || 0);
+                        const meta = items.find(x => x.itemId === id);
+                        if (!meta) continue;
+                        scoreAdd += meta.baseScore;
+                        if (hiddenDiamondIds.has(id)) diamondSum += meta.price;
+                        else coinSum += meta.price;
+                    }
+                    const costs = [];
+                    if (diamondSum > 0) costs.push({ id: 1004, count: diamondSum });
+                    if (coinSum > 0) costs.push({ id: 1034, count: coinSum });
+                    return {
+                        score_preview: {
+                            before_total: 22547,
+                            after_total: 22547 + scoreAdd,
+                            before_build_level: 6,
+                            after_build_level: 6,
+                        },
+                        costs,
+                    };
+                }
+                throw new Error(`unexpected rpc ${method}`);
+            },
+        },
+    };
+    delete require.cache[actionsId];
+
+    const { operate } = require('../dist/services/restaurant/actions');
+    const res = await operate('planAutoDecor', { budget: 3000, allowDiamond: false });
+    assert.equal(res.status, 'confirmed');
+    assert.ok(res.autoDecorPlan.purchasedItems.length > 0, '剔除全部隐藏钻石项后仍应主动购入纯金币摆件');
+    assert.equal(res.autoDecorPlan.purchasedItems[0].itemId, 18090003);
+    assert.equal(res.autoDecorPlan.purchasedItems[0].count, 2);
+    assert.equal(res.autoDecorPlan.estimatedCost, 2400);
+    assert.equal(res.autoDecorPlan.serverPreview.costs.some(c => Number(c.itemId) === 1004), false);
+});
+
+test('预算超过当前拥有餐厅金币时：算法层与 actions.planAutoDecor 均自动钳位至当前余额', async t => {
+    const actionsId = require.resolve('../dist/services/restaurant/actions');
+    const stateId = require.resolve('../dist/services/restaurant/state');
+    const transportId = require.resolve('../dist/services/restaurant/transport');
+    const oldActions = require.cache[actionsId];
+    const oldState = require.cache[stateId];
+    const oldTransport = require.cache[transportId];
+    t.after(() => {
+        for (const [id, mod] of [[actionsId, oldActions], [stateId, oldState], [transportId, oldTransport]]) {
+            if (mod) require.cache[id] = mod;
+            else delete require.cache[id];
+        }
+    });
+
+    const snapshot = makeBaseSnapshot({
+        exists: true,
+        bag: {
+            allItems: [{ itemId: 1034, count: 1200 }],
+        },
+        decorLevels: [
+            { level: 1, requiredScore: 0, buffs: [] },
+            { level: 2, requiredScore: 500, buffs: [] },
+        ],
+        build: {
+            owned: [],
+            ownedSkinIds: [],
+            items: [
+                {
+                    furnitureCfgId: 18090003,
+                    itemId: 18090003,
+                    baseId: 18090003,
+                    isSkin: false,
+                    name: '中价摆件',
+                    furnitureType: '摆件',
+                    furnitureTypeCode: 9,
+                    gridWidth: 1,
+                    gridHeight: 1,
+                    defaultDirection: 1,
+                    directionMask: 9,
+                    canDrag: true,
+                    baseScore: 100,
+                    price: 1000,
+                    currencyId: 1034,
+                    limit: 5,
+                    goodsLimitCount: 0,
+                    boughtNum: 0,
+                    unlocked: true,
+                },
+            ],
+        },
+    });
+
+    // 算法层直接传入 999,999 超额预算
+    const algoPlan = planOptimalDecorLayout(snapshot, { budget: 999999 });
+    assert.equal(algoPlan.budget, 1200, '算法层应自动钳位至当前拥有金币 1200');
+    assert.equal(algoPlan.budgetClamped, true);
+    assert.equal(algoPlan.requestedBudget, 999999);
+    assert.equal(algoPlan.ownedGold, 1200);
+    assert.equal(algoPlan.estimatedCost, 1000, '钳位后 1200 预算只能买 1 件 1000 金币摆件');
+    assert.match(algoPlan.notes.join(' '), /已自动调整为当前全部余额（1200）/);
+
+    // actions.planAutoDecor 接口层传入 999,999 超额预算
+    require.cache[stateId] = {
+        id: stateId,
+        filename: stateId,
+        loaded: true,
+        exports: { readSnapshot: async () => snapshot },
+    };
+    require.cache[transportId] = {
+        id: transportId,
+        filename: transportId,
+        loaded: true,
+        exports: {
+            inScene: async fn => await fn(),
+            error: (code, msg) => Object.assign(new Error(msg), { code }),
+            rpc: async (method) => {
+                if (method === 'previewLayout') {
+                    return {
+                        score_preview: { before_total: 100, after_total: 200, before_build_level: 1, after_build_level: 1 },
+                        costs: [{ id: 1034, count: 1000 }],
+                    };
+                }
+                throw new Error(`unexpected rpc ${method}`);
+            },
+        },
+    };
+    delete require.cache[actionsId];
+
+    const { operate } = require('../dist/services/restaurant/actions');
+    const res = await operate('planAutoDecor', { budget: 999999 });
+    assert.equal(res.status, 'confirmed');
+    assert.equal(res.autoDecorPlan.budget, 1200);
+    assert.equal(res.autoDecorPlan.budgetClamped, true);
+    assert.equal(res.autoDecorPlan.estimatedCost, 1000);
+    assert.match(res.autoDecorPlan.notes.join(' '), /已自动调整为当前全部余额（1200）/);
+});
+
+test('前端预算输入静态契约：安全转为字符串再 trim，且限制最大值为当前拥有餐厅金币并自动钳位', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const viewSrc = fs.readFileSync(path.resolve(__dirname, '../../web/src/views/Restaurant.vue'), 'utf8');
+    assert.doesNotMatch(viewSrc, /autoDecorForm\.budgetInput\.trim\(/, '不得直接对 number input 的 v-model 值调用 .trim()');
+    assert.match(viewSrc, /:max="currentGoldBalance \?\? undefined"/, '预算输入框应绑定 max 为当前餐厅金币余额');
+    assert.match(viewSrc, /@input="clampAutoDecorBudgetInput\(false\)"/, '输入超额预算时应实时自动钳位到当前余额');
+    assert.match(viewSrc, /function clampAutoDecorBudgetInput\(/, '应定义预算钳位函数');
+});
+
+

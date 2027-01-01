@@ -1158,6 +1158,8 @@ function mapFurnitureItem(goods: any, reply: any, isSkin: boolean): any {
         originalPrice: price,
         discountPrice,
         limit,
+        goodsLimitCount: num(goods?.limit_count),
+        typeLimit,
         owned,
         boughtNum: num(goods?.bought_num),
         itemCount: num(goods?.item_count),
