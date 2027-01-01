@@ -17,6 +17,7 @@ test('HeartbeatMonitor 累计失败次数并把静默时长交给注入策略', 
     now = 7000;
     assert.deepEqual(monitor.noteFailure(now), {
         misses: 1,
+        silentMisses: 1,
         inboundSilenceMs: 6000,
         heartbeatSilenceMs: 6000,
         shouldTerminate: false,
