@@ -1047,7 +1047,7 @@ test('邀请列表撞网关限流：退避重试后读到，一直繁忙标 degr
     const dto = await retry.service.getTravelActivity();
     const retryCalls = retry.sent.filter(row => row.method === 'ListSentInvites');
     assert.equal(retryCalls.length, 2);
-    assert.deepEqual(retryCalls[0].options?.expectedErrorCodes, [1000032], '限流尝试不该刷满 warn');
+    assert.ok(retryCalls[0].options?.expectedErrorCodes?.includes(1000032), '限流尝试不该刷满 warn');
     assert.ok(dto.invites.sent.length > 0, '重试后名单照常读到');
     assert.equal(dto.invites.degraded, false);
 
@@ -1443,4 +1443,124 @@ test('领取图鉴进度奖励：非「已领取」的拒绝要继续抛错，�
         ClaimBookProgressReward: { code: 1000020, message: '请求参数错误' },
     });
     await assert.rejects(harness.service.claimBookProgressReward(undefined, 5), /请求参数错误/);
+});
+
+// ===== 功能未开启（code=1000026） =====
+
+test('GetTravelInfo 返回 code=1000026（meta 路径）：转为 TRAVEL_FEATURE_LOCKED、透传预期错误码并快速失败', async () => {
+    const types = await loadTypes();
+    let bagCalls = 0;
+    const harness = buildHarness(types, replies, {
+        GetTravelInfo: { code: 1000026, message: '功能未开启' },
+    }, {
+        getBag: async () => {
+            bagCalls++;
+            return { items: [] };
+        },
+    });
+
+    await assert.rejects(
+        () => harness.service.getTravelTrip(undefined),
+        (error) => error.code === 'TRAVEL_FEATURE_LOCKED' && /功能未开启/.test(error.message),
+    );
+    assert.deepEqual(harness.sent.map(row => row.method), ['GetTravelInfo'], '首步未开启即中止，不得继续打 DogInfo / 邀请列表');
+    assert.equal(bagCalls, 0, '首步未开启即中止，不得继续读背包');
+    assert.ok(
+        harness.sent[0].options?.expectedErrorCodes?.includes(1000026),
+        'GetTravelInfo 应将 1000026 标为预期错误码，避免网络层刷屏 warn',
+    );
+});
+
+test('GetTravelInfo 抛出 GatewayError(1000026)（生产网络层路径）：同样转为 TRAVEL_FEATURE_LOCKED', async () => {
+    const types = await loadTypes();
+    const harness = buildHarness(types, replies, {}, {
+        sendMsgAsync: async (_serviceName, method, _body, options) => {
+            assert.equal(method, 'GetTravelInfo');
+            assert.ok(options?.expectedErrorCodes?.includes(1000026));
+            const err = new Error('gamepb.travelpb.TravelService.GetTravelInfo 错误: code=1000026 功能未开启');
+            err.code = 1000026;
+            err.errorMessage = '功能未开启';
+            throw err;
+        },
+    });
+
+    await assert.rejects(
+        () => harness.service.getTravelActivity(undefined),
+        (error) => error.code === 'TRAVEL_FEATURE_LOCKED' && /code=1000026/.test(error.message),
+    );
+});
+
+test('活动中心错误映射：TRAVEL_FEATURE_LOCKED 与 code=1000026 均映射为明确的功能未开启提示', () => {
+    const { activityErrorResponse, handleActivityApiError } = require('../dist/controllers/admin/activity-center/error-handler');
+    const mappedLocked = activityErrorResponse(Object.assign(new Error('raw'), { code: 'TRAVEL_FEATURE_LOCKED' }));
+    assert.equal(mappedLocked.code, 'TRAVEL_FEATURE_LOCKED');
+    assert.match(mappedLocked.message, /宠物旅行功能未开启/);
+
+    const mappedCode = activityErrorResponse(new Error('gamepb.travelpb.TravelService.GetTravelInfo 错误: code=1000026 功能未开启'));
+    assert.equal(mappedCode.code, '1000026');
+    assert.match(mappedCode.message, /功能未开启/);
+
+    let payload = null;
+    handleActivityApiError({ json(body) { payload = body; return body; } }, Object.assign(new Error('raw'), { code: 'TRAVEL_FEATURE_LOCKED' }));
+    assert.deepEqual(payload, {
+        ok: false,
+        error: mappedLocked.message,
+        errorCode: 'TRAVEL_FEATURE_LOCKED',
+    });
+});
+
+test('手工触发 GetTravelInfo 命中 1000026 落盘锁定态，手工重新检测成功后同步清除磁盘与内存锁定态', async (t) => {
+    const os = require('node:os');
+    const lockState = require('../dist/services/travel-lock-state');
+    const types = await loadTypes();
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qq-farm-travel-proto-lock-'));
+    const filePath = path.join(tmpDir, 'lock.json');
+    t.after(() => {
+        lockState.resetRuntimeTravelFeatureLockCache();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    lockState.resetRuntimeTravelFeatureLockCache();
+    let lockedCount = 0;
+    let unlockedCount = 0;
+    let failWith1000026 = true;
+    const identity = { accountId: 'proto-manual-acc', gid: '10086' };
+
+    const harness = buildHarness(types, replies, {}, {
+        sendMsgAsync: async (serviceName, method, body, options) => {
+            if (method === 'GetTravelInfo' && failWith1000026) {
+                return { body: Buffer.alloc(0), meta: { error_code: 1000026, error_message: '功能未开启' } };
+            }
+            const bodyHex = replies[method];
+            return { body: hex(bodyHex || ''), meta: { error_code: 0 } };
+        },
+        onFeatureLocked: () => {
+            lockedCount++;
+            lockState.recordRuntimeTravelFeatureLocked({ nowMs: 1796980000 * 1000, level: 11 }, identity, { filePath });
+        },
+        onFeatureUnlocked: () => {
+            unlockedCount++;
+            lockState.clearRuntimeTravelFeatureLock(identity, { filePath });
+        },
+    });
+
+    // 1. 手工点开面板命中 1000026 → 触发 onFeatureLocked 并落盘
+    await assert.rejects(
+        () => harness.service.getTravelTrip(undefined),
+        (error) => error.code === 'TRAVEL_FEATURE_LOCKED',
+    );
+    assert.equal(lockedCount, 1);
+    assert.equal(unlockedCount, 0);
+    assert.equal(fs.existsSync(filePath), true, '命中 1000026 后应将锁定态落盘');
+    const persisted = lockState.loadTravelFeatureLockState(identity, { filePath });
+    assert.equal(persisted.lockedLevel, 11);
+    assert.ok(persisted.lockedUntilMs > 1796980000 * 1000);
+
+    // 2. 服务端解锁后手工点「重新检测」（getTravelTrip）→ 触发 onFeatureUnlocked 并同步清除内存与磁盘
+    failWith1000026 = false;
+    const trip = await harness.service.getTravelTrip(undefined);
+    assert.ok(trip, '重新检测成功应返回行程数据');
+    assert.equal(unlockedCount, 1);
+    assert.equal(fs.existsSync(filePath), false, '手工重新检测成功后应清理落盘的锁定文件');
+    assert.equal(lockState.getRuntimeTravelFeatureLock(identity, { filePath }).lockedUntilMs, 0);
 });

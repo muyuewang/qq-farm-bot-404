@@ -342,3 +342,16 @@ test('素材清单、本地文件与 sha256 逐一对应', () => {
     assert.ok(assets.includes(`'${item.dir}'`), `assets.ts 缺少目录映射 ${item.dir}`)
   }
 })
+
+test('功能未开启（code=1000026 / TRAVEL_FEATURE_LOCKED）：前后端状态区分明确且不伪造空态', () => {
+  const store = source('web/src/stores/travel.ts')
+  assert.match(store, /errorCode\.value === 'TRAVEL_FEATURE_LOCKED' \|\| errorCode\.value === '1000026'/)
+  assert.match(store, /if \(!id \|\| featureLocked\.value \|\| !activity\.value \|\| loadedAccountId\.value !== id\)/)
+  const travelPanel = source('web/src/components/pet/PetTravelPanel.vue')
+  assert.match(travelPanel, /v-else-if="featureLocked && !activity"/)
+  assert.match(travelPanel, /宠物旅行暂未开启/)
+  assert.match(travelPanel, /重新检测/)
+  const errorHandler = source('core/src/controllers/admin/activity-center/error-handler.ts')
+  assert.match(errorHandler, /'1000026':/)
+  assert.match(errorHandler, /TRAVEL_FEATURE_LOCKED:/)
+})

@@ -21,6 +21,17 @@ export {};
 const { TRAVEL_ACTIVITY_BEGIN_SEC, TRAVEL_ACTIVITY_END_SEC, isTravelActivityActive } = require('../config/travel-activity-window');
 const { normalizeTravelDogPriority } = require('../config/travel-dog-priority');
 const { normalizeTravelFoodCount, normalizeTravelToyCount } = require('../config/travel-carry');
+const { isTravelFeatureNotOpenError } = require('./activity-center/travel');
+const {
+    TRAVEL_FEATURE_LOCK_COOLDOWN_MS,
+    travelLockDayKey,
+    normalizeTravelFeatureLockState,
+    hasTravelFeatureLock,
+    hydrateRuntimeTravelFeatureLock,
+    getRuntimeTravelFeatureLock,
+    saveRuntimeTravelFeatureLock,
+    clearRuntimeTravelFeatureLock,
+} = require('./travel-lock-state');
 const { runWithLedgerSource, runWithRequestClass } = require('../utils/request-context');
 const { isGatewayHealthyForBusiness } = require('../utils/low-priority-gate');
 
@@ -53,6 +64,8 @@ const MAX_SCORE_REWARD_CLAIMS_PER_TICK = 10;
  * 用进程内节流：距上次检查不足这个间隔就整块跳过（worker 传进程级对象）。
  */
 const COLLECT_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+/** 宠物旅行功能未开启（code=1000026）后的冷却时间：同等级同日内不再每 10 分钟重复探测。 */
+const FEATURE_LOCKED_COOLDOWN_MS = TRAVEL_FEATURE_LOCK_COOLDOWN_MS;
 
 /** 食物商店货币 → 允许自动购买的开关。1001 金币 / 1002 点券 / 1004 钻石（ItemInfo 实测）。 */
 const CURRENCY_SWITCH: Record<string, string> = {
@@ -108,6 +121,16 @@ function resolveSelfGid(deps: any): string {
         return gid === '0' ? '' : gid;
     } catch {
         return '';
+    }
+}
+
+/** 当前账号农场等级：用于功能未开启冷却期间检测账号是否升级，升级后立即恢复探测。 */
+function resolveUserLevel(deps: any): number {
+    try {
+        const level = number(deps?.getUserLevel?.());
+        return level > 0 ? level : 0;
+    } catch {
+        return 0;
     }
 }
 
@@ -334,10 +357,18 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
         // 初始道具幂等且无「待领」状态字段，用一个跨轮持有的标记只在进程内成功领一次，
         // 避免每 10 分钟多发一个空请求；失败不置位，下一轮重试。worker 传进程级对象。
         initialClaimState,
+        // 功能未开启（code=1000026）的进程级冷却与按天去重日志状态。
+        featureLockedState,
+        // 可选持久化存储（load/save/clear），用于跨进程重启与手工刷新同步锁定态。
+        featureLockStore,
         sleep: pause = sleep,
     } = deps;
 
-    const todayKey = () => new Date((number(getServerTimeSec?.()) + 8 * 3600) * 1000).toISOString().slice(0, 10);
+    const currentNowMs = () => {
+        const sec = number(getServerTimeSec?.());
+        return sec > 0 ? sec * 1000 : Date.now();
+    };
+    const todayKey = () => travelLockDayKey(currentNowMs());
     const skipLogged = new Map<string, string>();
     // 自己的 gid：白名单里若残留自己（历史勾选 / 别的账号的配置），邀请与接受都一律忽略。
     const selfGid = resolveSelfGid(deps);
@@ -369,12 +400,70 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
         return { ...summary, skipped: true, reason: 'disabled' };
     }
 
+    const syncLockToMemory = (next: { loggedDay: string; lockedUntilMs: number; lockedLevel: number }) => {
+        if (!featureLockedState) return;
+        featureLockedState.loggedDay = next.loggedDay;
+        featureLockedState.lockedUntilMs = next.lockedUntilMs;
+        featureLockedState.lockedLevel = next.lockedLevel;
+    };
+    let loadedLock: { loggedDay: string; lockedUntilMs: number; lockedLevel: number } | null = null;
+    if (typeof featureLockStore?.load === 'function') {
+        try {
+            loadedLock = normalizeTravelFeatureLockState(featureLockStore.load());
+            syncLockToMemory(loadedLock);
+        } catch {
+            loadedLock = null;
+        }
+    }
+    const activeLock = loadedLock || (featureLockedState ? normalizeTravelFeatureLockState(featureLockedState) : null);
+
+    const nowMs = currentNowMs();
+    const day = todayKey();
+    const currentLevel = resolveUserLevel(deps);
+    if (activeLock && number(activeLock.lockedUntilMs) > nowMs) {
+        const lockedDay = String(activeLock.loggedDay || '');
+        const lockedLevel = number(activeLock.lockedLevel);
+        const levelIncreased = currentLevel > 0 && lockedLevel > 0 && currentLevel > lockedLevel;
+        if (!levelIncreased && (!lockedDay || lockedDay === day)) {
+            return { ...summary, skipped: true, reason: 'feature-locked' };
+        }
+    }
+
+    // 提前快照探测前的 loggedDay，避免 getTravelActivity 内部先写入持久化导致首次命中吞掉 skip 日志。
+    const prevLoggedDay = String(activeLock?.loggedDay || featureLockedState?.loggedDay || '');
     let state: any;
     try {
         state = await getTravelActivity();
     } catch (error: any) {
+        if (isTravelFeatureNotOpenError(error)) {
+            const alreadyLoggedToday = prevLoggedDay === day;
+            const nextLock = {
+                loggedDay: day,
+                lockedUntilMs: nowMs + FEATURE_LOCKED_COOLDOWN_MS,
+                lockedLevel: currentLevel,
+            };
+            syncLockToMemory(nextLock);
+            if (typeof featureLockStore?.save === 'function') {
+                try { featureLockStore.save(nextLock); } catch { /* ignore */ }
+            }
+            if (!alreadyLoggedToday) {
+                tlog('宠物旅行功能未开启（code=1000026），跳过本轮自动化（今日不再重复提示，升级或冷却后自动重检）', 'skip', {
+                    action: 'feature-locked',
+                    code: 1000026,
+                    ...(currentLevel > 0 ? { level: currentLevel } : {}),
+                });
+            }
+            return { ...summary, skipped: true, reason: 'feature-locked' };
+        }
         tlog(`旅行状态读取失败: ${error?.message || error}`, 'error', { action: 'read-state' });
         return { skipped: true, reason: 'read-failed', ...summary, errors: 1 };
+    }
+    if ((activeLock && hasTravelFeatureLock(activeLock))
+        || (featureLockedState && (featureLockedState.lockedUntilMs || featureLockedState.loggedDay))) {
+        syncLockToMemory({ loggedDay: '', lockedUntilMs: 0, lockedLevel: 0 });
+        if (typeof featureLockStore?.clear === 'function') {
+            try { featureLockStore.clear(); } catch { /* ignore */ }
+        }
     }
     const refresh = async () => {
         state = await getTravelActivity();
@@ -954,6 +1043,30 @@ let lastIntervalMs = 0;
 const initialClaimState = { done: false };
 /** 图鉴进度/藏品激活低频检查的进程级时间戳，避免每轮都打 GetCardBook / GetCollections。 */
 const collectCheckState = { lastAt: 0 };
+/** 功能未开启（code=1000026）的进程级冷却与按天去重状态。 */
+const featureLockedState = { loggedDay: '', lockedUntilMs: 0, lockedLevel: 0 };
+
+function resolveCurrentTravelLockIdentity(): { accountId: string; gid: any } {
+    let gid: any = '';
+    try {
+        gid = require('../utils/network').getUserState?.()?.gid;
+    } catch {
+        gid = '';
+    }
+    return {
+        accountId: process.env.FARM_ACCOUNT_ID || '',
+        gid,
+    };
+}
+
+/** 登录后按当前账号从本地恢复功能未开启冷却态，避免重启/重登后首轮重复探测。 */
+function hydrateTravelFeatureLockState(identity?: any, options?: { filePath?: string }): { loggedDay: string; lockedUntilMs: number; lockedLevel: number } {
+    const loaded = hydrateRuntimeTravelFeatureLock(identity ?? resolveCurrentTravelLockIdentity(), options);
+    featureLockedState.loggedDay = loaded.loggedDay;
+    featureLockedState.lockedUntilMs = loaded.lockedUntilMs;
+    featureLockedState.lockedLevel = loaded.lockedLevel;
+    return loaded;
+}
 
 /** 单轮定时器回调：注入 worker 进程内的旅行服务（连接上下文由 sendMsgAsync 持有）。 */
 async function runTravelTick(scheduler: any, isReady: () => boolean): Promise<void> {
@@ -975,6 +1088,11 @@ async function runTravelTick(scheduler: any, isReady: () => boolean): Promise<vo
     if (!travelAutomation) {
         const service = require('./activity-center');
         const { getServerTimeSec } = require('../utils/utils');
+        const featureLockStore = {
+            load: () => getRuntimeTravelFeatureLock(resolveCurrentTravelLockIdentity()),
+            save: (next: any) => saveRuntimeTravelFeatureLock(next, resolveCurrentTravelLockIdentity()),
+            clear: () => clearRuntimeTravelFeatureLock(resolveCurrentTravelLockIdentity()),
+        };
         travelAutomation = (config: any) => runTravelAutomation(config, {
             // 自动化只读 trip 分区：全量 all 会并发发 7 个只读 RPC（含日记/地图/卡册），
             // 自动化一轮要读 9 次，等于每 10 分钟多打几十个用不到的接口，是网关限流的主因。
@@ -983,6 +1101,8 @@ async function runTravelTick(scheduler: any, isReady: () => boolean): Promise<vo
             getTravelPass: () => service.getTravelPass(),
             claimTravelInitialItem: () => service.claimTravelInitialItem(),
             initialClaimState,
+            featureLockedState,
+            featureLockStore,
             claimTravelLetter: () => service.claimTravelLetter(),
             claimTravelSettle: () => service.claimTravelSettle(),
             claimTravelPass: () => service.claimTravelPass(),
@@ -1015,6 +1135,7 @@ async function runTravelTick(scheduler: any, isReady: () => boolean): Promise<vo
             sendTravelInvite: (uid: unknown) => service.sendTravelInvite(undefined, uid),
             // 自己的 gid：白名单里残留自己时（历史配置）要能剔掉，不能邀请/接受自己。
             getSelfGid: () => require('../utils/network').getUserState().gid,
+            getUserLevel: () => require('../utils/network').getUserState().level,
             getServerTimeSec,
             log,
         });
@@ -1034,6 +1155,7 @@ async function runTravelTick(scheduler: any, isReady: () => boolean): Promise<vo
 
 function startTravelTimer(scheduler: any, isReady: () => boolean): void {
     if (!isReady()) return;
+    hydrateTravelFeatureLockState();
     const { getAutomation } = require('../models/store');
     if (!isTravelAutomationEnabled(getAutomation())) {
         scheduler.clear('travel_initial');
@@ -1056,6 +1178,7 @@ function startTravelTimer(scheduler: any, isReady: () => boolean): void {
 module.exports = {
     runTravelAutomation,
     startTravelTimer,
+    hydrateTravelFeatureLockState,
     isTravelAutomationEnabled,
     rankTravelDogs,
     canTravel,
@@ -1072,6 +1195,7 @@ module.exports = {
     TRAVEL_CHECK_INTERVAL_MS,
     TRAVEL_CHECK_PHASE_MS,
     TRAVEL_INITIAL_DELAY_MS,
+    FEATURE_LOCKED_COOLDOWN_MS,
     TRAVEL_ACTIVITY_BEGIN_SEC,
     TRAVEL_ACTIVITY_END_SEC,
     CURRENCY_SWITCH,

@@ -1682,3 +1682,346 @@ test('自动出发：玩具配置 0 份时不带玩具；被邀请同游仍不�
     assert.equal(guestPlace.foodCount, 0);
     assert.equal(guestPlace.toyCount, 0);
 });
+
+// ===== 功能未开启（code=1000026）静默跳过、按天去重与冷却恢复 =====
+
+test('功能未开启（code=1000026 / TRAVEL_FEATURE_LOCKED）：按天去重记一次 skip，不计入 errors，冷却期内不重复打 RPC', async () => {
+    let nowSec = 1796980000;
+    let level = 11;
+    let readCalls = 0;
+    let locked = true;
+    const featureLockedState = { loggedDay: '', lockedUntilMs: 0, lockedLevel: 0 };
+    const h = harness(baseState({ foods: [food(5, { level: 5, owned: 1 })], toys: [] }), {
+        passState: () => ({ claimable: [] }),
+    });
+    h.deps.featureLockedState = featureLockedState;
+    h.deps.getServerTimeSec = () => nowSec;
+    h.deps.getUserLevel = () => level;
+    h.deps.getTravelActivity = async () => {
+        readCalls++;
+        if (locked) {
+            const err = new Error('宠物旅行功能未开启（code=1000026），请先在游戏内满足等级或前置解锁条件后再试');
+            err.code = 'TRAVEL_FEATURE_LOCKED';
+            throw err;
+        }
+        return baseState({ foods: [food(5, { level: 5, owned: 1 })], toys: [] });
+    };
+
+    // 第 1 轮：命中 1000026 → 跳过、errors=0、记 1 条 skip 日志（非 error）
+    const first = await runTravelAutomation(DEFAULT_FLAGS, h.deps);
+    assert.equal(first.skipped, true);
+    assert.equal(first.reason, 'feature-locked');
+    assert.equal(first.errors, 0);
+    assert.equal(readCalls, 1);
+    assert.equal(h.logs.length, 1);
+    assert.equal(h.logs[0].meta.result, 'skip');
+    assert.equal(h.logs[0].meta.action, 'feature-locked');
+
+    // 第 2 轮（10 分钟后，同日同等级仍在冷却期内）：直接跳过，零 RPC、零新增日志
+    nowSec += 10 * 60;
+    const second = await runTravelAutomation(DEFAULT_FLAGS, h.deps);
+    assert.equal(second.skipped, true);
+    assert.equal(second.reason, 'feature-locked');
+    assert.equal(second.errors, 0);
+    assert.equal(readCalls, 1, '冷却期内不应重复请求 GetTravelInfo');
+    assert.equal(h.logs.length, 1, '冷却期内不应重复刷日志');
+
+    // 第 3 轮（6 小时后，冷却到期仍在同一天）：重新探测一次，仍未开启时不重复记日志
+    nowSec += 6 * 3600;
+    const third = await runTravelAutomation(DEFAULT_FLAGS, h.deps);
+    assert.equal(third.skipped, true);
+    assert.equal(third.reason, 'feature-locked');
+    assert.equal(readCalls, 2, '冷却到期后应重新探测一次');
+    assert.equal(h.logs.length, 1, '同一天内仍不应重复打印跳过日志');
+
+    // 第 4 轮（账号升级 11 → 12 且服务端已解锁）：立即重新探测、清除锁定并正常执行出游
+    level = 12;
+    locked = false;
+    const fourth = await runTravelAutomation(DEFAULT_FLAGS, h.deps);
+    assert.equal(fourth.skipped, false);
+    assert.equal(fourth.trip, 1);
+    assert.equal(readCalls, 4, '账号升级后应立刻重检（+ 出发后刷新看护位）');
+    assert.equal(featureLockedState.lockedUntilMs, 0, '解锁成功后应清空冷却状态');
+});
+
+test('功能未开启（原始 GatewayError 1000026）：跨天后重新探测并按新的一天记一次日志', async () => {
+    let nowSec = 1796980000;
+    let readCalls = 0;
+    const featureLockedState = { loggedDay: '', lockedUntilMs: 0, lockedLevel: 0 };
+    const h = harness(baseState());
+    h.deps.featureLockedState = featureLockedState;
+    h.deps.getServerTimeSec = () => nowSec;
+    h.deps.getTravelActivity = async () => {
+        readCalls++;
+        const err = new Error('gamepb.travelpb.TravelService.GetTravelInfo 错误: code=1000026 功能未开启');
+        err.code = 1000026;
+        throw err;
+    };
+
+    const day1 = await runTravelAutomation(DEFAULT_FLAGS, h.deps);
+    assert.equal(day1.reason, 'feature-locked');
+    assert.equal(day1.errors, 0);
+    assert.equal(readCalls, 1);
+    assert.equal(h.logs.length, 1);
+
+    // 跨天（+24 小时）：重新探测并记录新的一天一次日志
+    nowSec += 24 * 3600;
+    const day2 = await runTravelAutomation(DEFAULT_FLAGS, h.deps);
+    assert.equal(day2.reason, 'feature-locked');
+    assert.equal(day2.errors, 0);
+    assert.equal(readCalls, 2);
+    assert.equal(h.logs.length, 2);
+});
+
+// ===== 功能未开启锁定态：按账号本地持久化、重启恢复、升级/手工联动与容错 =====
+
+test('锁定态本地持久化：落盘后模拟进程重启并登录恢复，冷却期内零 RPC、零重复日志', async (t) => {
+    const os = require('node:os');
+    const lockState = require('../dist/services/travel-lock-state');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qq-farm-travel-lock-restart-'));
+    const filePath = path.join(tmpDir, 'acc-lock.json');
+    t.after(() => {
+        lockState.resetRuntimeTravelFeatureLockCache();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    const identity = { accountId: 'acc-restart-1', gid: '20001' };
+    let nowSec = 1796980000;
+    let level = 11;
+    let readCalls = 0;
+
+    // 进程 1：首次探测命中 1000026，写入磁盘
+    lockState.resetRuntimeTravelFeatureLockCache();
+    const store1 = lockState.createTravelFeatureLockStore(identity, { filePath });
+    const h1 = harness(baseState());
+    h1.deps.featureLockedState = { loggedDay: '', lockedUntilMs: 0, lockedLevel: 0 };
+    h1.deps.featureLockStore = store1;
+    h1.deps.getServerTimeSec = () => nowSec;
+    h1.deps.getUserLevel = () => level;
+    h1.deps.getTravelActivity = async () => {
+        readCalls++;
+        const err = new Error('宠物旅行功能未开启（code=1000026）');
+        err.code = 'TRAVEL_FEATURE_LOCKED';
+        throw err;
+    };
+
+    const r1 = await runTravelAutomation(DEFAULT_FLAGS, h1.deps);
+    assert.equal(r1.skipped, true);
+    assert.equal(r1.reason, 'feature-locked');
+    assert.equal(r1.errors, 0);
+    assert.equal(readCalls, 1);
+    assert.equal(h1.logs.length, 1);
+    assert.equal(fs.existsSync(filePath), true, '命中 1000026 后应写入磁盘');
+
+    // 模拟 worker 重启 / 重新登录：清空进程内缓存，用新的内存状态 + 登录后 hydrate 恢复
+    lockState.resetRuntimeTravelFeatureLockCache();
+    const hydrated = auto.hydrateTravelFeatureLockState(identity, { filePath });
+    assert.equal(hydrated.lockedLevel, 11);
+    assert.ok(hydrated.lockedUntilMs > nowSec * 1000);
+
+    nowSec += 15 * 60; // 重启 15 分钟后首轮 tick，仍在冷却期、同日同等级
+    const store2 = lockState.createTravelFeatureLockStore(identity, { filePath });
+    const h2 = harness(baseState());
+    h2.deps.featureLockedState = { loggedDay: '', lockedUntilMs: 0, lockedLevel: 0 };
+    h2.deps.featureLockStore = store2;
+    h2.deps.getServerTimeSec = () => nowSec;
+    h2.deps.getUserLevel = () => level;
+    h2.deps.getTravelActivity = async () => {
+        readCalls++;
+        throw new Error('不应在冷却期内发出 GetTravelInfo');
+    };
+
+    const r2 = await runTravelAutomation(DEFAULT_FLAGS, h2.deps);
+    assert.equal(r2.skipped, true);
+    assert.equal(r2.reason, 'feature-locked');
+    assert.equal(r2.errors, 0);
+    assert.equal(readCalls, 1, '重启恢复后仍在冷却期内，首轮必须零 GetTravelInfo RPC');
+    assert.equal(h2.logs.length, 0, '重启恢复后同日不应重复打印跳过日志');
+});
+
+test('锁定态本地持久化：重启后账号升级立刻重探，解锁成功后同步清空内存与磁盘文件', async (t) => {
+    const os = require('node:os');
+    const lockState = require('../dist/services/travel-lock-state');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qq-farm-travel-lock-levelup-'));
+    const filePath = path.join(tmpDir, 'acc-levelup.json');
+    t.after(() => {
+        lockState.resetRuntimeTravelFeatureLockCache();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    const identity = { accountId: 'acc-levelup', gid: '20002' };
+    const nowSec = 1796980000;
+    lockState.saveTravelFeatureLockState({
+        loggedDay: lockState.travelLockDayKey(nowSec * 1000),
+        lockedUntilMs: (nowSec + 6 * 3600) * 1000,
+        lockedLevel: 11,
+    }, identity, { filePath });
+    assert.equal(fs.existsSync(filePath), true);
+
+    // 模拟重启后登录后账号已升到 12 级且功能已开启
+    lockState.resetRuntimeTravelFeatureLockCache();
+    auto.hydrateTravelFeatureLockState(identity, { filePath });
+
+    let readCalls = 0;
+    const h = harness(baseState({ foods: [food(5, { level: 5, owned: 1 })], toys: [] }), {
+        passState: () => ({ claimable: [] }),
+    });
+    h.deps.featureLockedState = { loggedDay: '', lockedUntilMs: 0, lockedLevel: 0 };
+    h.deps.featureLockStore = lockState.createTravelFeatureLockStore(identity, { filePath });
+    h.deps.getServerTimeSec = () => nowSec + 600;
+    h.deps.getUserLevel = () => 12;
+    const origGet = h.deps.getTravelActivity;
+    h.deps.getTravelActivity = async () => {
+        readCalls++;
+        return origGet();
+    };
+
+    const result = await runTravelAutomation(DEFAULT_FLAGS, h.deps);
+    assert.equal(result.skipped, false);
+    assert.equal(result.trip, 1);
+    assert.ok(readCalls >= 1, '升级后应立刻突破冷却重新探测');
+    assert.equal(h.deps.featureLockedState.lockedUntilMs, 0, '解锁成功后应清空内存锁定态');
+    assert.equal(fs.existsSync(filePath), false, '解锁成功后应清除磁盘锁定文件');
+});
+
+test('手工与自动化状态联动：手工命中 1000026 让自动化跳过，手工重新检测成功后自动化立即恢复探测', async (t) => {
+    const os = require('node:os');
+    const lockState = require('../dist/services/travel-lock-state');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qq-farm-travel-lock-sync-'));
+    const filePath = path.join(tmpDir, 'sync.json');
+    t.after(() => {
+        lockState.resetRuntimeTravelFeatureLockCache();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    const identity = { accountId: 'acc-sync', gid: '20003' };
+    const nowSec = 1796980000;
+    lockState.resetRuntimeTravelFeatureLockCache();
+
+    // 1. 模拟用户在活动面板手动点开宠物旅行并撞到 1000026
+    lockState.recordRuntimeTravelFeatureLocked({ nowMs: nowSec * 1000, level: 11 }, identity, { filePath });
+
+    let readCalls = 0;
+    const runtimeStore = {
+        load: () => lockState.getRuntimeTravelFeatureLock(identity, { filePath }),
+        save: (state) => lockState.saveRuntimeTravelFeatureLock(state, identity, { filePath }),
+        clear: () => lockState.clearRuntimeTravelFeatureLock(identity, { filePath }),
+    };
+    const h = harness(baseState({ foods: [food(5, { level: 5, owned: 1 })], toys: [] }), {
+        passState: () => ({ claimable: [] }),
+    });
+    h.deps.featureLockedState = { loggedDay: '', lockedUntilMs: 0, lockedLevel: 0 };
+    h.deps.featureLockStore = runtimeStore;
+    h.deps.getServerTimeSec = () => nowSec + 300;
+    h.deps.getUserLevel = () => 11;
+    const origGet = h.deps.getTravelActivity;
+    h.deps.getTravelActivity = async () => {
+        readCalls++;
+        return origGet();
+    };
+
+    // 自动化下一轮应直接复用手工写入的锁定态，零 RPC
+    const skipped = await runTravelAutomation(DEFAULT_FLAGS, h.deps);
+    assert.equal(skipped.skipped, true);
+    assert.equal(skipped.reason, 'feature-locked');
+    assert.equal(readCalls, 0, '手工写入锁定态后，自动化不应再发 GetTravelInfo');
+
+    // 2. 模拟用户在前端点击「重新检测」并成功拿到数据 → 清空运行时与磁盘锁定态
+    lockState.clearRuntimeTravelFeatureLock(identity, { filePath });
+    assert.equal(fs.existsSync(filePath), false);
+
+    // 自动化下一轮立即恢复探测并正常执行
+    const resumed = await runTravelAutomation(DEFAULT_FLAGS, h.deps);
+    assert.equal(resumed.skipped, false);
+    assert.equal(resumed.trip, 1);
+    assert.ok(readCalls >= 1, '手工重新检测成功后，自动化应立即恢复探测');
+});
+
+test('锁定态多账号隔离：不同 accountId 与不同 gid 各自落盘，互不污染', (t) => {
+    const os = require('node:os');
+    const lockState = require('../dist/services/travel-lock-state');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qq-farm-travel-lock-multi-'));
+    const prevDataDir = process.env.FARM_DATA_DIR;
+    const prevAccountId = process.env.FARM_ACCOUNT_ID;
+    process.env.FARM_DATA_DIR = tmpDir;
+    delete process.env.FARM_ACCOUNT_ID;
+    t.after(() => {
+        if (prevDataDir === undefined) delete process.env.FARM_DATA_DIR;
+        else process.env.FARM_DATA_DIR = prevDataDir;
+        if (prevAccountId === undefined) delete process.env.FARM_ACCOUNT_ID;
+        else process.env.FARM_ACCOUNT_ID = prevAccountId;
+        lockState.resetRuntimeTravelFeatureLockCache();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    const accA = { accountId: 'acc-alpha', gid: '30001' };
+    const accB = { accountId: 'acc-beta', gid: '30002' };
+    const fileA = lockState.getTravelFeatureLockFile(accA);
+    const fileB = lockState.getTravelFeatureLockFile(accB);
+    assert.ok(fileA.startsWith(tmpDir), '应写入临时 FARM_DATA_DIR，不污染真实 core/data');
+    assert.notEqual(fileA, fileB, '不同 accountId 应映射到不同文件');
+
+    lockState.saveTravelFeatureLockState({
+        loggedDay: '2027-01-01',
+        lockedUntilMs: 1797000000000,
+        lockedLevel: 10,
+    }, accA);
+    assert.equal(lockState.loadTravelFeatureLockState(accA).lockedLevel, 10);
+    assert.equal(lockState.loadTravelFeatureLockState(accB).lockedUntilMs, 0, '账号 A 锁定不得影响账号 B');
+
+    // 未配置 FARM_ACCOUNT_ID 时按 gid 隔离
+    const gidA = { gid: '40001' };
+    const gidB = { gid: '40002' };
+    assert.notEqual(lockState.getTravelFeatureLockFile(gidA), lockState.getTravelFeatureLockFile(gidB));
+    lockState.saveTravelFeatureLockState({
+        loggedDay: '2027-01-01',
+        lockedUntilMs: 1797000000000,
+        lockedLevel: 9,
+    }, gidA);
+    assert.equal(lockState.loadTravelFeatureLockState(gidA).lockedLevel, 9);
+    assert.equal(lockState.loadTravelFeatureLockState(gidB).lockedUntilMs, 0);
+});
+
+test('锁定态持久化容错：缺失、空文件、损坏 JSON、版本不匹配或非法字段均安全降级不抛错', async (t) => {
+    const os = require('node:os');
+    const lockState = require('../dist/services/travel-lock-state');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qq-farm-travel-lock-corrupt-'));
+    t.after(() => {
+        lockState.resetRuntimeTravelFeatureLockCache();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    const missingPath = path.join(tmpDir, 'does-not-exist.json');
+    assert.deepEqual(
+        lockState.loadTravelFeatureLockState('acc-x', { filePath: missingPath }),
+        { loggedDay: '', lockedUntilMs: 0, lockedLevel: 0 },
+    );
+
+    const cases = [
+        ['empty.json', ''],
+        ['whitespace.json', '   \n\t  '],
+        ['broken.json', '{not-valid-json'],
+        ['wrong-version.json', JSON.stringify({ version: 99, loggedDay: '2027-01-01', lockedUntilMs: 1797000000000, lockedLevel: 11 })],
+        ['bad-types.json', JSON.stringify({ version: 1, loggedDay: 123, lockedUntilMs: 'nan', lockedLevel: -5 })],
+        ['array.json', '[]'],
+    ];
+
+    for (const [name, content] of cases) {
+        const filePath = path.join(tmpDir, name);
+        fs.writeFileSync(filePath, content, 'utf8');
+        const loaded = lockState.loadTravelFeatureLockState('acc-x', { filePath });
+        assert.deepEqual(loaded, { loggedDay: '', lockedUntilMs: 0, lockedLevel: 0 }, `${name} 应安全降级为空状态`);
+    }
+
+    // 即使磁盘文件已损坏，runTravelAutomation 仍可正常执行不抛错
+    const brokenPath = path.join(tmpDir, 'broken.json');
+    const h = harness(baseState({ foods: [food(5, { level: 5, owned: 1 })], toys: [] }), {
+        passState: () => ({ claimable: [] }),
+    });
+    h.deps.featureLockedState = { loggedDay: '', lockedUntilMs: 0, lockedLevel: 0 };
+    h.deps.featureLockStore = lockState.createTravelFeatureLockStore('acc-x', { filePath: brokenPath });
+    const result = await runTravelAutomation(DEFAULT_FLAGS, h.deps);
+    assert.equal(result.skipped, false);
+    assert.equal(result.trip, 1);
+    assert.equal(result.errors, 0);
+});

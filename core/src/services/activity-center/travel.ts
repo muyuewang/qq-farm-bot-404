@@ -29,6 +29,20 @@ const ACTIVITY_ID = '2026122501';
 const FRAGMENT_ITEM_ID = '1010';
 const ACTIVITY_GROUP_ID = '2026122500';
 const TRAVEL_SERVICE = 'gamepb.travelpb.TravelService';
+/** 服务端业务错误码：宠物旅行功能尚未开启（如农场等级未达标或前置宠物系统未解锁）。 */
+const TRAVEL_FEATURE_NOT_OPEN_CODE = 1000026;
+const TRAVEL_FEATURE_LOCKED_ERROR_CODE = 'TRAVEL_FEATURE_LOCKED';
+const TRAVEL_FEATURE_LOCKED_MESSAGE = '宠物旅行功能未开启（code=1000026），请先在游戏内满足等级或前置解锁条件后再试';
+
+function isTravelFeatureNotOpenError(error: any): boolean {
+    if (!error) return false;
+    const code = String(error?.code ?? '').trim();
+    if (code === TRAVEL_FEATURE_LOCKED_ERROR_CODE || code === String(TRAVEL_FEATURE_NOT_OPEN_CODE)) return true;
+    const rawCode = Number(error?.code);
+    if (Number.isFinite(rawCode) && rawCode === TRAVEL_FEATURE_NOT_OPEN_CODE) return true;
+    const message = String(error?.errorMessage || error?.message || error || '');
+    return /\bcode=1000026\b/.test(message) || (message.includes('1000026') && message.includes('功能未开启'));
+}
 const DOG_SERVICE = 'gamepb.dogpb.DogService';
 /** 明信片卡册（赠送/索要额度、好友持卡、碎片解锁），见 cardbookpb.proto */
 const CARD_BOOK_SERVICE = 'gamepb.cardbookpb.CardBookService';
@@ -357,13 +371,26 @@ function createTravelService(deps: any) {
         const type = types[typeName];
         if (!type) fail(`协议类型缺失: ${typeName}`, 'TRAVEL_PROTO_MISSING');
         const request = type.encode(type.fromObject(input)).finish();
-        // 1000032 是网关限流，readInvites 会自己退避重试；让网关别把每次尝试都打成 warn，
-        // 否则界面明明正常，日志却满屏「网络繁忙」。最终仍失败时由 readInvites 汇总一条。
-        const options: any = {};
-        if (suppressBusyWarn) options.expectedErrorCodes = [1000032];
+        // 1000026 表示账号未解锁宠物旅行功能，1000032 是网关限流；
+        // 记为预期错误码，避免网络层每轮重复打印 warn 刷屏，由上层按语义状态统一处理。
+        const expectedErrorCodes = suppressBusyWarn
+            ? [1000032, TRAVEL_FEATURE_NOT_OPEN_CODE]
+            : [TRAVEL_FEATURE_NOT_OPEN_CODE];
+        const options: any = { expectedErrorCodes };
         if (ledgerAttribution) options.ledgerAttribution = ledgerAttribution;
-        const { body, meta } = await sendMsgAsync(TRAVEL_SERVICE, method, Buffer.from(request), options);
+        let response: any;
+        try {
+            response = await sendMsgAsync(TRAVEL_SERVICE, method, Buffer.from(request), options);
+        } catch (error: any) {
+            if (isTravelFeatureNotOpenError(error))
+                fail(TRAVEL_FEATURE_LOCKED_MESSAGE, TRAVEL_FEATURE_LOCKED_ERROR_CODE);
+            throw error;
+        }
+        const { body, meta } = response;
         const errorCode = Number(meta?.error_code ?? 0);
+        if (errorCode === TRAVEL_FEATURE_NOT_OPEN_CODE) {
+            fail(TRAVEL_FEATURE_LOCKED_MESSAGE, TRAVEL_FEATURE_LOCKED_ERROR_CODE);
+        }
         if (errorCode !== 0) {
             const detail = String(meta?.error_message || '');
             fail(`${method} 被服务端拒绝（code=${errorCode}${detail ? ` ${detail}` : ''}）`, 'TRAVEL_REJECTED');
@@ -862,9 +889,19 @@ function createTravelService(deps: any) {
     }
 
     async function readInfo() {
-        const reply = await rpc('GetTravelInfo', 'TravelGetTravelInfoReply', 'TravelGetTravelInfoReply');
+        let reply: any;
+        try {
+            reply = await rpc('GetTravelInfo', 'TravelGetTravelInfoReply', 'TravelGetTravelInfoReply');
+        } catch (error: any) {
+            if (isTravelFeatureNotOpenError(error)) {
+                try { deps.onFeatureLocked?.(error); } catch { /* ignore */ }
+            }
+            throw error;
+        }
         const data = plainReply(reply);
         if (!data) fail('服务端未返回旅行状态');
+        // GetTravelInfo 读取成功即确认功能已开启：同步清除锁定冷却态与本地持久化。
+        try { deps.onFeatureUnlocked?.(); } catch { /* ignore */ }
         // 服务端给出「已领」特征时记下结算单，后续回包丢标记也不会再判待领。
         noteSettleState(data);
         return data;
@@ -2247,4 +2284,11 @@ function createTravelService(deps: any) {
     };
 }
 
-module.exports = { createTravelService, ACTIVITY_ID, ACTIVITY_GROUP_ID };
+module.exports = {
+    createTravelService,
+    ACTIVITY_ID,
+    ACTIVITY_GROUP_ID,
+    TRAVEL_FEATURE_NOT_OPEN_CODE,
+    TRAVEL_FEATURE_LOCKED_ERROR_CODE,
+    isTravelFeatureNotOpenError,
+};

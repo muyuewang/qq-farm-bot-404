@@ -60,7 +60,14 @@ function mountAuthRoutes(app: Application, ctx: AdminContext): void {
             return res.status(400).json({ ok: false, error: '请提供原密码和新密码' });
         }
         const result = adminStore.changePassword(String(oldPassword), String(newPassword));
-        if (result.ok) ctx.tokens.clear();
+        if (result.ok) {
+            ctx.tokens.clear();
+            if (ctx.io) {
+                for (const socket of ctx.io.sockets.sockets.values()) {
+                    socket.disconnect(true);
+                }
+            }
+        }
         return res.json(result);
     });
 

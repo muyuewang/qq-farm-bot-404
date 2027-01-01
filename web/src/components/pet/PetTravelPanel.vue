@@ -20,7 +20,7 @@ const travelStore = useTravelStore()
 const collectionsStore = useCollectionsStore()
 const toast = useToastStore()
 const { currentAccountId } = storeToRefs(accountStore)
-const { activity, loading, error, pending } = storeToRefs(travelStore)
+const { activity, loading, error, featureLocked, pending } = storeToRefs(travelStore)
 const { snapshot: collectionSnapshot, acting: collectionActing } = storeToRefs(collectionsStore)
 
 /** 接受邀请后待出发的同游伙伴：服务端没有独立的「接受」接口，出发时把 uid + 邀请码 + 行程序号（邀请里的 state）一起带上即可。 */
@@ -51,7 +51,7 @@ const pendingMap = computed<Record<string, boolean>>(() => pending.value ?? {})
 let memoryRequest: Promise<unknown> | null = null
 
 async function loadMemorySection(id: string) {
-  if (!id)
+  if (!id || featureLocked.value)
     return false
   if (memoryRequest)
     return memoryRequest
@@ -59,6 +59,8 @@ async function loadMemorySection(id: string) {
     // trip 首屏还没回来时直接切到 memory tab：先等 trip 建好骨架，再补 memory 分区。
     if (!activity.value || travelStore.loadedAccountId !== id)
       await travelStore.load(id, true)
+    if (featureLocked.value)
+      return false
     const ok = await travelStore.loadSection(id, 'memory')
     // 后端 memory 分区本身已读藏品；此处等它完成后再刷新藏品 store 的实时快照
     // （与 upgrade/display 所需的升星材料），两个 GetCollections 串行而非并发。
@@ -79,8 +81,8 @@ async function refresh() {
   const id = accountId()
   if (!id)
     return
-  await travelStore.load(id, true)
-  if (activeTab.value === 'map' || activeTab.value === 'memory' || activeTab.value === 'diary')
+  const ok = await travelStore.load(id, true)
+  if (ok && !featureLocked.value && (activeTab.value === 'map' || activeTab.value === 'memory' || activeTab.value === 'diary'))
     await loadMemorySection(id)
 }
 
@@ -102,7 +104,7 @@ watch(currentAccountId, (nextId) => {
  * 保证地图详情卡底部藏品与纪念册点亮状态一致。
  */
 watch(activeTab, (tab) => {
-  if ((tab === 'map' || tab === 'memory' || tab === 'diary') && accountId())
+  if (!featureLocked.value && (tab === 'map' || tab === 'memory' || tab === 'diary') && accountId())
     void loadMemorySection(accountId())
 }, { immediate: true })
 
@@ -299,7 +301,7 @@ function claimInitial() {
           <p>安排一段旅程，收集宠物带回的见闻与明信片。</p>
         </div>
       </div>
-      <SegmentedTabs v-model="activeTab" :options="tabOptions" aria-label="宠物旅行内容" />
+      <SegmentedTabs v-if="!(featureLocked && !activity)" v-model="activeTab" :options="tabOptions" aria-label="宠物旅行内容" />
     </header>
 
     <div v-if="!currentAccountId" class="pet-travel__state">
@@ -307,6 +309,14 @@ function claimInitial() {
     </div>
     <div v-else-if="loading && !activity" class="pet-travel__state">
       正在读取旅行状态…
+    </div>
+    <div v-else-if="featureLocked && !activity" class="pet-travel__state pet-travel__state--locked">
+      <span class="pet-travel__state-icon" aria-hidden="true"><span class="i-carbon-locked" /></span>
+      <strong>宠物旅行暂未开启</strong>
+      <p>{{ error || '当前账号尚未在游戏内解锁宠物旅行功能，请先满足等级或前置解锁条件后再试。' }}</p>
+      <button type="button" @click="refresh">
+        重新检测
+      </button>
     </div>
     <div v-else-if="error && !activity" class="pet-travel__state pet-travel__state--error">
       <span>{{ error }}</span>
@@ -432,6 +442,30 @@ function claimInitial() {
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-card);
   background: var(--ui-surface);
+}
+.pet-travel__state--locked {
+  color: var(--ui-ink);
+  text-align: center;
+}
+.pet-travel__state--locked strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+.pet-travel__state--locked p {
+  margin: 0;
+  max-width: 44ch;
+  line-height: 1.55;
+  color: var(--ui-muted);
+}
+.pet-travel__state-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  font-size: 20px;
 }
 .pet-travel__state--error {
   color: var(--ui-danger);

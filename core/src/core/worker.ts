@@ -24,7 +24,7 @@ const { checkDailyShareStatus, getShareDailyState } = require('../services/share
 const { refreshActivityWindows } = require('../services/activity-windows');
 const { normalizeNotificationTypes, normalizeNotificationSettings, DEFAULT_NOTIFICATION_TYPES, DEFAULT_NOTIFICATION_SETTINGS, withNotificationAutomation } = require('../config/notification-types');
 const { buildDailyReportCandidate, buildActivityReminderCandidate, collectAdaptedFarmActivities, collectSolarTermActivities, collectRestaurantActivities } = require('../services/routine-notices');
-const { startTravelTimer } = require('../services/travel-auto');
+const { startTravelTimer, hydrateTravelFeatureLockState } = require('../services/travel-auto');
 const { fertilizerBuyTimerConfigChanged, isFertilizerBuyTimerEnabled } = require('../config/farm-fertilizer-buy-policy');
 const { startPetCareTimer } = require('../services/pet-care-auto');
 const { createQingMeiAutomation, isQingMeiAutomationEnabled, QINGMEI_CHECK_INTERVAL_MS } = require('../services/qingmei-auto');
@@ -1290,6 +1290,7 @@ async function startBot(config: any): Promise<void> {
         const latest = getUserState();
         const accountId = process.env.FARM_ACCOUNT_ID || '';
         initStatsWithPersistence(accountId, Number(latest.gold || 0), Number(latest.exp || 0), Number(latest.coupon || 0));
+        hydrateTravelFeatureLockState({ accountId, gid: latest.gid });
         resetSessionGains();
         // 货币流水：用登录时的权威余额校准。与上次运行保存的余额不同的部分记为「登录校准」，
         // 即离线期间（例如手机上操作）的变化；背包拉取失败时点券/金豆不可信，留给后续推送校准。
