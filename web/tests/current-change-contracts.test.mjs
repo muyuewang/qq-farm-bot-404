@@ -11,14 +11,21 @@ function read(relative) {
   return fs.readFileSync(path.join(ROOT, relative), 'utf8')
 }
 
-test('离线设置最终文案、顺序与错误状态接线', () => {
+test('设置页保留离线设置并在其右侧新增通知提醒，顺序与错误状态接线完整', () => {
   const settings = read('web/src/views/Settings.vue')
   assert.match(settings, /label:\s*'离线设置'/)
-  assert.match(settings, /保存离线设置/)
+  assert.match(settings, /label:\s*'通知提醒'/)
+  assert.match(settings, /NotificationSettingsCard/)
+  assert.match(settings, /OfflineNotificationCard/)
   assert.match(settings, /wxKickoutReloginError/)
-  const offline = settings.indexOf('<OfflineReminderCard')
+  const offlineTab = settings.indexOf("label: '离线设置'")
+  const reminderTab = settings.indexOf("label: '通知提醒'")
+  const systemTab = settings.indexOf("label: '系统配置'")
+  assert.ok(offlineTab >= 0 && reminderTab > offlineTab && systemTab > reminderTab, '离线设置、通知提醒与系统配置顺序不正确')
+  const channel = settings.indexOf('<OfflineReminderCard')
+  const offline = settings.indexOf('<OfflineNotificationCard')
   const relogin = settings.indexOf('<WxKickoutReloginCard')
-  assert.ok(offline >= 0 && relogin > offline, 'WxKickoutReloginCard must be below OfflineReminderCard')
+  assert.ok(channel >= 0 && offline > channel && relogin > offline, '推送方式、下线提醒与自动连回顺序不完整')
 })
 
 test('自动连回卡片优先展示服务端状态，并明确 UTC 日切含义', () => {

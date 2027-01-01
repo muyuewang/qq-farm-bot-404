@@ -77,7 +77,7 @@ systemctl enable --now qq-farm-bot-update.timer \
 
 ## 通知
 
-默认复用面板「设置 → 下线提醒」里已经配置好的 Bark token（从 `store.json` 读取，不需要额外保存密钥）；未配置 Bark 时静默跳过。`update-check.sh --test-notify` 和 `update-apply.sh --test-notify` 可以手动测试通知链路。
+默认复用面板「设置 → 推送提醒」里已经配置好的 Bark token（从 `store.json` 读取，不需要额外保存密钥）；未配置 Bark 时静默跳过。`update-check.sh --test-notify` 和 `update-apply.sh --test-notify` 可以手动测试通知链路。
 
 `AUTO_APPLY` 默认关闭：更新会重建容器并短暂中断服务，而微信扫码换来的登录 Code 是一次性的（见 [wechat-connection.md](wechat-connection.md)），更新后通常需要重新扫码。把更新时机留给用户更稳妥；确实需要无人值守时再打开。
 

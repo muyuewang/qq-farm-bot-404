@@ -59,8 +59,11 @@ function createRuntimeState(options: RuntimeStateOptions) {
 
     function buildConfigSnapshotForAccount(accountId: string): any {
         const { ui: _ui, ...accountConfig } = store.getConfigSnapshot(accountId);
+        const offlineReminder = store.getOfflineReminder ? store.getOfflineReminder() : null;
         return {
             ...accountConfig,
+            notificationTypes: offlineReminder?.notificationTypes,
+            notificationSettings: offlineReminder?.notificationSettings,
             systemTimeZone: getRuntimeConfig().timeZone,
             systemServerUrl: getRuntimeConfig().serverUrl,
             systemClientVersion: getRuntimeConfig().clientVersion,

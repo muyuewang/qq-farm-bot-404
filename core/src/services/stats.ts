@@ -67,7 +67,7 @@ const operations: OperationsMap = {
 
 let currentDateKey: string | null = null;
 
-/** 牧场操作单独计数：农场侧的 harvest/steal 是农作物，混在一起会让日报失去意义。 */
+/** 牧场操作单独计数：农场侧的 harvest/steal 是农作物，混在一起会让统计失去意义。 */
 const ranchOperations: Record<string, number> = {
     harvest: 0,
     produce: 0,
@@ -124,6 +124,52 @@ let currentAccountId: string | null = null;
 let sessionStartedAt = Date.now();
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
+// 餐厅“本次运行”口径：首次观测值作为基线，之后与基线比较得出净变动。
+const restaurantSession = {
+    expBaseline: null as number | null,
+    expCurrent: 0,
+    coinBaseline: null as number | null,
+    coinCurrent: 0,
+    couponBaseline: null as number | null,
+    couponCurrent: 0,
+};
+
+function resetRestaurantSession(): void {
+    restaurantSession.expBaseline = null;
+    restaurantSession.expCurrent = 0;
+    restaurantSession.coinBaseline = null;
+    restaurantSession.coinCurrent = 0;
+    restaurantSession.couponBaseline = null;
+    restaurantSession.couponCurrent = 0;
+}
+
+function observeRestaurantProfile(expValue: unknown): void {
+    const exp = Number(expValue);
+    if (!Number.isFinite(exp) || exp < 0) return;
+    if (restaurantSession.expBaseline === null) restaurantSession.expBaseline = exp;
+    restaurantSession.expCurrent = exp;
+}
+
+function observeRestaurantCurrency(currency: string, value: unknown): void {
+    const balance = Number(value);
+    if (!Number.isFinite(balance) || balance < 0) return;
+    if (currency === 'restaurantCoin') {
+        if (restaurantSession.coinBaseline === null) restaurantSession.coinBaseline = balance;
+        restaurantSession.coinCurrent = balance;
+    } else if (currency === 'restaurantCoupon') {
+        if (restaurantSession.couponBaseline === null) restaurantSession.couponBaseline = balance;
+        restaurantSession.couponCurrent = balance;
+    }
+}
+
+function getRestaurantSessionGains(): { exp: number; coin: number; coupon: number } {
+    return {
+        exp: restaurantSession.expBaseline === null ? 0 : restaurantSession.expCurrent - restaurantSession.expBaseline,
+        coin: restaurantSession.coinBaseline === null ? 0 : restaurantSession.coinCurrent - restaurantSession.coinBaseline,
+        coupon: restaurantSession.couponBaseline === null ? 0 : restaurantSession.couponCurrent - restaurantSession.couponBaseline,
+    };
+}
+
 function recordOperation(type: string, count: number = 1, scene: 'farm' | 'ranch' = 'farm'): void {
     checkAndResetDailyStats();
     const target = scene === 'ranch' ? ranchOperations : operations;
@@ -168,6 +214,7 @@ function doSave(): void {
 
 function initStats(gold: number, exp: number, coupon: number = 0): void {
     sessionStartedAt = Date.now();
+    resetRestaurantSession();
     const g: number = Number.isFinite(Number(gold)) ? Number(gold) : 0;
     const e: number = Number.isFinite(Number(exp)) ? Number(exp) : 0;
     const c: number = Number.isFinite(Number(coupon)) ? Number(coupon) : 0;
@@ -273,6 +320,7 @@ function getStats(statusData: any, userState: any, connected: boolean, limits: a
     }
 
     const operationsSnapshot: OperationsMap = { ...operations };
+    const restaurantGains = getRestaurantSessionGains();
     return {
         connection: { connected },
         status: {
@@ -294,6 +342,9 @@ function getStats(statusData: any, userState: any, connected: boolean, limits: a
         sessionExpGained: session.expGained,
         sessionGoldGained: session.goldGained,
         sessionCouponGained: session.couponGained,
+        sessionRestaurantExpGained: restaurantGains.exp,
+        sessionRestaurantCoinGained: restaurantGains.coin,
+        sessionRestaurantCouponGained: restaurantGains.coupon,
         lastExpGain: session.lastExpGain,
         lastGoldGain: session.lastGoldGain,
         limits,
@@ -302,6 +353,21 @@ function getStats(statusData: any, userState: any, connected: boolean, limits: a
 
 function saveStats(): void {
     doSave();
+}
+
+/** 供运行日报生成使用：只读取内存里的当天操作计数与本次运行增量。 */
+function getRoutineReportStats(): any {
+    checkAndResetDailyStats();
+    return {
+        operations: { ...operations },
+        ranchOperations: { ...ranchOperations },
+        sessionExpGained: session.expGained,
+        sessionGoldGained: session.goldGained,
+        ...Object.fromEntries(Object.entries(getRestaurantSessionGains()).map(([key, value]) => [
+            key === 'exp' ? 'sessionRestaurantExpGained' : key === 'coin' ? 'sessionRestaurantCoinGained' : 'sessionRestaurantCouponGained',
+            value,
+        ])),
+    };
 }
 
 module.exports = {
@@ -314,6 +380,10 @@ module.exports = {
     resetSessionGains,
     getStats,
     saveStats,
+    getRoutineReportStats,
+    observeRestaurantProfile,
+    observeRestaurantCurrency,
+    getRestaurantSessionGains,
     getTodayKey,
     loadPersistedStats,
     checkAndResetDailyStats,

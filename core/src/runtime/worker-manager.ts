@@ -446,6 +446,7 @@ function createWorkerManager(options: WorkerManagerOptions) {
                 accountName: worker.name,
                 reason: `kickout:${reason}`,
                 offlineMs: 0,
+                detail: String(reason),
             });
             addAccountLog('kickout_stop', `账号 ${worker.name} 被踢下线，已自动停止`, accountId, worker.name, { reason, reasonCode, diagnostics });
             stopWorker(accountId);
@@ -479,6 +480,7 @@ function createWorkerManager(options: WorkerManagerOptions) {
                 accountName: worker.name,
                 reason: `disconnect:${source}:${phase}:${code}`,
                 offlineMs: 0,
+                detail: reason,
             });
             addAccountLog(
                 'disconnect_stop',
@@ -548,14 +550,15 @@ function createWorkerManager(options: WorkerManagerOptions) {
                 friendCount: saved.length,
             });
         } else if (msg.type === 'push_notify') {
-            const title = String(msg.title || '').trim();
-            const content = String(msg.content || '').trim();
-            if (!title || !content || typeof sendConfiguredPush !== 'function') return;
+            const candidates = Array.isArray(msg.candidates)
+                ? msg.candidates
+                : (msg.title && msg.content ? [{ title: msg.title, content: msg.content }] : []);
+            if (!candidates.length || typeof sendConfiguredPush !== 'function') return;
             Promise.resolve(sendConfiguredPush({
-                title,
-                content,
-                accountId,
-                accountName: worker.name,
+                candidates,
+                accountId: msg.global === true ? '' : accountId,
+                accountName: msg.global === true ? '' : worker.name,
+                ...(msg.logLabel ? { logLabel: String(msg.logLabel) } : {}),
             })).catch((e: any) => {
                 log('错误', `事件提醒发送异常: ${e && e.message ? e.message : e}`);
             });

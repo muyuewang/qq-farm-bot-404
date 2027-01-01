@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+const read = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8')
+
+test('设置页拆分为离线设置与通知提醒两个页签，通知提醒在离线设置右边', () => {
+    const settings = read('web/src/views/Settings.vue')
+    assert.match(settings, /label: '离线设置'/)
+    assert.match(settings, /label: '通知提醒'/)
+    assert.match(settings, /key: 'notification', label: '离线设置'/)
+    assert.match(settings, /key: 'notification-reminder', label: '通知提醒'/)
+    const offlineIndex = settings.indexOf("key: 'notification', label: '离线设置'")
+    const reminderIndex = settings.indexOf("key: 'notification-reminder', label: '通知提醒'")
+    assert.ok(offlineIndex >= 0 && reminderIndex > offlineIndex)
+    assert.match(settings, /<NotificationSettingsCard/)
+    assert.match(settings, /@open-offline-settings="activeTab = 'notification'"/)
+    assert.match(settings, /@open-notification-settings="activeTab = 'notification-reminder'"/)
+})
+
+test('离线设置页只保留下线提醒，推送方式、下线设置与自动连回各自保存', () => {
+    const settings = read('web/src/views/Settings.vue')
+    const offlineIndex = settings.indexOf(`v-else-if="activeTab === 'notification'"`)
+    const reminderIndex = settings.indexOf(`v-else-if="activeTab === 'notification-reminder'"`)
+    const block = settings.slice(offlineIndex, settings.indexOf('<NotificationSettingsCard'))
+    assert.match(block, /<OfflineReminderCard/)
+    assert.match(block, /<OfflineNotificationCard/)
+    assert.match(block, /<WxKickoutReloginCard/)
+    assert.match(block, /@save="handleSavePushChannel"/)
+    assert.match(block, /@save="handleSaveOfflineNotification"/)
+    assert.doesNotMatch(block, /NotificationSettingsCard/)
+    const card = read('web/src/components/settings/OfflineNotificationCard.vue')
+    assert.match(card, /config\.notificationTypes\.offline/)
+    assert.match(card, /保存下线设置/)
+    assert.match(card, /v-model="config\.title"/)
+    assert.match(card, /v-model="config\.msg"/)
+    assert.match(card, /v-model="config\.emailContent"/)
+    assert.match(card, /v-model\.number="config\.offlineDeleteSec"/)
+    assert.match(card, /关闭提醒不会影响离线删除与被顶下线自动连回/)
+})
+
+test('通知提醒页包含全局/农场/牧场/餐厅四个板块与即时保存', () => {
+    const card = read('web/src/components/settings/NotificationSettingsCard.vue')
+    for (const title of ['全局', '农场', '牧场', '餐厅'])
+        assert.ok(new RegExp('<h4[^>]*>\\s*' + title + '\\s*</h4>').test(card), '缺少板块 ' + title)
+    for (const label of ['运行日报', '活动下线提醒']) assert.ok(card.includes(label), '缺少全局通知 ' + label)
+    for (const key of ['dailyReport', 'activityEndReminder']) assert.ok(card.includes(key), '缺少通知类型 ' + key)
+    for (const key of ['mysteryArrival', 'mysteryPurchase', 'rareShopPurchase']) {
+        assert.ok(card.includes("key: '" + key + "'"), '缺少农场提醒 ' + key)
+    }
+    for (const label of ['商人到货', '商人购买', '稀有商店购买'])
+        assert.ok(card.includes("label: '" + label + "'"), '缺少农场提醒名称 ' + label)
+    assert.match(card, /emit\('save'\)/)
+    assert.doesNotMatch(card, /保存通知提醒|保存推送内容/)
+    assert.match(card, /更改已自动保存/)
+    assert.match(card, /config\.notificationSettings\.dailyReportTime/)
+    assert.match(card, /config\.notificationSettings\.activityEndTime/)
+    assert.match(card, /config\.notificationSettings\.dailyReportIncludeRanch/)
+    assert.match(card, /config\.notificationSettings\.dailyReportIncludeRestaurant/)
+    assert.match(card, /BaseTimePicker/)
+    assert.match(card, /尚未配置推送方式，通知不会发送/)
+    assert.match(card, /去配置推送方式/)
+    assert.match(card, /已适配活动进行中才提醒：雪乡围炉、川蜀纪行、节令小札、开业大吉、爆单计划/)
+    assert.match(card, /预留分类，暂未开放细分提醒/)
+    assert.equal((card.match(/预留分类，暂未开放细分提醒/g) || []).length, 2)
+    assert.doesNotMatch(card, /v-model="config\.notificationTypes\.offline"/)
+})
+
+test('通知提醒页不再包含下线设置与说明，账号设置保留迁移提示', () => {
+    const card = read('web/src/components/settings/NotificationSettingsCard.vue')
+    assert.doesNotMatch(card, /下线通知标题|下线通知内容|offlineDeleteSec|下线提醒独立开关/)
+    const account = read('web/src/components/settings/AccountFeatureSettings.vue')
+    assert.match(account, /提醒已统一移到「设置 → 通知提醒」/)
+    assert.match(account, /emit\('openNotificationSettings'\)/)
+    assert.match(account, /@update:model-value/)
+    assert.doesNotMatch(account, /rare_shop_purchase_notify/)
+    assert.doesNotMatch(account, /label="消息推送"/)
+    const legacy = read('web/src/components/settings/AutomationSettingsTab.vue')
+    assert.doesNotMatch(legacy, /rare_shop_purchase_notify/)
+})
+
+test('时间选择器支持小时 0~23、分钟 5 分钟快捷档位与手动输入任意合法值', () => {
+    const picker = read('web/src/components/ui/BaseTimePicker.vue')
+    assert.match(picker, /Array\.from\(\{ length: 24 \}/)
+    assert.match(picker, /Array\.from\(\{ length: 12 \}.*?index \* 5/)
+    assert.match(picker, /inputmode="numeric"/)
+    assert.match(picker, /@input="onHourInput"/)
+    assert.match(picker, /@input="onMinuteInput"/)
+    assert.match(picker, /hourRaw > 23/)
+    assert.match(picker, /minuteRaw > 59/)
+    assert.match(picker, /pickHour/)
+    assert.match(picker, /pickMinute/)
+})
+
+test('前端默认通知配置包含全局提醒与时间设置', () => {
+    const store = read('web/src/stores/setting.ts')
+    assert.match(store, /offline: true,[\s\S]*?dailyReport: false,[\s\S]*?activityEndReminder: false,[\s\S]*?mysteryArrival: false,[\s\S]*?mysteryPurchase: false,[\s\S]*?rareShopPurchase: false,/)
+    assert.match(store, /dailyReportTime: '20:00',\n      activityEndTime: '20:00',/)
+    assert.match(store, /dailyReportIncludeRanch: true,\n      dailyReportIncludeRestaurant: true,/)
+    const composable = read('web/src/composables/settings/useUserSettings.ts')
+    assert.match(composable, /handleSaveNotificationSettings/)
+    assert.match(composable, /handleSaveOfflineNotification/)
+    assert.match(composable, /handleSavePushChannel/)
+    assert.match(composable, /notificationSavePending/)
+    assert.match(composable, /delete types\.offline|offline: _offline/)
+})
+
+test('推送方式字段与渠道校验契约保持不变', () => {
+    const util = read('web/src/utils/push-channels.ts')
+    for (const channel of ['gotify', 'ntfy', 'pushme', 'wxpusherspt', 'wpush', 'opush', 'openilink', 'synologychat', 'weplusbot', 'aibotk', 'chronocat', 'qywxam', 'meowpush'])
+        assert.ok(util.includes('  ' + channel + ': ['), '缺少渠道字段定义 ' + channel)
+    const composable = read('web/src/composables/settings/useUserSettings.ts')
+    for (const label of ['Gotify', 'Ntfy', 'PushMe', 'WxPusher 极简 (SPT)', 'WPush', 'Opush', 'OpeniLink', 'Synology Chat', '微加机器人', '智能微秘书', 'Chronocat', '企业微信应用消息', '喵Push'])
+        assert.ok(composable.includes("label: '" + label + "'"), '推送方式选项缺少 ' + label)
+})

@@ -1,5 +1,6 @@
 import type { RanchAutomationConfig } from '../config/ranch-automation';
 import type { MysteryShopBuyType, MysteryShopSeedTier } from '../config/mystery-shop-policy';
+import type { NotificationSettings, NotificationTypes } from '../config/notification-types';
 export {};
 export type PlantingStrategy =
   | 'preferred'
@@ -306,6 +307,8 @@ export interface AccountConfig {
 }
 
 export interface OfflineReminder {
+  notificationTypes: NotificationTypes;
+  notificationSettings: NotificationSettings;
   channel: string;
   /** 新增推送渠道的扩展参数（如 Ntfy topic、PushMe 等）。 */
   params: Record<string, string>;
