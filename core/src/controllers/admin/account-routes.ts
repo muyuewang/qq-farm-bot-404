@@ -429,8 +429,9 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             const senderName = String(cfg.senderName || '').trim();
             const recipientEmail = String(cfg.recipientEmail || '').trim();
             const emailContent = String(cfg.emailContent || '').trim();
-            const { validatePushChannelConfig, normalizePushParams } = require('../../config/push-channels');
+            const { validatePushChannelConfig, normalizePushParams, normalizePushFormat } = require('../../config/push-channels');
             const params = normalizePushParams(cfg.params);
+            const format = normalizePushFormat(channel, cfg.pushFormat);
             const titleBase = String(cfg.title || '账号下线提醒').trim();
             const msgBase = (channel === 'smtp' && emailContent)
                 ? emailContent
@@ -467,6 +468,7 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                 senderName,
                 recipientEmail,
                 params,
+                format,
                 title: `${titleBase}（测试）`,
                 content: `${msgBase}\n\n这是一条下线提醒测试消息。\n时间: ${ts}`,
             });
@@ -481,7 +483,10 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             if (!isSuccess) {
                 return res.status(400).json({ ok: false, error: ret.msg || '推送失败', data: ret });
             }
-            return res.json({ ok: true, data: ret, message: ret.msg || '推送成功' });
+            const fallbackMessage = ret?.fallbackUsed
+                ? `推送成功（${ret.requestedFormat === 'markdown' ? 'Markdown' : 'HTML'} 发送失败，已回退纯文本）`
+                : (ret.msg || '推送成功');
+            return res.json({ ok: true, data: ret, message: fallbackMessage });
         } catch (e: any) {
             return handleApiError(res, e);
         }

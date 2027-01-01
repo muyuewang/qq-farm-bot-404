@@ -3,7 +3,7 @@ export {};
 import type { NotificationTypes, PushNotificationCandidate, PushNotificationType } from '../config/notification-types';
 
 const { normalizeNotificationTypes } = require('../config/notification-types');
-const { normalizePushParams, validatePushChannelConfig } = require('../config/push-channels');
+const { normalizePushFormat, normalizePushParams, validatePushChannelConfig } = require('../config/push-channels');
 const { claimNotificationDedupeKey } = require('../services/notification-dedupe');
 const { formatSystemDateTime24 } = require('../utils/utils');
 
@@ -87,6 +87,7 @@ function createReloginReminderService(options: ReloginReminderOptions) {
         senderName: string;
         recipientEmail: string;
         params: Record<string, string>;
+        pushFormat: string;
     } | { ok: false; reason: string } {
         const cfg = store.getOfflineReminder ? store.getOfflineReminder() : null;
         if (!cfg) return { ok: false, reason: '未找到下线提醒配置' };
@@ -115,7 +116,21 @@ function createReloginReminderService(options: ReloginReminderOptions) {
             recipientEmail,
         });
         if (validationError) return { ok: false, reason: validationError };
-        return { ok: true, channel, endpoint, token, secret, smtpHost, smtpPort, smtpUser, smtpPass, senderName, recipientEmail, params };
+        return {
+            ok: true,
+            channel,
+            pushFormat: normalizePushFormat(channel, cfg.pushFormat),
+            endpoint,
+            token,
+            secret,
+            smtpHost,
+            smtpPort,
+            smtpUser,
+            smtpPass,
+            senderName,
+            recipientEmail,
+            params,
+        };
     }
 
     function selectAllowedCandidate(payload: PushPayload, types: NotificationTypes): PushNotificationCandidate | null {
@@ -170,11 +185,13 @@ function createReloginReminderService(options: ReloginReminderOptions) {
                     senderName: channelCfg.senderName,
                     recipientEmail: channelCfg.recipientEmail,
                     params: channelCfg.params,
+                    format: channelCfg.pushFormat,
                     title,
                     content,
                 });
                 if (result?.ok) {
-                    log('系统', `${logLabel}发送成功: ${accountName || accountId || title}`);
+                    const fallbackHint = result.fallbackUsed ? '（目标格式发送失败，已回退纯文本）' : '';
+                    log('系统', `${logLabel}发送成功${fallbackHint}: ${accountName || accountId || title}`);
                 } else {
                     log('错误', `${logLabel}发送失败: ${result?.msg || 'unknown'}`);
                 }

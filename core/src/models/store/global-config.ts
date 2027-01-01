@@ -5,7 +5,7 @@ export {};
 const { DEFAULT_CLIENT_VERSION, DEFAULT_WX_CLIENT_VERSION, DEFAULT_TIME_ZONE, normalizeTimeZone, resolveClientVersionUpdatedAt } = require('../../config/config');
 const { normalizeWxKickoutRelogin } = require('../../services/wx-login/reconnect-config');
 const { normalizeNotificationSettings, resolveNotificationTypes } = require('../../config/notification-types');
-const { normalizePushParams } = require('../../config/push-channels');
+const { normalizePushFormat, normalizePushParams } = require('../../config/push-channels');
 
 const sharedState = require('./shared-state');
 
@@ -49,6 +49,7 @@ function normalizeOfflineReminder(input: unknown): OfflineReminder {
     const channel = PUSHOO_CHANNELS.has(migratedChannel)
         ? migratedChannel
         : DEFAULT_OFFLINE_REMINDER.channel;
+    const pushFormat = normalizePushFormat(channel, src.pushFormat);
     const token = (src.token !== undefined && src.token !== null)
         ? String(src.token).trim()
         : DEFAULT_OFFLINE_REMINDER.token;
@@ -95,6 +96,7 @@ function normalizeOfflineReminder(input: unknown): OfflineReminder {
         notificationSettings,
         params,
         channel,
+        pushFormat,
         endpoint,
         token,
         secret,

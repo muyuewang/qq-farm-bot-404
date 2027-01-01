@@ -8,8 +8,10 @@ const net = require('node:net');
 const tls = require('node:tls');
 const axios = require('axios').default;
 const pushoo = require('pushoo').default;
-const { normalizePushParams } = require('../config/push-channels');
+const { normalizePushFormat, normalizePushParams } = require('../config/push-channels');
 const { hasNewChannelSender, sendNewChannelMessage } = require('./push-extra');
+const { hasFormatChannelSender, sendFormatChannelMessage } = require('./push-format-senders');
+const { composeMarkdownTitle, renderHtmlDocument, renderPushContent } = require('./push-format');
 
 const DINGTALK_WEBHOOK_PREFIX = 'https://oapi.dingtalk.com/robot/send?access_token=';
 const MEOW_DEFAULT_BASE_URL = 'https://api.chuckfang.com';
@@ -69,13 +71,36 @@ function buildDingTalkWebhook(endpointInput: any, tokenInput: any, secretInput: 
 async function sendDingTalkMessage(payload: any): Promise<any> {
     const url = buildDingTalkWebhook(payload.endpoint, payload.token, payload.secret);
     const title = assertRequiredText('title', payload.title);
-    const content = assertRequiredText('content', payload.content);
-    const response = await axios.post(url, {
-        msgtype: 'text',
-        text: {
-            content: `${title}\n${content}`,
-        },
-    });
+    const content = assertRequiredText('content', payload.rawContent ?? payload.content);
+    const format = payload.format || 'text';
+    const markdownBody = String(payload.markdown ?? '');
+    let body: any;
+    if (format === 'card') {
+        // 不传按钮与跳转链接，满足不主动放置链接的要求。
+        body = {
+            msgtype: 'actionCard',
+            actionCard: {
+                title,
+                text: composeMarkdownTitle(title, markdownBody),
+            },
+        };
+    } else if (format === 'markdown') {
+        body = {
+            msgtype: 'markdown',
+            markdown: {
+                title,
+                text: composeMarkdownTitle(title, markdownBody),
+            },
+        };
+    } else {
+        body = {
+            msgtype: 'text',
+            text: {
+                content: `${title}\n${content}`,
+            },
+        };
+    }
+    const response = await axios.post(url, body);
     return response.data;
 }
 
@@ -91,13 +116,19 @@ async function sendDingTalkMessage(payload: any): Promise<any> {
 async function sendMeowMessage(payload: any): Promise<any> {
     const nickname = assertRequiredText('MeoW 昵称', payload.token);
     const title = assertRequiredText('title', payload.title);
-    const content = assertRequiredText('content', payload.content);
+    const rawContent = assertRequiredText('content', payload.rawContent ?? payload.content);
+    const format = payload.format || 'text';
     const baseUrl = String(payload.endpoint || MEOW_DEFAULT_BASE_URL).trim().replace(/\/+$/, '');
     if (!/^https?:\/\//i.test(baseUrl)) {
         throw new Error('MeoW 接口地址格式无效');
     }
-    const url = `${baseUrl}/${encodeURIComponent(nickname)}`;
-    const response = await axios.post(url, {
+    const url = new URL(`${baseUrl}/${encodeURIComponent(nickname)}`);
+    if (format === 'html') {
+        url.searchParams.set('msgType', 'html');
+        url.searchParams.set('htmlHeight', '350');
+    }
+    const content = format === 'html' ? String(payload.html ?? rawContent) : rawContent;
+    const response = await axios.post(url.toString(), {
         title,
         msg: content,
     });
@@ -158,7 +189,9 @@ function sendSmtpMessage(payload: any = {}): Promise<any> {
     }
     const senderName = String(payload.senderName || '').trim();
     const title = assertRequiredText('title', payload.title);
-    const content = assertRequiredText('content', payload.content);
+    const rawContent = assertRequiredText('content', payload.rawContent ?? payload.content);
+    const format = payload.format || 'text';
+    const content = format === 'html' ? renderHtmlDocument(rawContent) : rawContent;
 
     return new Promise((resolve, reject) => {
         const useDirectTls = smtpPort === 465;
@@ -260,7 +293,7 @@ function sendSmtpMessage(payload: any = {}): Promise<any> {
                 `Subject: ${encodeMimeHeader(title)}`,
                 `Date: ${new Date().toUTCString()}`,
                 'MIME-Version: 1.0',
-                'Content-Type: text/plain; charset=UTF-8',
+                'Content-Type: ' + (format === 'html' ? 'text/html' : 'text/plain') + '; charset=UTF-8',
                 'Content-Transfer-Encoding: base64',
                 '',
                 bodyBase64,
@@ -273,51 +306,83 @@ function sendSmtpMessage(payload: any = {}): Promise<any> {
     });
 }
 
-async function sendPushooMessage(payload: any = {}): Promise<{ ok: boolean; code: string; msg: string; raw: any }> {
-    const channel: string = assertRequiredText('channel', payload.channel);
-    const endpoint: string = String(payload.endpoint || '').trim();
-    const rawToken: string = String(payload.token || '').trim();
-    const secret: string = String(payload.secret || '').trim();
-    const params: Record<string, string> = normalizePushParams(payload.params);
-    const isNewChannel: boolean = hasNewChannelSender(channel);
-    const token: string = channel === 'webhook' || channel === 'dingtalk' || channel === 'smtp' || isNewChannel
-        ? rawToken
-        : assertRequiredText('token', rawToken);
-    const title: string = assertRequiredText('title', payload.title);
-    const content: string = assertRequiredText('content', payload.content);
-
-    const options: any = {};
-    if (channel === 'webhook') {
-        const url: string = assertRequiredText('endpoint', endpoint);
-        options.webhook = { url, method: 'POST' };
-    }
-
-    const request: any = { title, content };
-    if (token) request.token = token;
-    if (channel === 'webhook') request.options = options;
-
-    const result: any = isNewChannel
-        ? await sendNewChannelMessage(channel, { title, content, endpoint, token: rawToken, secret, params })
-        : channel === 'smtp'
-            ? await sendSmtpMessage({ ...payload, title, content })
-            : channel === 'dingtalk'
-                ? await sendDingTalkMessage({ endpoint, token, secret, title, content })
-                : channel === 'meow'
-                    ? await sendMeowMessage({ endpoint, token, title, content })
-                    : await pushoo(channel, request);
-
+function normalizePushSendResult(result: any): { ok: boolean; code: string; msg: string; raw: any } {
     const raw: any = (result && typeof result === 'object') ? result : { data: result };
     const hasError: boolean = !!(raw && raw.error);
     const code: string = String(raw.code || raw.errcode || (hasError ? 'error' : 'ok'));
     const message: string = String(raw.msg || raw.errmsg || raw.message || (hasError ? (raw.error.message || 'push failed') : 'ok'));
     const ok: boolean = isPushResultSuccess(raw);
+    return { ok, code, msg: message, raw };
+}
 
-    return {
-        ok,
-        code,
-        msg: message,
-        raw,
-    };
+async function sendPushooMessage(payload: any = {}): Promise<any> {
+    const channel: string = assertRequiredText('channel', payload.channel);
+    const endpoint: string = String(payload.endpoint || '').trim();
+    const rawToken: string = String(payload.token || '').trim();
+    const secret: string = String(payload.secret || '').trim();
+    const params: Record<string, string> = normalizePushParams(payload.params);
+    const isDirectChannel: boolean = channel === 'webhook' || channel === 'smtp' || channel === 'dingtalk'
+        || hasNewChannelSender(channel) || hasFormatChannelSender(channel);
+    const token: string = isDirectChannel
+        ? rawToken
+        : assertRequiredText('token', rawToken);
+    const title: string = assertRequiredText('title', payload.title);
+    const content: string = assertRequiredText('content', payload.content);
+    const format = normalizePushFormat(channel, payload.format);
+
+    async function attempt(formatToSend: string) {
+        try {
+            const rendered = renderPushContent(title, content, formatToSend);
+            const sendPayload = {
+                ...payload,
+                channel,
+                endpoint,
+                token,
+                secret,
+                params,
+                title,
+                rawContent: rendered.rawContent,
+                content: formatToSend === 'card' ? rendered.rawContent : rendered.content,
+                markdown: rendered.markdown,
+                html: rendered.html,
+                card: rendered.card,
+                format: formatToSend,
+            };
+            let result: any;
+            if (hasFormatChannelSender(channel)) {
+                result = await sendFormatChannelMessage(channel, sendPayload);
+            } else if (hasNewChannelSender(channel)) {
+                result = await sendNewChannelMessage(channel, sendPayload);
+            } else if (channel === 'smtp') {
+                result = await sendSmtpMessage(sendPayload);
+            } else if (channel === 'dingtalk') {
+                result = await sendDingTalkMessage(sendPayload);
+            } else if (channel === 'meow') {
+                result = await sendMeowMessage(sendPayload);
+            } else {
+                const request: any = { title, content: sendPayload.content };
+                if (token) request.token = token;
+                result = await pushoo(channel, request);
+            }
+            return normalizePushSendResult(result);
+        } catch (e: any) {
+            const message = String(e && e.message ? e.message : e || 'push failed');
+            return { ok: false, code: 'error', msg: message, raw: { error: { message } } };
+        }
+    }
+
+    const first = await attempt(format);
+    if (first.ok) {
+        return { ...first, requestedFormat: format, usedFormat: format, fallbackUsed: false };
+    }
+    if (format === 'markdown' || format === 'html') {
+        const fallback = await attempt('text');
+        if (fallback.ok) {
+            return { ...fallback, requestedFormat: format, usedFormat: 'text', fallbackUsed: true, fallbackReason: first.msg };
+        }
+        return { ...fallback, requestedFormat: format, usedFormat: 'text', fallbackUsed: false, primaryError: first.msg };
+    }
+    return { ...first, requestedFormat: format, usedFormat: format, fallbackUsed: false };
 }
 
 module.exports = {

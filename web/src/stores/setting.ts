@@ -1,8 +1,10 @@
 import type { RanchFeedStage } from '@/utils/ranch'
+import type { PushMessageFormat } from '@/utils/push-channels'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import api from '@/api'
 import { useAccountStore } from '@/stores/account'
+import { normalizePushFormat } from '@/utils/push-channels'
 
 export interface AutomationConfig {
   farm?: boolean
@@ -197,6 +199,7 @@ export interface OfflineConfig {
   notificationTypes: NotificationTypesConfig
   notificationSettings: NotificationSettingsConfig
   channel: string
+  pushFormat: PushMessageFormat
   params: Record<string, string>
   reloginUrlMode: string
   endpoint: string
@@ -271,6 +274,7 @@ function createDefaultOfflineReminder(): OfflineConfig {
     },
     params: {},
     channel: 'smtp',
+    pushFormat: 'text',
     reloginUrlMode: 'none',
     endpoint: '',
     token: '',
@@ -290,9 +294,12 @@ function createDefaultOfflineReminder(): OfflineConfig {
 
 function normalizeOfflineReminder(input: Partial<OfflineConfig> | null | undefined): OfflineConfig {
   const defaults = createDefaultOfflineReminder()
+  const channel = String(input?.channel ?? defaults.channel).trim().toLowerCase()
   return {
     ...defaults,
     ...(input || {}),
+    channel,
+    pushFormat: normalizePushFormat(channel, input?.pushFormat),
     notificationTypes: {
       ...defaults.notificationTypes,
       ...(input?.notificationTypes || {}),

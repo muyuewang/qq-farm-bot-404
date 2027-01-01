@@ -3,7 +3,7 @@ import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import api from '@/api'
 import { useSettingStore } from '@/stores/setting'
-import { isPushChannelConfigured } from '@/utils/push-channels'
+import { isPushChannelConfigured, normalizePushFormat } from '@/utils/push-channels'
 
 type AlertType = 'primary' | 'danger'
 
@@ -46,6 +46,7 @@ const CHANNEL_DOCS: Record<string, string> = {
 function createLocalOffline(): OfflineConfig {
   return {
     channel: 'smtp',
+    pushFormat: 'text',
     reloginUrlMode: 'none',
     endpoint: '',
     token: '',
@@ -183,6 +184,12 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
     }
   }
 
+  watch(() => localOffline.value.channel, (channel) => {
+    const nextFormat = normalizePushFormat(channel, localOffline.value.pushFormat)
+    if (localOffline.value.pushFormat !== nextFormat)
+      localOffline.value.pushFormat = nextFormat
+  })
+
   watch(settings, () => {
     syncLocalOfflineSettings()
   }, { deep: true })
@@ -197,6 +204,7 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
     const cfg = localOffline.value
     return {
       channel: cfg.channel,
+      pushFormat: normalizePushFormat(cfg.channel, cfg.pushFormat),
       reloginUrlMode: cfg.reloginUrlMode,
       endpoint: cfg.endpoint,
       token: cfg.token,
@@ -299,7 +307,8 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
     try {
       const { data } = await api.post('/api/settings/offline-reminder/test', localOffline.value)
       if (data?.ok) {
-        showAlert('测试消息发送成功', 'primary')
+        const fallbackUsed = data?.data?.fallbackUsed === true
+        showAlert(fallbackUsed ? '测试消息发送成功（目标格式失败，已回退纯文本）' : '测试消息发送成功', 'primary')
       }
       else {
         showAlert(`测试失败: ${data?.error || '未知错误'}`, 'danger')

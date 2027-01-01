@@ -26,6 +26,7 @@ function makeConfig(notificationTypes = {}, overrides = {}) {
         notificationTypes: { ...DEFAULT_NOTIFICATION_TYPES, ...notificationTypes },
         params: {},
         channel: 'webhook',
+        pushFormat: 'text',
         endpoint: 'https://example.test/hook',
         token: '',
         secret: '',
@@ -189,6 +190,38 @@ test('开启商人到货后，即使关闭自动购买也视为需要巡查', ()
     assert.equal(isMysteryShopWatchEnabled(disabled), false);
 });
 
+test('所有提醒共用全局推送格式，配置为 Markdown 时传入发送器', async () => {
+    const configRef = { current: makeConfig({ mysteryArrival: true, dailyReport: true }, { pushFormat: 'markdown' }) };
+    const sent = [];
+    const service = createService(configRef, sent);
+    await service.sendConfiguredPush({
+        accountId: 'a1',
+        accountName: '测试账号',
+        candidates: [{ type: 'mysteryArrival', title: '神秘商人到货', content: '到货内容' }],
+    });
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].format, 'markdown');
+});
+
+test('目标格式失败并自动回退纯文本时，日志明确提示', async () => {
+    const configRef = { current: makeConfig({ mysteryArrival: true }, { pushFormat: 'html' }) };
+    const logs = [];
+    const store = { getOfflineReminder: () => configRef.current };
+    const service = createReloginReminderService({
+        store,
+        sendPushooMessage: async () => ({ ok: true, code: 'ok', msg: 'ok', requestedFormat: 'html', usedFormat: 'text', fallbackUsed: true }),
+        log: (tag, msg, extra) => logs.push({ tag, msg, extra }),
+        sendIntervalMs: 0,
+        sendJitterMs: 0,
+    });
+    await service.sendConfiguredPush({
+        accountId: 'a1',
+        accountName: '测试账号',
+        candidates: [{ type: 'mysteryArrival', title: '神秘商人到货', content: '到货内容' }],
+    });
+    assert.ok(logs.some(item => /回退纯文本/.test(item.msg)));
+});
+
 test('推送提醒配置、分发、Worker 与文档接线保持一致', () => {
     const root = path.resolve(__dirname, '../..');
     const readSource = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
@@ -233,7 +266,16 @@ test('推送提醒配置、分发、Worker 与文档接线保持一致', () => {
     const pushChannels = readSource('core/src/config/push-channels.ts');
     assert.match(pushChannels, /validatePushChannelConfig/);
     assert.match(pushChannels, /gotify/);
+    assert.match(pushChannels, /PUSH_CHANNEL_FORMATS/);
+    assert.match(pushChannels, /normalizePushFormat/);
     const pushExtra = readSource('core/src/services/push-extra.ts');
     assert.match(pushExtra, /sendGotifyMessage/);
     assert.match(pushExtra, /sendQywxamMessage/);
+    assert.match(readSource('core/src/services/push.ts'), /format === 'markdown' \|\| format === 'html'/);
+    assert.match(readSource('core/src/services/push.ts'), /fallbackUsed: true/);
+    assert.match(readSource('core/src/runtime/relogin-reminder.ts'), /format: channelCfg\.pushFormat/);
+    assert.match(readSource('core/src/models/store/global-config.ts'), /normalizePushFormat\(channel, src\.pushFormat\)/);
+    assert.match(readSource('core/src/models/store/shared-state.ts'), /pushFormat: 'text'/);
+    assert.match(readSource('core/src/types/config.ts'), /pushFormat: PushMessageFormat/);
+    assert.match(readSource('core/src/controllers/admin/account-routes.ts'), /normalizePushFormat\(channel, cfg\.pushFormat\)/);
 });
