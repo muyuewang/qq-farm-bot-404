@@ -388,7 +388,23 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                     return res.status(400).json({ ok: false, error: error?.message || '钉钉 Webhook 地址格式无效' });
                 }
             }
+            if (channel) {
+                const { validatePushChannelConfig, normalizePushParams } = require('../../config/push-channels');
+                const saved = store.getOfflineReminder ? store.getOfflineReminder() : {};
+                const validationError = validatePushChannelConfig({
+                    ...(saved || {}),
+                    ...body,
+                    params: normalizePushParams({ ...(saved?.params || {}), ...(body.params || {}) }),
+                });
+                if (validationError) {
+                    return res.status(400).json({ ok: false, error: validationError });
+                }
+            }
             const data = store.setOfflineReminder ? store.setOfflineReminder(body) : {};
+            // 推送配置是全局配置，保存后需要同步给运行中的 Worker（商人到货巡查等判断）。
+            try {
+                ctx.provider?.broadcastConfig?.('');
+            } catch { /* Worker 同步失败不影响配置落盘 */ }
             res.json({ ok: true, data: data || {} });
         } catch (e: any) {
             handleApiError(res, e);
@@ -503,7 +519,7 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             const ui = store.getUI();
             const offlineReminder = store.getOfflineReminder
                 ? store.getOfflineReminder()
-                : { channel: 'webhook', endpoint: '', token: '', secret: '', title: '账号下线提醒', msg: '账号下线', offlineDeleteSec: 0 };
+                : { channel: 'webhook', endpoint: '', token: '', secret: '', title: '', msg: '', offlineDeleteSec: 0 };
             res.json({ ok: true, data: { intervals, strategy, preferredSeed, friendQuietHours, automation, stealDelaySeconds, stealBlacklist, stealMatureDelayMinutes, plantOrderRandom, plantDelaySeconds, fertilizerBuyOrganicCount, fertilizerBuyOrganicThresholdHours, fertilizerBuyNormalCount, fertilizerBuyNormalThresholdHours, fertilizerBuyCheckIntervalMinutes, bagSeedPriority, bagSeedMultiLandReservationEnabled, bagSeedLandTypes, bagSeedFallbackStrategy, autoAcceptFriendMinLevel, autoAcceptRequireOwnLevel, autoAcceptHarvestStealEnabled, autoAcceptHarvestStealHarvest, autoAcceptHarvestStealSteal, ui, offlineReminder } });
         } catch (e: any) {
             handleApiError(res, e);

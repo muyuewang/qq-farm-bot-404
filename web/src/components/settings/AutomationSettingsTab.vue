@@ -68,7 +68,6 @@ interface AutomationSettings {
     rare_shop_auto_refresh: boolean
     rare_shop_allow_gold: boolean
     rare_shop_only_locked_mutant_illustrated: boolean
-    rare_shop_purchase_notify: boolean
     fertilizer: string
     skip_own_weed_bug: boolean
     skip_auto_social_cleanup: boolean
@@ -331,20 +330,6 @@ watch(() => props.currentAccountId, loadQixiFriends)
                   </div>
                 </div>
                 <BaseSwitch v-model="settings.automation.rare_shop_allow_gold" />
-              </div>
-              <div class="flex items-center justify-between gap-4 border border-gray-200 rounded-xl px-4 py-3 dark:border-gray-700">
-                <div class="min-w-0 flex items-center gap-3">
-                  <span class="inline-grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-900/25 dark:text-emerald-300"><span class="i-carbon-notification text-lg" /></span>
-                  <div>
-                    <div class="text-sm text-gray-800 font-medium dark:text-gray-100">
-                      消息推送
-                    </div>
-                    <div class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                      购买完成后是否推送通知
-                    </div>
-                  </div>
-                </div>
-                <BaseSwitch v-model="settings.automation.rare_shop_purchase_notify" />
               </div>
             </div>
             <div class="flex justify-end border-t border-gray-100 bg-gray-50/70 px-6 py-4 dark:border-gray-700 dark:bg-gray-900/20">

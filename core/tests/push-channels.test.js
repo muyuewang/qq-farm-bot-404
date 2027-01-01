@@ -72,4 +72,3 @@ test('qinglong 推送渠道在配置、分发、提醒与测试接口中完成�
     assert.match(readSource('core/src/models/store/shared-state.ts'), /PUSHOO_CHANNELS.*config\/push-channels/);
     assert.match(readSource('core/src/types/config.ts'), /params: Record<string, string>/);
 });
-

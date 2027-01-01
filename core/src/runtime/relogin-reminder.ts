@@ -1,6 +1,11 @@
 export {};
 
+import type { NotificationTypes, PushNotificationCandidate, PushNotificationType } from '../config/notification-types';
+
+const { normalizeNotificationTypes } = require('../config/notification-types');
 const { normalizePushParams, validatePushChannelConfig } = require('../config/push-channels');
+const { claimNotificationDedupeKey } = require('../services/notification-dedupe');
+const { formatSystemDateTime24 } = require('../utils/utils');
 
 interface ReloginReminderOptions {
     store: any;
@@ -13,6 +18,16 @@ interface OfflineReminderPayload {
     accountName?: string;
     reason?: string;
     offlineMs?: number;
+    detail?: string;
+}
+
+interface PushPayload {
+    candidates?: PushNotificationCandidate[];
+    title?: string;
+    content?: string;
+    accountId?: string;
+    accountName?: string;
+    logLabel?: string;
 }
 
 function createReloginReminderService(options: ReloginReminderOptions) {
@@ -68,13 +83,35 @@ function createReloginReminderService(options: ReloginReminderOptions) {
         return { ok: true, channel, endpoint, token, secret, smtpHost, smtpPort, smtpUser, smtpPass, senderName, recipientEmail, params };
     }
 
-    async function sendConfiguredPush(payload: { title?: string; content?: string; accountId?: string; accountName?: string; logLabel?: string } = {}): Promise<void> {
+    function selectAllowedCandidate(payload: PushPayload, types: NotificationTypes): PushNotificationCandidate | null {
+        const candidates = Array.isArray(payload.candidates) && payload.candidates.length
+            ? payload.candidates
+            : [{ title: payload.title, content: payload.content }];
+        for (const candidate of candidates) {
+            if (!candidate) continue;
+            if (candidate.type && !Object.hasOwn(types, candidate.type)) continue;
+            if (candidate.type && types[candidate.type as PushNotificationType] !== true) continue;
+            if (!candidate.title && !candidate.content && !payload.title && !payload.content) continue;
+            return candidate;
+        }
+        return null;
+    }
+
+    async function sendConfiguredPush(payload: PushPayload = {}): Promise<void> {
         const accountId = String(payload.accountId || '').trim();
         const accountName = String(payload.accountName || '').trim();
-        const baseTitle = String(payload.title || '').trim();
-        const content = String(payload.content || '').trim();
+        const cfg = store.getOfflineReminder ? store.getOfflineReminder() : null;
+        const types = normalizeNotificationTypes(cfg?.notificationTypes);
+        const notification = selectAllowedCandidate(payload, types);
+        if (!notification) return;
+        const baseTitle = String(notification.title || payload.title || '').trim();
+        const content = String(notification.content || payload.content || '').trim();
         const title = accountName ? `${baseTitle} ${accountName}` : baseTitle;
         const logLabel = String(payload.logLabel || '事件提醒').trim() || '事件提醒';
+        if (notification.dedupeKey) {
+            const dedupeKey = `${accountId || 'global'}:${notification.dedupeKey}`;
+            if (!claimNotificationDedupeKey(dedupeKey)) return;
+        }
         try {
             const channelCfg = resolvePushChannel();
             if (channelCfg.ok === false) {
@@ -123,23 +160,69 @@ function createReloginReminderService(options: ReloginReminderOptions) {
                 return;
             }
 
-            const baseTitle = String(cfg.title || '账号下线提醒').trim();
-            const channel = String(cfg.channel || '').trim().toLowerCase();
-            const content = (channel === 'smtp' && String(cfg.emailContent || '').trim())
-                ? String(cfg.emailContent).trim()
-                : String(cfg.msg || '账号下线').trim();
-            if (!baseTitle || !content) {
-                log('错误', '下线提醒配置不完整');
+            const types = normalizeNotificationTypes(cfg.notificationTypes);
+            if (types.offline !== true) {
                 return;
             }
 
-            await sendConfiguredPush({ title: baseTitle, content, accountId, accountName, logLabel: '下线提醒' });
+            const displayName = accountName || (accountId ? `账号 ${accountId}` : '账号');
+            const customTitle = String(cfg.title || '').trim();
+            const baseTitle = customTitle || `${displayName}已下线`;
+            const channel = String(cfg.channel || '').trim().toLowerCase();
+            const customContent = channel === 'smtp'
+                ? String(cfg.emailContent || '').trim()
+                : String(cfg.msg || '').trim();
+            const content = customContent || buildDefaultOfflineContent(payload);
+
+            await sendConfiguredPush({
+                candidates: [{ type: 'offline', title: baseTitle, content }],
+                accountId,
+                accountName: customTitle ? accountName : '',
+                logLabel: '下线提醒',
+            });
         } catch (e: any) {
             log('错误', `下线提醒发送异常: ${e.message}`);
         }
     }
 
     return { getOfflineAutoDeleteMs, triggerOfflineReminder, sendConfiguredPush };
+}
+
+function lastLines(text: string, maxLines: number = 3): string[] {
+    return String(text || '')
+        .replace(/\r\n/g, '\n')
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .slice(-maxLines);
+}
+
+function describeOfflineReason(payload: OfflineReminderPayload): string {
+    const reason = String(payload.reason || 'unknown');
+    const detailLines = lastLines(String(payload.detail || ''), 3);
+    if (reason === 'offline_timeout') {
+        const minutes = Math.round((Number(payload.offlineMs) || 0) / 60000);
+        return minutes > 0 ? `持续离线 ${minutes} 分钟` : '持续离线超时';
+    }
+    if (reason.startsWith('kickout:')) {
+        const rest = reason.slice('kickout:'.length).trim();
+        const body = detailLines.length ? detailLines.join('\n') : rest;
+        return body ? `被踢下线：${body}` : '被踢下线';
+    }
+    if (reason.startsWith('disconnect:')) {
+        const meta = reason.slice('disconnect:'.length).trim();
+        const body = detailLines.length ? detailLines.join('\n') : meta;
+        if (body === '连接已断开') return '连接已断开';
+        return body ? `连接断开：${body}` : '连接断开';
+    }
+    if (detailLines.length) return detailLines.join('\n');
+    return reason;
+}
+
+function buildDefaultOfflineContent(payload: OfflineReminderPayload): string {
+    const offlineMs = Math.max(0, Number(payload.offlineMs) || 0);
+    const offlineAt = offlineMs > 0 ? Date.now() - offlineMs : Date.now();
+    return `下线时间：${formatSystemDateTime24(offlineAt)}\n下线原因：${describeOfflineReason(payload)}`;
 }
 
 module.exports = { createReloginReminderService };

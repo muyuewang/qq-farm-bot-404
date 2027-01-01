@@ -176,12 +176,32 @@ export interface FriendQuietHoursConfig {
   end?: string
 }
 
+export interface NotificationTypesConfig {
+  offline: boolean
+  dailyReport: boolean
+  activityEndReminder: boolean
+  mysteryArrival: boolean
+  mysteryPurchase: boolean
+  rareShopPurchase: boolean
+  [key: string]: boolean
+}
+
+export interface NotificationSettingsConfig {
+  dailyReportTime: string
+  activityEndTime: string
+  dailyReportIncludeRanch: boolean
+  dailyReportIncludeRestaurant: boolean
+}
+
 export interface OfflineConfig {
+  notificationTypes: NotificationTypesConfig
+  notificationSettings: NotificationSettingsConfig
   channel: string
   params: Record<string, string>
   reloginUrlMode: string
   endpoint: string
   token: string
+  secret: string
   title: string
   msg: string
   offlineDeleteSec: number
@@ -194,7 +214,7 @@ export interface OfflineConfig {
   emailContent: string
 }
 
-export interface OfflineConfigSavePayload extends OfflineConfig {
+export interface OfflineConfigSavePayload extends Partial<OfflineConfig> {
   confirmed?: boolean
   confirmText?: string
 }
@@ -233,13 +253,28 @@ export interface SettingsState {
 
 function createDefaultOfflineReminder(): OfflineConfig {
   return {
-    channel: 'smtp',
+    notificationTypes: {
+      offline: true,
+      dailyReport: false,
+      activityEndReminder: false,
+      mysteryArrival: false,
+      mysteryPurchase: false,
+      rareShopPurchase: false,
+    },
+    notificationSettings: {
+      dailyReportTime: '20:00',
+      activityEndTime: '20:00',
+      dailyReportIncludeRanch: true,
+      dailyReportIncludeRestaurant: true,
+    },
     params: {},
+    channel: 'smtp',
     reloginUrlMode: 'none',
     endpoint: '',
     token: '',
-    title: '账号下线提醒',
-    msg: '账号下线',
+    secret: '',
+    title: '',
+    msg: '',
     offlineDeleteSec: 0,
     smtpHost: '',
     smtpPort: 465,
@@ -256,6 +291,14 @@ function normalizeOfflineReminder(input: Partial<OfflineConfig> | null | undefin
   return {
     ...defaults,
     ...(input || {}),
+    notificationTypes: {
+      ...defaults.notificationTypes,
+      ...(input?.notificationTypes || {}),
+    },
+    notificationSettings: {
+      ...defaults.notificationSettings,
+      ...(input?.notificationSettings || {}),
+    },
     params: {
       ...(input?.params || {}),
     },
@@ -418,7 +461,7 @@ export const useSettingStore = defineStore('setting', () => {
     try {
       const { data } = await api.post('/api/settings/offline-reminder', config)
       if (data && data.ok) {
-        settings.value.offlineReminder = normalizeOfflineReminder(config)
+        settings.value.offlineReminder = normalizeOfflineReminder(data.data || config)
         return { ok: true }
       }
       return { ok: false, error: '保存失败' }
