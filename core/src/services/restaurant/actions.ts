@@ -51,6 +51,7 @@ const LABELS: Record<string, string> = {
     previewLayout: '预览装修布局',
     planAutoDecor: '自动规划最优装修',
     saveLayout: '保存装修布局',
+    upgradeFurniture: '升级餐厅设施',
     buyMallGoods: '购买餐厅商城商品',
     claimOpeningTask: '领取开业大吉任务奖励',
     claimOpeningTier: '领取开业大吉阶段奖励',
@@ -64,7 +65,7 @@ const LABELS: Record<string, string> = {
 const RESTAURANT_LEDGER_ACTIONS = new Set([
     'restock', 'replaceDish', 'research', 'trial', 'revealRecipe', 'hire', 'changeStaffJob', 'rebalanceStaffJobs',
     'dismissStaff', 'resign', 'claimWage', 'cleanTrash', 'cleanSocialItems', 'processOrders', 'claimTask',
-    'dispatchStudy', 'recallStudy', 'payStudyTuition', 'saveLayout', 'buyMallGoods',
+    'dispatchStudy', 'recallStudy', 'payStudyTuition', 'saveLayout', 'upgradeFurniture', 'buyMallGoods',
     'claimOpeningTask', 'claimOpeningTier', 'claimOpeningAll', 'claimBattlePass', 'claimBattlePassAll',
     'claimDailyReward', 'useItem',
 ]);
@@ -263,6 +264,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
         let previewDismissStaff: any = null;
         let trustCheck: any = null;
         let restockResult: any = null;
+        let furniture: any = null;
+        let scoreChange: any = null;
 
         switch (action) {
         case 'create': {
@@ -929,7 +932,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
         }
         case 'planAutoDecor': {
             const { planOptimalDecorLayout } = require('./auto-decor');
-            const strategy = payload.strategy === 'upgradeAll' ? 'upgradeAll' : 'minCostThreshold';
+            const strategy = 'minCostThreshold';
             const onlyOwned = Boolean(payload.onlyOwned);
             const allowDiamond = payload.allowDiamond === true;
             const rawBudgetInput = payload.budget ?? payload.goldBudget ?? payload.maxBudget;
@@ -1209,6 +1212,48 @@ async function operate(action: string, input: any = {}): Promise<any> {
             notice = `装修已保存：${moved} 件家具${normalized.removed ? `，回收 ${normalized.removed} 件` : ''}${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
             event = 'restaurant_layout_save';
             completed = moved + normalized.removed;
+            break;
+        }
+        case 'upgradeFurniture': {
+            const instanceId = intValue(payload.instanceId ?? payload.instance_id, '家具实例', 1, 2147483647);
+            const reply = await rpc('upgradeFurniture', { instance_id: instanceId }, true);
+            const rawFurn = reply?.furniture;
+            const itemId = model.num(rawFurn?.item_id);
+            const level = model.num(rawFurn?.level);
+            const info = itemId > 0 ? model.furnitureInfo(itemId) : null;
+            const buffs = Array.isArray(rawFurn?.buffs)
+                ? rawFurn.buffs.map((b: any) => ({
+                    cfgId: model.num(b?.cfg_id),
+                    type: model.num(b?.type),
+                    effectValue: model.num(b?.effect_value),
+                }))
+                : [];
+            furniture = rawFurn ? {
+                instanceId: model.num(rawFurn.instance_id) || instanceId,
+                itemId,
+                furnitureCfgId: itemId,
+                level,
+                name: info?.name || `设施 #${instanceId}`,
+                furnitureType: info?.type || '',
+                furnitureTypeCode: model.num(info?.typeCode),
+                buffs,
+            } : null;
+            costs = snapshotCosts(reply);
+            const beforeScore = reply?.score_change?.before;
+            const afterScore = reply?.score_change?.after;
+            if (beforeScore || afterScore) {
+                scoreChange = {
+                    beforeTotal: model.num(beforeScore?.total_score),
+                    afterTotal: model.num(afterScore?.total_score),
+                    beforeDecorLevel: model.num(beforeScore?.decor_level),
+                    afterDecorLevel: model.num(afterScore?.decor_level),
+                };
+            }
+            const furnLabel = furniture?.furnitureType || furniture?.name || '餐厅设施';
+            const levelPart = level > 1 ? `：Lv.${level - 1} → Lv.${level}` : level > 0 ? `（Lv.${level}）` : '';
+            notice = `升级${furnLabel} #${instanceId}${levelPart}${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
+            event = 'restaurant_upgrade_furniture';
+            completed = 1;
             break;
         }
         case 'buyMallGoods': {
@@ -1626,6 +1671,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
             previewDismissStaff,
             trustCheck,
             restockResult,
+            furniture,
+            scoreChange,
             visit,
         };
     });

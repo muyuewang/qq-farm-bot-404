@@ -204,6 +204,7 @@ const METHOD_LABELS: Record<string, string> = {
     'RestaurantStudyService.RecallStudy': '召回偷师',
     'RestaurantStudyService.PayStudyTuition': '结清偷师学费',
     'RestaurantBuildService.SaveLayout': '保存装修',
+    'RestaurantBuildService.UpgradeFurniture': '升级餐厅设施',
     'RestaurantOrderService.ProcessOrders': '处理餐厅订单',
     'RestaurantSocialService.CleanTrash': '清理餐厅垃圾',
     'RestaurantSocialService.CleanSocialItems': '清理餐厅社交物品',
