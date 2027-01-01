@@ -41,7 +41,7 @@ const {
 } = require('../services/warehouse');
 const { checkAndClaimDogSkillGifts } = require('../services/dog-skill-gifts');
 const { isGatewayHealthyForBusiness, isGatewayIdleForLowPriority, nextBusinessBackoffMs } = require('../utils/low-priority-gate');
-const { connect, cleanup, getWs, getUserState, networkEvents, getGatewayLoad } = require('../utils/network');
+const { connect, cleanup, getWs, setAutoReloginCapable, getUserState, networkEvents, getGatewayLoad } = require('../utils/network');
 const { loadProto } = require('../utils/proto');
 const { runWithRequestClass, runWithLedgerSource } = require('../utils/request-context');
 const { setLogHook, log, logWarn, toNum, getSystemDateKey, formatSystemDateTime24 } = require('../utils/utils');
@@ -290,6 +290,7 @@ function startDailyRoutineTimer(runImmediately: boolean = true): void {
             }
             return;
         }
+        if (!isGatewayHealthyForBusiness(getGatewayLoad())) return;
         lastDailyRunDate = today;
         queuePeriodicCheck('daily_routines', () => runDailyRoutines(true));
     });
@@ -562,8 +563,13 @@ function stopUnifiedScheduler(): void {
 }
 
 // 周期检查只保留一个待执行项，执行时再读取配置。注册定时器时可能仍处于登录任务内。
+// 心跳失拍或网关存在卡顿在途请求时整轮让路，并统一按 farm 班次执行，避免把保活探测中的连接重新打满。
 function queuePeriodicCheck(name: string, check: () => Promise<void>): void {
-    runExclusiveAutomationTask(name, check, { detached: true, coalesce: true }).catch(() => null);
+    if (!isGatewayHealthyForBusiness(getGatewayLoad())) return;
+    runExclusiveAutomationTask(name, async () => {
+        if (!session.loginReady || !isGatewayHealthyForBusiness(getGatewayLoad())) return;
+        await runWithRequestClass('farm', check);
+    }, { detached: true, coalesce: true }).catch(() => null);
 }
 
 function stopMysteryShopTimer(): void {
@@ -871,6 +877,9 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
 
     const prevAuto = getAutomation();
     const accountId = process.env.FARM_ACCOUNT_ID || '';
+    if (typeof snapshot?.autoReloginCapable === 'boolean') {
+        setAutoReloginCapable(snapshot.autoReloginCapable);
+    }
     if (snapshot && snapshot.systemTimeZone !== undefined) {
         updateRuntimeConfig({ timeZone: snapshot.systemTimeZone });
     }
@@ -1019,7 +1028,7 @@ async function startBot(config: any): Promise<void> {
     if (session.isRunning) return;
     session.beginStart();
 
-    const { code, platform, systemTimeZone, systemServerUrl, systemClientVersion, systemWxClientVersion, systemDeviceInfo } = config;
+    const { code, platform, autoReloginCapable, systemTimeZone, systemServerUrl, systemClientVersion, systemWxClientVersion, systemDeviceInfo } = config;
 
     if (systemTimeZone !== undefined) updateRuntimeConfig({ timeZone: systemTimeZone });
     if (systemServerUrl !== undefined) updateRuntimeConfig({ serverUrl: String(systemServerUrl || '') });
@@ -1027,6 +1036,11 @@ async function startBot(config: any): Promise<void> {
     if (systemWxClientVersion !== undefined) updateRuntimeConfig({ wxClientVersion: String(systemWxClientVersion || '') });
     if (systemClientVersion !== undefined) updateRuntimeConfig({ clientVersion: String(systemClientVersion || '') });
     CONFIG.platform = platform || 'qq';
+    if (typeof autoReloginCapable === 'boolean') {
+        setAutoReloginCapable(autoReloginCapable);
+    } else {
+        setAutoReloginCapable(CONFIG.platform === 'qq' ? false : undefined);
+    }
     // 注意：间隔配置由 applyIntervalsToRuntime 统一处理，不要在这里覆盖
 
     await loadProto();

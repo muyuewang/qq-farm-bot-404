@@ -301,7 +301,11 @@ let petCareIntervalMs = 0;
 /** 单轮定时器回调：注入 worker 进程内的宠物/商店服务（连接上下文由 sendMsgAsync 持有）。 */
 async function runPetCareTick(scheduler: any, isReady: () => boolean): Promise<void> {
     const { log } = require('../utils/utils');
+    const { getGatewayLoad } = require('../utils/network');
+    const { isGatewayHealthyForBusiness } = require('../utils/low-priority-gate');
+    const { runWithRequestClass } = require('../utils/request-context');
     if (!isReady()) return;
+    if (!isGatewayHealthyForBusiness(getGatewayLoad())) return;
     const { getAutomation } = require('../models/store');
     const { runExclusiveAutomationTask } = require('./automation-lock');
     if (!isPetCareAutomationEnabled(getAutomation() || {})) {
@@ -313,7 +317,7 @@ async function runPetCareTick(scheduler: any, isReady: () => boolean): Promise<v
         return;
     }
     await runExclusiveAutomationTask('pet_care', async () => {
-        if (!isReady()) return;
+        if (!isReady() || !isGatewayHealthyForBusiness(getGatewayLoad())) return;
         try {
             const pets = require('./pets');
             const commerce = require('./commerce');
@@ -332,13 +336,13 @@ async function runPetCareTick(scheduler: any, isReady: () => boolean): Promise<v
                 );
                 return { getItems: result?.getItems || [] };
             };
-            await runPetCareAutomation(getAutomation() || {}, {
+            await runWithRequestClass('farm', () => runPetCareAutomation(getAutomation() || {}, {
                 getPetInfo: () => pets.getPetInfo(),
                 getDogFoodOffers: () => commerce.getDogFoodOffers(),
                 buyDogFood,
                 useDogFood: (itemId: number, count: number) => pets.useDogFood(itemId, count),
                 log,
-            });
+            }));
         } catch (error: any) {
             log('宠物', `宠物看护自动化本轮异常: ${error?.message || error}`, {
                 module: 'dog', event: '宠物看护自动', result: 'error',

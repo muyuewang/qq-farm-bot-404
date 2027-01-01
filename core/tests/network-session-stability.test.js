@@ -19,7 +19,9 @@ function harness() {
     class Socket extends EventEmitter {
         static OPEN = 1;
         readyState = 1;
+        pings = 0;
         constructor(url, options) { super(); this.url = url; this.options = options; sockets.push(this); }
+        ping() { this.pings += 1; }
         terminate() { this.terminated = true; this.emit('close', 1006); }
         close() { this.emit('close', 1000); }
     }
@@ -170,4 +172,73 @@ test('inbound activity during transient heartbeat stalls delays termination unti
     assert.equal(disconnects[0].source, 'heartbeat_timeout');
     assert.equal(h.sockets[0].terminated, true);
     assert.equal(h.sockets.length, 1);
+});
+
+test('non-auto-recoverable account (QQ) enters probe-only keepalive on heartbeat timeout and self-heals on recovery (#199)', async () => {
+    await loadProto();
+    const h = harness();
+    const disconnects = [];
+    h.api.networkEvents.on('disconnected', event => disconnects.push(event));
+    h.api.setAutoReloginCapable(false);
+    h.api.connect('synthetic-qq-code');
+    await h.api.login();
+    h.api.setSender(async () => { throw new Error('synthetic timeout'); });
+    const heartbeat = h.tasks.get('heartbeat_interval');
+
+    // 连续 6 次静默失拍（> 30s），不主动停机销毁唯一会话，转为静默探测并发出 WS ping。
+    for (let i = 0; i < 6; i += 1) {
+        h.advance(25000);
+        await heartbeat();
+    }
+    assert.equal(disconnects.length, 0);
+    assert.equal(h.sockets[0].terminated, undefined);
+    assert.equal(h.sockets.length, 1);
+    assert.ok(h.sockets[0].pings >= 2);
+    assert.equal(h.api.snapshot().heartbeatDegraded, true);
+    assert.equal(h.api.snapshot().heartbeatTimeoutAction, 'keepalive');
+
+    // 服务端稍后恢复回包：原连接直接自愈，无需重新扫码或重放一次性 Code。
+    h.api.setSender(async (_service, method) => {
+        assert.equal(method, 'Heartbeat');
+        return { body: Buffer.alloc(0) };
+    });
+    h.advance(25000);
+    await heartbeat();
+    assert.equal(disconnects.length, 0);
+    assert.equal(h.api.snapshot().heartbeatDegraded, false);
+    assert.equal(h.api.snapshot().heartbeatMissCount, 0);
+    assert.equal(h.sockets.length, 1);
+
+    // 真实传输层断开（ws_close）仍立即触发断线终止。
+    h.sockets[0].emit('close', 1006);
+    assert.equal(disconnects.length, 1);
+    assert.equal(disconnects[0].source, 'ws_close');
+});
+
+test('WS pong control frame resets silent miss streak while keeping backoff miss count', async () => {
+    await loadProto();
+    const h = harness();
+    const disconnects = [];
+    h.api.networkEvents.on('disconnected', event => disconnects.push(event));
+    h.api.connect('synthetic-code');
+    await h.api.login();
+    h.api.setSender(async () => { throw new Error('synthetic timeout'); });
+    const heartbeat = h.tasks.get('heartbeat_interval');
+
+    for (let i = 0; i < 4; i += 1) {
+        h.advance(25000);
+        await heartbeat();
+    }
+    assert.equal(disconnects.length, 0);
+    h.sockets[0].emit('pong');
+    assert.equal(h.api.snapshot().lastInboundAgeMs, 0);
+    assert.equal(h.api.snapshot().heartbeatMissCount, 4);
+
+    // 收到 pong 后静默失拍归零，再连续失败 4 次仍不触发判死。
+    for (let i = 0; i < 4; i += 1) {
+        h.advance(25000);
+        await heartbeat();
+    }
+    assert.equal(disconnects.length, 0);
+    h.api.cleanup();
 });

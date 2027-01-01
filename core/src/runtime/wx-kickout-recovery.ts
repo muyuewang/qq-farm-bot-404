@@ -916,6 +916,21 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
         return true;
     }
 
+    function canAutoRelogin(accountId: string): boolean {
+        const key = keyOf(accountId);
+        const cfg = getConfig();
+        if (!cfg.enabled) return false;
+        const account = findAccount(key);
+        if (!account || !isWxPlatform(account.platform)) return false;
+        let record: any;
+        try { record = credentialStore.get(key); } catch { return false; }
+        if (!record || !record.loginBuffer) return false;
+        if (!getChannel(record.provider).canRefresh || !record.refreshToken) return false;
+        if (isBlocked(key)) return false;
+        if (isReloginBudgetExhausted(cfg, peekRecovery(key))) return false;
+        return true;
+    }
+
     function onTerminalEvent(accountId: string, kind: string, payload: any = {}): boolean {
         const key = keyOf(accountId);
         if (kind === 'kickout') return scheduleKickoutRelogin(key, 'kickout', payload);
@@ -1051,6 +1066,7 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
     }
 
     return {
+        canAutoRelogin,
         onTerminalEvent,
         scheduleKickoutRelogin,
         refreshAccountCode,
