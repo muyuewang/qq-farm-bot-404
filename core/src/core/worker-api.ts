@@ -82,6 +82,7 @@ const READ_ONLY_PANEL_METHODS: ReadonlySet<string> = new Set([
 
 export interface WorkerApiDispatcherDependencies {
     isReady: () => boolean;
+    isGatewayHealthy: () => boolean;
     applyRuntimeConfig: (snapshot: any, syncNow?: boolean) => number;
     getAutomation: () => any;
     runExclusiveAutomationTask: (name: string, task: () => Promise<void>, options?: { skipGap?: boolean }) => Promise<void>;
@@ -92,7 +93,40 @@ export interface WorkerApiDispatcherDependencies {
 }
 
 export class WorkerApiDispatcher {
+    private readonly overviewReads = new Map<string, Promise<any>>();
+
     constructor(private readonly dependencies: WorkerApiDispatcherDependencies) {}
+
+    // 每个账号独立，多个标签页共用同一轮读取。仅三个无参查询走这里，不占用自动化互斥锁。
+    private async readOverview(method: string, read: () => Promise<any>): Promise<any> {
+        const checkHealth = () => {
+            if (!this.dependencies.isReady()) throw new Error('账号未连接');
+            if (!this.dependencies.isGatewayHealthy()) {
+                const busy = new Error('网关暂未回包，概览查询已让路');
+                busy.name = 'GatewayBusyError';
+                throw busy;
+            }
+        };
+        checkHealth();
+        const existing = this.overviewReads.get(method);
+        if (existing) return existing;
+
+        const previous = Array.from(this.overviewReads.values()).at(-1);
+        const request = (async () => {
+            if (previous) {
+                // 上一项的业务错误只返回给自己的调用方，轮到本项时重新检查网络。
+                await previous.catch(() => {});
+                checkHealth();
+            }
+            return read();
+        })();
+        this.overviewReads.set(method, request);
+        try {
+            return await request;
+        } finally {
+            this.overviewReads.delete(method);
+        }
+    }
 
     async handle(msg: any): Promise<void> {
         const { id, method, args } = msg;
@@ -170,7 +204,7 @@ export class WorkerApiDispatcher {
                     result = await getLandsDetail(args[0] === true);
                     break;
                 case 'getIllustratedSnapshot':
-                    result = await require('../services/illustrated').getIllustratedSnapshot();
+                    result = await this.readOverview(method, () => require('../services/illustrated').getIllustratedSnapshot());
                     break;
                 case 'getCollectionsSnapshot':
                     result = await require('../services/collections').getCollectionsSnapshot();
@@ -267,13 +301,13 @@ export class WorkerApiDispatcher {
                     result = await purchaseSeed(args[0], args[1]);
                     break;
                 case 'getBag':
-                    result = await require('../services/warehouse').getBagDetail();
+                    result = await this.readOverview(method, () => require('../services/warehouse').getBagDetail());
                     break;
                 case 'getBagSeeds':
                     result = await require('../services/warehouse').getBagSeeds();
                     break;
                 case 'getDiamondBalance':
-                    result = await require('../services/pay').getDiamondBalance();
+                    result = await this.readOverview(method, () => require('../services/pay').getDiamondBalance());
                     break;
                 case 'useItem': {
                     const { useItem: _useItem } = require('../services/warehouse');
@@ -726,7 +760,7 @@ export class WorkerApiDispatcher {
                 }
                 };
                 if (READ_ONLY_PANEL_METHODS.has(method)) {
-                    // 只读接口不进自动化互斥队列，立即执行；网络层前台班次自带保留槽位。
+                    // 只读接口不进自动化互斥队列。
                     await dispatchPanelMethod();
                 } else {
                     await d.runExclusiveAutomationTask(`api:${method}`, dispatchPanelMethod, { skipGap: true });

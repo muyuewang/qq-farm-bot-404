@@ -38,6 +38,13 @@ test('账号未就绪类运行时错误按业务失败返回 200，不伪装成 
     }
 });
 
+test('core/src/controllers/admin/middleware.ts 将网关让路标记为可恢复的查询失败', () => {
+    const res = createResponse();
+    handleApiError(res, Object.assign(new Error('网关暂未回包'), { name: 'GatewayBusyError' }));
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body, { ok: false, error: '网关暂未回包', gatewayBackoff: true });
+});
+
 test('真正未知的异常仍返回 500，避免把程序错误吞成账号状态', () => {
     const res = createResponse();
     handleApiError(res, new TypeError('unexpected broken state'));

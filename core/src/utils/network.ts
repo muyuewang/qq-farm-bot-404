@@ -28,6 +28,7 @@ const { TRAFFIC_STATS_LOG_INTERVAL_MS, createTrafficMeter } = require('./traffic
 const { createStallProbe } = require('./stall-probe');
 const { readSocketQueues } = require('./tcp-queue');
 const {
+    GATEWAY_STALL_PENDING_MS,
     LOW_PRIORITY_IDLE_POLL_MS,
     LOW_PRIORITY_IDLE_WAIT_MAX_MS,
     LOW_PRIORITY_QUEUE_WAIT_MS,
@@ -53,7 +54,17 @@ type RequestPriority = 'low' | 'normal' | 'high';
 type RequestClass = 'critical' | 'foreground' | 'farm' | 'friend' | 'background';
 type CriticalLane = 'heartbeat' | 'ace';
 
+interface RpcStamp {
+    seq: number;
+    method: string;
+    at: number;
+}
+
 interface ConnectionContext {
+    recentSends: RpcStamp[];
+    lastReply?: RpcStamp;
+    lastSuccess?: RpcStamp;
+    awaitingGatewayReply: boolean;
     id: number;
     socket: WebSocket;
     phase: ConnectionPhase;
@@ -98,6 +109,7 @@ interface PendingRequest {
     serviceName?: string;
     methodName?: string;
     startedMono?: number;
+    sent?: RpcStamp;
     requestClass: RequestClass;
     criticalLane?: CriticalLane;
     ledgerAttribution?: LedgerAttributionHint;
@@ -214,6 +226,7 @@ interface GatewayLoad {
     foregroundPending: number;
     backgroundPending: number;
     heartbeatMisses: number;
+    awaitingGatewayReply: boolean;
     oldestPendingAgeMs: number;
 }
 
@@ -239,6 +252,7 @@ function getGatewayLoad(): GatewayLoad {
         foregroundPending: pendingClassCount('foreground'),
         backgroundPending: pendingClassCount('background'),
         heartbeatMisses: heartbeatMonitor.getMissCount(),
+        awaitingGatewayReply: !!currentConnection?.awaitingGatewayReply,
         oldestPendingAgeMs: oldestPendingAgeMs(),
     };
 }
@@ -363,6 +377,14 @@ function formatBytes(bytes: number): string {
     if (n < 1024) return `${n}B`;
     if (n < 1024 * 1024) return `${Math.round(n / 1024)}KB`;
     return `${(n / 1024 / 1024).toFixed(1)}MB`;
+}
+
+// 只记发送顺序、方法、序号和单调时间，绝不保存请求体、返回内容或登录参数。
+function describeRpcHistory(context: ConnectionContext, limit = 8): string {
+    const now = performance.now();
+    const describe = (rpc?: RpcStamp) => rpc
+        ? `${rpc.method}#${rpc.seq}(${formatLatency(now - rpc.at)}前)` : '无';
+    return `最后成功回包 ${describe(context.lastSuccess)} · 近期发送 ${(context.recentSends ?? []).slice(-limit).map(describe).join(' → ') || '无'}`;
 }
 
 function describePendingRequests(): string {
@@ -515,6 +537,13 @@ async function sendMsg(context: ConnectionContext, serviceName: string, methodNa
     if (blocked) throw blocked;
     try {
         context.socket.send(encoded);
+        const at = performance.now();
+        // 调试入口允许自定义方法名，限制格式与长度，避免任意文本进入诊断记录。
+        const method = /^[a-z_]\w{0,79}$/i.test(methodName) ? methodName : 'unknown';
+        const sent = { seq, method, at };
+        if (pending) pending.sent = sent;
+        context.recentSends.push(sent);
+        if (context.recentSends.length > 32) context.recentSends.shift();
         hooks?.onSent?.();
     } catch (err: any) {
         if (pending) {
@@ -585,7 +614,15 @@ function sendMsgAsync(serviceName: string, methodName: string, bodyBytes: Buffer
         };
         requestQueue.push(request);
         networkScheduler.setTimeoutTask(request.timeoutKey, timeoutMs, () => {
-            if (request.seq !== null) pendingCallbacks.delete(request.seq);
+            if (request.seq !== null) {
+                const sentAt = pendingCallbacks.get(request.seq)?.sent?.at;
+                pendingCallbacks.delete(request.seq);
+                // 超时出队后最老在途年龄会归零。没有新回包时保持退避，避免在首次心跳超时前又发一轮。
+                if (sentAt !== undefined && performance.now() - sentAt >= GATEWAY_STALL_PENDING_MS
+                    && (!context.lastReply || context.lastReply.at < sentAt)) {
+                    context.awaitingGatewayReply = true;
+                }
+            }
             const index = requestQueue.indexOf(request);
             if (index >= 0) requestQueue.splice(index, 1);
             const stage = request.seq === null ? 'queued' : 'pending';
@@ -739,6 +776,13 @@ function handleMessage(data: Buffer): void {
 
             if (pending) {
                 pendingCallbacks.delete(clientSeqVal);
+                // 只有匹配在途请求的响应能证明网关仍处理 RPC，不能被推送、Pong 或迟到的旧包解除退避。
+                if (currentConnection) {
+                    const reply = { seq: clientSeqVal, method: pending.sent?.method || 'unknown', at: performance.now() };
+                    currentConnection.lastReply = reply;
+                    if (errorCode === 0) currentConnection.lastSuccess = reply;
+                    currentConnection.awaitingGatewayReply = false;
+                }
                 if (errorCode === 0) rememberCompletedRequest(pending);
                 if (errorCode !== 0) {
                     pending.callback(new GatewayError(meta));
@@ -1343,7 +1387,7 @@ function startHeartbeat(context: ConnectionContext): void {
                 `心跳未响应 · miss ${failure.misses}/${maxMisses}${silentMissText}`
                 + ` · 心跳静默 ${Math.round(heartbeatSilenceMs / 1000)}s · 入站静默 ${Math.round(inboundSilenceMs / 1000)}s`
                 + ` · 在途 ${pendingCallbacks.size} · 排队 ${requestQueue.length}`
-                + ` · 在途明细 ${describePendingRequests()}`
+                + ` · 在途明细 ${describePendingRequests()}${failure.misses === 1 ? ` · ${describeRpcHistory(context)}` : ''}`
                 + ` · 近60s ${trafficMeter.formatWindow(60000)} · ${formatTcpSnapshot(context.socket)}`,
                 { gid: userState.gid },
             );
@@ -1378,6 +1422,7 @@ function startHeartbeat(context: ConnectionContext): void {
             finalizeConnection(context, {
                 source: 'heartbeat_timeout',
                 reason: `${Math.round(inboundSilenceMs / 1000)}s 无入站数据 · 连续 ${failure.silentMisses} 次心跳失败`
+                    + ` · ${describeRpcHistory(context)}`
                     + ` · 掉线前 60s 流量 ${trafficMeter.formatWindow(60000)}`
                     + ` · 停顿 ${stallProbe.summary()} · ${formatTcpSnapshot(context.socket)}`,
             });
@@ -1412,6 +1457,8 @@ function getConnectionDiagnostics(context: ConnectionContext | null) {
         onlineAgeMs: context?.onlineMono !== undefined ? Math.max(0, performance.now() - context.onlineMono) : 0,
         heartbeat: context?.heartbeat ? { ...context.heartbeat } : null,
         ...getGatewayLoad(),
+        rpcHistory: context ? describeRpcHistory(context, 32) : '',
+        lastReplyAgeMs: context?.lastReply ? Math.round(performance.now() - context.lastReply.at) : null,
         lastInboundAgeMs: silence.inboundMs,
         lastHeartbeatAgeMs: silence.heartbeatMs,
         heartbeatMissCount: heartbeatMonitor.getMissCount(),
@@ -1516,6 +1563,8 @@ function connect(code: string | null, onLoginSuccess?: () => void): void {
     });
     const context: ConnectionContext = {
         id: nextConnectionId++,
+        recentSends: [],
+        awaitingGatewayReply: false,
         socket,
         phase: 'connecting',
         intentionalClose: false,

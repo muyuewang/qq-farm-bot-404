@@ -21,6 +21,7 @@ function harness() {
         readyState = 1;
         pings = 0;
         constructor(url, options) { super(); this.url = url; this.options = options; sockets.push(this); }
+        send() {}
         ping() { this.pings += 1; }
         terminate() { this.terminated = true; this.emit('close', 1006); }
         close() { this.emit('close', 1000); }
@@ -44,6 +45,8 @@ function harness() {
         Date: class extends Date { static now() { return wall; } }, requests,
     };
     vm.runInNewContext(`${fs.readFileSync(filename, 'utf8')}
+        const originalSend = sendMsg;
+        module.exports.restoreSend = () => { sendMsg = originalSend; };
         fetchUserSettings = async () => {};
         sendMsg = async (_context, _service, method, body, options) => {
             requests.push({ method, body });
@@ -240,5 +243,56 @@ test('WS pong control frame resets silent miss streak while keeping backoff miss
         await heartbeat();
     }
     assert.equal(disconnects.length, 0);
+    h.api.cleanup();
+});
+
+test('真实调度器：超时出队持续退避，推送和迟到回包不放行，关键通道可恢复；诊断按连接隔离', async () => {
+    await loadProto();
+    const { isGatewayHealthyForBusiness, isGatewayIdleForLowPriority } = require('../dist/utils/low-priority-gate');
+    const h = harness();
+    h.api.connect('synthetic-code');
+    await h.api.login();
+    h.api.restoreSend();
+    const request = (method, options) => h.api.sendMsgAsync('fixture', method, Buffer.alloc(0), options);
+    const frame = (seq, kind = 2) => h.sockets[0].emit('message', types.GateMessage.encode({
+        meta: { message_type: kind, client_seq: seq, server_seq: seq }, body: Buffer.from('sensitive-reply'),
+    }).finish());
+    const tick = () => new Promise(resolve => setImmediate(resolve));
+    const bag = request('Bag');
+    await tick();
+    h.advance(5000);
+    assert.equal(isGatewayHealthyForBusiness(h.api.getGatewayLoad()), false);
+    h.advance(15000);
+    h.tasks.get([...h.tasks.keys()].find(k => k.startsWith('request_timeout_')))();
+    await assert.rejects(bag, /stage=pending/);
+    assert.equal(h.api.getGatewayLoad().pending, 0);
+    frame(1, 3);
+    frame(1);
+    h.sockets[0].emit('pong');
+    assert.equal(isGatewayHealthyForBusiness(h.api.getGatewayLoad()), false);
+    assert.equal(isGatewayIdleForLowPriority(h.api.getGatewayLoad()), false);
+    const heartbeat = request('Heartbeat', { criticalLane: 'heartbeat' });
+    await tick();
+    h.advance(15);
+    frame(2);
+    await heartbeat;
+    assert.equal(isGatewayHealthyForBusiness(h.api.getGatewayLoad()), true);
+    h.advance(1000);
+    const snapshot = h.api.snapshot();
+    assert.equal(snapshot.lastReplyAgeMs, 1000);
+    assert.match(snapshot.rpcHistory, /最后成功回包 Heartbeat#2.*Bag#1.*→ Heartbeat#2/);
+    assert.doesNotMatch(snapshot.rpcHistory, /sensitive-reply|synthetic-code/);
+    for (let i = 3; i <= 35; i++) {
+        const next = request('Read');
+        await tick();
+        frame(i);
+        await next;
+    }
+    assert.doesNotMatch(h.api.snapshot().rpcHistory, /Bag|Heartbeat|Read#3\(/);
+    assert.match(h.api.snapshot().rpcHistory, /Read#4\(/);
+    h.api.cleanup();
+    h.api.connect('other-code');
+    assert.doesNotMatch(h.api.snapshot().rpcHistory, /Read/);
+    assert.equal(h.api.snapshot().lastReplyAgeMs, null);
     h.api.cleanup();
 });

@@ -9,7 +9,7 @@ export const useBagStore = defineStore('bag', () => {
   // 后端 getBagDetail 把无 UID 的容器/余额条目（化肥容器、收藏点等）只放在 systemItems，不进 items。
   const systemItems = ref<any[]>([])
   const loading = ref(false)
-  const pendingFetches = new Map<string, Promise<void>>()
+  const pendingFetches = new Map<string, Promise<boolean>>()
 
   function clearBag() {
     allItems.value = []
@@ -52,7 +52,7 @@ export const useBagStore = defineStore('bag', () => {
     return request
   }
 
-  async function fetchBagOnce(accountId: string) {
+  async function fetchBagOnce(accountId: string): Promise<boolean> {
     const requestedId = accountId
     try {
       const res = await api.get('/api/bag', {
@@ -60,12 +60,13 @@ export const useBagStore = defineStore('bag', () => {
       })
       const acc = useAccountStore()
       const curId = String((acc.currentAccountId as { value?: string })?.value ?? acc.currentAccountId ?? '')
-      if (curId !== requestedId)
-        return
+      if (curId !== requestedId || res.data?.gatewayBackoff)
+        return false
       if (res.data.ok && res.data.data) {
         allItems.value = Array.isArray(res.data.data.items) ? res.data.data.items : []
         originalItems.value = Array.isArray(res.data.data.originalItems) ? res.data.data.originalItems : []
         systemItems.value = Array.isArray(res.data.data.systemItems) ? res.data.data.systemItems : []
+        return true
       }
       else if (res.data && res.data.ok === false && res.data.error) {
         clearBag()
@@ -78,6 +79,7 @@ export const useBagStore = defineStore('bag', () => {
         clearBag()
       console.error(e)
     }
+    return false
   }
 
   async function useItem(accountId: string, itemId: number, count = 1, uid = 0) {
