@@ -229,5 +229,9 @@ test('后端配置与 worker 接线覆盖密友自动化开关', () => {
     assert.match(worker, /close_friend_interval/);
     assert.match(worker, /closeFriendAutoConfigChanged/);
     assert.match(worker, /queuePeriodicCheck\('close_friend', runCloseFriendTick\)/);
-    assert.match(worker, /runExclusiveAutomationTask\(name, check, \{ detached: true, coalesce: true \}\)/);
+    assert.match(worker, /function queuePeriodicCheck\(name: string, check: \(\) => Promise<void>\): void \{/);
+    assert.match(worker, /runExclusiveAutomationTask\(name, async \(\) => \{/);
+    assert.match(worker, /if \(!session\.loginReady \|\| !isGatewayHealthyForBusiness\(getGatewayLoad\(\)\)\) return;/);
+    assert.match(worker, /await runWithRequestClass\('farm', check\);/);
+    assert.match(worker, /\}, \{ detached: true, coalesce: true \}\)\.catch\(\(\) => null\);/);
 });
