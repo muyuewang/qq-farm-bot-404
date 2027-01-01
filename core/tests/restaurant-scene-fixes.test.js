@@ -3532,6 +3532,83 @@ test('core/src/services/restaurant/friend-roster.ts 按 global_scene_id=3 同步
     assert.equal(roster.getCachedRestaurantFriends().some(f => f.gid === '29309' && f.hostType === 1), true);
 });
 
+test('core/src/services/restaurant/friend-roster.ts QQ 场景不再调用 GetAll(global_scene_id=3) 避免 1000020', async (t) => {
+    const rosterId = require.resolve('../dist/services/restaurant/friend-roster');
+    const gidManagerId = require.resolve('../dist/services/friend/gid-manager');
+    const networkId = require.resolve('../dist/utils/network');
+    const configId = require.resolve('../dist/config/config');
+    const storeId = require.resolve('../dist/models/store');
+    const saved = new Map([rosterId, gidManagerId, networkId, configId, storeId].map(id => [id, require.cache[id]]));
+    t.after(() => {
+        for (const [id, entry] of saved.entries()) {
+            if (entry) require.cache[id] = entry;
+            else delete require.cache[id];
+        }
+    });
+    const fakeSocket = { id: 'scene3-ws-qq' };
+    const batchCalls = [];
+    let getAllCalls = 0;
+    require.cache[configId] = { id: configId, filename: configId, loaded: true, exports: { CONFIG: { platform: 'qq' } } };
+    require.cache[storeId] = {
+        id: storeId,
+        filename: storeId,
+        loaded: true,
+        exports: {
+            getKnownFriendGids: () => [1035529339, 29309],
+            getFriendsListCacheTtlSec: () => 300,
+        },
+    };
+    require.cache[networkId] = {
+        id: networkId,
+        filename: networkId,
+        loaded: true,
+        exports: {
+            getWs: () => fakeSocket,
+            getUserState: () => ({ gid: '100001', globalSceneId: 3 }),
+        },
+    };
+    require.cache[gidManagerId] = {
+        id: gidManagerId,
+        filename: gidManagerId,
+        loaded: true,
+        exports: {
+            QQ_FRIEND_LIST_BATCH_SIZE: 35,
+            extractReplyFriends: reply => reply?.game_friends || [],
+            fetchFriendsByGids: async (gids, sceneId) => {
+                batchCalls.push({ gids: [...gids], sceneId });
+                return gids.map(gid => gid === 29309
+                    ? {
+                        gid: 29309,
+                        name: '小汤',
+                        avatar_url: 'gui/texture/common/img_botHead2/spriteFrame',
+                        level: 38,
+                        host_type: 1,
+                        restaurant: { brief: { name: '小汤', level: 38, cuisine_id: 2 }, status: { trash_count: 1, can_study: true } },
+                    }
+                    : {
+                        gid,
+                        name: '阿伟',
+                        level: 41,
+                        restaurant: { brief: { name: '新和联社', level: 41, cuisine_id: 3 } },
+                    });
+            },
+            fetchAllFriendsForScene: async () => {
+                getAllCalls += 1;
+                throw new Error('QQ 餐厅场景不应调用 GetAll');
+            },
+        },
+    };
+    delete require.cache[rosterId];
+    const roster = require(rosterId);
+    roster.clearRestaurantFriendRosterCache();
+
+    const list = await roster.getRestaurantFriendRoster();
+    assert.equal(getAllCalls, 0, 'QQ 餐厅好友列表不能发出会返回 1000020 的 GetAll(scene=3)');
+    assert.deepEqual(batchCalls, [{ gids: [1035529339, 29309], sceneId: 3 }]);
+    assert.deepEqual(list.map(f => f.gid), ['1035529339', '29309']);
+    assert.equal(list.find(f => f.gid === '29309').hostType, 1);
+});
+
 test('core/src/services/restaurant/auto-social.ts 极速偷师遇满位后突破预筛继续向后扫描所有剩余好友（含配菜/旧缓存低等级）并支持跨轮不重复续扫', async (t) => {
     const catalog = require('../dist/services/restaurant/catalog');
     const allDishes = Object.entries(catalog.dishes || {}).map(([id, d]) => ({ id: Number(id), ...d }));

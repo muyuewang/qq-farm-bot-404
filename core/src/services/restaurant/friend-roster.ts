@@ -135,15 +135,8 @@ export async function getRestaurantFriendRoster(
                     await randomDelay(300, 600);
                 }
             }
-            // QQ 侧也尝试拉一次 scene=3 的 GetAll 以发现餐厅机器人（如小饭、小汤），失败时不阻断已查到的好友。
-            if (getWs() === socket && Number(getUserState()?.globalSceneId) === 3) {
-                try {
-                    const reply = await fetchAllFriendsForScene(3);
-                    collect(extractReplyFriends(reply));
-                } catch {
-                    if (byGid.size === 0) throw new Error('QQ 餐厅好友列表读取失败');
-                }
-            }
+            // QQ 客户端餐厅好友走 SyncAll/GetGameFriends，服务端会对 GetAll(global_scene_id=3) 返回 1000020。
+            // 餐厅机器人不在已知好友里时，由 state 的任务目标与偷师派驻记录兜底补录，避免发出无效 GetAll。
         } else {
             const reply = await fetchAllFriendsForScene(3);
             collect(extractReplyFriends(reply));
