@@ -1907,7 +1907,270 @@ test('0 购买可观测诊断：预算低于最便宜可提分项单价时 notes
     const plan = planOptimalDecorLayout(snapshot, { budget: 5000 });
     assert.equal(plan.purchasedItems.length, 0);
     assert.match(plan.notes.join(' '), /低于最便宜可提分项单价（20000）/);
+    assert.equal(plan.diagnostics.effectiveBudget, 5000);
+    assert.equal(plan.diagnostics.purchasableFurnitureCount, 1);
+    assert.match(plan.diagnostics.zeroPurchaseReason, /低于最便宜可提分项单价（20000）/);
 });
+
+test('proto3 缺省 goods.unlocked=false 时与前端 isBuildLocked 对齐：照常购入已达等级门槛的摆件与皮肤，拦截未达等级门槛商品', () => {
+    // 复现线上 model.mapFurnitureItem 对 proto3 省略 unlocked 字段输出 unlocked=false 的真实情况
+    const rawOrnament = model.mapFurnitureItem(
+        { id: 301, item_id: 18090005, price: 3000, limit_count: 0, bought_num: 0 },
+        { limit_by_furniture_type: {}, owned_by_furniture_type: {}, skin_ids: [] },
+        false,
+    );
+    const rawSkin = model.mapFurnitureItem(
+        { id: 302, item_id: 180100010002, price: 4000, limit_count: 1, bought_num: 0 },
+        { limit_by_furniture_type: {}, owned_by_furniture_type: {}, skin_ids: [] },
+        true,
+    );
+    assert.equal(rawOrnament.unlocked, false, '前置条件：proto3 省略 unlocked 时 mapFurnitureItem 输出 false');
+    assert.equal(rawSkin.unlocked, false, '前置条件：proto3 省略 unlocked 时未拥有皮肤输出 false');
+
+    const snapshot = makeBaseSnapshot({
+        info: { level: 10 },
+        decor: { level: 6, score: 22547, nextLevelScore: 40000, expansionScore: 22447 },
+        bag: { allItems: [{ itemId: 1034, count: 50000 }] },
+        decorLevels: [
+            { level: 6, requiredScore: 20000, buffs: [] },
+            { level: 7, requiredScore: 40000, buffs: [] },
+        ],
+        build: {
+            owned: [],
+            ownedSkinIds: [],
+            items: [
+                {
+                    ...rawOrnament,
+                    baseScore: 250,
+                    unlockRestaurantLevel: 5,
+                    unlockDecorLevel: 3,
+                },
+                {
+                    ...rawSkin,
+                    baseId: 18010001,
+                    skinScore: 350,
+                    unlockRestaurantLevel: 5,
+                    unlockDecorLevel: 3,
+                },
+                {
+                    furnitureCfgId: 18090098,
+                    itemId: 18090098,
+                    baseId: 18090098,
+                    isSkin: false,
+                    name: '高等级锁定摆件',
+                    furnitureType: '摆件',
+                    furnitureTypeCode: 9,
+                    gridWidth: 1,
+                    gridHeight: 1,
+                    defaultDirection: 1,
+                    directionMask: 9,
+                    canDrag: true,
+                    baseScore: 9999,
+                    price: 100,
+                    limit: 0,
+                    goodsLimitCount: 0,
+                    boughtNum: 0,
+                    unlocked: false,
+                    unlockRestaurantLevel: 5,
+                    unlockDecorLevel: 99,
+                },
+            ],
+        },
+    });
+
+    const plan = planOptimalDecorLayout(snapshot, { budget: 10000 });
+    assert.equal(plan.diagnostics.purchasableFurnitureCount, 1, '仅已达等级门槛的摆件应进入候选，未达等级门槛的被拦截');
+    assert.equal(plan.diagnostics.purchasableSkinCount, 1, '已达等级门槛的未拥有皮肤应进入候选');
+    const boughtKinds = new Set(plan.purchasedItems.map(i => i.kind));
+    assert.ok(boughtKinds.has('furniture'), 'unlocked=false 但已达等级门槛的金币摆件应被购入');
+    assert.ok(boughtKinds.has('skin'), 'unlocked=false 但已达等级门槛的金币皮肤应被购入');
+    assert.equal(plan.purchasedItems.some(i => i.itemId === 18090098), false, '未达装修等级门槛的商品不得购入');
+    assertSpatialValidity(plan);
+});
+
+test('actions.planAutoDecor：按单价阈值批量排除低价涉钻皮肤后，仍同时保留并购入金币皮肤与金币摆件', async t => {
+    const actionsId = require.resolve('../dist/services/restaurant/actions');
+    const stateId = require.resolve('../dist/services/restaurant/state');
+    const transportId = require.resolve('../dist/services/restaurant/transport');
+    const oldActions = require.cache[actionsId];
+    const oldState = require.cache[stateId];
+    const oldTransport = require.cache[transportId];
+    t.after(() => {
+        for (const [id, mod] of [[actionsId, oldActions], [stateId, oldState], [transportId, oldTransport]]) {
+            if (mod) require.cache[id] = mod;
+            else delete require.cache[id];
+        }
+    });
+
+    // 40 套低价未标币种钻石皮肤（单价 20~98，unlocked=false）+ 1 套高性价比金币桌椅皮肤（单价 4000，unlocked=false）+ 1 件金币摆件（单价 10000，unlocked=false）
+    const diamondSkinIds = new Set();
+    const shopItems = [];
+    for (let i = 0; i < 40; i++) {
+        const skinId = 180100010100 + i;
+        diamondSkinIds.add(skinId);
+        shopItems.push({
+            furnitureCfgId: skinId,
+            itemId: skinId,
+            baseId: 18010001,
+            isSkin: true,
+            name: `低价钻石桌椅皮肤#${i + 1}`,
+            furnitureType: '桌椅',
+            category: '桌椅',
+            skinScore: 220 + i,
+            price: 20 + i * 2,
+            owned: 0,
+            unlocked: false,
+            unlockRestaurantLevel: 1,
+            unlockDecorLevel: 1,
+        });
+    }
+    const goldSkinId = 180100010999;
+    shopItems.push({
+        furnitureCfgId: goldSkinId,
+        itemId: goldSkinId,
+        baseId: 18010001,
+        isSkin: true,
+        name: '金币豪华桌椅皮肤',
+        furnitureType: '桌椅',
+        category: '桌椅',
+        skinScore: 180,
+        price: 4000,
+        owned: 0,
+        unlocked: false,
+        unlockRestaurantLevel: 1,
+        unlockDecorLevel: 1,
+    });
+    const goldOrnamentId = 18090005;
+    shopItems.push({
+        furnitureCfgId: goldOrnamentId,
+        itemId: goldOrnamentId,
+        baseId: goldOrnamentId,
+        isSkin: false,
+        name: '金币招财摆件',
+        furnitureType: '摆件',
+        furnitureTypeCode: 9,
+        gridWidth: 1,
+        gridHeight: 1,
+        defaultDirection: 1,
+        directionMask: 9,
+        canDrag: true,
+        baseScore: 260,
+        price: 10000,
+        limit: 0,
+        goodsLimitCount: 0,
+        typeLimit: 0,
+        boughtNum: 0,
+        unlocked: false,
+        unlockRestaurantLevel: 1,
+        unlockDecorLevel: 1,
+    });
+
+    const fakeSnapshot = makeBaseSnapshot({
+        exists: true,
+        decor: { level: 6, score: 22547, nextLevelScore: 40000, expansionScore: 22447 },
+        bag: { allItems: [{ itemId: 1034, count: 100000 }, { itemId: 1004, count: 500 }] },
+        decorLevels: [
+            { level: 6, requiredScore: 20000, buffs: [] },
+            { level: 7, requiredScore: 40000, buffs: [] },
+        ],
+        furnitureLimits: [
+            { decorLevel: 6, limits: [{ type: 1, limit: 4 }, { type: 6, limit: 1 }, { type: 9, limit: 0 }] },
+        ],
+        build: { owned: [], ownedSkinIds: [], items: shopItems },
+    });
+
+    let previewCalls = 0;
+    require.cache[stateId] = {
+        id: stateId,
+        filename: stateId,
+        loaded: true,
+        exports: { readSnapshot: async () => fakeSnapshot },
+    };
+    require.cache[transportId] = {
+        id: transportId,
+        filename: transportId,
+        loaded: true,
+        exports: {
+            inScene: async fn => await fn(),
+            error: (code, msg) => Object.assign(new Error(msg), { code }),
+            rpc: async (method, payload) => {
+                if (method === 'previewLayout') {
+                    previewCalls++;
+                    const added = payload?.change?.added || [];
+                    const updated = payload?.change?.updated || [];
+                    let diamondSum = 0;
+                    let coinSum = 0;
+                    let scoreAdd = 0;
+                    const billedSkins = new Set();
+                    for (const u of updated) {
+                        const sid = Number(u.skin?.skin_id || u.skin_id || 0);
+                        if (sid > 0 && !billedSkins.has(sid)) {
+                            billedSkins.add(sid);
+                            const meta = shopItems.find(x => x.itemId === sid);
+                            if (meta) {
+                                scoreAdd += meta.skinScore;
+                                if (diamondSkinIds.has(sid)) diamondSum += meta.price;
+                                else coinSum += meta.price;
+                            }
+                        }
+                    }
+                    for (const a of added) {
+                        const id = Number(a.item_id || a.furniture_cfg_id || 0);
+                        const meta = shopItems.find(x => x.itemId === id);
+                        if (meta) {
+                            coinSum += meta.price;
+                            scoreAdd += meta.baseScore;
+                        }
+                    }
+                    const costs = [];
+                    if (diamondSum > 0) costs.push({ id: 1004, count: diamondSum });
+                    if (coinSum > 0) costs.push({ id: 1034, count: coinSum });
+                    return {
+                        score_preview: {
+                            before_total: 22547,
+                            after_total: 22547 + scoreAdd,
+                            before_build_level: 6,
+                            after_build_level: 6,
+                        },
+                        costs,
+                    };
+                }
+                throw new Error(`unexpected rpc ${method}`);
+            },
+        },
+    };
+    delete require.cache[actionsId];
+
+    const { operate } = require('../dist/services/restaurant/actions');
+    const res = await operate('planAutoDecor', { budget: 35000, allowDiamond: false });
+    assert.equal(res.status, 'confirmed');
+    assert.ok(previewCalls <= 6, `按单价阈值批量排除低价涉钻皮肤应快速收敛，实际 previewCalls=${previewCalls}`);
+    assert.equal(res.autoDecorPlan.serverPreview.costs.some(c => Number(c.itemId) === 1004), false, '最终方案必须 0 钻石');
+    assert.ok(res.autoDecorPlan.purchasedItems.some(i => i.kind === 'skin' && i.itemId === goldSkinId), '应保留并购入金币皮肤');
+    assert.ok(res.autoDecorPlan.purchasedItems.some(i => i.kind === 'furniture' && i.itemId === goldOrnamentId), '应同时购入金币摆件');
+});
+
+test('前端账号切换完整重置与零购买诊断信息静态契约', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const viewSrc = fs.readFileSync(path.resolve(__dirname, '../../web/src/views/Restaurant.vue'), 'utf8');
+    assert.match(
+        viewSrc,
+        /watch\(currentAccountId,\s*\(\)\s*=>\s*\{[\s\S]*?autoDecorLoading\.value\s*=\s*false[\s\S]*?autoDecorForm\.budgetInput\s*=\s*''[\s\S]*?autoDecorForm\.targetLevel\s*=\s*''[\s\S]*?\}\)/,
+        '切换账号时必须清空 autoDecorLoading、budgetInput 与 targetLevel',
+    );
+    assert.match(
+        viewSrc,
+        /async function runAutoDecorPlan\(\)\s*\{[\s\S]*?const version = accountGeneration[\s\S]*?if \(version !== accountGeneration\)\s*return[\s\S]*?if \(version === accountGeneration\)\s*autoDecorLoading\.value = false/,
+        'runAutoDecorPlan 必须通过 accountGeneration 阻止旧账号请求回写',
+    );
+    assert.match(
+        viewSrc,
+        /autoDecorPlan\.diagnostics/,
+        '自动装潢弹窗应在 0 购买时展示结构化诊断信息',
+    );
+});
+
 
 
 

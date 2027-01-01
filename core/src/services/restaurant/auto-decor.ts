@@ -52,6 +52,7 @@ export interface AutoDecorOptions {
     targetLevelOverride?: number | null;
     excludeItemIds?: number[];
     excludeAllNewSkins?: boolean;
+    maxExcludedDiamondSkinPrice?: number | null;
 }
 
 interface Pos {
@@ -877,8 +878,12 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
         targetLevelOverride: rawOptions?.targetLevelOverride ? num(rawOptions.targetLevelOverride) : null,
         excludeItemIds: Array.isArray(rawOptions?.excludeItemIds) ? rawOptions.excludeItemIds.map(num).filter(x => x > 0) : [],
         excludeAllNewSkins: Boolean(rawOptions?.excludeAllNewSkins),
+        maxExcludedDiamondSkinPrice: rawOptions?.maxExcludedDiamondSkinPrice ? Math.max(0, num(rawOptions.maxExcludedDiamondSkinPrice)) : null,
     };
     const excludeSet = new Set<number>(options.excludeItemIds || []);
+    const maxExcludedDiamondSkinPrice = options.maxExcludedDiamondSkinPrice && options.maxExcludedDiamondSkinPrice > 0
+        ? options.maxExcludedDiamondSkinPrice
+        : 0;
 
     const restLevel = Math.max(1, num(snapshot?.info?.level) || 1);
     const currentDecorLevel = Math.max(1, num(snapshot?.decor?.level) || 1);
@@ -931,9 +936,10 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
         const owned = ownedSkinIdSet.has(skinId) || num(raw?.owned) > 0;
         const unlockRestaurantLevel = num(raw?.unlockRestaurantLevel);
         const unlockDecorLevel = num(raw?.unlockDecorLevel);
+        // 与前端 Restaurant.vue isBuildLocked 保持一致：proto3 GoodsInfo 省略 unlocked 时 model 会置为 false，
+        // 实际可购买门槛仅由餐厅等级与装修等级决定。
         const unlocked = owned || (
-            raw?.unlocked !== false
-            && unlockRestaurantLevel <= restLevel
+            unlockRestaurantLevel <= restLevel
             && unlockDecorLevel <= currentDecorLevel
         );
         const currencyId = num(raw?.currencyId ?? raw?.costItemId ?? GOURMET_COIN_ID);
@@ -1120,9 +1126,9 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
         if (!canDrag) continue;
         const unlockRestaurantLevel = num(item?.unlockRestaurantLevel);
         const unlockDecorLevel = num(item?.unlockDecorLevel);
+        // 与前端 Restaurant.vue isBuildLocked 保持一致，不因 proto3 缺省 unlocked=false 过滤已达等级门槛的商品
         const unlocked = item?.unlocked === true
-            || (item?.unlocked !== false
-                && unlockRestaurantLevel <= restLevel
+            || (unlockRestaurantLevel <= restLevel
                 && unlockDecorLevel <= currentDecorLevel);
         if (!unlocked) continue;
         const currencyId = num(item?.currencyId ?? item?.costItemId ?? GOURMET_COIN_ID);
@@ -1226,19 +1232,46 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
     }
     const baselineLevel = levelForScore(decorLevels, baselineScore, currentDecorLevel);
 
-    // 统一输出构造器（内置绝对零降分硬底线）
+    const baselineCountByBase = new Map<number, number>();
+    for (const p of baselinePlaced) {
+        baselineCountByBase.set(p.baseId, (baselineCountByBase.get(p.baseId) || 0) + 1);
+    }
+
+    const isBuyableSkin = (s: CatalogSkin, baseBonus: number): boolean => (
+        !s.owned
+        && s.unlocked
+        && !excludeSet.has(s.skinId)
+        && (options.allowDiamond || (s.currencyId !== DIAMOND_ID && !(maxExcludedDiamondSkinPrice > 0 && s.price <= maxExcludedDiamondSkinPrice)))
+        && s.skinBonus > baseBonus
+    );
+
+    let purchasableSkinCount = 0;
+    if (!options.excludeAllNewSkins) {
+        for (const [baseId, count] of baselineCountByBase.entries()) {
+            if (count <= 0) continue;
+            const bestOwned = bestOwnedSkinForBase(baseId);
+            const baseBonus = bestOwned ? bestOwned.skinBonus : 0;
+            for (const s of skinsByBase.get(baseId) || []) {
+                if (isBuyableSkin(s, baseBonus)) purchasableSkinCount += 1;
+            }
+        }
+    }
+
+    // 统一输出构造器（内置绝对零降分硬底线与可观测诊断字段）
     const finalizeResult = (
         chosenPlacements: NormalizedFurniture[],
         targetLevel: number,
         targetScore: number,
         purchasedItems: Array<{ kind: 'furniture' | 'skin'; itemId: number; name: string; count: number; unitPrice: number; totalPrice: number; scoreGain: number }>,
         notes: string[],
+        zeroPurchaseReason = '',
     ) => {
         let safePlacements = chosenPlacements;
         let safePurchased = purchasedItems;
         let safeNotes = budgetClamped && requestedBudget !== null
             ? [`输入预算（${requestedBudget}）超过当前拥有餐厅金币，已自动调整为当前全部余额（${budget}）`, ...notes]
             : [...notes];
+        let safeZeroReason = zeroPurchaseReason;
         let finalScore = staticBaseScore + safePlacements.reduce((sum, p) => sum + p.totalScore, 0);
         let diff = buildLayoutDiff(serverPlacements, safePlacements, layoutId);
 
@@ -1248,6 +1281,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             finalScore = effectiveCurrentScore;
             diff = buildLayoutDiff(serverPlacements, safePlacements, layoutId);
             safeNotes = ['当前布局已是本策略下的最高评分，已保留现有布局（评分不降）'];
+            safeZeroReason = '候选方案未超过当前评分或超出单次 80 件变动上限，已保留现有布局';
         }
 
         const finalLevel = levelForScore(decorLevels, finalScore, currentDecorLevel);
@@ -1301,6 +1335,12 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             changedCount,
             purchasedItems: safePurchased,
             notes: safeNotes,
+            diagnostics: {
+                effectiveBudget: budget,
+                purchasableFurnitureCount: purchasableFurniture.length,
+                purchasableSkinCount,
+                zeroPurchaseReason: safePurchased.length > 0 ? '' : safeZeroReason,
+            },
             layoutChange: diff,
             draftPlacements,
             roomGrid: { cols, rows },
@@ -1310,6 +1350,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
     // 若仅用已有物品或预算为 0，直接返回增量 0 成本最高分基线
     if (options.onlyOwned || budget <= 0) {
         const notes: string[] = [];
+        const zeroReason = options.onlyOwned ? '已勾选仅使用已有物品（0花费）' : '当前可用预算为 0';
         if (baselineScore > effectiveCurrentScore) {
             notes.push(options.onlyOwned
                 ? `已按「纯已有物品（0花费）」最大化评分（${effectiveCurrentScore} → ${baselineScore} 分）`
@@ -1326,6 +1367,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             nextRow?.requiredScore ?? baselineScore,
             [],
             notes,
+            zeroReason,
         );
     }
 
@@ -1348,10 +1390,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
         purchasableByType.set(item.typeCode, list);
     }
 
-    const baselineCountByBase = new Map<number, number>();
-    for (const p of baselinePlaced) {
-        baselineCountByBase.set(p.baseId, (baselineCountByBase.get(p.baseId) || 0) + 1);
-    }
+    // baselineCountByBase 已在阶段 1 结束时计算完成
 
     const baseDiff = buildLayoutDiff(serverPlacements, baselinePlaced, layoutId);
     const maxAddedAllowed = Math.max(0, MAX_LAYOUT_CHANGE_ITEMS - baseDiff.added.length);
@@ -1425,13 +1464,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
                 if (count <= 0) continue;
                 const bestOwned = bestOwnedSkinForBase(baseId);
                 const baseBonus = bestOwned ? bestOwned.skinBonus : 0;
-                const buyableSkins = (skinsByBase.get(baseId) || []).filter(s =>
-                    !s.owned
-                    && s.unlocked
-                    && !excludeSet.has(s.skinId)
-                    && (s.currencyId !== DIAMOND_ID || options.allowDiamond)
-                    && s.skinBonus > baseBonus,
-                );
+                const buyableSkins = (skinsByBase.get(baseId) || []).filter(s => isBuyableSkin(s, baseBonus));
                 if (!buyableSkins.length) continue;
                 const grp: DpOption[] = buyableSkins.map(skin => ({
                     gain: count * (skin.skinBonus - baseBonus),
@@ -1692,9 +1725,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
                 const bestOwned = bestOwnedSkinForBase(baseId);
                 const baseBonus = bestOwned ? bestOwned.skinBonus : 0;
                 for (const skin of skinsByBase.get(baseId) || []) {
-                    if (skin.owned || !skin.unlocked || excludeSet.has(skin.skinId)) continue;
-                    if (skin.currencyId === DIAMOND_ID && !options.allowDiamond) continue;
-                    if (skin.skinBonus <= baseBonus || skin.price > remainingBudget) continue;
+                    if (!isBuyableSkin(skin, baseBonus) || skin.price > remainingBudget) continue;
                     skinOpts.push({ baseId, skin, gain: count * (skin.skinBonus - baseBonus) });
                 }
             }
@@ -1862,7 +1893,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             const bestOwned = bestOwnedSkinForBase(baseId);
             const baseBonus = bestOwned ? bestOwned.skinBonus : 0;
             for (const s of skinsByBase.get(baseId) || []) {
-                if (!s.owned && s.unlocked && !excludeSet.has(s.skinId) && (s.currencyId !== DIAMOND_ID || options.allowDiamond) && s.skinBonus > baseBonus) {
+                if (isBuyableSkin(s, baseBonus)) {
                     allBuyablePrices.push(s.price);
                 }
             }
@@ -1897,6 +1928,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
         nextLevelRow ? nextLevelRow.requiredScore : baselineScore,
         [],
         notes,
+        reasonText,
     );
 }
 
