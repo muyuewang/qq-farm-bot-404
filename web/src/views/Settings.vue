@@ -7,9 +7,10 @@ import ConfirmModal from '@/components/ConfirmModal.vue'
 import GiftCodeRedeemPanel from '@/components/GiftCodeRedeemPanel.vue'
 import AccountFeatureSettings from '@/components/settings/AccountFeatureSettings.vue'
 import AccountSettingsTab from '@/components/settings/AccountSettingsTab.vue'
+import NotificationSettingsCard from '@/components/settings/NotificationSettingsCard.vue'
+import OfflineNotificationCard from '@/components/settings/OfflineNotificationCard.vue'
 import OfflineReminderCard from '@/components/settings/OfflineReminderCard.vue'
 import PasswordSettingsCard from '@/components/settings/PasswordSettingsCard.vue'
-import PushSettingsCard from '@/components/settings/PushSettingsCard.vue'
 import WxKickoutReloginCard from '@/components/settings/WxKickoutReloginCard.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
@@ -25,9 +26,9 @@ import { saveBulkAccountSettings } from '@/utils/bulk-account-settings.mjs'
 const settingStore = useSettingStore()
 const route = useRoute()
 
-type SettingsTabKey = 'account' | 'account-config' | 'giftcode' | 'notification' | 'system'
+type SettingsTabKey = 'account' | 'account-config' | 'giftcode' | 'notification' | 'notification-reminder' | 'system'
 
-const SETTINGS_TAB_KEYS: SettingsTabKey[] = ['account', 'account-config', 'giftcode', 'notification', 'system']
+const SETTINGS_TAB_KEYS: SettingsTabKey[] = ['account', 'account-config', 'giftcode', 'notification', 'notification-reminder', 'system']
 const LEGACY_SETTINGS_TABS: Record<string, SettingsTabKey> = {
   strategy: 'account-config',
   automation: 'account-config',
@@ -60,7 +61,8 @@ const tabs = [
   // 口令兑换不属于任何游戏场景，也不属于单个账号的存档配置：一次可以只兑一个账号，
   // 也可以全选所有账号，所以从个人页挪到设置里单列一个分区。
   { key: 'giftcode', label: '口令兑换', icon: 'i-carbon-gift' },
-  { key: 'notification', label: '推送提醒', icon: 'i-carbon-notification' },
+  { key: 'notification', label: '离线设置', icon: 'i-carbon-notification' },
+  { key: 'notification-reminder', label: '通知提醒', icon: 'i-carbon-alarm' },
   { key: 'system', label: '系统配置', icon: 'i-carbon-settings-services' },
 ] as const
 
@@ -102,7 +104,9 @@ const {
 
 const {
   offlineSaving,
+  offlineNotificationSaving,
   offlineTesting,
+  notificationSaving,
   localOffline,
   channelOptions,
   currentChannelDocUrl,
@@ -113,7 +117,8 @@ const {
   togglePushMethodCollapse,
   syncLocalOfflineSettings,
   handleSavePushChannel,
-  handleSavePushContent,
+  handleSaveOfflineNotification,
+  handleSaveNotificationSettings,
   handleTestOffline,
 } = useUserSettings(showAlert)
 
@@ -367,6 +372,7 @@ onMounted(async () => {
           :fertilizer-land-type-options="fertilizerLandTypeOptions"
           :fertilizer-options="fertilizerOptions"
           @save="saveCurrentAccountSettings"
+          @open-notification-settings="activeTab = 'notification-reminder'"
         />
         <div v-if="activeTab === 'account-config'" class="mt-4 flex justify-end">
           <BaseButton
@@ -383,13 +389,15 @@ onMounted(async () => {
         <GiftCodeRedeemPanel v-else-if="activeTab === 'giftcode'" />
 
         <div v-else-if="activeTab === 'notification'" class="space-y-4">
-          <div>
-            <h3 class="t-section-title">
-              推送提醒
-            </h3>
-            <p class="mt-1 text-[var(--text-meta)] text-[var(--text-3)]">
-              先配置推送方式，保存后再设置推送内容；推送开关对当前实例内所有账号生效。
-            </p>
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 class="t-section-title">
+                离线设置
+              </h3>
+              <p class="mt-1 text-[var(--text-3)] text-[var(--text-meta)]">
+                配置全局推送方式、账号下线提醒与自动连回；其他通知开关在「通知提醒」页。
+              </p>
+            </div>
           </div>
           <OfflineReminderCard
             v-model:config="localOffline"
@@ -405,42 +413,28 @@ onMounted(async () => {
             @toggle="togglePushMethodCollapse"
           />
 
-          <div
-            v-if="!pushChannelConfigured"
-            class="border border-gray-200 rounded-lg bg-white p-4 opacity-70 dark:border-gray-700 dark:bg-gray-800"
-          >
-            <div class="flex items-center justify-between gap-3">
-              <div class="flex items-center gap-2">
-                <div class="i-carbon-locked text-gray-400" />
-                <div>
-                  <h4 class="text-base text-gray-900 font-bold dark:text-gray-100">
-                    推送内容
-                  </h4>
-                  <p class="mt-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
-                    请先完成推送方式设置并保存，保存后自动展开。
-                  </p>
-                </div>
-              </div>
-              <span class="i-carbon-chevron-down text-gray-300" />
-            </div>
-          </div>
-          <PushSettingsCard
-            v-else
+          <OfflineNotificationCard
             v-model:config="localOffline"
-            :saving="offlineSaving"
-            @save="handleSavePushContent"
-          >
-            <template #offline-extra>
-              <WxKickoutReloginCard
-                v-model:config="wxKickoutReloginConfig"
-                :status="wxKickoutReloginStatus"
-                :error="wxKickoutReloginError"
-                :saving="wxKickoutReloginSaving"
-                @save="saveWxKickoutRelogin"
-              />
-            </template>
-          </PushSettingsCard>
+            :saving="offlineNotificationSaving"
+            @save="handleSaveOfflineNotification"
+          />
+          <WxKickoutReloginCard
+            v-model:config="wxKickoutReloginConfig"
+            :status="wxKickoutReloginStatus"
+            :error="wxKickoutReloginError"
+            :saving="wxKickoutReloginSaving"
+            @save="saveWxKickoutRelogin"
+          />
         </div>
+
+        <NotificationSettingsCard
+          v-else-if="activeTab === 'notification-reminder'"
+          v-model:config="localOffline"
+          :configured="pushChannelConfigured"
+          :saving="notificationSaving"
+          @save="handleSaveNotificationSettings"
+          @open-offline-settings="activeTab = 'notification'"
+        />
 
         <div v-else-if="activeTab === 'system'" class="space-y-5">
           <div class="sticky top-0 z-10 flex items-center justify-between border border-[var(--surface-border)] rounded-xl bg-[var(--surface-1)] p-4 shadow-[var(--shadow-1)]">
@@ -448,7 +442,7 @@ onMounted(async () => {
               <h3 class="t-section-title">
                 系统配置
               </h3>
-              <p class="mt-1 text-[var(--text-meta)] text-[var(--text-3)]">
+              <p class="mt-1 text-[var(--text-3)] text-[var(--text-meta)]">
                 统一管理全局连接参数。
               </p>
             </div>

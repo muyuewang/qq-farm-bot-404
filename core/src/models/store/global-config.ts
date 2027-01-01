@@ -4,7 +4,7 @@ export {};
 
 const { DEFAULT_CLIENT_VERSION, DEFAULT_WX_CLIENT_VERSION, DEFAULT_TIME_ZONE, normalizeTimeZone, resolveClientVersionUpdatedAt } = require('../../config/config');
 const { normalizeWxKickoutRelogin } = require('../../services/wx-login/reconnect-config');
-const { resolveNotificationTypes } = require('../../config/notification-types');
+const { normalizeNotificationSettings, resolveNotificationTypes } = require('../../config/notification-types');
 const { normalizePushParams } = require('../../config/push-channels');
 
 const sharedState = require('./shared-state');
@@ -31,6 +31,7 @@ function normalizeOfflineReminder(input: unknown): OfflineReminder {
                 rareShopPurchase: hasLegacyNotificationFlag('rare_shop_purchase_notify'),
             },
     );
+    const notificationSettings = normalizeNotificationSettings(src.notificationSettings);
     let offlineDeleteSec = Number.parseInt(src.offlineDeleteSec, 10);
     if (!Number.isFinite(offlineDeleteSec) || offlineDeleteSec < 0) {
         offlineDeleteSec = DEFAULT_OFFLINE_REMINDER.offlineDeleteSec;
@@ -91,6 +92,7 @@ function normalizeOfflineReminder(input: unknown): OfflineReminder {
     const params = normalizePushParams(src.params);
     return {
         notificationTypes,
+        notificationSettings,
         params,
         channel,
         endpoint,
@@ -179,6 +181,9 @@ function setOfflineReminder(cfg: Partial<OfflineReminder> | undefined): OfflineR
     const merged: Record<string, any> = { ...current, ...(cfg || {}) };
     if (cfg?.notificationTypes && typeof cfg.notificationTypes === 'object') {
         merged.notificationTypes = { ...current.notificationTypes, ...cfg.notificationTypes };
+    }
+    if (cfg?.notificationSettings && typeof cfg.notificationSettings === 'object') {
+        merged.notificationSettings = { ...current.notificationSettings, ...cfg.notificationSettings };
     }
     if (cfg?.params && typeof cfg.params === 'object') {
         merged.params = { ...current.params, ...cfg.params };

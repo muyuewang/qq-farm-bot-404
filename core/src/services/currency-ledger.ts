@@ -476,6 +476,12 @@ function observeBalance(accountId: string, currency: LedgerCurrency, balance: nu
         const firstInSession = !state.seen.has(currency);
         state.seen.add(currency);
         state.balances[currency] = nextBalance;
+        if (currency === 'restaurantCoin' || currency === 'restaurantCoupon') {
+            try {
+                const { observeRestaurantCurrency } = require('./stats');
+                observeRestaurantCurrency(currency, nextBalance);
+            } catch { /* 统计旁路失败不影响流水 */ }
+        }
         if (previous === undefined) {
             saveState(accountId, state, now);
             return null;

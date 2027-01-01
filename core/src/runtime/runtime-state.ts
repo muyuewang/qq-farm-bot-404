@@ -63,6 +63,7 @@ function createRuntimeState(options: RuntimeStateOptions) {
         return {
             ...accountConfig,
             notificationTypes: offlineReminder?.notificationTypes,
+            notificationSettings: offlineReminder?.notificationSettings,
             systemTimeZone: getRuntimeConfig().timeZone,
             systemServerUrl: getRuntimeConfig().serverUrl,
             systemClientVersion: getRuntimeConfig().clientVersion,

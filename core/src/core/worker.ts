@@ -22,7 +22,8 @@ const { isRanchMarketEnabled, isRanchActionActive, isRanchMarketCurrencyEnabled,
 const { createScheduler, getSchedulerRegistrySnapshot } = require('../services/scheduler');
 const { checkDailyShareStatus, getShareDailyState } = require('../services/share');
 const { refreshActivityWindows } = require('../services/activity-windows');
-const { normalizeNotificationTypes, DEFAULT_NOTIFICATION_TYPES, withNotificationAutomation } = require('../config/notification-types');
+const { normalizeNotificationTypes, normalizeNotificationSettings, DEFAULT_NOTIFICATION_TYPES, DEFAULT_NOTIFICATION_SETTINGS, withNotificationAutomation } = require('../config/notification-types');
+const { buildDailyReportCandidate, buildActivityReminderCandidate, collectAdaptedFarmActivities, collectSolarTermActivities, collectRestaurantActivities } = require('../services/routine-notices');
 const { startTravelTimer } = require('../services/travel-auto');
 const { startPetCareTimer } = require('../services/pet-care-auto');
 const { createQingMeiAutomation, isQingMeiAutomationEnabled, QINGMEI_CHECK_INTERVAL_MS } = require('../services/qingmei-auto');
@@ -144,6 +145,10 @@ let onDisconnected: ((payload: any) => void) | null = null;
 let wsErrorHandledAt: number = 0;
 let lastDailyRunDate: string = '';
 let notificationTypes: any = { ...DEFAULT_NOTIFICATION_TYPES };
+let notificationSettings: any = { ...DEFAULT_NOTIFICATION_SETTINGS };
+let routineNoticeCheckRunning = false;
+let routineFarmWindowCache: { at: number; data: any[] } = { at: 0, data: [] };
+let routineSolarEventCache: { at: number; data: any[] } = { at: 0, data: [] };
 let ranchRoutineQueued = false;
 let initialFarmCheckDone = false;
 let initialFriendCheckDone = false;
@@ -616,6 +621,7 @@ async function runStartupSequence(canContinue: () => boolean = () => session.log
         startRestaurantTimer();
         startTravelTimer(workerScheduler, () => session.loginReady);
         startPetCareTimer(workerScheduler, () => session.loginReady);
+        startRoutineNoticeTimer();
     } catch (e: any) {
         log('系统', `登录启动序列执行失败: ${e.message}`, { module: 'system', event: '启动序列', result: 'error' });
     }
@@ -682,6 +688,68 @@ function startRareShopTimer(): void {
 
 function getNotificationAwareAutomation(): any {
     return withNotificationAutomation(getAutomation() || {}, notificationTypes);
+}
+
+const ROUTINE_NOTICE_INTERVAL_MS = 60 * 1000;
+const ROUTINE_ACTIVITY_CACHE_MS = 5 * 60 * 1000;
+
+function startRoutineNoticeTimer(): void {
+    workerScheduler.clear('routine_notices_interval');
+    if (!session.loginReady) return;
+    workerScheduler.setIntervalTask('routine_notices_interval', ROUTINE_NOTICE_INTERVAL_MS, () => {
+        void runRoutineNoticeCheck();
+    }, { runImmediately: true, phaseMs: 15 * 1000 });
+}
+
+async function refreshRoutineFarmWindows(nowMs: number): Promise<any[]> {
+    if (nowMs - routineFarmWindowCache.at < ROUTINE_ACTIVITY_CACHE_MS) return routineFarmWindowCache.data;
+    try {
+        const windows = await require('../services/activity-windows').getActivityWindows();
+        routineFarmWindowCache = { at: Date.now(), data: Array.isArray(windows) ? windows : [] };
+    } catch { /* 活动列表读取失败时沿用旧缓存 */ }
+    return routineFarmWindowCache.data;
+}
+
+async function refreshRoutineSolarEvents(nowMs: number): Promise<any[]> {
+    if (nowMs - routineSolarEventCache.at < ROUTINE_ACTIVITY_CACHE_MS) return routineSolarEventCache.data;
+    try {
+        const calendar = await require('../services/solar-calendar').getSolarCalendar();
+        routineSolarEventCache = { at: Date.now(), data: Array.isArray(calendar?.events) ? calendar.events : [] };
+    } catch { /* 节令日历读取失败时沿用旧缓存 */ }
+    return routineSolarEventCache.data;
+}
+
+async function runRoutineNoticeCheck(): Promise<void> {
+    if (!session.loginReady || routineNoticeCheckRunning) return;
+    const types = normalizeNotificationTypes(notificationTypes);
+    if (!types.dailyReport && !types.activityEndReminder) return;
+    routineNoticeCheckRunning = true;
+    try {
+        const nowMs = Number(require('../utils/utils').getServerTimeSec()) * 1000 || Date.now();
+        if (types.dailyReport) {
+            const stats = require('../services/stats').getRoutineReportStats();
+            const candidate = buildDailyReportCandidate({ notificationTypes: types, notificationSettings, stats, nowMs });
+            if (candidate) sendToMaster({ type: 'push_notify', candidates: [candidate] });
+        }
+        if (types.activityEndReminder) {
+            const activities: any[] = [];
+            activities.push(...collectAdaptedFarmActivities(await refreshRoutineFarmWindows(nowMs), nowMs));
+            activities.push(...collectSolarTermActivities(await refreshRoutineSolarEvents(nowMs), nowMs));
+            try {
+                const unlockedScenes = require('../utils/network').getUserState()?.unlockedSceneIds;
+                if (Array.isArray(unlockedScenes) && unlockedScenes.includes(3)) {
+                    const summary = await require('../services/restaurant/state').getRestaurantActivitySummary();
+                    activities.push(...collectRestaurantActivities(summary, nowMs));
+                }
+            } catch { /* 餐厅未创建/读取失败时不提醒餐厅活动 */ }
+            for (const activity of activities) {
+                const candidate = buildActivityReminderCandidate(activity, { notificationSettings, nowMs });
+                if (candidate) sendToMaster({ type: 'push_notify', candidates: [candidate], global: true, logLabel: '活动下线提醒' });
+            }
+        }
+    } catch { /* 提醒检查失败不影响主流程 */ } finally {
+        routineNoticeCheckRunning = false;
+    }
 }
 
 // 节令窗口通常 6~7 天，半小时查一次足够；开启后先等 20 秒，让登录序列把场景稳定下来。
@@ -882,10 +950,15 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
 
     const prevAuto = getAutomation();
     const prevNotificationTypes = { ...notificationTypes };
+    const prevNotificationSettings = { ...notificationSettings };
     if (snapshot && snapshot.notificationTypes && typeof snapshot.notificationTypes === 'object') {
         notificationTypes = normalizeNotificationTypes(snapshot.notificationTypes);
     }
+    if (snapshot && snapshot.notificationSettings && typeof snapshot.notificationSettings === 'object') {
+        notificationSettings = normalizeNotificationSettings(snapshot.notificationSettings);
+    }
     const notificationTypesChanged = JSON.stringify(prevNotificationTypes) !== JSON.stringify(notificationTypes);
+    const notificationSettingsChanged = JSON.stringify(prevNotificationSettings) !== JSON.stringify(notificationSettings);
     const accountId = process.env.FARM_ACCOUNT_ID || '';
     if (snapshot && snapshot.systemTimeZone !== undefined) {
         updateRuntimeConfig({ timeZone: snapshot.systemTimeZone });
@@ -1001,6 +1074,14 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
         if (notificationTypesChanged) {
             // 商人到货可在未开启自动购买时单独开启；通知开关变化后重启神秘商人定时器以立即生效。
             startMysteryShopTimer();
+        }
+        if ((notificationTypesChanged || notificationSettingsChanged)
+            && (notificationTypes.dailyReport || notificationTypes.activityEndReminder)) {
+            // 刚开启/修改提醒后尽快检查一次，避免等到下一个整分钟或错过补发。
+            workerScheduler.setTimeoutTask('routine_notices_after_save', 1500, () => {
+                if (!session.loginReady) return;
+                void runRoutineNoticeCheck();
+            });
         }
     }
 

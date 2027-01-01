@@ -550,8 +550,9 @@ function createWorkerManager(options: WorkerManagerOptions) {
             if (!candidates.length || typeof sendConfiguredPush !== 'function') return;
             Promise.resolve(sendConfiguredPush({
                 candidates,
-                accountId,
-                accountName: worker.name,
+                accountId: msg.global === true ? '' : accountId,
+                accountName: msg.global === true ? '' : worker.name,
+                ...(msg.logLabel ? { logLabel: String(msg.logLabel) } : {}),
             })).catch((e: any) => {
                 log('错误', `事件提醒发送异常: ${e && e.message ? e.message : e}`);
             });

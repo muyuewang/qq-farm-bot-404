@@ -53,13 +53,15 @@ function createService(configRef, sent, logs = []) {
         sent.push(payload);
         return { ok: true, code: 'ok', msg: 'ok' };
     };
-    return createReloginReminderService({ store, sendPushooMessage, log });
+    return createReloginReminderService({ store, sendPushooMessage, log, sendIntervalMs: 0, sendJitterMs: 0 });
 }
 
 test('通知类型默认只有下线通知开启，其余新增提醒默认关闭', () => {
     const defaults = normalizeNotificationTypes();
     assert.deepEqual(defaults, {
         offline: true,
+        dailyReport: false,
+        activityEndReminder: false,
         mysteryArrival: false,
         mysteryPurchase: false,
         rareShopPurchase: false,
@@ -216,15 +218,18 @@ test('推送提醒配置、分发、Worker 与文档接线保持一致', () => {
     assert.match(reminder, /claimNotificationDedupeKey/);
     assert.match(reminder, /candidates: \[\{ type: 'offline'/);
     const worker = readSource('core/src/core/worker.ts');
-    assert.doesNotMatch(worker, /pollRoutineNotices|dailyReport/);
+    assert.match(worker, /buildDailyReportCandidate/);
+    assert.match(worker, /runRoutineNoticeCheck/);
+    assert.match(worker, /global: true/);
     assert.match(worker, /withNotificationAutomation/);
     assert.match(worker, /type: 'rareShopPurchase'/);
     const route = readSource('core/src/controllers/admin/account-routes.ts');
     assert.match(route, /broadcastConfig\?\.\(''\)/);
     const snapshot = readSource('core/src/runtime/runtime-state.ts');
     assert.match(snapshot, /notificationTypes: offlineReminder\?\.notificationTypes/);
-    assert.match(readSource('README.md'), /推送提醒/);
-    assert.match(readSource('docs/CHANGELOG.md'), /推送提醒/);
+    assert.match(snapshot, /notificationSettings: offlineReminder\?\.notificationSettings/);
+    assert.match(readSource('README.md'), /通知提醒/);
+    assert.match(readSource('docs/CHANGELOG.md'), /通知提醒/);
     const pushChannels = readSource('core/src/config/push-channels.ts');
     assert.match(pushChannels, /validatePushChannelConfig/);
     assert.match(pushChannels, /gotify/);

@@ -214,7 +214,9 @@ export interface OfflineConfig {
   emailContent: string
 }
 
-export interface OfflineConfigSavePayload extends Partial<OfflineConfig> {
+export interface OfflineConfigSavePayload extends Partial<Omit<OfflineConfig, 'notificationTypes' | 'notificationSettings'>> {
+  notificationTypes?: Partial<NotificationTypesConfig>
+  notificationSettings?: Partial<NotificationSettingsConfig>
   confirmed?: boolean
   confirmText?: string
 }

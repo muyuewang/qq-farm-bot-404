@@ -1,25 +1,25 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import api from '@/api'
 import MysteryShopAutomationFields from '@/components/settings/MysteryShopAutomationFields.vue'
 import RanchCubPriority from '@/components/settings/RanchCubPriority.vue'
 import RestaurantStrategyPanel from '@/components/settings/RestaurantStrategyPanel.vue'
-import TravelDogPriority from '@/components/settings/TravelDogPriority.vue'
 import StrategySettingsTab from '@/components/settings/StrategySettingsTab.vue'
 import StrategyTimingPanel from '@/components/settings/StrategyTimingPanel.vue'
+import TravelDogPriority from '@/components/settings/TravelDogPriority.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSwitch from '@/components/ui/BaseSwitch.vue'
 import { CHARITY_FLOWER_ACTIVITY_WINDOW, CHUANSHU_ACTIVITY_WINDOW, isWithinActivityWindowMs, MILK_TEA_ACTIVITY_WINDOW, MILK_TEA_BUSINESS_WINDOW, PET_DIARY_ACTIVITY_WINDOW, QINGMEI_ACTIVITY_WINDOW, RAIN_POEM_ACTIVITY_WINDOW, SHARE_REWARD_ACTIVITY_WINDOW, WISH_SIGN_ACTIVITY_WINDOW } from '@/constants/activity-windows'
-import { useRanchStore } from '@/stores/ranch'
-import { useFriendStore } from '@/stores/friend'
 import { useAccountStore } from '@/stores/account'
+import { useFriendStore } from '@/stores/friend'
+import { useRanchStore } from '@/stores/ranch'
 import { mysteryShopSelectionSummary } from '@/utils/mystery-shop'
+import { isRanchActionActive, isRanchFeedStage, isRanchGroupOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_GIANT_BOOK_FALLBACK_OPTIONS, RANCH_LAB_COUPON_LIMIT_MAX, RANCH_LAB_PLAN_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal, setRanchGroupEnabled } from '@/utils/ranch'
 import { clampRestaurantCheckMinutes, RESTAURANT_AUTOMATION_SWITCH_KEYS } from '@/utils/restaurant-automation'
 import { auditTravelWhitelist, cleanedTravelWhitelist, normalizeTravelWhitelist } from '@/utils/travel-whitelist.mjs'
-import { isRanchActionActive, isRanchFeedStage, isRanchGroupOn, RANCH_AUTOMATION_DEFAULTS, RANCH_AUTOMATION_GROUPS, RANCH_AUTOMATION_LIMITS, RANCH_AUTOMATION_SWITCHES, RANCH_BAG_FALLBACK_OPTIONS, RANCH_FEED_STAGE_HINTS, RANCH_FEED_STAGE_OPTIONS, RANCH_GIANT_BOOK_FALLBACK_OPTIONS, RANCH_LAB_COUPON_LIMIT_MAX, RANCH_LAB_PLAN_OPTIONS, RANCH_STRATEGY_OPTIONS, ranchUsesPreferredAnimal, setRanchGroupEnabled } from '@/utils/ranch'
 
 type ModuleKey = 'planting' | 'fertilizer' | 'friends' | 'steal' | 'merchant' | 'rare_shop' | 'activity' | 'ranch' | 'restaurant'
 
@@ -37,6 +37,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   save: [module: ModuleKey, quiet?: boolean]
+  openNotificationSettings: []
 }>()
 
 const strategy = defineModel<any>('strategy', { required: true })
@@ -453,7 +454,8 @@ function needsCloseFriendList(): boolean {
     && automation.value?.automation?.close_friend_auto_place_item === true
 }
 async function reloadCloseFriendFriends(forceSync = false): Promise<void> {
-  if (!needsCloseFriendList()) return
+  if (!needsCloseFriendList())
+    return
   const accountId = closeFriendAccountId.value
   if (!accountId) {
     closeFriendFriendsError.value = '请先选择账号'
@@ -475,7 +477,9 @@ async function reloadCloseFriendFriends(forceSync = false): Promise<void> {
     closeFriendFriendsLoading.value = false
   }
 }
-watch([closeFriendAccountId, needsCloseFriendList], () => { void reloadCloseFriendFriends() })
+watch([closeFriendAccountId, needsCloseFriendList], () => {
+  reloadCloseFriendFriends()
+})
 
 // ==================== 同游白名单（宠物旅行） ====================
 // 存的是好友 uid（与密友自动化同一套 id）。空列表 = 谁都不邀请 / 不接受，
@@ -535,7 +539,8 @@ function isWhitelisted(kind: 'invite' | 'accept', uid: string): boolean {
 function toggleWhitelist(kind: 'invite' | 'accept', uid: string, checked: boolean): void {
   const key = kind === 'invite' ? 'travel_auto_invite_uids' : 'travel_auto_accept_uids'
   const next = normalizeTravelWhitelist(whitelist(kind)).filter(item => item !== uid)
-  if (checked) next.push(uid)
+  if (checked)
+    next.push(uid)
   automation.value.automation[key] = next
 }
 /** 批量只作用于当前筛选结果，不会把筛掉的人也顺手勾上。 */
@@ -573,8 +578,10 @@ async function reloadTravelFriends(forceSync = false): Promise<void> {
   travelFriendError.value = ''
   try {
     const result = await friendStore.fetchFriends(accountId, forceSync)
-    if (!result?.ok) travelFriendError.value = result?.error || '读取好友列表失败'
-    else if (!travelFriendChoices.value.length) travelFriendError.value = '好友列表为空，确认该账号已登录后再刷新'
+    if (!result?.ok)
+      travelFriendError.value = result?.error || '读取好友列表失败'
+    else if (!travelFriendChoices.value.length)
+      travelFriendError.value = '好友列表为空，确认该账号已登录后再刷新'
   }
   catch (error: any) {
     travelFriendError.value = error?.message || '读取好友列表失败'
@@ -929,7 +936,7 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
                     </div>
                     <div
                       v-if="closeFriendFriendOptions.length"
-                      class="grid max-h-56 grid-cols-1 gap-1 overflow-auto rounded border border-gray-100 p-2 sm:grid-cols-2 dark:border-gray-700"
+                      class="grid grid-cols-1 max-h-56 gap-1 overflow-auto border border-gray-100 rounded p-2 sm:grid-cols-2 dark:border-gray-700"
                     >
                       <label
                         v-for="option in closeFriendFriendOptions"
@@ -994,6 +1001,10 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
 
             <div v-else-if="activeModule === 'merchant'" class="space-y-4">
               <MysteryShopAutomationFields v-model="automation.automation" />
+              <div class="flex flex-wrap items-center justify-between gap-2 border border-sky-200 rounded-lg bg-sky-50/70 px-3 py-2.5 text-xs text-sky-700 leading-5 dark:border-sky-900/40 dark:bg-sky-950/20 dark:text-sky-300">
+                <span>到货、购买等提醒已统一移到「设置 → 通知提醒」。</span>
+                <a class="cursor-pointer font-medium underline underline-offset-2" @click="emit('openNotificationSettings')">前往通知提醒</a>
+              </div>
             </div>
 
             <div v-else-if="activeModule === 'rare_shop'" class="space-y-4">
@@ -1033,6 +1044,10 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
                 </div>
               </section>
 
+              <div class="flex flex-wrap items-center justify-between gap-2 border border-sky-200 rounded-lg bg-sky-50/70 px-3 py-2.5 text-xs text-sky-700 leading-5 dark:border-sky-900/40 dark:bg-sky-950/20 dark:text-sky-300">
+                <span>购买提醒已统一移到「设置 → 通知提醒」。</span>
+                <a class="cursor-pointer font-medium underline underline-offset-2" @click="emit('openNotificationSettings')">前往通知提醒</a>
+              </div>
             </div>
 
             <RestaurantStrategyPanel v-else-if="activeModule === 'restaurant'" v-model="automation.automation" />
@@ -1263,7 +1278,7 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
                   </p>
                 </div>
 
-                <div v-if="ranchLabNeedsAnimal" class="space-y-1 sm:max-w-md">
+                <div v-if="ranchLabNeedsAnimal" class="sm:max-w-md space-y-1">
                   <BaseSelect
                     v-model="automation.automation.ranch_lab_animal"
                     label="固定培育的动物"
@@ -1276,7 +1291,7 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
                   </p>
                 </div>
 
-                <div class="border border-gray-100 rounded-lg bg-gray-50/70 p-3 space-y-1 text-xs text-gray-500 leading-5 dark:border-gray-700 dark:bg-gray-900/25 dark:text-gray-400">
+                <div class="border border-gray-100 rounded-lg bg-gray-50/70 p-3 text-xs text-gray-500 leading-5 space-y-1 dark:border-gray-700 dark:bg-gray-900/25 dark:text-gray-400">
                   <p v-if="automation.automation.ranch_lab_plan === 'illustrated'">
                     • 怎么选：每次培育后重新看图鉴，优先选离极曜最远的那只；一样远时先选便宜的。
                   </p>
@@ -1486,7 +1501,9 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
                       清理无效条目
                     </button>
                   </div>
-                  <p v-if="travelFriendError" class="mt-2 text-xs text-rose-500 dark:text-rose-400">{{ travelFriendError }}</p>
+                  <p v-if="travelFriendError" class="mt-2 text-xs text-rose-500 dark:text-rose-400">
+                    {{ travelFriendError }}
+                  </p>
                   <p v-else-if="!travelFriendChoices.length" class="mt-2 text-xs text-gray-500 dark:text-gray-400">
                     没有读到好友列表。确认该账号已连接后点「刷新好友」。
                   </p>
@@ -1536,16 +1553,26 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
                           >
                         </span>
                       </div>
-                      <p v-if="!filteredTravelFriends.length" class="travel-whitelist__empty">没有匹配「{{ travelFriendFilter }}」的好友</p>
+                      <p v-if="!filteredTravelFriends.length" class="travel-whitelist__empty">
+                        没有匹配「{{ travelFriendFilter }}」的好友
+                      </p>
                     </div>
                   </div>
                   <div v-if="travelFriendChoices.length" class="travel-whitelist__bulk">
                     <span class="travel-whitelist__bulk-label">邀请</span>
-                    <button type="button" class="travel-whitelist__link" @click="selectWhitelist('invite', true)">全选</button>
-                    <button type="button" class="travel-whitelist__link" @click="selectWhitelist('invite', false)">清空</button>
+                    <button type="button" class="travel-whitelist__link" @click="selectWhitelist('invite', true)">
+                      全选
+                    </button>
+                    <button type="button" class="travel-whitelist__link" @click="selectWhitelist('invite', false)">
+                      清空
+                    </button>
                     <span class="travel-whitelist__bulk-label">接受</span>
-                    <button type="button" class="travel-whitelist__link" @click="selectWhitelist('accept', true)">全选</button>
-                    <button type="button" class="travel-whitelist__link" @click="selectWhitelist('accept', false)">清空</button>
+                    <button type="button" class="travel-whitelist__link" @click="selectWhitelist('accept', true)">
+                      全选
+                    </button>
+                    <button type="button" class="travel-whitelist__link" @click="selectWhitelist('accept', false)">
+                      清空
+                    </button>
                     <span class="travel-whitelist__hint">批量只作用于当前筛选结果</span>
                   </div>
                   <p class="travel-whitelist__note">
@@ -1689,7 +1716,6 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
                   <BaseSwitch v-model="automation.automation.share_reward_milestones" label="自动领取档位奖励" />
                 </div>
               </section>
-
 
               <section v-if="showMilkTeaActivity" class="border border-amber-200 rounded-xl bg-amber-50/40 p-4 dark:border-amber-900/40 dark:bg-amber-950/10">
                 <h3 class="mb-4 text-sm text-gray-900 font-semibold dark:text-gray-100">

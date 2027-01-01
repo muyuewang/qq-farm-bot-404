@@ -9,6 +9,7 @@ const { logWarn } = require('../../utils/utils');
 const { activeStudyTaskTargets, isBotAvatarUrl } = require('./study-targets');
 const { getCachedRestaurantFriends, getRestaurantFriendRoster } = require('./friend-roster');
 const { observeRestaurantBag } = require('../currency-ledger');
+const { observeRestaurantProfile } = require('../stats');
 
 async function optional(label: string, run: () => Promise<any>): Promise<{ ok: boolean, data?: any, error?: string }> {
     try {
@@ -40,6 +41,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     if (!raw || !mapped.info.name) {
         return { exists: false, canCreate: true, view, fetchedAt: Date.now() };
     }
+    observeRestaurantProfile(mapped.info.exp);
     const lastOfflineSettlement = mapped.offlineSettlement
         ? (typeof recordOfflineSettlement === 'function'
             ? (recordOfflineSettlement(raw?.offline_settlement) || (typeof getLastOfflineSettlement === 'function' ? getLastOfflineSettlement() : null))
@@ -459,4 +461,17 @@ async function getRestaurantTasksLive(): Promise<any> {
     });
 }
 
-module.exports = { getState, readSnapshot, getRestaurantFriendsLive, getRestaurantCareerLive, getRestaurantBagLive, getRestaurantTasksLive, resetOfflineSettlementCache };
+let activitySummaryCache: { at: number; data: any } | null = null;
+
+/** 通知调度用的轻量餐厅活动读取：只取开业大吉/爆单计划的起止时间，缓存 5 分钟。 */
+async function getRestaurantActivitySummary(): Promise<any> {
+    if (activitySummaryCache && Date.now() - activitySummaryCache.at < 30 * 60 * 1000) return activitySummaryCache.data;
+    const data = await inScene(async () => {
+        const reply = await rpc('activityList', { game_scene_id: 3 });
+        return model.mapRestaurantActivities(reply);
+    });
+    activitySummaryCache = { at: Date.now(), data };
+    return data;
+}
+
+module.exports = { getState, readSnapshot, getRestaurantFriendsLive, getRestaurantCareerLive, getRestaurantBagLive, getRestaurantTasksLive, getRestaurantActivitySummary, resetOfflineSettlementCache };

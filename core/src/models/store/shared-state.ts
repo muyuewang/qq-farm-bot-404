@@ -33,7 +33,7 @@ const { getDataFile, ensureDataDir } = require('../../config/runtime-paths');
 const { createConfigStorage } = require('./config-storage');
 const { storageError } = require('../../services/json-db');
 const { normalizeWxKickoutRelogin } = require('../../services/wx-login/reconnect-config');
-const { DEFAULT_NOTIFICATION_TYPES } = require('../../config/notification-types');
+const { DEFAULT_NOTIFICATION_TYPES, DEFAULT_NOTIFICATION_SETTINGS } = require('../../config/notification-types');
 const { PUSHOO_CHANNELS } = require('../../config/push-channels');
 
 const STORE_FILE: string = getDataFile('store.json');
@@ -49,6 +49,7 @@ let accountFallbackConfig: AccountConfig;
 
 const DEFAULT_OFFLINE_REMINDER: OfflineReminder = {
     notificationTypes: { ...DEFAULT_NOTIFICATION_TYPES },
+    notificationSettings: { ...DEFAULT_NOTIFICATION_SETTINGS },
     params: {},
     channel: 'webhook',
     reloginUrlMode: 'none',

@@ -97,7 +97,8 @@ test('当前账号设置页把稀有商店作为独立卡片，并渲染图鉴�
     assert.doesNotMatch(legacySettings, /rare_shop_allow_diamond|label="钻石"|允许使用钻石自动购买/)
     assert.match(legacySettings, /rare_shop_only_locked_mutant_illustrated/)
     assert.doesNotMatch(legacySettings, /rare_shop_purchase_notify|消息推送/)
-    const pushSettings = read('web/src/components/settings/PushSettingsCard.vue')
+    const pushSettings = read('web/src/components/settings/NotificationSettingsCard.vue')
     assert.match(pushSettings, /rareShopPurchase/)
     assert.match(pushSettings, /稀有商店购买/)
+    assert.match(panel, /提醒已统一移到「设置 → 通知提醒」/)
 });

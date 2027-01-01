@@ -46,7 +46,6 @@ const CHANNEL_DOCS: Record<string, string> = {
 function createLocalOffline(): OfflineConfig {
   return {
     channel: 'smtp',
-    params: {},
     reloginUrlMode: 'none',
     endpoint: '',
     token: '',
@@ -63,9 +62,17 @@ function createLocalOffline(): OfflineConfig {
     emailContent: '',
     notificationTypes: {
       offline: true,
+      dailyReport: false,
+      activityEndReminder: false,
       mysteryArrival: false,
       mysteryPurchase: false,
       rareShopPurchase: false,
+    },
+    notificationSettings: {
+      dailyReportTime: '20:00',
+      activityEndTime: '20:00',
+      dailyReportIncludeRanch: true,
+      dailyReportIncludeRestaurant: true,
     },
     params: {},
   }
@@ -76,10 +83,14 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
   const { settings } = storeToRefs(settingStore)
 
   const offlineSaving = ref(false)
+  const offlineNotificationSaving = ref(false)
   const offlineTesting = ref(false)
+  const notificationSaving = ref(false)
   const localOffline = ref<OfflineConfig>(createLocalOffline())
   const pushMethodCollapsed = ref(false)
   let hadConfigured = false
+  let notificationSaveInFlight = false
+  let notificationSavePending = false
 
   const channelOptions = [
     { label: 'SMTP 邮件', value: 'smtp' },
@@ -100,7 +111,6 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
     { label: '飞书', value: 'feishu' },
     { label: 'IFTTT', value: 'ifttt' },
     { label: '企业微信群机器人', value: 'wecombot' },
-    { label: 'Discord', value: 'discord' },
     { label: 'WxPusher', value: 'wxpusher' },
     { label: 'MeoW', value: 'meow' },
     { label: 'Gotify', value: 'gotify' },
@@ -153,6 +163,10 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
       notificationTypes: {
         ...localOffline.value.notificationTypes,
         ...(incoming.notificationTypes || {}),
+      },
+      notificationSettings: {
+        ...localOffline.value.notificationSettings,
+        ...(incoming.notificationSettings || {}),
       },
       params: {
         ...(incoming.params || {}),
@@ -222,19 +236,21 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
     }
   }
 
-  async function handleSavePushContent() {
-    offlineSaving.value = true
+  async function handleSaveOfflineNotification() {
+    if (offlineNotificationSaving.value)
+      return
+    offlineNotificationSaving.value = true
     try {
       const cfg = localOffline.value
       const res = await settingStore.saveOfflineConfig({
-        notificationTypes: { ...cfg.notificationTypes },
+        notificationTypes: { offline: cfg.notificationTypes.offline !== false },
         title: cfg.title,
         msg: cfg.msg,
         emailContent: cfg.emailContent,
         offlineDeleteSec: cfg.offlineDeleteSec,
       })
       if (res.ok)
-        showAlert('推送内容已保存', 'primary')
+        showAlert('下线设置已保存', 'primary')
       else
         showAlert(`保存失败: ${res.error || '未知错误'}`, 'danger')
     }
@@ -242,7 +258,39 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
       showAlert(`保存失败: ${e?.response?.data?.error || e?.message || '未知错误'}`, 'danger')
     }
     finally {
-      offlineSaving.value = false
+      offlineNotificationSaving.value = false
+    }
+  }
+
+  async function handleSaveNotificationSettings(): Promise<void> {
+    notificationSavePending = true
+    if (notificationSaveInFlight)
+      return
+    notificationSaveInFlight = true
+    notificationSaving.value = true
+    try {
+      while (notificationSavePending) {
+        notificationSavePending = false
+        const cfg = localOffline.value
+        const { offline: _offline, ...types } = cfg.notificationTypes
+        const res = await settingStore.saveOfflineConfig({
+          notificationTypes: types,
+          notificationSettings: { ...cfg.notificationSettings },
+        })
+        if (!res.ok) {
+          showAlert(`保存失败: ${res.error || '未知错误'}`, 'danger')
+          syncLocalOfflineSettings()
+          break
+        }
+      }
+    }
+    catch (e: any) {
+      showAlert(`保存失败: ${e?.response?.data?.error || e?.message || '未知错误'}`, 'danger')
+      syncLocalOfflineSettings()
+    }
+    finally {
+      notificationSaveInFlight = false
+      notificationSaving.value = false
     }
   }
 
@@ -268,7 +316,9 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
 
   return {
     offlineSaving,
+    offlineNotificationSaving,
     offlineTesting,
+    notificationSaving,
     localOffline,
     channelOptions,
     reloginUrlModeOptions,
@@ -280,7 +330,8 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
     togglePushMethodCollapse,
     syncLocalOfflineSettings,
     handleSavePushChannel,
-    handleSavePushContent,
+    handleSaveOfflineNotification,
+    handleSaveNotificationSettings,
     handleTestOffline,
   }
 }
