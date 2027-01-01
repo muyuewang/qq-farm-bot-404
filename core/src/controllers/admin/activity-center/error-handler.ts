@@ -63,6 +63,8 @@ const ACTIVITY_ERROR_MESSAGES: Record<string, string> = {
     WEATHER_RESEARCH_ALREADY_COMPLETED: '该气象研究节点已经完成',
     WEATHER_RESEARCH_LOCKED: '请先完成前置气象研究节点',
     INSUFFICIENT_LIGHTNING_BADGES: '雷电徽章不足',
+    '1000026': '该功能未开启，请先在游戏内满足等级或前置解锁条件后再试',
+    TRAVEL_FEATURE_LOCKED: '宠物旅行功能未开启，请先在游戏内满足等级或前置解锁条件后再试',
     '1034007': '活动天气瓶已达到限购次数',
     '1033014': '当前已有特殊天气，暂时无法召唤降雨',
     '1000019': '雷电徽章不足，无法推进研究',
@@ -93,7 +95,7 @@ const ACTIVITY_ERROR_MESSAGES: Record<string, string> = {
     YSHF_OWN_GID_UNKNOWN: '尚未获取到本人 GID，请稍后重试',
 };
 
-function activityErrorResponse(error: any): { code: string; message: string } {
+export function activityErrorResponse(error: any): { code: string; message: string } {
     const rawMessage = String(error?.message || error || '活动操作失败');
     const protocolCode = String(error?.code || rawMessage.match(/\bcode=(\d+)\b/)?.[1] || '');
     const friendlyMessage = ACTIVITY_ERROR_MESSAGES[protocolCode];

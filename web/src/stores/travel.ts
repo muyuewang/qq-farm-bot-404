@@ -360,8 +360,12 @@ export interface TravelPassDto {
 }
 
 function payload<T>(response: any): T {
-  if (!response?.data?.ok)
-    throw new Error(response?.data?.error || '请求失败')
+  if (!response?.data?.ok) {
+    const err = new Error(response?.data?.error || '请求失败') as Error & { code?: string }
+    if (response?.data?.errorCode)
+      err.code = String(response.data.errorCode)
+    throw err
+  }
   return response.data.data as T
 }
 
@@ -418,12 +422,25 @@ function failMessage(error: unknown): string {
   return `${message}：${detail}`
 }
 
+function failCode(error: unknown): string {
+  const value = (error as ActivityRecord)?.response as ActivityRecord | undefined
+  const data = (value?.data ?? {}) as ActivityRecord
+  const explicit = String(data.errorCode || (error as ActivityRecord)?.code || '').trim()
+  if (explicit)
+    return explicit
+  const message = String(data.error || (error as Error)?.message || '')
+  if (/\bcode=1000026\b/.test(message) || (message.includes('1000026') && message.includes('功能未开启')))
+    return 'TRAVEL_FEATURE_LOCKED'
+  return ''
+}
+
 export const useTravelStore = defineStore('travel', () => {
   const activity = ref<TravelActivityDto | null>(null)
   const pass = ref<TravelPassDto | null>(null)
   const loading = ref(false)
   const passLoading = ref(false)
   const error = ref('')
+  const errorCode = ref('')
   /** 操作成功/失败都走全局 toast，自动消失，不在页面里常驻 */
   const toast = useToastStore()
   const pending = ref<Record<string, boolean>>({})
@@ -469,6 +486,8 @@ export const useTravelStore = defineStore('travel', () => {
   /** 归家后弹出的「游历结算」待领：对应 ClaimSettle */
   const settlePending = computed(() => activity.value?.settlePending === true)
   const claimableCount = computed(() => pass.value?.claimable.length || 0)
+  /** 服务端返回 1000026 / TRAVEL_FEATURE_LOCKED 时表示该账号尚未解锁宠物旅行功能 */
+  const featureLocked = computed(() => errorCode.value === 'TRAVEL_FEATURE_LOCKED' || errorCode.value === '1000026')
 
   function mark(key: string, value: boolean) {
     pending.value = { ...pending.value, [key]: value }
@@ -489,6 +508,7 @@ export const useTravelStore = defineStore('travel', () => {
     letterLog.value = []
     cardHolders.value = {}
     error.value = ''
+    errorCode.value = ''
     loading.value = false
     passLoading.value = false
     pending.value = {}
@@ -519,6 +539,7 @@ export const useTravelStore = defineStore('travel', () => {
       const version = ++sequence
       loading.value = true
       error.value = ''
+      errorCode.value = ''
       try {
         // 首屏只拉 trip 分区：GetTravelInfo / Bag / GetDogInfo + 邀请名单，避免全量一次性
         // 并发 GetTravelInfo/Bag/GetDogInfo/GetDailyQuota/GetDiaries/GetCardBook/GetMap/GetCollections
@@ -556,8 +577,10 @@ export const useTravelStore = defineStore('travel', () => {
         return true
       }
       catch (loadError) {
-        if (version === sequence)
+        if (version === sequence) {
           error.value = failMessage(loadError)
+          errorCode.value = failCode(loadError)
+        }
         return false
       }
       finally {
@@ -693,7 +716,7 @@ export const useTravelStore = defineStore('travel', () => {
 
   async function loadSection(accountId: string, section: keyof typeof SECTION_FIELDS) {
     const id = String(accountId || '').trim()
-    if (!id || !activity.value || loadedAccountId.value !== id)
+    if (!id || featureLocked.value || !activity.value || loadedAccountId.value !== id)
       return false
     const version = sequence
     // 分区请求串行 + 最小间隔：快速切 tab 时原本会并发打 4~5 个接口，正好撞网关限流窗口。
@@ -1055,6 +1078,8 @@ export const useTravelStore = defineStore('travel', () => {
     loading,
     passLoading,
     error,
+    errorCode,
+    featureLocked,
     pending,
     loadedAccountId,
     /** 已领信件记录（本地留档，按账号隔离） */

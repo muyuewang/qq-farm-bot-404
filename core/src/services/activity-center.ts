@@ -23,6 +23,10 @@ const { createYishuHuanfuActivityService } = require('./activity-center/yishuhua
 const { createWinterWishActivityService } = require('./activity-center/winter-wish');
 const { createTravelService } = require('./activity-center/travel');
 const {
+    recordRuntimeTravelFeatureLocked,
+    clearRuntimeTravelFeatureLock,
+} = require('./travel-lock-state');
+const {
     createEmptyCharityRedFlowerState,
     loadCharityRedFlowerState,
     mergeCharityRedFlowerStates,
@@ -577,9 +581,27 @@ async function getCurrentYishuHuanfuActivity() {
 
 const winterWishService = createWinterWishActivityService();
 
+function currentTravelLockIdentity() {
+    const userState = getNetworkUserState?.();
+    return {
+        accountId: process.env.FARM_ACCOUNT_ID || '',
+        gid: userState?.gid,
+    };
+}
+
 const travelService = createTravelService({
     types, sendMsgAsync, getBag, getBagItems, getServerTimeSec,
     int64String, int64Number, itemDto, businessError, serializeMutation,
+    // 手工面板刷新与后台自动化共用同一份按账号本地持久化的 1000026 锁定冷却状态。
+    onFeatureLocked: () => {
+        const sec = Number(getServerTimeSec?.() || 0);
+        const nowMs = Number.isFinite(sec) && sec > 0 ? sec * 1000 : Date.now();
+        const level = Number(getNetworkUserState?.()?.level || 0);
+        recordRuntimeTravelFeatureLocked({ nowMs, level }, currentTravelLockIdentity());
+    },
+    onFeatureUnlocked: () => {
+        clearRuntimeTravelFeatureLock(currentTravelLockIdentity());
+    },
     // 明信片持卡回包（GetFriendCardCounts）只有 uid，没有昵称：缺名字时回退到好友列表。
     // 好友列表自己会合并同优先级请求，这里按低优先级取，不抢巡田/活动的通道。
     getFriendList: (forceSync: boolean, priority: 'low' | 'normal') => (
