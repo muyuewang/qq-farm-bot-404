@@ -67,10 +67,11 @@ const backendDefaults = parseBackendDefaults()
 const backendSwitchKeys = Object.keys(backendDefaults).filter(key => typeof backendDefaults[key] === 'boolean')
 /**
  * 后端仍保留、但已不对应任何可切换动作的历史兼容键。
- * ranch_market_organic 是集市兑换的旧总开关，上游拆成便便/松果两个独立开关后它只用于迁移旧配置，
- * 保留在默认值里是为了让老账号的配置能继续被读到，前端不应再给它一张开关卡片。
+ * ranch_market_organic 是集市兑换的旧总开关，上游拆成便便/松果两个独立开关后它只用于迁移旧配置；
+ * ranch_upgrade 是设施升级的旧总开关，拆成窝棚/牧草机后同理。
+ * 保留在默认值里是为了让老账号的配置能继续被读到，前端不应再给它们开关卡片。
  */
-const LEGACY_KEYS = ['ranch_market_organic']
+const LEGACY_KEYS = ['ranch_market_organic', 'ranch_upgrade']
 // 牧场模块与三组分组总开关都是门控字段，不是可单独执行的自动动作；各自有独立总开关卡片，不进入动作清单。
 const MASTER_KEYS = ['ranch_enabled', 'ranch_own_enabled', 'ranch_friend_enabled', 'ranch_reward_enabled']
 // 培育子选项是布尔配置，但属于自动培育方案的从属配置，由方案区域单独渲染，不算独立自动动作。
@@ -141,6 +142,28 @@ test('每个开关都对应后端一个真实自动动作', () => {
     const used = serviceSource.includes(`'${item.key}'`) || configSource.includes(`'${item.key}'`)
     assert.ok(used, `${item.key} 在后端巡查流程里没有被使用`)
   }
+})
+
+test('设施升级拆成窝棚与牧草机两张开关卡片，旧总开关只用于迁移', () => {
+  const housing = RANCH_AUTOMATION_SWITCHES.find(item => item.key === 'ranch_upgrade_housing')
+  const grass = RANCH_AUTOMATION_SWITCHES.find(item => item.key === 'ranch_upgrade_grass_machine')
+  assert.ok(housing && grass, '设置页应有两张独立的升级开关卡片')
+  assert.match(housing.label, /窝棚/)
+  assert.match(grass.label, /牧草机/)
+  assert.equal(housing.group, 'own')
+  assert.equal(grass.group, 'own')
+  assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_upgrade_housing, false)
+  assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_upgrade_grass_machine, false)
+  assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_upgrade, false, '旧总开关仍保留在默认值里供迁移使用')
+  for (const key of ['ranch_upgrade_housing', 'ranch_upgrade_grass_machine']) {
+    assert.ok(RANCH_OWN_ACTION_KEYS.includes(key), `${key} 应受自家牧场总开关门控`)
+    assert.ok(bulkSettingsSource.includes(`'${key}'`), `批量复制牧场设置缺少 ${key}`)
+  }
+  assert.ok(bulkSettingsSource.includes("'ranch_upgrade'"), '旧总开关继续随批量设置复制')
+  assert.ok(!RANCH_AUTOMATION_SWITCHES.some(item => item.key === 'ranch_upgrade'), '旧总开关不应再渲染成动作卡片')
+  assert.match(configSource, /migrateRanchUpgradeAutomation/, '后端应提供旧开关迁移')
+  assert.match(configSource, /ranch_upgrade_housing/, '后端应按设施类型映射开关')
+  assert.match(automationComposable, /migrateRanchUpgradeFields\(merged\)/, '前端读取旧配置时同样要迁移')
 })
 
 test('策略选项与巡查区间边界取自后端校验规则', () => {

@@ -1537,7 +1537,9 @@ export const RANCH_AUTOMATION_SWITCHES: ReadonlyArray<{ key: string, label: stri
   { key: 'ranch_harvest', label: '自动收获', desc: '收获栏舍里已成熟的产物', group: 'own' },
   { key: 'ranch_produce', label: '自动催产', desc: '触发可生产动物的产出', group: 'own' },
   { key: 'ranch_buy', label: '自动购买幼崽', desc: '按养殖策略在牧场商店补栏', group: 'own' },
-  { key: 'ranch_upgrade', label: '自动升级设施', desc: '满足等级与材料时升级窝、棚与牧草机', group: 'own' },
+  // 窝棚与牧草机升级拆成两张卡片：牧草机只涨牧草容量，栏舍升级直接影响可养动物数。
+  { key: 'ranch_upgrade_housing', label: '自动升级窝棚', desc: '满足等级与材料时升级窝与棚，提高可养动物数量', group: 'own' },
+  { key: 'ranch_upgrade_grass_machine', label: '自动升级牧草机', desc: '满足等级与材料时升级牧草机，提高牧草容量；与窝棚升级互不替代', group: 'own' },
   { key: 'ranch_sell', label: '自动出售产物', desc: '出售背包里可出售的产物', group: 'own' },
   // 两种货币拆成独立开关：便便与松果的库存往往一多一少，合在一个开关里容易误兑掉稀缺的那种。
   { key: 'ranch_market_organic_poop', label: '集市便便兑换化肥', desc: '用便便在仓鼠集市兑换有机化肥，优先换 4 小时档，其次 1 小时档；便便到账也会唤醒检查', group: 'own' },
@@ -1582,7 +1584,10 @@ export const RANCH_AUTOMATION_DEFAULTS = {
   ranch_harvest: false,
   ranch_produce: false,
   ranch_buy: false,
+  // ranch_upgrade 是旧总开关，仅用于兼容旧配置，运行时不再读它。
   ranch_upgrade: false,
+  ranch_upgrade_housing: false,
+  ranch_upgrade_grass_machine: false,
   ranch_sell: false,
   // 集市兑换会消耗便便与松果，两种货币拆成独立开关后仍默认关闭。
   // ranch_market_organic 是旧总开关，仅用于兼容旧配置，运行时不读它。
@@ -1644,6 +1649,16 @@ export const RANCH_AUTOMATION_DEFAULTS = {
   // 背包幼崽放养优先顺序，空数组表示不干预（按等级从高到低）。
   ranch_coop_cub_priority: [] as number[],
   ranch_shed_cub_priority: [] as number[],
+}
+
+/** 旧配置只有 ranch_upgrade 总开关时，与后端迁移规则一致地补齐窝棚/牧草机两个独立字段。 */
+export function migrateRanchUpgradeFields(automation: Record<string, any>) {
+  if (typeof automation.ranch_upgrade !== 'boolean')
+    return
+  for (const key of ['ranch_upgrade_housing', 'ranch_upgrade_grass_machine'] as const) {
+    if (typeof automation[key] !== 'boolean')
+      automation[key] = automation.ranch_upgrade
+  }
 }
 
 /**
