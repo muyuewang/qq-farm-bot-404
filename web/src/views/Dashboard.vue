@@ -196,6 +196,7 @@ const events = [
   { label: '餐厅雇佣员工', value: 'restaurant_auto_hire' },
   { label: '餐厅解雇员工', value: 'restaurant_dismiss_staff' },
   { label: '餐厅领取工资', value: 'restaurant_auto_claim_reward' },
+  { label: '餐厅设施升级', value: 'restaurant_auto_upgrade_facilities' },
   { label: '餐厅好友送花', value: 'restaurant_auto_gift_decor' },
   { label: '餐厅打扫垃圾', value: 'restaurant_auto_clean_trash' },
   { label: '餐厅清理社交', value: 'restaurant_auto_clean_social' },

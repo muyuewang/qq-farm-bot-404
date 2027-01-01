@@ -33,6 +33,7 @@ function resetSchedule() {
     lastHireSkipMsg = '';
     try { require('./restaurant/auto-social').clearStudyTuitionBlock?.(); } catch { /* ignore */ }
     try { require('./restaurant/auto-staff').clearStaffCountdownWatches?.(); } catch { /* ignore */ }
+    try { require('./restaurant/auto-upgrade').resetUpgradeGate?.(); } catch { /* ignore */ }
 }
 function nextRunAt() {
     return queued ? Infinity : Math.max(retryAt, Math.min(nextClaim, nextFull, nextStudyWake, nextStaffWake));
@@ -884,6 +885,8 @@ async function runRestaurantAutomationInner(automation: any, options: RunOptions
                 () => require('./restaurant/auto-recipes').autoResearchRecipes(snapshot, auto, guard, operateRestaurant));
             await runStep('领取兼职工资', 'restaurant_auto_claim_reward', auto.restaurant_auto_claim_reward === true,
                 () => autoClaimWage(guard));
+            await runStep('自动升级餐厅设施', 'restaurant_auto_upgrade_facilities', auto.restaurant_auto_upgrade_facilities === true,
+                () => require('./restaurant/auto-upgrade').autoUpgradeFacilities(snapshot, auto, guard));
         }
         if (!studyHandoffOnly) {
             await runStep('按空岗雇佣员工', 'restaurant_auto_hire', auto.restaurant_auto_hire === true,

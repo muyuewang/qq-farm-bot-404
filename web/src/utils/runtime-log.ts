@@ -85,6 +85,7 @@ export const RUNTIME_EVENT_LABELS: Record<string, string> = {
   restaurant_auto_use_decor: '餐厅摆放装饰',
   restaurant_auto_research: '餐厅研发菜谱',
   restaurant_auto_claim_reward: '餐厅领取工资',
+  restaurant_auto_upgrade_facilities: '餐厅设施升级',
   restaurant_auto_hire: '餐厅雇佣员工',
   restaurant_auto_recall_study: '餐厅召回偷师',
   restaurant_auto_patrol: '餐厅好友巡查',
