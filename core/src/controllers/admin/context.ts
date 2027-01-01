@@ -1,7 +1,10 @@
 import type { Application } from 'express';
 import type { Server } from 'node:http';
 import type { Server as SocketIOServer } from 'socket.io';
+import type { AdminTokenSet, AdminTokenStoreOptions } from '../../models/admin-token-store';
 export {};
+
+const { createAdminTokenStore } = require('../../models/admin-token-store');
 
 /**
  * AdminContext factory
@@ -9,15 +12,20 @@ export {};
  */
 
 export interface AdminContext {
-    tokens: Set<string>;
+    tokens: AdminTokenSet;
     app: Application | null;
     server: Server | null;
     io: SocketIOServer | null;
     provider: any;
 }
 
-function createAdminContext(dataProvider: any): AdminContext {
-    const tokens = new Set<string>();
+export interface CreateAdminContextOptions {
+    tokens?: AdminTokenSet;
+    tokenStore?: AdminTokenStoreOptions;
+}
+
+function createAdminContext(dataProvider: any, options: CreateAdminContextOptions = {}): AdminContext {
+    const tokens: AdminTokenSet = options.tokens || createAdminTokenStore(options.tokenStore);
     return {
         tokens,
         app: null,
