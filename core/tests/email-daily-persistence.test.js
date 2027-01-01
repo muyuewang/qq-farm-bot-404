@@ -205,7 +205,8 @@ test('登录与跨日强制任务遵守邮箱时刻，同日整点只运行邮�
     const modules = {
         'node:worker_threads': {},
         '../config/config': { CONFIG: { timeZone: 'Asia/Shanghai' } },
-        '../models/store': { getAutomation: () => ({}), applyConfigSnapshot: value => value },
+        '../models/store': { getAutomation: () => ({}), applyConfigSnapshot: value => value, getFertilizerBuyCheckIntervalMinutes: () => 60 },
+        '../config/farm-fertilizer-buy-policy': require('../dist/config/farm-fertilizer-buy-policy'),
         '../services/email': email,
         '../services/status': { setRecordGoldExpHook: noop },
         '../services/automation-lock': require('../dist/services/automation-lock'),

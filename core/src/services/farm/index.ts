@@ -14,6 +14,8 @@ module.exports = {
     startFarmCheckLoop: scheduler.startFarmCheckLoop,
     stopFarmCheckLoop: scheduler.stopFarmCheckLoop,
     refreshFarmCheckLoop: scheduler.refreshFarmCheckLoop,
+    startFertilizerBuyCheckTimer: scheduler.startFertilizerBuyCheckTimer,
+    checkFertilizerBuyOnce: scheduler.checkFertilizerBuyOnce,
     getCurrentPhase: landAnalysis.getCurrentPhase,
     buildLandDetail: landAnalysis.buildLandDetail,
     getPlantStatusFlags: landAnalysis.getPlantStatusFlags,
