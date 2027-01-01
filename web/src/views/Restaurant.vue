@@ -2403,6 +2403,68 @@ function markImageFailed(key: string) {
                 </div>
               </section>
 
+              <!-- 研发横幅：概览页与偷师横幅并列展示服务端进行中的菜谱研发 -->
+              <section v-if="researchingRecipes.length" class="rest-card study-banner">
+                <div
+                  v-for="recipe in researchingRecipes"
+                  :key="recipe.recipeId"
+                  class="study-banner__item"
+                >
+                  <div class="study-banner__main">
+                    <div class="study-banner__thumb">
+                      <img
+                        v-if="recipe.icon && !failedImages[`research-${recipe.recipeId}`]"
+                        class="study-banner__img"
+                        :src="recipe.icon"
+                        :alt="recipe.name"
+                        @error="markImageFailed(`research-${recipe.recipeId}`)"
+                      >
+                      <span v-else class="i-carbon-restaurant study-banner__fallback" aria-hidden="true" />
+                    </div>
+                    <div class="study-banner__info">
+                      <div class="study-banner__top">
+                        <span class="study-banner__badge">
+                          <span class="i-carbon-time" aria-hidden="true" />
+                          <span>研发中</span>
+                        </span>
+                        <span class="study-banner__status" :title="researchStatusText(recipe)">
+                          <span class="i-carbon-time study-banner__status-icon" aria-hidden="true" />
+                          <span class="study-banner__status-text">{{ researchStatusText(recipe) }}</span>
+                        </span>
+                      </div>
+                      <div class="study-banner__target">
+                        <strong class="study-banner__dish" :title="recipe.name">{{ recipe.name }}</strong>
+                        <span class="study-banner__host" :title="`Lv.${recipe.level || 1} · ${recipe.cuisineName}`">
+                          <span class="i-carbon-restaurant study-banner__host-icon" aria-hidden="true" />
+                          <span class="study-banner__host-name">Lv.{{ recipe.level || 1 }} · {{ recipe.cuisineName }}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="study-banner__foot">
+                    <div class="study-banner__progress">
+                      <div class="study-banner__progress-meta">
+                        <span class="study-banner__mastery">研发进度</span>
+                        <span class="study-banner__pct">{{ researchProgress(recipe) }}%</span>
+                      </div>
+                      <div class="study-banner__track" role="progressbar" aria-label="研发进度" :aria-valuenow="researchProgress(recipe)" aria-valuemin="0" aria-valuemax="100">
+                        <div class="study-banner__fill" :style="{ width: `${researchProgress(recipe)}%` }" />
+                      </div>
+                    </div>
+                    <div class="study-banner__actions">
+                      <BaseButton
+                        variant="ghost"
+                        size="sm"
+                        class="!h-7 !px-2 text-xs study-banner__detail-btn"
+                        @click="detailDish = recipe"
+                      >
+                        查看
+                      </BaseButton>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
               <!-- 右侧上层卡片 -->
               <section class="rest-card ov-todo-card">
                 <div class="rest-card__head">
