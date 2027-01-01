@@ -68,6 +68,7 @@ interface ConnectionContext {
     id: number;
     socket: WebSocket;
     phase: ConnectionPhase;
+    writeTail?: Promise<void>;
     intentionalClose: boolean;
     finalized: boolean;
     loginInitialized: boolean;
@@ -301,8 +302,6 @@ function drainRequestQueue(): void {
             continue;
         }
 
-        const seq = clientSeq;
-        request.seq = seq;
         const pending: PendingRequest | undefined = request.expectReply ? {
             serviceName: request.serviceName,
             methodName: request.methodName,
@@ -327,11 +326,11 @@ function drainRequestQueue(): void {
                 }
                 return;
             }
-            pendingCallbacks.delete(seq);
+            if (request.seq !== null) pendingCallbacks.delete(request.seq);
             settleQueuedRequest(request, new Error(`发送失败: ${request.methodName}`));
             drainRequestQueue();
         }).catch((error: any) => {
-            pendingCallbacks.delete(seq);
+            if (request.seq !== null) pendingCallbacks.delete(request.seq);
             settleQueuedRequest(request, error instanceof Error ? error : new Error(String(error)));
             drainRequestQueue();
         });
@@ -492,67 +491,73 @@ async function fetchUserSettings(): Promise<void> {
 }
 
 // ============ 消息编解码 ============
-async function encodeMsg(serviceName: string, methodName: string, bodyBytes: Buffer, clientSeqValue: number): Promise<Buffer> {
-    let finalBody = bodyBytes || Buffer.alloc(0);
-    if (finalBody.length > 0) {
-        finalBody = await cryptoWasm.encryptBuffer(finalBody);
-    }
-    const msg = types.GateMessage.create({
-        meta: {
-            service_name: serviceName,
-            method_name: methodName,
-            message_type: 1,
-            client_seq: toLong(clientSeqValue),
-            server_seq: toLong(serverSeq),
-        },
-        body: finalBody,
-        token: gatewayTokens.next(),
-    });
-    return types.GateMessage.encode(msg).finish();
-}
-
 function isCurrentConnection(context: ConnectionContext): boolean {
     return currentConnection === context && ws === context.socket && !context.finalized;
 }
 
-async function sendMsg(context: ConnectionContext, serviceName: string, methodName: string, bodyBytes: Buffer, pending?: PendingRequest, hooks?: Pick<SendMsgOptions, 'beforeSend' | 'onSent'>): Promise<boolean> {
+async function sendMsg(context: ConnectionContext, serviceName: string, methodName: string, bodyBytes: Buffer, pending?: PendingRequest, hooks?: Pick<SendMsgOptions, 'beforeSend' | 'onSent'> & { settled?: boolean; seq?: number | null }): Promise<boolean> {
     if (!isCurrentConnection(context) || context.socket.readyState !== WebSocket.OPEN) {
         log('系统', '[WS] 连接未打开');
         return false;
     }
-    const seq = clientSeq;
-    clientSeq += 1;
-    // 加密前登记在途请求，确保排队器能准确计算并发槽位。
-    if (pending) pendingCallbacks.set(seq, pending);
-    const encoded = await encodeMsg(serviceName, methodName, bodyBytes, seq);
-    if (pending && pendingCallbacks.get(seq) !== pending) return false;
-    if (!isCurrentConnection(context) || context.socket.readyState !== WebSocket.OPEN) {
-        if (pending) {
-            pendingCallbacks.delete(seq);
-            pending.callback(new Error(`连接未打开: ${methodName}`));
+    // 所有出站帧共用一条写入链：加密、分配 client_seq、socket.send 必须按同一顺序完成。
+    // 否则并发请求（或空包请求）会抢在慢加密请求前发出，产生乱序/跳号，导致网关静默丢弃整条连接。
+    const write = async (): Promise<boolean> => {
+        if (hooks?.settled) return false;
+        if (!isCurrentConnection(context) || context.socket.readyState !== WebSocket.OPEN) {
+            log('系统', '[WS] 连接未打开');
+            if (pending) pending.callback(new Error(`连接未打开: ${methodName}`));
+            return false;
         }
-        return false;
-    }
-    const blocked = hooks?.beforeSend?.();
-    if (blocked) throw blocked;
-    try {
-        context.socket.send(encoded);
-        const at = performance.now();
-        // 调试入口允许自定义方法名，限制格式与长度，避免任意文本进入诊断记录。
-        const method = /^[a-z_]\w{0,79}$/i.test(methodName) ? methodName : 'unknown';
-        const sent = { seq, method, at };
-        if (pending) pending.sent = sent;
-        context.recentSends.push(sent);
-        if (context.recentSends.length > 32) context.recentSends.shift();
-        hooks?.onSent?.();
-    } catch (err: any) {
-        if (pending) {
-            pendingCallbacks.delete(seq);
-            pending.callback(err);
+        const blocked = hooks?.beforeSend?.();
+        if (blocked) throw blocked;
+        let finalBody = bodyBytes || Buffer.alloc(0);
+        if (finalBody.length > 0) finalBody = await cryptoWasm.encryptBuffer(finalBody);
+        // 加密期间若请求已超时/被取消，直接放弃，不占用也不跳过 client_seq。
+        if (hooks?.settled) return false;
+        if (!isCurrentConnection(context) || context.socket.readyState !== WebSocket.OPEN) {
+            if (pending) pending.callback(new Error(`连接未打开: ${methodName}`));
+            return false;
         }
-        return false;
-    }
-    return true;
+        const seq = clientSeq;
+        const msg = types.GateMessage.create({
+            meta: {
+                service_name: serviceName,
+                method_name: methodName,
+                message_type: 1,
+                client_seq: toLong(seq),
+                server_seq: toLong(serverSeq),
+            },
+            body: finalBody,
+            token: gatewayTokens.next(),
+        });
+        const encoded = types.GateMessage.encode(msg).finish();
+        if (pending) pendingCallbacks.set(seq, pending);
+        if (hooks) hooks.seq = seq;
+        try {
+            context.socket.send(encoded);
+            // 只有真正写入 socket 才推进序号，取消/被守卫拦截/失败的请求不会留下跳号。
+            clientSeq = seq + 1;
+            const at = performance.now();
+            // 调试入口允许自定义方法名，限制格式与长度，避免任意文本进入诊断记录。
+            const method = /^[a-z_]\w{0,79}$/i.test(methodName) ? methodName : 'unknown';
+            const sent = { seq, method, at };
+            if (pending) pending.sent = sent;
+            context.recentSends.push(sent);
+            if (context.recentSends.length > 32) context.recentSends.shift();
+            hooks?.onSent?.();
+        } catch (err: any) {
+            if (pending) {
+                pendingCallbacks.delete(seq);
+                pending.callback(err);
+            }
+            return false;
+        }
+        return true;
+    };
+    const result = (context.writeTail || Promise.resolve()).then(write, write);
+    context.writeTail = result.then(() => {}, () => {});
+    return result;
 }
 
 /** Promise 版发送 */
