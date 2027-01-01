@@ -241,6 +241,32 @@ test('显式空数组与未下发不同：后端确认「没有」时才渲染�
   assert.deepEqual(state.tasks, [])
 })
 
+test('牧场背包闪耀动物保留色系、档位与成色值，并展示在物品卡片上', () => {
+  const state = mapRanchState(baseState({
+    bag: [
+      {
+        id: 69002, uid: '1234567', count: '1', name: '闪耀鸭', image: '', locked: true, lockable: true,
+        tabId: 8, type: 106, sellPrices: [], canSell: false, canUse: false, can: null, animalId: null,
+        giantCub: false, husbandryType: null, product: null,
+        shine: { colorId: 4, colorName: '白晶', tier: 4, tierName: '璀璨', score: 8775 },
+      },
+      {
+        id: 69003, uid: '7654321', count: '1', name: '普通产物', image: '', locked: false, lockable: false,
+        tabId: 8, type: 106, sellPrices: [], canSell: false, canUse: false, can: null, animalId: null,
+        giantCub: false, husbandryType: null, product: null, shine: null,
+      },
+    ],
+  }))
+  assert.deepEqual(state.bag[0].shine, { colorId: 4, colorName: '白晶', tier: 4, tierName: '璀璨', score: 8775 })
+  assert.equal(state.bag[1].shine, null)
+
+  const panel = readFileSync(resolve(here, '../../web/src/components/ranch/RanchBagPanel.vue'), 'utf8')
+  assert.match(panel, /v-if="item\.shine"/, '背包卡片应仅对有闪耀信息的物品展示色系行')
+  assert.match(panel, /shineColorClass\(Number\(item\.shine\.colorId\)\)/, '色系圆点应按 colorId 着色')
+  assert.match(panel, /item\.shine\.colorName \}\}·\{\{ item\.shine\.tierName/, '卡片应显示白晶·璀璨格式')
+  assert.match(panel, /成色值 \{\{ item\.shine\.score \}\}/, '卡片应显示成色值')
+})
+
 test('neededExp 缺失或为 0 时不伪造进度百分比', () => {
   assert.equal(mapRanchState(baseState({ neededExp: null })).progressPercent, 0)
   assert.equal(mapRanchState(baseState({ neededExp: '0' })).progressPercent, 0)

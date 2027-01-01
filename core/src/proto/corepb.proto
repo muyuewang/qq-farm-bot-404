@@ -73,4 +73,21 @@ message ItemRanchProduct {
     int32 tier = 4;
     int64 price_rate = 5;
     int64 base_point = 6;
+    repeated RanchMutationPayload mutations = 7;
+    int64 fixed_unit_price = 8;
+    int64 source_cub_id = 9;
+}
+
+// 牧场产物上的附加变异；mutation_type=2 时 shine 记录闪耀动物的色系/成色/档位。
+message RanchShineMutationData {
+    int32 series_id = 1;
+    int32 point = 2;
+    int32 tier = 3;
+    int32 aura_attr_id = 4;
+    int64 aura_bonus_bp = 5;
+}
+
+message RanchMutationPayload {
+    int32 mutation_type = 1;
+    RanchShineMutationData shine = 2;
 }

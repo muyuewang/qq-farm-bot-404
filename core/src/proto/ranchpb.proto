@@ -86,6 +86,9 @@ message ItemRanchProduct {
     int32 tier = 4;
     int64 price_rate = 5;
     int64 base_point = 6;
+    repeated corepb.RanchMutationPayload mutations = 7;
+    int64 fixed_unit_price = 8;
+    int64 source_cub_id = 9;
 }
 
 message ItemEntry {

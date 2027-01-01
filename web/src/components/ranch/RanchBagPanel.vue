@@ -224,6 +224,18 @@ function requestPlace(item: any) {
 function unitPrice(item: any) {
   return item.sellPrices.map((price: any) => `${price.name} ×${formatQuantity(price.count)}`).join(' + ')
 }
+
+/** 色系圆点沿用牧场装扮页的配色。 */
+function shineColorClass(colorId: number) {
+  switch (colorId) {
+    case 1: return 'bg-amber-400'
+    case 2: return 'bg-purple-500'
+    case 3: return 'bg-sky-500'
+    case 4: return 'bg-gray-200'
+    case 5: return 'bg-gray-800'
+    default: return 'bg-gray-400'
+  }
+}
 </script>
 
 <template>
@@ -286,6 +298,13 @@ function unitPrice(item: any) {
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm font-medium">
                 {{ item.name }} ×{{ formatQuantity(item.count) }}
+              </p>
+              <p v-if="item.shine" class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                <span class="inline-flex items-center gap-1 font-medium text-gray-700 dark:text-gray-200">
+                  <span class="h-2 w-2 shrink-0 rounded-full" :class="shineColorClass(Number(item.shine.colorId))" />
+                  {{ item.shine.colorName }}·{{ item.shine.tierName }}
+                </span>
+                <span class="text-gray-500 dark:text-gray-400">成色值 {{ item.shine.score }}</span>
               </p>
               <p v-if="item.sellPrices.length" class="mt-0.5 truncate text-xs text-gray-500">
                 单价 {{ unitPrice(item) }}
