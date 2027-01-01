@@ -40,6 +40,7 @@ export interface RestaurantOperationResult {
   rewards?: Array<{ itemId: number, name: string, amount: number, amountText?: string, icon?: string }>
   visit?: any
   layoutPreview?: any
+  autoDecorPlan?: any
   previewResign?: any
   previewDismissStaff?: any
   trustCheck?: any

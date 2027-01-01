@@ -49,6 +49,7 @@ const LABELS: Record<string, string> = {
     payStudyTuition: '结清偷师学费',
     visitFriend: '查看好友餐厅',
     previewLayout: '预览装修布局',
+    planAutoDecor: '自动规划最优装修',
     saveLayout: '保存装修布局',
     buyMallGoods: '购买餐厅商城商品',
     claimOpeningTask: '领取开业大吉任务奖励',
@@ -853,6 +854,152 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const reply = await rpc('previewLayout', req, true);
             layoutPreview = model.mapLayoutPreview(reply);
             return { status: 'confirmed', layoutPreview, notice: '已计算装修评分与消耗', refreshRequired: false };
+        }
+        case 'planAutoDecor': {
+            const { planOptimalDecorLayout } = require('./auto-decor');
+            const onlyOwned = Boolean(payload.onlyOwned);
+            const allowDiamond = payload.allowDiamond === true;
+            const budget = payload.budget === undefined || payload.budget === null || payload.budget === ''
+                ? null
+                : intValue(payload.budget, '装修预算', 0);
+            const rawTargetLevel = payload.targetLevelOverride ?? payload.targetLevel;
+            const targetLevelOverride = rawTargetLevel === undefined || rawTargetLevel === null || rawTargetLevel === ''
+                ? null
+                : intValue(rawTargetLevel, '目标装修等级', 1, 999);
+            const snapshot = await readSnapshot('decor');
+            if (!snapshot?.exists) throw error('RESTAURANT_NOT_CREATED', '餐厅尚未创建');
+
+            const excludedIds = new Set<number>(
+                Array.isArray(payload.excludeItemIds)
+                    ? payload.excludeItemIds.map((v: any) => Number(v)).filter((n: number) => Number.isSafeInteger(n) && n > 0)
+                    : [],
+            );
+            let plan: any = null;
+            let preview: any = null;
+            let diamondExcluded = false;
+            const layoutId = optionalLayoutId(payload) || Number(snapshot?.layout?.layoutId || 0);
+
+            for (let attempt = 0; attempt < 6; attempt++) {
+                const forceOnlyOwned = onlyOwned || attempt === 5;
+                plan = planOptimalDecorLayout(snapshot, {
+                    onlyOwned: forceOnlyOwned,
+                    budget,
+                    allowDiamond,
+                    targetLevelOverride,
+                    excludeItemIds: Array.from(excludedIds),
+                });
+                if (!plan.changedCount) {
+                    preview = {
+                        placements: [],
+                        costs: [],
+                        cost: null,
+                        decorChange: {
+                            oldScore: plan.currentScore,
+                            newScore: plan.plannedScore,
+                            oldDecorLevel: plan.currentLevel,
+                            newDecorLevel: plan.plannedLevel,
+                            beforeBuffs: [],
+                            afterBuffs: [],
+                        },
+                        verifiedByServer: false,
+                    };
+                    break;
+                }
+                const normalized = normalizeLayoutChange(plan.layoutChange);
+                const req: any = { change: normalized.change };
+                if (layoutId > 0) req.layout_id = layoutId;
+                const previewReply = await rpc('previewLayout', req, true);
+                preview = { ...model.mapLayoutPreview(previewReply), verifiedByServer: true };
+                const previewCosts = Array.isArray(preview?.costs) ? preview.costs : [];
+                const diamondCost = previewCosts.reduce((sum: number, item: any) => (
+                    Number(item?.itemId) === 1004 ? sum + Math.abs(Number(item?.amount || 0)) : sum
+                ), 0);
+                if (diamondCost > 0 && !allowDiamond) {
+                    diamondExcluded = true;
+                    const newlyExcluded: number[] = [];
+                    for (const item of plan.purchasedItems || []) {
+                        const id = Number(item?.itemId || 0);
+                        if (id > 0 && !excludedIds.has(id)) {
+                            excludedIds.add(id);
+                            newlyExcluded.push(id);
+                        }
+                    }
+                    if (newlyExcluded.length > 0 && attempt < 5) {
+                        continue;
+                    }
+                    if (!forceOnlyOwned) {
+                        continue;
+                    }
+                }
+                break;
+            }
+
+            if (diamondExcluded && plan) {
+                plan.notes = [...(plan.notes || []), '已自动排除需消耗钻石的家具/皮肤，确保零钻石消耗'];
+            }
+
+            // 权威预览硬底线校验：严禁输出比当前评分更低的方案（afterTotal < beforeTotal 时回退保留当前布局）
+            const serverOldScore = Number(preview?.decorChange?.oldScore ?? plan?.currentScore ?? 0);
+            const serverNewScore = Number(preview?.decorChange?.newScore ?? plan?.plannedScore ?? 0);
+            const serverOldLevel = Number(preview?.decorChange?.oldDecorLevel ?? plan?.currentLevel ?? 1);
+            if (preview?.verifiedByServer && serverNewScore < serverOldScore) {
+                const currentPlacements = Array.isArray(snapshot?.layout?.placements) ? snapshot.layout.placements : [];
+                plan = {
+                    ...plan,
+                    plannedLevel: serverOldLevel,
+                    plannedScore: serverOldScore,
+                    estimatedCost: 0,
+                    newFurnitureCount: 0,
+                    ownedReusedCount: currentPlacements.length,
+                    changedCount: 0,
+                    purchasedItems: [],
+                    layoutChange: {
+                        ...(layoutId > 0 ? { layoutId } : {}),
+                        added: [],
+                        updated: [],
+                        removedInstanceIds: [],
+                    },
+                    draftPlacements: currentPlacements,
+                    notes: [
+                        `官方预览检测到候选方案评分低于当前评分（${serverNewScore} < ${serverOldScore}），已自动保留当前布局（0 变动、评分不降）`,
+                    ],
+                };
+                preview = {
+                    placements: [],
+                    costs: [],
+                    cost: null,
+                    decorChange: {
+                        oldScore: serverOldScore,
+                        newScore: serverOldScore,
+                        oldDecorLevel: serverOldLevel,
+                        newDecorLevel: serverOldLevel,
+                        beforeBuffs: preview?.decorChange?.beforeBuffs || [],
+                        afterBuffs: preview?.decorChange?.beforeBuffs || [],
+                    },
+                    verifiedByServer: true,
+                    revertedToCurrent: true,
+                };
+            }
+
+            const autoDecorPlan = {
+                ...plan,
+                allowDiamond,
+                excludedDiamondIds: Array.from(excludedIds),
+                serverPreview: preview,
+            };
+            const serverLevel = preview?.decorChange?.newDecorLevel ?? plan?.plannedLevel;
+            const serverScore = preview?.decorChange?.newScore ?? plan?.plannedScore;
+            const serverCosts = Array.isArray(preview?.costs) ? preview.costs : [];
+            const planNotice = plan.changedCount === 0
+                ? `当前布局已是本策略下的最高评分（Lv.${serverLevel} · ${serverScore} 分），已保留现有布局`
+                : `已生成最优装修方案：Lv.${plan.currentLevel} → Lv.${serverLevel}（${serverScore} 分）${serverCosts.length ? `，预计消耗 ${costText(serverCosts)}` : '，0 花费'}`;
+            return {
+                status: 'confirmed',
+                autoDecorPlan,
+                layoutPreview: preview,
+                notice: planNotice,
+                refreshRequired: false,
+            };
         }
         case 'saveLayout': {
             const normalized = normalizeLayoutChange(payload);
