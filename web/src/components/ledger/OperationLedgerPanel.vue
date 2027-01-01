@@ -16,7 +16,7 @@ import {
 
 // 纯展示组件：拉取、切换场景、刷新都由页面统一调度。
 // 农作物与牧场同一结构：指标卡 → 动作筛选 → 按天分组的明细，口径由后端归一化。
-const props = defineProps<{ scene: 'farm' | 'ranch' }>()
+const props = defineProps<{ scene: 'farm' | 'ranch' | 'restaurant' }>()
 
 const store = useOperationLedgerStore()
 
@@ -51,14 +51,16 @@ const expandedGroups = ref(new Set<string>())
 
 const summary = computed(() => store.summary)
 const actions = computed(() => summary.value?.actions ?? [])
-const expLabel = computed(() => summary.value?.expLabel ?? (props.scene === 'ranch' ? '牧场经验' : '经验'))
-const currencyName = computed(() => summary.value?.currency?.name ?? (props.scene === 'ranch' ? '金券' : '金币'))
+const expLabel = computed(() => summary.value?.expLabel ?? (props.scene === 'restaurant' ? '餐厅经验' : props.scene === 'ranch' ? '牧场经验' : '经验'))
+const currencyName = computed(() => summary.value?.currency?.name ?? (props.scene === 'restaurant' ? '美食金币' : props.scene === 'ranch' ? '金券' : '金币'))
 const standardIds = computed(() => new Set(summary.value?.standardItemIds ?? []))
 const showSummary = computed(() => !!summary.value && (summary.value.total.times > 0 || !!store.op))
 
 const emptyText = computed(() => {
   if (store.op)
     return '所选动作在当前时间范围内没有记录。'
+  if (props.scene === 'restaurant')
+    return '暂无餐厅经营流水，运行后补货、换菜、研发、雇佣、偷师、装修与领奖等操作会自动记录。'
   return props.scene === 'farm'
     ? '暂无农作物流水，运行后买种子、种植、施肥、收获、出售会自动记录。'
     : '暂无牧场流水，购买、添加罐头、投喂、生产、收获、出售会自动记录。'
@@ -79,6 +81,22 @@ const kpis = computed(() => {
     return []
   const { exp, income, expense, times } = data.total
   const net = income - expense
+  if (props.scene === 'restaurant') {
+    return [
+      { key: 'times', label: '操作次数', dot: 'bg-blue-500', value: formatWanAmount(times), unit: '次', valueClass: times > 0 ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400', sub: `${actions.value.length} 种操作` },
+      { key: 'income', label: `${currencyName.value}收入`, dot: 'bg-emerald-500', value: signedGain(income), unit: '', valueClass: income > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400', sub: sourceText('income', '+') },
+      { key: 'expense', label: `${currencyName.value}支出`, dot: 'bg-red-500', value: expense > 0 ? `-${formatWanAmount(expense)}` : '0', unit: '', valueClass: expense > 0 ? 'text-red-500 dark:text-red-400' : 'text-gray-400', sub: sourceText('expense', '-') },
+      {
+        key: 'net',
+        label: '净收益',
+        dot: 'bg-gray-400',
+        value: net > 0 ? `+${formatWanAmount(net)}` : formatWanAmount(net),
+        unit: currencyName.value,
+        valueClass: net > 0 ? 'text-emerald-600 dark:text-emerald-400' : net < 0 ? 'text-red-500 dark:text-red-400' : 'text-gray-400',
+        sub: `共 ${times} 次操作`,
+      },
+    ]
+  }
   return [
     { key: 'exp', label: expLabel.value, dot: 'bg-blue-500', value: signedGain(exp), unit: '', valueClass: exp > 0 ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400', sub: sourceText('exp', '+') },
     { key: 'income', label: `${currencyName.value}收入`, dot: 'bg-emerald-500', value: signedGain(income), unit: '', valueClass: income > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400', sub: sourceText('income', '+') },

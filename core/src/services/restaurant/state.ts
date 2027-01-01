@@ -8,6 +8,7 @@ const { getUserState } = require('../../utils/network');
 const { logWarn } = require('../../utils/utils');
 const { activeStudyTaskTargets, isBotAvatarUrl } = require('./study-targets');
 const { getCachedRestaurantFriends, getRestaurantFriendRoster } = require('./friend-roster');
+const { observeRestaurantBag } = require('../currency-ledger');
 
 async function optional(label: string, run: () => Promise<any>): Promise<{ ok: boolean, data?: any, error?: string }> {
     try {
@@ -75,6 +76,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const studyResult = needStudy ? await optional('偷师进度', () => rpc('studyDispatches')) : { ok: true, data: null };
     const bagResult = needBag ? await optional('餐厅仓库', () => rpc('bag', { global_scene_id: 3 })) : { ok: true, data: null };
     const bag = bagResult.ok ? model.mapBag(bagResult.data, 3) : { capacity: 0, usedSlots: 0, items: [], virtualItems: [], allItems: [] };
+    if (bagResult.ok) observeRestaurantBag(String(process.env.FARM_ACCOUNT_ID || ''), bag.allItems || []);
     const mallBalances = new Map<number, number>();
     if (needMall) {
         for (const item of bag.allItems || []) {
@@ -375,6 +377,7 @@ async function getRestaurantBagLive(): Promise<any> {
             }
         } catch { /* 全量背包失败时退回餐厅仓库自身数量 */ }
         const mapped = model.mapBag(bagReply, 3, amounts);
+        observeRestaurantBag(String(process.env.FARM_ACCOUNT_ID || ''), mapped.allItems || []);
         for (const item of mapped.allItems || []) {
             if (amounts.has(item.itemId)) item.realCount = amounts.get(item.itemId);
         }

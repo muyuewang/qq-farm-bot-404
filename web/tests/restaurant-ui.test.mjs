@@ -106,14 +106,14 @@ test('餐厅分区复用农场侧栏入口，URL 不再带 /restaurant 前缀', 
   }
   // 餐厅自动化开关收进「设置 → 账号设置」的餐厅卡片，侧栏不再单列策略入口。
   assert.ok(menuRoutes.every(item => item.path !== 'strategy'))
-  assert.deepEqual(restaurant, farm.filter(item => !['pet', 'analytics', 'currency-ledger'].includes(item.path)))
+  assert.deepEqual(restaurant, farm.filter(item => !['pet', 'analytics'].includes(item.path)))
 
   const pathsInGroup = group => restaurant.filter(item => item.group === group).map(item => item.path)
   assert.equal(MENU_GROUPS[0].sceneLabels?.restaurant, '经营')
   assert.deepEqual(pathsInGroup(undefined), [''])
   assert.deepEqual(pathsInGroup('farm'), ['personal', 'friends', 'activity'])
   assert.deepEqual(pathsInGroup('asset'), ['shop', 'illustrated'])
-  assert.deepEqual(pathsInGroup('data'), [])
+  assert.deepEqual(pathsInGroup('data'), ['currency-ledger'])
   assert.deepEqual(pathsInGroup('system'), ['settings'])
   assert.equal(new Set(menuRoutes.map(item => item.path)).size, menuRoutes.length)
   assert.ok(menuRoutes.every(item => !/^restaurant(?:\/|$)/.test(item.path)))

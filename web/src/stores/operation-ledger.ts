@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import api from '@/api'
 import { useAccountStore } from '@/stores/account'
 
-export type OperationScene = 'farm' | 'ranch'
+export type OperationScene = 'farm' | 'ranch' | 'restaurant'
 
 export interface OperationItem {
   id: number
@@ -229,7 +229,7 @@ export const useOperationLedgerStore = defineStore('operationLedger', () => {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `${scene.value === 'ranch' ? '牧场流水' : '农作物流水'}-${accountId}-${days.value}天.csv`
+      link.download = `${scene.value === 'restaurant' ? '餐厅流水' : scene.value === 'ranch' ? '牧场流水' : '农作物流水'}-${accountId}-${days.value}天.csv`
       document.body.appendChild(link)
       link.click()
       link.remove()

@@ -155,3 +155,32 @@ test('操作流水读取路由：返回牧场 otherItems，op 筛选透传，不
     assert.equal(filtered.body.data.entries.length, 1);
     assert.equal(filtered.body.data.dayCounts[Object.keys(filtered.body.data.dayCounts)[0]], 1, '逐日条数跟随 op 筛选');
 });
+
+test('餐厅流水路由：货币 scope=restaurant 与经营 scene=restaurant 均可读取并支持导出', () => {
+    resetLedgerWritersForTest();
+    fs.rmSync(path.join(tmpDir, 'currency-ledger', ACCOUNT), { recursive: true, force: true });
+    fs.rmSync(path.join(tmpDir, 'restaurant-ledger', ACCOUNT), { recursive: true, force: true });
+    const { observeRestaurantBag, applyRestaurantCurrencyDeltas } = require('../dist/services/currency-ledger');
+    const { recordRestaurantOperation } = require('../dist/services/operation-ledger');
+    const now = Date.now();
+    observeRestaurantBag(ACCOUNT, [{ itemId: 1034, count: 1000 }, { itemId: 1036, count: 10 }]);
+    applyRestaurantCurrencyDeltas(ACCOUNT, [{ itemId: 1034, amount: 100 }], [], { key: 'restaurant.restock', label: '餐厅补货', summary: '餐厅补货' }, now);
+    recordRestaurantOperation({ action: 'restock', label: '餐厅补货', notice: '槽位1 补货 2 份', completed: 2, costs: [{ id: 1034, name: '美食金币', count: 100 }], rewards: [] }, now);
+    const routes = mountRoutes();
+
+    const currency = invoke(routes.get('/api/currency-ledger'), { query: { scope: 'restaurant', days: '1' } });
+    assert.equal(currency.body.ok, true);
+    assert.equal(currency.body.data.entries.length, 1);
+    assert.equal(currency.body.data.entries[0].currency, 'restaurantCoin');
+    assert.equal(currency.body.data.summary.restaurantCoin.operating.expense, 100);
+
+    const operation = invoke(routes.get('/api/operation-ledger'), { query: { scene: 'restaurant', days: '1' } });
+    assert.equal(operation.body.ok, true);
+    assert.equal(operation.body.data.entries.length, 1);
+    assert.equal(operation.body.data.entries[0].actionLabel, '补货');
+    assert.equal(operation.body.data.summary.currency.name, '美食金币');
+
+    const exported = invoke(routes.get('/api/operation-ledger/export'), { query: { scene: 'restaurant', days: '1' } });
+    assert.match(exported.headers['content-disposition'], /^attachment; filename="restaurant-ledger-route-test-\d+\.csv"$/);
+    assert.match(exported.buffer, /槽位1 补货 2 份/);
+});

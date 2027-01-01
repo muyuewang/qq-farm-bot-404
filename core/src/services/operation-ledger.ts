@@ -13,6 +13,7 @@ const { CONFIG } = require('../config/config');
 
 const FARM_NS = 'farm-ledger';
 const RANCH_NS = 'ranch-ledger';
+const RESTAURANT_NS = 'restaurant-ledger';
 const RETENTION_DAYS = 30;
 const MAX_QUERY_LIMIT = 500;
 const FARM_OPS = ['buy_seed', 'plant', 'fertilize', 'harvest', 'sell'] as const;
@@ -57,7 +58,10 @@ export interface RanchEntry {
     completed: number;
     costs: Array<{ id: number; name: string; count: number }>;
     rewards: Array<{ id: number; name: string; count: number }>;
+    notice?: string;
 }
+
+export interface RestaurantEntry extends RanchEntry {}
 
 let seq = 0;
 function makeId(now: number): string {
@@ -145,6 +149,21 @@ function recordRanchOperation(params: {
     writeEntry(RANCH_NS, accountId, entry, now);
 }
 
+/** 餐厅经营操作（补货、换菜、研发、雇佣、偷师、装修、购买、领奖等）。 */
+function recordRestaurantOperation(params: {
+    action: string;
+    label: string;
+    notice?: string;
+    completed: number;
+    costs: Array<{ id: number; name: string; count: number }>;
+    rewards: Array<{ id: number; name: string; count: number }>;
+}, now: number = Date.now()): void {
+    const accountId = currentAccountId();
+    if (!accountId) return;
+    const entry: RestaurantEntry = { id: makeId(now), ts: now, ...params };
+    writeEntry(RESTAURANT_NS, accountId, entry, now);
+}
+
 // ============ 读取（主进程 API） ============
 
 export interface LedgerQuery {
@@ -215,8 +234,19 @@ const RANCH_LABELS: Record<string, string> = {
 };
 const RANCH_EXP_ID = 1102;
 const RANCH_CURRENCY_ID = 1007;
+const RESTAURANT_COIN_ID = 1034;
+const RESTAURANT_LABELS: Record<string, string> = {
+    restock: '补货', replaceDish: '换菜', research: '菜品研发', trial: '菜品试做', revealRecipe: '查看配方',
+    hire: '雇佣员工', changeStaffJob: '调整岗位', rebalanceStaffJobs: '调整岗位配比', dismissStaff: '解雇员工',
+    resign: '辞去兼职', claimWage: '领取工资', cleanTrash: '清理垃圾', cleanSocialItems: '清理社交物品',
+    processOrders: '处理订单', claimTask: '领取任务奖励', dispatchStudy: '派遣偷师', recallStudy: '召回偷师',
+    payStudyTuition: '结清学费', saveLayout: '保存装修', buyMallGoods: '商城购买',
+    claimOpeningTask: '开业任务领奖', claimOpeningTier: '开业阶段领奖', claimOpeningAll: '开业一键领奖',
+    claimBattlePass: '爆单领奖', claimBattlePassAll: '爆单一键领奖', claimDailyReward: '活跃礼包', useItem: '使用道具',
+};
 const FARM_META: SceneMeta = { expLabel: '经验', currency: { id: 1001, name: '金币' }, standardItemIds: [] };
 const RANCH_META: SceneMeta = { expLabel: '牧场经验', currency: { id: RANCH_CURRENCY_ID, name: '金券' }, standardItemIds: [RANCH_EXP_ID, RANCH_CURRENCY_ID] };
+const RESTAURANT_META: SceneMeta = { expLabel: '餐厅经验', currency: { id: RESTAURANT_COIN_ID, name: '美食金币' }, standardItemIds: [RESTAURANT_COIN_ID] };
 
 function sumItem(items: any[] | undefined, id: number): number {
     return (items || []).reduce((sum, item) => sum + (Number(item?.id) === id ? Number(item?.count) || 0 : 0), 0);
@@ -258,6 +288,14 @@ function ranchMetrics(entry: RanchEntry): EntryMetrics {
     };
 }
 
+function restaurantMetrics(entry: RestaurantEntry): EntryMetrics {
+    return {
+        exp: 0,
+        income: sumItem(entry.rewards, RESTAURANT_COIN_ID),
+        expense: sumItem(entry.costs, RESTAURANT_COIN_ID),
+    };
+}
+
 /** 牧场：把经验/金券以外的物品按方向汇总（按 id 合并同名，数量从大到小）。 */
 function summarizeRanchOtherItems(entries: RanchEntry[]): OtherItemsSummary {
     const consumed = new Map<number, OtherItemTotal>();
@@ -285,8 +323,9 @@ function actionKeyOf(entry: any): string {
     return String(entry?.op || entry?.action || '');
 }
 
-function actionLabel(isRanch: boolean, key: string): string {
-    return (isRanch ? RANCH_LABELS[key] : FARM_LABELS[key as FarmOpType]) || key;
+function actionLabel(scene: 'farm' | 'ranch' | 'restaurant', key: string): string {
+    if (scene === 'restaurant') return RESTAURANT_LABELS[key] || key;
+    return (scene === 'ranch' ? RANCH_LABELS[key] : FARM_LABELS[key as FarmOpType]) || key;
 }
 
 /**
@@ -294,17 +333,18 @@ function actionLabel(isRanch: boolean, key: string): string {
  * 只列出发生过的动作，按次数从多到少（同次数时农场按流程顺序、牧场按动作键）。
  * 正在筛选的动作即使在当前时间范围内没有记录也保留，避免筛选入口凭空消失。
  */
-function summarize(scene: 'farm' | 'ranch', entries: any[], opFilter = '') {
+function summarize(scene: 'farm' | 'ranch' | 'restaurant', entries: any[], opFilter = '') {
     const isRanch = scene === 'ranch';
-    const meta = isRanch ? RANCH_META : FARM_META;
+    const isRestaurant = scene === 'restaurant';
+    const meta = isRestaurant ? RESTAURANT_META : isRanch ? RANCH_META : FARM_META;
     const total = { times: 0, exp: 0, income: 0, expense: 0 };
     const actions = new Map<string, ActionSummary>();
-    const emptyAction = (key: string): ActionSummary => ({ key, label: actionLabel(isRanch, key), times: 0, exp: 0, income: 0, expense: 0 });
+    const emptyAction = (key: string): ActionSummary => ({ key, label: actionLabel(scene, key), times: 0, exp: 0, income: 0, expense: 0 });
     for (const entry of entries) {
         const key = actionKeyOf(entry);
-        if (!key || (!isRanch && !(FARM_OPS as readonly string[]).includes(key))) continue;
+        if (!key || (!isRanch && !isRestaurant && !(FARM_OPS as readonly string[]).includes(key))) continue;
         const action = actions.get(key) || emptyAction(key);
-        const metrics = isRanch ? ranchMetrics(entry) : farmMetrics(entry);
+        const metrics = isRestaurant ? restaurantMetrics(entry) : isRanch ? ranchMetrics(entry) : farmMetrics(entry);
         action.times += 1;
         action.exp += metrics.exp;
         action.income += metrics.income;
@@ -316,7 +356,7 @@ function summarize(scene: 'farm' | 'ranch', entries: any[], opFilter = '') {
         total.expense += metrics.expense;
     }
     if (opFilter && !actions.has(opFilter)) actions.set(opFilter, emptyAction(opFilter));
-    const order = (key: string) => (isRanch ? 0 : (FARM_OPS as readonly string[]).indexOf(key));
+    const order = (key: string) => (isRanch || isRestaurant ? 0 : (FARM_OPS as readonly string[]).indexOf(key));
     return {
         ...meta,
         total,
@@ -331,11 +371,13 @@ function queryLedger(namespace: string, accountId: string, query: LedgerQuery = 
     const startKey = dateKeyOf(now - (days - 1) * DAY_MS);
     const opFilter = typeof query.op === 'string' && query.op ? query.op : '';
     const isRanch = namespace === RANCH_NS;
+    const isRestaurant = namespace === RESTAURANT_NS;
+    const scene: 'farm' | 'ranch' | 'restaurant' = isRestaurant ? 'restaurant' : isRanch ? 'ranch' : 'farm';
 
     const all = readEntries(namespace, accountId, startKey)
         .sort((a: any, b: any) => (b.ts - a.ts) || (b.id < a.id ? -1 : b.id > a.id ? 1 : 0));
     // 汇总覆盖整个时间范围，不受动作筛选影响：筛选标签上的次数在切换筛选时不能跟着变
-    const summary = summarize(isRanch ? 'ranch' : 'farm', all, opFilter);
+    const summary = summarize(scene, all, opFilter);
     const entries = opFilter ? all.filter((e: any) => actionKeyOf(e) === opFilter) : all;
     // 按服务器时区切天：明细按天分组时用同一口径，前端不自行猜测时区
     const dayCounts: Record<string, number> = {};
@@ -350,9 +392,9 @@ function queryLedger(namespace: string, accountId: string, query: LedgerQuery = 
     // 每条明细附带通用动作名、所属日期和同口径指标，前端不再各自解析
     const enriched = page.map((entry: any) => ({
         ...entry,
-        actionLabel: actionLabel(isRanch, actionKeyOf(entry)),
+        actionLabel: actionLabel(scene, actionKeyOf(entry)),
         day: dateKeyOf(entry.ts),
-        metrics: isRanch ? ranchMetrics(entry) : farmMetrics(entry),
+        metrics: isRestaurant ? restaurantMetrics(entry) : isRanch ? ranchMetrics(entry) : farmMetrics(entry),
         ...(isRanch ? {} : { extras: farmExtras(entry) }),
     }));
     return { days, startDate: startKey, today: dateKeyOf(now), timeZone: String(CONFIG.timeZone || ''), op: opFilter, entries: enriched, dayCounts, hasMore, cursorInvalid, nextCursor, summary };
@@ -366,9 +408,14 @@ function readRanchLedger(accountId: string, query?: LedgerQuery) {
     return queryLedger(RANCH_NS, accountId, query);
 }
 
+function readRestaurantLedger(accountId: string, query?: LedgerQuery) {
+    return queryLedger(RESTAURANT_NS, accountId, query);
+}
+
 module.exports = {
     FARM_NS,
     RANCH_NS,
+    RESTAURANT_NS,
     FARM_OPS,
     recordBuySeed,
     recordPlant,
@@ -376,6 +423,8 @@ module.exports = {
     recordHarvest,
     recordSell,
     recordRanchOperation,
+    recordRestaurantOperation,
     readFarmLedger,
     readRanchLedger,
+    readRestaurantLedger,
 };

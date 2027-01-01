@@ -36,7 +36,10 @@ function formatDateTime(ts: number, timeZone: string): string {
     }
 }
 
-const CURRENCY_NAMES: Record<string, string> = { gold: '金币', coupon: '点券', diamond: '钻石', goldBean: '金豆' };
+const CURRENCY_NAMES: Record<string, string> = {
+    gold: '金币', coupon: '点券', diamond: '钻石', goldBean: '金豆',
+    restaurantCoin: '美食金币', restaurantCoupon: '厨神券', restaurantClock: '时钟',
+};
 
 export interface CsvOptions {
     timeZone?: string;
@@ -71,7 +74,7 @@ function operationLedgerCsv(data: any, options: CsvOptions = {}): string {
     const timeZone = options.timeZone || CONFIG.timeZone || 'Asia/Shanghai';
     const summary = data?.summary || {};
     const expLabel = summary.expLabel || '经验';
-    const currencyName = summary.currency?.name || (options.type === 'ranch' ? '金券' : '金币');
+    const currencyName = summary.currency?.name || (options.type === 'restaurant' ? '美食金币' : options.type === 'ranch' ? '金券' : '金币');
     const header = ['时间', '动作', '明细', expLabel, `${currencyName}收入`, `${currencyName}支出`, '标签'];
     const lines = [header.join(',')];
     for (const entry of data?.entries || []) {
@@ -93,7 +96,8 @@ function operationLedgerCsv(data: any, options: CsvOptions = {}): string {
         } else {
             const costs = (entry.costs || []).map((item: any) => `${item.name}×${item.count}`).join('、');
             const rewards = (entry.rewards || []).map((item: any) => `${item.name}×${item.count}`).join('、');
-            detail = [costs ? `消耗 ${costs}` : '', rewards ? `获得 ${rewards}` : ''].filter(Boolean).join('；');
+            const itemsDetail = [costs ? `消耗 ${costs}` : '', rewards ? `获得 ${rewards}` : ''].filter(Boolean).join('；');
+            detail = options.type === 'restaurant' && entry.notice ? entry.notice : itemsDetail;
         }
         lines.push([
             formatDateTime(entry.ts, timeZone),
