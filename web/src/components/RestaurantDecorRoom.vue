@@ -1481,6 +1481,109 @@ const previewSummary = computed(() => {
 function zoneDisplayName(zoneId: number): string {
   return ZONE_RULES[Number(zoneId)]?.name || `区域 ${zoneId}`
 }
+
+function applyDraftPlacements(draftPlacements: any[], options?: { keepPreview?: boolean }) {
+  if (!Array.isArray(draftPlacements)) return
+  const serverMap = new Map<number, any>()
+  for (const p of props.placements || [])
+    serverMap.set(Number(p.instanceId), p)
+
+  const nextItems: LocalPlacement[] = []
+  const keptServerIds = new Set<number>()
+
+  for (const raw of draftPlacements) {
+    const id = Number(raw?.instanceId || 0)
+    const pos = clonePos(raw?.pos)
+    const orig = id > 0 ? serverMap.get(id) : null
+    if (orig) {
+      keptServerIds.add(id)
+      const origPos = clonePos(orig.pos)
+      nextItems.push({
+        ...orig,
+        ...raw,
+        instanceId: id,
+        skinId: Number(raw?.skinId ?? orig.skinId ?? 0),
+        pos,
+        _key: `s-${id}`,
+        _isNew: false,
+        _removed: false,
+        _origPos: {
+          ...origPos,
+          skinId: Number(orig.skinId || 0),
+          furnitureName: orig.furnitureName || '',
+          furnitureType: orig.furnitureType || '',
+          furnitureCategory: orig.furnitureCategory || '',
+          furnitureIcon: orig.furnitureIcon || '',
+          fallbackIcon: orig.fallbackIcon || '',
+          iconFallback: !!orig.iconFallback,
+          skinTheme: orig.skinTheme || '',
+          hasIcon: !!orig.hasIcon,
+        },
+      })
+    }
+    else {
+      const spec = furnitureSpecOf(raw)
+      nextItems.push({
+        ...raw,
+        instanceId: id > 0 ? id : 0,
+        furnitureCfgId: Number(raw?.furnitureCfgId || raw?.itemId || 0),
+        itemId: Number(raw?.itemId || raw?.furnitureCfgId || 0),
+        baseId: Number(raw?.baseId || raw?.furnitureCfgId || raw?.itemId || 0),
+        skinId: Number(raw?.skinId || 0),
+        level: Number(raw?.level || 1),
+        furnitureTypeCode: spec.typeCode,
+        gridWidth: spec.w,
+        gridHeight: spec.h,
+        defaultDirection: spec.defaultDir,
+        directionMask: spec.mask,
+        canDrag: spec.canDrag,
+        placeLayer: spec.layer,
+        pos,
+        _key: `n-${++keySeq}`,
+        _isNew: true,
+        _removed: false,
+        _origPos: null,
+      })
+    }
+  }
+
+  for (const [id, orig] of serverMap.entries()) {
+    if (keptServerIds.has(id)) continue
+    const origPos = clonePos(orig.pos)
+    nextItems.push({
+      ...orig,
+      pos: { ...origPos },
+      _key: `s-${id}`,
+      _isNew: false,
+      _removed: true,
+      _origPos: {
+        ...origPos,
+        skinId: Number(orig.skinId || 0),
+        furnitureName: orig.furnitureName || '',
+        furnitureType: orig.furnitureType || '',
+        furnitureCategory: orig.furnitureCategory || '',
+        furnitureIcon: orig.furnitureIcon || '',
+        fallbackIcon: orig.fallbackIcon || '',
+        iconFallback: !!orig.iconFallback,
+        skinTheme: orig.skinTheme || '',
+        hasIcon: !!orig.hasIcon,
+      },
+    })
+  }
+
+  items.value = nextItems
+  selectedKey.value = ''
+  hoverCell.value = null
+  ghostPos.value = null
+  failedIcons.value = {}
+  emit('clear-pending')
+  if (!options?.keepPreview)
+    notifyDirty()
+}
+
+defineExpose({
+  applyDraftPlacements,
+})
 </script>
 
 <template>
@@ -1828,6 +1931,7 @@ function zoneDisplayName(zoneId: number): string {
 
 .decor-stage {
   position: relative;
+  isolation: isolate;
   width: 100%;
   aspect-ratio: 1000 / 700;
   overflow: hidden;

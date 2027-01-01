@@ -894,6 +894,9 @@ watch(currentAccountId, () => {
   expandedFriendGid.value = ''
   visitLoadingGid.value = ''
   visitDetails.value = {}
+  showAutoDecor.value = false
+  autoDecorPlan.value = null
+  autoDecorError.value = ''
 })
 watch(restaurantLogs, (entries) => {
   overviewLogSync.onLogs(entries, Number(state.value?.fetchedAt || 0))
@@ -922,6 +925,10 @@ watch(state, (next) => {
 function handleModalKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape')
     return
+  if (showAutoDecor.value) {
+    showAutoDecor.value = false
+    return
+  }
   if (detailDish.value) {
     detailDish.value = null
     return
@@ -1818,6 +1825,149 @@ function lockText(item: any): string {
     need.push(`装修 Lv.${item.unlockDecorLevel}`)
   return need.join(' · ') || '已解锁'
 }
+const decorRoomRef = ref<InstanceType<typeof RestaurantDecorRoom> | null>(null)
+const showAutoDecor = ref(false)
+const autoDecorLoading = ref(false)
+const autoDecorError = ref('')
+const autoDecorPlan = ref<any>(null)
+const autoDecorForm = reactive({
+  strategy: 'minCostThreshold' as 'minCostThreshold' | 'onlyOwned',
+  budgetInput: '',
+  allowDiamond: false,
+  targetLevel: '',
+})
+
+const currentGoldBalance = computed<number | null>(() => {
+  const tile = assetTiles.value.find((item: any) => Number(item.id) === 1034)
+  const raw = Number(tile?.count)
+  return Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : null
+})
+
+const autoDecorTargetOptions = computed(() => {
+  const currentLevel = Number(state.value?.decor?.level || 0)
+  const levels = Array.isArray(state.value?.decorLevels) ? state.value.decorLevels : []
+  return levels
+    .filter((item: any) => Number(item?.level || 0) > currentLevel)
+    .sort((a: any, b: any) => Number(a.level) - Number(b.level))
+})
+
+function clampAutoDecorBudgetInput(normalizeInteger = false) {
+  const raw = String(autoDecorForm.budgetInput ?? '').trim()
+  if (raw === '') {
+    autoDecorForm.budgetInput = ''
+    return
+  }
+  const parsed = Number(raw)
+  if (!Number.isFinite(parsed)) {
+    if (normalizeInteger)
+      autoDecorForm.budgetInput = currentGoldBalance.value !== null ? String(currentGoldBalance.value) : ''
+    return
+  }
+  let clamped = normalizeInteger ? Math.floor(parsed) : parsed
+  if (clamped < 0)
+    clamped = 0
+  if (currentGoldBalance.value !== null && clamped > currentGoldBalance.value)
+    clamped = currentGoldBalance.value
+  if (clamped !== parsed || typeof autoDecorForm.budgetInput !== 'string')
+    autoDecorForm.budgetInput = String(Math.floor(clamped))
+}
+
+watch(currentGoldBalance, () => {
+  if (showAutoDecor.value)
+    clampAutoDecorBudgetInput(true)
+})
+
+function openAutoDecorModal() {
+  autoDecorError.value = ''
+  const raw = String(autoDecorForm.budgetInput ?? '').trim()
+  if (raw === '' && currentGoldBalance.value !== null)
+    autoDecorForm.budgetInput = String(currentGoldBalance.value)
+  else
+    clampAutoDecorBudgetInput(true)
+  showAutoDecor.value = true
+}
+
+async function runAutoDecorPlan() {
+  if (busy.value || autoDecorLoading.value)
+    return
+  autoDecorError.value = ''
+  autoDecorLoading.value = true
+  try {
+    const onlyOwned = autoDecorForm.strategy === 'onlyOwned'
+    const payload: Record<string, unknown> = {
+      onlyOwned,
+      allowDiamond: autoDecorForm.allowDiamond,
+    }
+    if (!onlyOwned) {
+      clampAutoDecorBudgetInput(true)
+      const budgetText = String(autoDecorForm.budgetInput ?? '').trim()
+      if (budgetText !== '') {
+        const parsedBudget = Number(budgetText)
+        if (!Number.isFinite(parsedBudget) || parsedBudget < 0) {
+          autoDecorError.value = '预算请输入非负整数'
+          return
+        }
+        const maxGold = currentGoldBalance.value
+        const finalBudget = maxGold !== null ? Math.min(Math.floor(parsedBudget), maxGold) : Math.floor(parsedBudget)
+        autoDecorForm.budgetInput = String(finalBudget)
+        payload.budget = finalBudget
+      }
+    }
+    const targetText = String(autoDecorForm.targetLevel ?? '').trim()
+    if (targetText !== '') {
+      const parsedTarget = Number(targetText)
+      if (Number.isFinite(parsedTarget) && parsedTarget > 0)
+        payload.targetLevel = Math.floor(parsedTarget)
+    }
+    const result = await act('planAutoDecor', payload)
+    if (result?.autoDecorPlan)
+      autoDecorPlan.value = result.autoDecorPlan
+    else if (restaurant.error)
+      autoDecorError.value = restaurant.error
+  }
+  finally {
+    autoDecorLoading.value = false
+  }
+}
+
+function importAutoDecorToEditor() {
+  const plan = autoDecorPlan.value
+  if (!plan || !Array.isArray(plan.draftPlacements))
+    return
+  decorRoomRef.value?.applyDraftPlacements(plan.draftPlacements, { keepPreview: true })
+  showAutoDecor.value = false
+  toast.success('已导入到装修编辑器草稿，可自由微调后点击保存布局')
+}
+
+async function applyAutoDecorDirectly() {
+  const plan = autoDecorPlan.value
+  if (!plan?.layoutChange || busy.value)
+    return
+  const serverCosts = Array.isArray(plan.serverPreview?.costs) ? plan.serverPreview.costs : []
+  const expectedCosts = serverCosts.map((c: any) => ({
+    itemId: Number(c?.itemId || 0),
+    amount: Math.abs(Number(c?.amount || 0)),
+  }))
+  const diamondCost = expectedCosts.reduce((sum: number, c: any) => (
+    Number(c.itemId) === 1004 ? sum + c.amount : sum
+  ), 0)
+  const payload: Record<string, unknown> = {
+    ...plan.layoutChange,
+    expectedCosts,
+  }
+  if (diamondCost > 0) {
+    if (typeof window !== 'undefined' && !window.confirm(`本次一键装修将消耗钻石 ×${diamondCost}，确认立即保存并购买吗？`))
+      return
+    payload.allowDiamond = true
+  }
+  const result = await act('saveLayout', payload)
+  if (result) {
+    showAutoDecor.value = false
+    autoDecorPlan.value = null
+    await reload()
+  }
+}
+
 async function previewDecor(payload: any) {
   await act('previewLayout', payload)
 }
@@ -2455,17 +2605,21 @@ function markImageFailed(key: string) {
           <section class="rest-card build-card">
             <div class="rest-card__head">
               <h3 class="rest-card__title">装修 <small>装修等级 {{ state.decor.level }} · 餐厅 Lv.{{ state.info.level }}</small></h3>
-              <div class="kind-switch" role="tablist" aria-label="装修栏目">
-                <button type="button" class="kind-btn" :class="{ 'kind-btn--active': decorTab === 'build' }" @click="decorTab = 'build'">
-                  建造 <small>{{ (state.build?.items || []).filter((i: any) => !i.isSkin).length }}</small>
-                </button>
-                <button type="button" class="kind-btn" :class="{ 'kind-btn--active': decorTab === 'skin' }" @click="decorTab = 'skin'">
-                  换肤 <small>{{ (state.build?.items || []).filter((i: any) => i.isSkin).length }}</small>
-                </button>
+              <div class="rest-actions">
+                <BaseButton size="sm" variant="primary" :disabled="busy" @click="openAutoDecorModal">一键生成最高等级方案</BaseButton>
+                <div class="kind-switch" role="tablist" aria-label="装修栏目">
+                  <button type="button" class="kind-btn" :class="{ 'kind-btn--active': decorTab === 'build' }" @click="decorTab = 'build'">
+                    建造 <small>{{ (state.build?.items || []).filter((i: any) => !i.isSkin).length }}</small>
+                  </button>
+                  <button type="button" class="kind-btn" :class="{ 'kind-btn--active': decorTab === 'skin' }" @click="decorTab = 'skin'">
+                    换肤 <small>{{ (state.build?.items || []).filter((i: any) => i.isSkin).length }}</small>
+                  </button>
+                </div>
               </div>
             </div>
             <div v-if="state.buildError" class="rest-inline-error">家具目录读取失败：{{ state.buildError }}</div>
             <RestaurantDecorRoom
+              ref="decorRoomRef"
               :placements="state.layout?.placements || []"
               :owned="state.build?.owned || []"
               :covers="state.layout?.covers || []"
@@ -3676,6 +3830,134 @@ function markImageFailed(key: string) {
         </div>
       </div>
 
+      <!-- 一键装修卡线升级方案弹层 -->
+      <Teleport to="body">
+        <div v-if="showAutoDecor" class="restaurant-page dish-modal auto-decor-modal" @click.self="showAutoDecor = false">
+          <div class="dish-modal__panel auto-decor-modal__panel">
+            <div class="dish-modal__head">
+            <h3>一键生成最高性价比装修方案</h3>
+            <button type="button" class="link-btn" @click="showAutoDecor = false">关闭</button>
+          </div>
+          <p class="rest-muted-text">优先复用已拥有家具与皮肤，在预算内计算能达到的最高装修等级，并用最少花费刚好跨过该等级门槛；生成阶段仅做官方只读预览，不扣费。</p>
+          <div class="auto-decor-form">
+            <div class="auto-decor-field">
+              <label>规划策略</label>
+              <div class="kind-switch">
+                <button
+                  type="button"
+                  class="kind-btn"
+                  :class="{ 'kind-btn--active': autoDecorForm.strategy === 'minCostThreshold' }"
+                  @click="autoDecorForm.strategy = 'minCostThreshold'"
+                >
+                  卡线升级（最少花费，推荐）
+                </button>
+                <button
+                  type="button"
+                  class="kind-btn"
+                  :class="{ 'kind-btn--active': autoDecorForm.strategy === 'onlyOwned' }"
+                  @click="autoDecorForm.strategy = 'onlyOwned'"
+                >
+                  纯已有物品（0花费）
+                </button>
+              </div>
+            </div>
+            <div class="auto-decor-row">
+              <div v-if="autoDecorForm.strategy === 'minCostThreshold'" class="auto-decor-field">
+                <label>餐厅金币预算<small v-if="currentGoldBalance !== null">（上限 {{ fmt(currentGoldBalance) }}）</small></label>
+                <input
+                  v-model="autoDecorForm.budgetInput"
+                  class="rename-input"
+                  type="number"
+                  min="0"
+                  :max="currentGoldBalance ?? undefined"
+                  step="100"
+                  placeholder="留空则按当前余额"
+                  @input="clampAutoDecorBudgetInput(false)"
+                  @change="clampAutoDecorBudgetInput(true)"
+                  @blur="clampAutoDecorBudgetInput(true)"
+                >
+              </div>
+              <div class="auto-decor-field">
+                <label>目标装修等级（可选）</label>
+                <select v-model="autoDecorForm.targetLevel" class="rename-input">
+                  <option value="">自动冲击预算内最高等级</option>
+                  <option v-for="lv in autoDecorTargetOptions" :key="lv.level" :value="String(lv.level)">
+                    Lv.{{ lv.level }}（需评分 {{ fmt(lv.requiredScore) }}）
+                  </option>
+                </select>
+              </div>
+            </div>
+            <label class="auto-decor-check">
+              <input v-model="autoDecorForm.allowDiamond" type="checkbox">
+              <span>允许消耗钻石（默认关闭，仅在勾选时才考虑钻石家具/皮肤）</span>
+            </label>
+          </div>
+          <div class="rest-actions">
+            <BaseButton size="sm" variant="primary" :loading="autoDecorLoading" :disabled="busy" @click="runAutoDecorPlan">
+              {{ autoDecorPlan ? '重新计算方案' : '计算最优方案' }}
+            </BaseButton>
+            <BaseButton size="sm" variant="secondary" @click="showAutoDecor = false">关闭</BaseButton>
+          </div>
+          <div v-if="autoDecorError" class="rest-inline-error">{{ autoDecorError }}</div>
+
+          <div v-if="autoDecorPlan" class="auto-decor-result">
+            <div class="auto-decor-summary">
+              <div class="auto-decor-stat">
+                <span>装修等级</span>
+                <b>
+                  Lv.{{ autoDecorPlan.serverPreview?.decorChange?.oldDecorLevel ?? autoDecorPlan.currentLevel }}
+                  →
+                  Lv.{{ autoDecorPlan.serverPreview?.decorChange?.newDecorLevel ?? autoDecorPlan.plannedLevel }}
+                </b>
+              </div>
+              <div class="auto-decor-stat">
+                <span>装修评分</span>
+                <b>
+                  {{ fmt(autoDecorPlan.serverPreview?.decorChange?.oldScore ?? autoDecorPlan.currentScore) }}
+                  →
+                  {{ fmt(autoDecorPlan.serverPreview?.decorChange?.newScore ?? autoDecorPlan.plannedScore) }}
+                </b>
+                <small v-if="autoDecorPlan.targetScore">目标门槛 {{ fmt(autoDecorPlan.targetScore) }}</small>
+              </div>
+              <div class="auto-decor-stat">
+                <span>权威预览消耗</span>
+                <b v-if="(autoDecorPlan.serverPreview?.costs || []).length">
+                  {{ autoDecorPlan.serverPreview.costs.map((c: any) => `${c.name} ×${fmt(c.amount)}`).join('、') }}
+                </b>
+                <b v-else>0 花费</b>
+                <small>复用已有 {{ autoDecorPlan.ownedReusedCount }} 件 · 变动 {{ autoDecorPlan.changedCount }} 处</small>
+              </div>
+            </div>
+
+            <div v-if="autoDecorPlan.purchasedItems?.length" class="auto-decor-list">
+              <div class="auto-decor-list__title">需新购项目（{{ autoDecorPlan.purchasedItems.length }} 项）</div>
+              <ul>
+                <li v-for="(item, idx) in autoDecorPlan.purchasedItems" :key="`${item.kind}-${item.itemId}-${idx}`">
+                  <span class="auto-decor-item__name">
+                    {{ item.name }}
+                    <small>{{ item.kind === 'skin' ? '皮肤' : '家具' }} ×{{ item.count }}</small>
+                  </span>
+                  <span class="auto-decor-item__meta">
+                    +{{ fmt(item.scoreGain) }} 分 · {{ fmt(item.totalPrice) }}
+                  </span>
+                </li>
+              </ul>
+            </div>
+            <p v-else class="rest-muted-text">本方案完全复用仓库与店内已有家具/皮肤，无需购买新物品。</p>
+
+            <ul v-if="autoDecorPlan.notes?.length" class="auto-decor-notes">
+              <li v-for="(note, idx) in autoDecorPlan.notes" :key="idx">{{ note }}</li>
+            </ul>
+
+            <div class="rest-actions auto-decor-result__actions">
+              <BaseButton size="sm" variant="primary" :disabled="busy" @click="importAutoDecorToEditor">导入到编辑器微调（推荐）</BaseButton>
+              <BaseButton size="sm" variant="secondary" :loading="busy" :disabled="busy || !autoDecorPlan.changedCount" @click="applyAutoDecorDirectly">直接保存并购买</BaseButton>
+            </div>
+          </div>
+        </div>
+        </div>
+      </Teleport>
+
       <!-- 编辑餐厅名弹层 -->
       <div v-if="showRename" class="dish-modal" @click.self="showRename = false">
         <div class="dish-modal__panel">
@@ -4700,6 +4982,135 @@ function markImageFailed(key: string) {
 }
 .dark .restaurant-page .dish-modal { background: rgba(0, 0, 0, 0.55); }
 .dark .restaurant-page .recipe-card__lock { background: rgba(0, 0, 0, 0.48); }
+
+.auto-decor-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  min-height: 0;
+}
+.dark .auto-decor-modal {
+  background: rgba(0, 0, 0, 0.55);
+}
+.auto-decor-modal__panel {
+  max-width: 620px;
+  max-height: 86vh;
+  overflow-y: auto;
+}
+.auto-decor-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 12px;
+}
+.auto-decor-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+.auto-decor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.auto-decor-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rest-ink, #4f3a27);
+}
+.auto-decor-field label small {
+  font-weight: 400;
+  color: var(--rest-muted, #8a725f);
+}
+.auto-decor-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--rest-muted, #8a725f);
+  cursor: pointer;
+}
+.auto-decor-result {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rest-border, rgba(138, 114, 95, 0.2));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.auto-decor-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+.auto-decor-stat {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--rest-soft, #f8f2e6);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.auto-decor-stat span,
+.auto-decor-stat small {
+  font-size: 11px;
+  color: var(--rest-muted, #8a725f);
+}
+.auto-decor-stat b {
+  font-size: 13px;
+  color: var(--rest-ink, #3f2d1d);
+}
+.auto-decor-list {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--rest-soft, #f8f2e6);
+}
+.auto-decor-list__title {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.auto-decor-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.auto-decor-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.auto-decor-item__name small {
+  color: var(--rest-muted, #8a725f);
+  margin-left: 4px;
+}
+.auto-decor-item__meta {
+  color: var(--rest-green, #3f8f5b);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.auto-decor-notes {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: var(--rest-muted, #8a725f);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.auto-decor-result__actions {
+  margin-top: 2px;
+}
 </style>
 
 <style>

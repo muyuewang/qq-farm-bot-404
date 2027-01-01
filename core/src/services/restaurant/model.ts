@@ -277,7 +277,7 @@ function furnitureInfo(id: any): any {
         const spec = FURNITURE_SPEC_MAP.get(key);
         return {
             cfgId: key, baseId: key, name: '未知道具', type: '未知', typeCode: 0, category: '基础设施',
-            score: 0, icon: `/restaurant-assets/furniture/${key}.png`, fallbackIcon: '', iconFallback: false, skinTheme: '', hasIcon: false,
+            score: 0, baseScore: 0, skinScore: 0, icon: `/restaurant-assets/furniture/${key}.png`, fallbackIcon: '', iconFallback: false, skinTheme: '', hasIcon: false,
             gridWidth: spec?.gridWidth || 1,
             gridHeight: spec?.gridHeight || 1,
             defaultDirection: spec?.defaultDirection || 1,
@@ -295,6 +295,8 @@ function furnitureInfo(id: any): any {
     const hasDedicatedSkinIcon = !isSkinKey || EXISTING_SKIN_ICONS.has(key);
     const icon = hasDedicatedSkinIcon ? meta.icon : (baseIcon || meta.icon);
     const iconFallback = !hasDedicatedSkinIcon && Boolean(baseIcon);
+    const baseScore = num(meta.score);
+    const skinScore = num(meta.skinScore);
     return {
         cfgId: key,
         baseId,
@@ -302,7 +304,9 @@ function furnitureInfo(id: any): any {
         type: meta.type,
         typeCode: FURNITURE_TYPE_CODES[str(meta.type)] || 0,
         category: meta.category,
-        score: num(meta.score) + num(meta.skinScore),
+        score: baseScore + skinScore,
+        baseScore,
+        skinScore,
         icon,
         fallbackIcon: baseIcon,
         iconFallback,
@@ -1154,6 +1158,8 @@ function mapFurnitureItem(goods: any, reply: any, isSkin: boolean): any {
         originalPrice: price,
         discountPrice,
         limit,
+        goodsLimitCount: num(goods?.limit_count),
+        typeLimit,
         owned,
         boughtNum: num(goods?.bought_num),
         itemCount: num(goods?.item_count),
@@ -1162,6 +1168,9 @@ function mapFurnitureItem(goods: any, reply: any, isSkin: boolean): any {
         baseId: furniture.baseId,
         category: furniture.category,
         name: furniture.name,
+        score: furniture.score,
+        baseScore: furniture.baseScore,
+        skinScore: furniture.skinScore,
         furnitureType: furniture.type,
         furnitureTypeCode: typeCode,
         furnitureIcon: furniture.icon,
@@ -1227,6 +1236,9 @@ function mapBuildInventory(reply: any): any {
             baseId: furniture.baseId,
             category: furniture.category,
             name: furniture.name,
+            score: furniture.score,
+            baseScore: furniture.baseScore,
+            skinScore: furniture.skinScore,
             furnitureType: furniture.type,
             furnitureTypeCode: furniture.typeCode,
             furnitureIcon: furniture.icon,
@@ -1278,6 +1290,17 @@ function mapFurnitureLimits(reply: any): any[] {
         decorLevel: num(entry?.level),
         limits: (entry?.limit || []).map((x: any) => ({ category: num(x.type), type: num(x.type), limit: num(x.count) })),
     }));
+}
+
+function mapDecorRewards(reply: any): Array<{ level: number; requiredScore: number; buffs: Array<{ type: number; effectValue: number }> }> {
+    return (reply?.levels || [])
+        .map((entry: any) => ({
+            level: num(entry?.level),
+            requiredScore: num(entry?.required_score),
+            buffs: (entry?.buffs || []).map((b: any) => ({ type: num(b?.type), effectValue: num(b?.effect_value) })),
+        }))
+        .filter((row: any) => row.level > 0)
+        .sort((a: any, b: any) => a.level - b.level);
 }
 
 function mapDecorChange(preview: any): any {
@@ -1750,7 +1773,7 @@ module.exports = {
     mapOrder, mapDecor, mapStats, mapRecipeProgress, mapRecipeOverview, mapLayout, mapExpansion, mapBusinessForecast, mapOfflineSettlement,
     mapHireOption, mapRestaurantBrief, mapCandidate, mapItemChanges, mapFriends, mapTask, mapTasks, mapBag,
     mapStudyCandidate, mapStudyCandidates, mapStudyDispatch, mapHostLearners, mapHostTuition,
-    mapFurnitureItem, mapBuildInventory, mapFurnitureLimits, mapDecorChange, mapLayoutPreview, mapTrash, mapSocial,
+    mapFurnitureItem, mapBuildInventory, mapFurnitureLimits, mapDecorRewards, mapDecorChange, mapLayoutPreview, mapTrash, mapSocial,
     mapLearners, mapVisitor, mapRestaurant, mapEmploymentRecords, mapTrustCheck,
     MALL_SLOT_NAMES, defaultRestaurantMallTabs, mapMallProfiles, mapMallProduct, mapMallList,
     mapRestaurantActivities, mapOpeningActivity, mapBattlePassActivity,

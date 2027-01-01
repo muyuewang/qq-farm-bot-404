@@ -49,6 +49,7 @@ const LABELS: Record<string, string> = {
     payStudyTuition: '结清偷师学费',
     visitFriend: '查看好友餐厅',
     previewLayout: '预览装修布局',
+    planAutoDecor: '自动规划最优装修',
     saveLayout: '保存装修布局',
     buyMallGoods: '购买餐厅商城商品',
     claimOpeningTask: '领取开业大吉任务奖励',
@@ -864,6 +865,221 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const reply = await rpc('previewLayout', req, true);
             layoutPreview = model.mapLayoutPreview(reply);
             return { status: 'confirmed', layoutPreview, notice: '已计算装修评分与消耗', refreshRequired: false };
+        }
+        case 'planAutoDecor': {
+            const { planOptimalDecorLayout } = require('./auto-decor');
+            const onlyOwned = Boolean(payload.onlyOwned);
+            const allowDiamond = payload.allowDiamond === true;
+            const rawBudgetInput = payload.budget ?? payload.goldBudget ?? payload.maxBudget;
+            const requestedBudget = rawBudgetInput === undefined || rawBudgetInput === null || rawBudgetInput === ''
+                ? null
+                : intValue(rawBudgetInput, '装修预算', 0);
+            const rawTargetLevel = payload.targetLevelOverride ?? payload.targetLevel;
+            const targetLevelOverride = rawTargetLevel === undefined || rawTargetLevel === null || rawTargetLevel === ''
+                ? null
+                : intValue(rawTargetLevel, '目标装修等级', 1, 999);
+            const snapshot = await readSnapshot('decor');
+            if (!snapshot?.exists) throw error('RESTAURANT_NOT_CREATED', '餐厅尚未创建');
+
+            // 预算上限强制钳位到当前拥有餐厅金币（1034），防止前端或外部调用传入超额预算
+            const bagItems = snapshot?.bag?.allItems || snapshot?.bag?.virtualItems;
+            let ownedGold: number | null = null;
+            if (Array.isArray(bagItems) && bagItems.length > 0) {
+                const coinItem = bagItems.find((x: any) => Number(x?.itemId ?? x?.id) === 1034);
+                ownedGold = coinItem ? Math.max(0, Math.floor(Number(coinItem.count ?? coinItem.realCount ?? 0))) : 0;
+            }
+            const budget = requestedBudget !== null && ownedGold !== null
+                ? Math.min(requestedBudget, ownedGold)
+                : requestedBudget;
+
+            const excludedIds = new Set<number>(
+                Array.isArray(payload.excludeItemIds)
+                    ? payload.excludeItemIds.map((v: any) => Number(v)).filter((n: number) => Number.isSafeInteger(n) && n > 0)
+                    : [],
+            );
+            let plan: any = null;
+            let preview: any = null;
+            let diamondExcluded = false;
+            let excludeAllNewSkins = false;
+            let skinDiamondHits = 0;
+            const layoutId = optionalLayoutId(payload) || Number(snapshot?.layout?.layoutId || 0);
+            const MAX_DIAMOND_RETRY_ATTEMPTS = 20;
+
+            for (let attempt = 0; attempt < MAX_DIAMOND_RETRY_ATTEMPTS; attempt++) {
+                const forceOnlyOwned = onlyOwned || attempt === MAX_DIAMOND_RETRY_ATTEMPTS - 1;
+                plan = planOptimalDecorLayout(snapshot, {
+                    onlyOwned: forceOnlyOwned,
+                    budget,
+                    allowDiamond,
+                    targetLevelOverride,
+                    excludeItemIds: Array.from(excludedIds),
+                    excludeAllNewSkins,
+                });
+                if (!plan.changedCount) {
+                    preview = {
+                        placements: [],
+                        costs: [],
+                        cost: null,
+                        decorChange: {
+                            oldScore: plan.currentScore,
+                            newScore: plan.plannedScore,
+                            oldDecorLevel: plan.currentLevel,
+                            newDecorLevel: plan.plannedLevel,
+                            beforeBuffs: [],
+                            afterBuffs: [],
+                        },
+                        verifiedByServer: false,
+                    };
+                    break;
+                }
+                const normalized = normalizeLayoutChange(plan.layoutChange);
+                const req: any = { change: normalized.change };
+                if (layoutId > 0) req.layout_id = layoutId;
+                const previewReply = await rpc('previewLayout', req, true);
+                preview = { ...model.mapLayoutPreview(previewReply), verifiedByServer: true };
+                const previewCosts = Array.isArray(preview?.costs) ? preview.costs : [];
+                const diamondCost = previewCosts.reduce((sum: number, item: any) => (
+                    Number(item?.itemId) === 1004 ? sum + Math.abs(Number(item?.amount || 0)) : sum
+                ), 0);
+                const coinCost = previewCosts.reduce((sum: number, item: any) => (
+                    Number(item?.itemId) === 1034 ? sum + Math.abs(Number(item?.amount || 0)) : sum
+                ), 0);
+                if (diamondCost > 0 && !allowDiamond) {
+                    diamondExcluded = true;
+                    const purchasedList = Array.isArray(plan.purchasedItems) ? plan.purchasedItems : [];
+                    const purchasedSkins = purchasedList.filter((item: any) => item?.kind === 'skin');
+                    const purchasedFurniture = purchasedList.filter((item: any) => item?.kind !== 'skin');
+                    let newlyExcludedCount = 0;
+
+                    // 餐厅皮肤商店含大量未标币种的钻石/礼包皮肤；若皮肤触发涉钻，先剔除涉钻皮肤，
+                    // 连续两次命中皮肤涉钻时直接跳过全部未拥有皮肤，把预算留给纯金币摆件/地毯/墙饰，避免耗尽重试回退 0 购买。
+                    if (purchasedSkins.length > 0) {
+                        skinDiamondHits += 1;
+                        const suspectSkins = coinCost > 0
+                            ? purchasedSkins.filter((item: any) => Number(item?.unitPrice || 0) <= diamondCost)
+                            : purchasedSkins;
+                        const skinsToExclude = suspectSkins.length > 0 ? suspectSkins : purchasedSkins;
+                        for (const item of skinsToExclude) {
+                            const id = Number(item?.itemId || 0);
+                            if (id > 0 && !excludedIds.has(id)) {
+                                excludedIds.add(id);
+                                newlyExcludedCount += 1;
+                            }
+                        }
+                        if (skinDiamondHits >= 2 && !excludeAllNewSkins) {
+                            excludeAllNewSkins = true;
+                            newlyExcludedCount += 1;
+                        }
+                    } else if (purchasedFurniture.length > 0) {
+                        // 纯家具方案涉钻时，若同时存在金币消耗，单价大于钻石总消耗的家具必然是金币项，不得误剔
+                        const suspectFurniture = coinCost > 0
+                            ? purchasedFurniture.filter((item: any) => Number(item?.unitPrice || 0) <= diamondCost)
+                            : purchasedFurniture;
+                        const furnitureToExclude = suspectFurniture.length > 0 ? suspectFurniture : purchasedFurniture;
+                        for (const item of furnitureToExclude) {
+                            const id = Number(item?.itemId || 0);
+                            if (id > 0 && !excludedIds.has(id)) {
+                                excludedIds.add(id);
+                                newlyExcludedCount += 1;
+                            }
+                        }
+                    }
+
+                    if (newlyExcludedCount > 0 && attempt < MAX_DIAMOND_RETRY_ATTEMPTS - 1) {
+                        continue;
+                    }
+                    if (!excludeAllNewSkins && !onlyOwned && attempt < MAX_DIAMOND_RETRY_ATTEMPTS - 1) {
+                        excludeAllNewSkins = true;
+                        continue;
+                    }
+                    if (!forceOnlyOwned) {
+                        continue;
+                    }
+                }
+                break;
+            }
+
+            if (plan && requestedBudget !== null && ownedGold !== null && requestedBudget > ownedGold) {
+                const clampTip = `输入预算（${requestedBudget}）超过当前拥有餐厅金币，已自动调整为当前全部余额（${ownedGold}）`;
+                plan.budget = ownedGold;
+                plan.requestedBudget = requestedBudget;
+                plan.ownedGold = ownedGold;
+                plan.budgetClamped = true;
+                if (!(plan.notes || []).some((n: string) => n.includes('已自动调整为当前全部余额'))) {
+                    plan.notes = [clampTip, ...(plan.notes || [])];
+                }
+            }
+            if (diamondExcluded && plan) {
+                plan.notes = [
+                    ...(plan.notes || []),
+                    excludeAllNewSkins
+                        ? '已自动跳过涉钻皮肤并排除涉钻家具，优先使用金币购入摆件/家具以确保零钻石消耗'
+                        : '已自动排除需消耗钻石的家具/皮肤，确保零钻石消耗',
+                ];
+            }
+
+            // 权威预览硬底线校验：严禁输出比当前评分更低的方案（afterTotal < beforeTotal 时回退保留当前布局）
+            const serverOldScore = Number(preview?.decorChange?.oldScore ?? plan?.currentScore ?? 0);
+            const serverNewScore = Number(preview?.decorChange?.newScore ?? plan?.plannedScore ?? 0);
+            const serverOldLevel = Number(preview?.decorChange?.oldDecorLevel ?? plan?.currentLevel ?? 1);
+            if (preview?.verifiedByServer && serverNewScore < serverOldScore) {
+                const currentPlacements = Array.isArray(snapshot?.layout?.placements) ? snapshot.layout.placements : [];
+                plan = {
+                    ...plan,
+                    plannedLevel: serverOldLevel,
+                    plannedScore: serverOldScore,
+                    estimatedCost: 0,
+                    newFurnitureCount: 0,
+                    ownedReusedCount: currentPlacements.length,
+                    changedCount: 0,
+                    purchasedItems: [],
+                    layoutChange: {
+                        ...(layoutId > 0 ? { layoutId } : {}),
+                        added: [],
+                        updated: [],
+                        removedInstanceIds: [],
+                    },
+                    draftPlacements: currentPlacements,
+                    notes: [
+                        `官方预览检测到候选方案评分低于当前评分（${serverNewScore} < ${serverOldScore}），已自动保留当前布局（0 变动、评分不降）`,
+                    ],
+                };
+                preview = {
+                    placements: [],
+                    costs: [],
+                    cost: null,
+                    decorChange: {
+                        oldScore: serverOldScore,
+                        newScore: serverOldScore,
+                        oldDecorLevel: serverOldLevel,
+                        newDecorLevel: serverOldLevel,
+                        beforeBuffs: preview?.decorChange?.beforeBuffs || [],
+                        afterBuffs: preview?.decorChange?.beforeBuffs || [],
+                    },
+                    verifiedByServer: true,
+                    revertedToCurrent: true,
+                };
+            }
+
+            const autoDecorPlan = {
+                ...plan,
+                allowDiamond,
+                excludedDiamondIds: Array.from(excludedIds),
+                serverPreview: preview,
+            };
+            const serverLevel = preview?.decorChange?.newDecorLevel ?? plan?.plannedLevel;
+            const serverScore = preview?.decorChange?.newScore ?? plan?.plannedScore;
+            const serverCosts = Array.isArray(preview?.costs) ? preview.costs : [];
+            const planNotice = plan.changedCount === 0
+                ? `当前布局已是本策略下的最高评分（Lv.${serverLevel} · ${serverScore} 分），已保留现有布局`
+                : `已生成最优装修方案：Lv.${plan.currentLevel} → Lv.${serverLevel}（${serverScore} 分）${serverCosts.length ? `，预计消耗 ${costText(serverCosts)}` : '，0 花费'}`;
+            return {
+                status: 'confirmed',
+                autoDecorPlan,
+                layoutPreview: preview,
+                notice: planNotice,
+                refreshRequired: false,
+            };
         }
         case 'saveLayout': {
             const normalized = normalizeLayoutChange(payload);
