@@ -6,9 +6,9 @@ const { parentPort, workerData } = require('node:worker_threads');
 
 const { CONFIG, updateRuntimeConfig } = require('../config/config');
 const { getLevelExpProgress, loadConfigs } = require('../config/gameConfig');
-const { getAutomation, getPreferredSeed, getConfigSnapshot, applyConfigSnapshot } = require('../models/store');
+const { getAutomation, getPreferredSeed, getConfigSnapshot, applyConfigSnapshot, getFertilizerBuyCheckIntervalMinutes } = require('../models/store');
 const { checkAndClaimEmails, configureEmailClaim, getEmailDailyState } = require('../services/email');
-const { checkFarm, startFarmCheckLoop, stopFarmCheckLoop, refreshFarmCheckLoop, getLandsDetail, getAvailableSeeds, purchaseSeed, runFarmOperation, runFertilizerByConfig, fertilizeOwnLand } = require('../services/farm');
+const { checkFarm, startFarmCheckLoop, stopFarmCheckLoop, refreshFarmCheckLoop, startFertilizerBuyCheckTimer, checkFertilizerBuyOnce, getLandsDetail, getAvailableSeeds, purchaseSeed, runFarmOperation, runFertilizerByConfig, fertilizeOwnLand } = require('../services/farm');
 const { checkFriends, startFriendCheckLoop, stopFriendCheckLoop, refreshFriendCheckLoop, getFriendsList, getFriendsListCacheOnly, getFriendLandsDetail, doFriendOperation, deleteFriend } = require('../services/friend');
 const { getInteractRecords } = require('../services/interact');
 const { processInviteCodes } = require('../services/invite');
@@ -25,6 +25,7 @@ const { refreshActivityWindows } = require('../services/activity-windows');
 const { normalizeNotificationTypes, normalizeNotificationSettings, DEFAULT_NOTIFICATION_TYPES, DEFAULT_NOTIFICATION_SETTINGS, withNotificationAutomation } = require('../config/notification-types');
 const { buildDailyReportCandidate, buildActivityReminderCandidate, collectAdaptedFarmActivities, collectSolarTermActivities, collectRestaurantActivities } = require('../services/routine-notices');
 const { startTravelTimer } = require('../services/travel-auto');
+const { fertilizerBuyTimerConfigChanged, isFertilizerBuyTimerEnabled } = require('../config/farm-fertilizer-buy-policy');
 const { startPetCareTimer } = require('../services/pet-care-auto');
 const { createQingMeiAutomation, isQingMeiAutomationEnabled, QINGMEI_CHECK_INTERVAL_MS } = require('../services/qingmei-auto');
 const { isRareShopAutomationEnabled } = require('../services/rare-shop-auto');
@@ -948,7 +949,8 @@ function startCloseFriendTimer(): void {
     });
 }
 
-function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {    const rev = Number((snapshot || {}).__revision || 0);
+function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {
+    const rev = Number((snapshot || {}).__revision || 0);
     if (rev > 0 && rev < appliedConfigRevision) {
         if (syncNow) syncStatus();
         return appliedConfigRevision;
@@ -965,6 +967,7 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
     }
     const notificationTypesChanged = JSON.stringify(prevNotificationTypes) !== JSON.stringify(notificationTypes);
     const notificationSettingsChanged = JSON.stringify(prevNotificationSettings) !== JSON.stringify(notificationSettings);
+    const prevFertilizerBuyInterval = getFertilizerBuyCheckIntervalMinutes();
     const accountId = process.env.FARM_ACCOUNT_ID || '';
     if (typeof snapshot?.autoReloginCapable === 'boolean') {
         setAutoReloginCapable(snapshot.autoReloginCapable);
@@ -1031,6 +1034,17 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {  
         const hasAutomationPayload = !!(snapshot && snapshot.automation && typeof snapshot.automation === 'object');
         if (hasAutomationPayload) {
             const nextAuto = getAutomation();
+
+            // 买肥定时器只在登录后的 startFarmCheckLoop 注册，配置下发时必须按相关配置变化重建；
+            // 无关配置同步不能重置正在倒数的周期，刚打开开关则立即检查一次。
+            const nextFertilizerBuyInterval = getFertilizerBuyCheckIntervalMinutes();
+            if (fertilizerBuyTimerConfigChanged(prevAuto, nextAuto) || prevFertilizerBuyInterval !== nextFertilizerBuyInterval) {
+                startFertilizerBuyCheckTimer();
+                workerScheduler.setTimeoutTask('fertilizer_buy_after_save', 800, () => {
+                    if (!session.loginReady || !isFertilizerBuyTimerEnabled(getAutomation())) return;
+                    queuePeriodicCheck('fertilizer_buy_check', () => checkFertilizerBuyOnce());
+                });
+            }
 
             const prevFertilizerMode = String(prevAuto && prevAuto.fertilizer ? prevAuto.fertilizer : '').toLowerCase();
             const nextFertilizerMode = String(nextAuto && nextAuto.fertilizer ? nextAuto.fertilizer : '').toLowerCase();

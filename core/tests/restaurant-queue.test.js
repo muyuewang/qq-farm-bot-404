@@ -68,6 +68,7 @@ test('无关配置同步不重置商店定时器，变更只启动对应商店�
         '../models/store': {
             getAutomation: () => automation,
             applyConfigSnapshot(snapshot) { automation = snapshot.automation; return snapshot; },
+            getFertilizerBuyCheckIntervalMinutes: () => 60,
         },
         '../services/email': { configureEmailClaim: noop },
         '../services/status': { setRecordGoldExpHook: noop },
@@ -80,6 +81,7 @@ test('无关配置同步不重置商店定时器，变更只启动对应商店�
                 starts.push(name);
             },
         }) },
+        '../config/farm-fertilizer-buy-policy': require('../dist/config/farm-fertilizer-buy-policy'),
         '../services/rare-shop-auto': require('../dist/services/rare-shop-auto'),
         '../services/mystery-shop-auto': require('../dist/services/mystery-shop-auto'),
         '../services/close-friend-auto': require('../dist/services/close-friend-auto'),
@@ -87,7 +89,7 @@ test('无关配置同步不重置商店定时器，变更只启动对应商店�
         '../services/travel-auto': { startTravelTimer: noop },
         '../services/pet-care-auto': { startPetCareTimer: noop },
         '../services/restaurant-automation': { startRestaurantTimer: noop },
-        '../services/farm': { refreshFarmCheckLoop: noop },
+        '../services/farm': { refreshFarmCheckLoop: noop, startFertilizerBuyCheckTimer: noop, checkFertilizerBuyOnce: async () => {} },
         '../services/friend': { refreshFriendCheckLoop: noop },
         '../utils/utils': { setLogHook: noop },
     };
