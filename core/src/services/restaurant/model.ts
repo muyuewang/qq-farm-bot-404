@@ -415,7 +415,7 @@ function mapEmployee(e: any): any {
         instanceId: str(e.staff_id),
         employmentId: str(e.employment_id),
         canChangeJob: e.can_change_job !== false,
-        trustChecks: (e.trust_checks || []).map(num),
+        trustChecks: (e.trust_checks || []).map(mapTrustCheck).filter(Boolean),
         buffs: mapBuffs(e.buffs),
         quality: 0,
         sourceName: person ? sourceName(person.source) : '',
@@ -452,7 +452,7 @@ function mapEmployment(e: any): any {
         status: num(e.status),
         workSec: num(e.work_sec),
         reason: num(e.reason),
-        trustChecks: (e.trust_checks || []).map(num),
+        trustChecks: (e.trust_checks || []).map(mapTrustCheck).filter(Boolean),
     };
 }
 
@@ -1598,6 +1598,16 @@ function mapVisitor(view: any): any {
     };
 }
 
+function mapTrustCheckResult(result: any): any {
+    if (!result || typeof result !== 'object') return null;
+    return {
+        senderWin: num(result.sender_win),
+        senderLose: num(result.sender_lose),
+        receiverWin: num(result.receiver_win),
+        receiverLose: num(result.receiver_lose),
+    };
+}
+
 function mapTrustCheck(c: any): any {
     if (!c) return null;
     return {
@@ -1611,9 +1621,11 @@ function mapTrustCheck(c: any): any {
         nextAction: num(c.next_action),
         hasUnreadResult: !!c.has_unread_result,
         costItem: c.cost_item ? mapItemChanges([c.cost_item])[0] : null,
+        result: mapTrustCheckResult(c.result),
         outcomes: (c.outcomes || []).map((o: any) => ({
             senderOption: num(o.sender_option),
             receiverOption: num(o.receiver_option),
+            result: mapTrustCheckResult(o.result),
         })),
     };
 }
@@ -1640,6 +1652,7 @@ function mapEmploymentRecords(reply: any): any[] {
             employeePenalty: num(r.employee_penalty),
             employeeFinal: num(r.employee_final),
             employerRefund: num(r.employer_refund),
+            trustChecks: (r.trust_checks || []).map(mapTrustCheck).filter(Boolean),
             claimableRewards: mapItemChanges(r.claimable_rewards || []),
             claimedAt: num(r.claimed_at),
         };
@@ -1908,7 +1921,7 @@ module.exports = {
     mapHireOption, mapRestaurantBrief, mapCandidate, mapItemChanges, mapFriends, mapTask, mapTasks, mapBag,
     mapStudyCandidate, mapStudyCandidates, mapStudyDispatch, mapHostLearners, mapHostTuition,
     mapFurnitureItem, mapBuildInventory, mapFurnitureLimits, mapDecorRewards, mapDecorChange, mapLayoutPreview, mapTrash, mapSocial,
-    mapLearners, mapVisitor, mapRestaurant, mapEmploymentRecords, mapTrustCheck,
+    mapLearners, mapVisitor, mapRestaurant, mapEmploymentRecords, mapTrustCheckResult, mapTrustCheck,
     MALL_SLOT_NAMES, defaultRestaurantMallTabs, mapMallProfiles, mapMallProduct, mapMallList,
     mapRestaurantActivities, mapOpeningActivity, mapBattlePassActivity,
 };
