@@ -1825,10 +1825,30 @@ function onBuildItemIconError(item: any) {
 function lockText(item: any): string {
   const need: string[] = []
   if (Number(item.unlockRestaurantLevel || 0) > Number(state.value?.info?.level || 0))
-    need.push(`餐厅 Lv.${item.unlockRestaurantLevel}`)
+    need.push(`餐厅${item.unlockRestaurantLevel}级解锁`)
   if (Number(item.unlockDecorLevel || 0) > Number(state.value?.decor?.level || 0))
-    need.push(`装修 Lv.${item.unlockDecorLevel}`)
+    need.push(`装修${item.unlockDecorLevel}级解锁`)
   return need.join(' · ') || '已解锁'
+}
+function canChooseBuildItem(item: any): boolean {
+  if (isBuildLocked(item))
+    return false
+  if (item.isSkin)
+    return true
+  return Number(item.remaining || 0) > 0 || Number(item.ownedCount || 0) > 0 || Number(item.price || 0) > 0
+}
+function buildItemStatus(item: any): string {
+  if (isBuildLocked(item))
+    return lockText(item)
+  if (item.isSkin) {
+    if (Number(item.owned || 0) > 0)
+      return '已拥有'
+    return Number(item.price || 0) > 0 ? `${fmt(item.price)} 美食金币` : '剩余:0'
+  }
+  const remaining = Number(item.remaining || 0)
+  if (remaining > 0 || Number(item.ownedCount || 0) > 0 || Number(item.price || 0) <= 0)
+    return `剩余:${fmt(remaining)}`
+  return `${fmt(item.price)} 美食金币`
 }
 const decorRoomRef = ref<InstanceType<typeof RestaurantDecorRoom> | null>(null)
 const showAutoDecor = ref(false)
@@ -2631,14 +2651,6 @@ function markImageFailed(key: string) {
               <h3 class="rest-card__title">装修 <small>装修等级 {{ state.decor.level }} · 餐厅 Lv.{{ state.info.level }}</small></h3>
               <div class="rest-actions">
                 <BaseButton size="sm" variant="primary" :disabled="busy" @click="openAutoDecorModal">一键生成最高等级方案</BaseButton>
-                <div class="kind-switch" role="tablist" aria-label="装修栏目">
-                  <button type="button" class="kind-btn" :class="{ 'kind-btn--active': decorTab === 'build' }" @click="decorTab = 'build'">
-                    建造 <small>{{ (state.build?.items || []).filter((i: any) => !i.isSkin).length }}</small>
-                  </button>
-                  <button type="button" class="kind-btn" :class="{ 'kind-btn--active': decorTab === 'skin' }" @click="decorTab = 'skin'">
-                    换肤 <small>{{ (state.build?.items || []).filter((i: any) => i.isSkin).length }}</small>
-                  </button>
-                </div>
               </div>
             </div>
             <div v-if="state.buildError" class="rest-inline-error">家具目录读取失败：{{ state.buildError }}</div>
@@ -2658,7 +2670,15 @@ function markImageFailed(key: string) {
               @clear-pending="selectedFurniture = null"
               @clear-preview="restaurant.clearLayoutPreview()"
             />
-            <div class="filter-bar">
+            <div class="kind-switch decor-mode-switch" role="tablist" aria-label="装修栏目">
+              <button type="button" class="kind-btn" :class="{ 'kind-btn--active': decorTab === 'build' }" @click="decorTab = 'build'">
+                建造 <small>{{ (state.build?.items || []).filter((i: any) => !i.isSkin).length }}</small>
+              </button>
+              <button type="button" class="kind-btn" :class="{ 'kind-btn--active': decorTab === 'skin' }" @click="decorTab = 'skin'">
+                换肤 <small>{{ (state.build?.items || []).filter((i: any) => i.isSkin).length }}</small>
+              </button>
+            </div>
+            <div class="filter-bar decor-filter-bar">
               <button
                 v-for="opt in decorFilterOptions"
                 :key="opt.key"
@@ -2674,23 +2694,26 @@ function markImageFailed(key: string) {
             <div v-if="!buildItems.length" class="rest-empty">{{ decorTab === 'skin' ? '该分类暂无皮肤' : '该分类暂无家具' }}</div>
             <div v-else class="build-grid">
               <div v-for="item in buildItems" :key="`${item.cfgId}:${item.furnitureCfgId}`" class="build-item" :class="{ 'build-item--selected': selectedFurniture?.furnitureCfgId === item.furnitureCfgId && selectedFurniture?.cfgId === item.cfgId, 'build-item--locked': isBuildLocked(item) }">
-                <div class="build-item__icon">
-                  <img v-if="item.hasIcon && buildItemIconSrc(item)" :src="buildItemIconSrc(item)" :alt="item.name || item.furnitureType" loading="lazy" @error="onBuildItemIconError(item)">
-                  <span v-else>🪑</span>
-                  <span v-if="item.iconFallback && item.skinTheme" class="build-item__theme">{{ item.skinTheme }}</span>
-                </div>
-                <div class="build-item__body">
-                  <b>{{ item.name || item.furnitureType }} <small v-if="!item.name">#{{ item.furnitureCfgId }}</small></b>
-                  <div class="rest-muted-text">
-                    {{ item.category }} · {{ item.isSkin && item.owned > 0 ? '已拥有' : `${fmt(item.price)} 美食金币` }}
+                <div class="build-item__main">
+                  <div class="build-item__icon">
+                    <img v-if="item.hasIcon && buildItemIconSrc(item)" :src="buildItemIconSrc(item)" :alt="item.name || item.furnitureType" loading="lazy" @error="onBuildItemIconError(item)">
+                    <span v-else>🪑</span>
+                    <span v-if="item.iconFallback && item.skinTheme" class="build-item__theme">{{ item.skinTheme }}</span>
                   </div>
-                  <div class="rest-muted-text">
-                    <template v-if="item.isSkin">{{ item.furnitureType }}皮肤 · {{ item.owned > 0 ? '可直接使用' : (isBuildLocked(item) ? lockText(item) : '可购买换肤') }}</template>
-                    <template v-else>拥有 {{ item.owned }} / 上限 {{ item.limit }} · {{ item.furnitureType }} · {{ isBuildLocked(item) ? lockText(item) : '已解锁' }}</template>
+                  <div class="build-item__body">
+                    <div class="build-item__head">
+                      <b>{{ item.name || item.furnitureType }} <small v-if="!item.name">#{{ item.furnitureCfgId }}</small></b>
+                      <span class="build-item__score" :title="`装修评分 ${fmt(item.score)}`">★ {{ fmt(item.score) }}</span>
+                    </div>
+                    <div class="rest-muted-text build-item__meta">
+                      <template v-if="item.isSkin">{{ item.furnitureType }}皮肤 · {{ item.category }}</template>
+                      <template v-else>{{ item.category }} · {{ item.furnitureType }}</template>
+                    </div>
+                    <div class="build-item__status" :class="{ 'build-item__status--locked': isBuildLocked(item) }">{{ buildItemStatus(item) }}</div>
                   </div>
                 </div>
-                <BaseButton variant="secondary" size="sm" class="!h-7 !px-2 text-xs" :disabled="isBuildLocked(item)" @click="chooseFurniture(item)">
-                  {{ isBuildLocked(item) ? lockText(item) : (item.isSkin ? '换肤' : '摆放') }}
+                <BaseButton variant="secondary" size="sm" class="build-item__action" :disabled="!canChooseBuildItem(item)" @click="chooseFurniture(item)">
+                  {{ item.isSkin ? '换肤' : '摆放' }}
                 </BaseButton>
               </div>
             </div>
@@ -4766,22 +4789,36 @@ function markImageFailed(key: string) {
 .filter-chip small { color: var(--rest-muted); font-size: 11px; }
 .filter-chip--active, .cuisine-chip--active, .kind-btn--active { border-color: var(--theme-primary); background: var(--rest-orange-soft); color: var(--rest-accent-ink); font-weight: 600; }
 .kind-switch { display: flex; gap: 6px; }
+.decor-mode-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.decor-mode-switch .kind-btn { justify-content: center; padding: 9px 14px; border-radius: 12px; font-size: 14px; font-weight: 600; }
+.decor-mode-switch .kind-btn small { font-size: 11px; opacity: 0.75; }
 .kind-btn img { width: 18px; height: 18px; object-fit: contain; }
 
-.build-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
-.build-item { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--rest-line-strong); border-radius: 14px; background: var(--rest-card-soft); }
+.build-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.build-item { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; border: 1px solid var(--rest-line-strong); border-radius: 14px; background: var(--rest-card-soft); }
 .build-item--selected { border-color: var(--theme-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-primary) 20%, transparent); }
 .build-item--locked { opacity: 0.55; }
-.build-item__icon { position: relative; width: 52px; height: 52px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 12px; background: var(--rest-input); overflow: hidden; }
-.build-item__icon img { width: 48px; height: 48px; object-fit: contain; }
+.build-item__main { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.build-item__icon { position: relative; width: 64px; height: 64px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 12px; background: var(--rest-input); overflow: hidden; }
+.build-item__icon img { width: 58px; height: 58px; object-fit: contain; }
 .build-item__theme {
   position: absolute; left: 2px; right: 2px; bottom: 2px; padding: 0 4px; border-radius: 6px;
   background: rgba(179, 93, 31, 0.88); color: #fff; font-size: 9px; font-weight: 700; line-height: 14px; text-align: center;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.build-item__body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.build-item__body b { font-size: 13px; }
+.build-item__body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.build-item__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.build-item__body b { font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
 .build-item__body small { color: var(--rest-muted); font-weight: 400; }
+.build-item__score {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 999px;
+  background: color-mix(in srgb, #f5a623 18%, transparent); color: #b45309;
+  font-size: 12px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.build-item__meta { line-height: 1.35; overflow-wrap: anywhere; }
+.build-item__status { font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--rest-ink); overflow-wrap: anywhere; }
+.build-item__status--locked { color: var(--rest-muted); }
+.build-item__action { width: 100%; justify-content: center; }
 .placement-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; padding: 14px; border-radius: 16px; background: var(--rest-soft); border: 1px dashed var(--rest-line-accent); }
 .placement-panel__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .placement-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
@@ -5309,6 +5346,74 @@ function markImageFailed(key: string) {
   color: var(--rest-orange);
   background: var(--rest-orange-soft);
   border-color: var(--rest-line);
+}
+.dark .restaurant-page .build-item__score {
+  background: color-mix(in srgb, #fbbf24 18%, transparent);
+  color: #fbbf24;
+}
+/* 夜间模式下建造/换肤页签需要更强的前景与底色对比，选中项用实心主题色。 */
+.dark .restaurant-page .decor-mode-switch .kind-btn {
+  background: color-mix(in srgb, var(--ui-primary) 16%, var(--ui-surface-soft));
+  border-color: color-mix(in srgb, var(--ui-primary) 45%, var(--surface-border-strong));
+  color: var(--text-1);
+  font-weight: 700;
+}
+.dark .restaurant-page .decor-mode-switch .kind-btn small {
+  color: inherit;
+  opacity: 0.85;
+}
+.dark .restaurant-page .decor-mode-switch .kind-btn:hover:not(.kind-btn--active) {
+  background: color-mix(in srgb, var(--ui-primary) 24%, var(--ui-surface-soft));
+  border-color: color-mix(in srgb, var(--ui-primary) 60%, var(--surface-border-strong));
+  color: var(--text-1);
+}
+.dark .restaurant-page .decor-mode-switch .kind-btn--active {
+  background: var(--ui-primary);
+  border-color: var(--ui-primary);
+  color: var(--on-primary);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--ui-primary) 30%, transparent);
+}
+.dark .restaurant-page .decor-mode-switch .kind-btn--active small {
+  color: inherit;
+  opacity: 0.9;
+}
+/* 夜间模式分类筛选与换肤小按钮：未选中提亮，选中项使用实心主题色。 */
+.dark .restaurant-page .decor-filter-bar .filter-chip {
+  background: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-surface-soft));
+  border-color: color-mix(in srgb, var(--ui-primary) 38%, var(--surface-border-strong));
+  color: var(--text-1);
+  font-weight: 600;
+}
+.dark .restaurant-page .decor-filter-bar .filter-chip small {
+  color: inherit;
+  opacity: 0.82;
+}
+.dark .restaurant-page .decor-filter-bar .filter-chip:hover:not(.filter-chip--active) {
+  background: color-mix(in srgb, var(--ui-primary) 22%, var(--ui-surface-soft));
+  border-color: color-mix(in srgb, var(--ui-primary) 55%, var(--surface-border-strong));
+  color: var(--text-1);
+}
+.dark .restaurant-page .decor-filter-bar .filter-chip--active {
+  background: var(--ui-primary);
+  border-color: var(--ui-primary);
+  color: var(--on-primary);
+  font-weight: 700;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--ui-primary) 26%, transparent);
+}
+.dark .restaurant-page .decor-filter-bar .filter-chip--active small {
+  color: inherit;
+  opacity: 0.9;
+}
+.dark .restaurant-page .build-item__action {
+  background: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-surface-strong));
+  border-color: color-mix(in srgb, var(--ui-primary) 45%, var(--surface-border-strong));
+  color: var(--text-1);
+  font-weight: 600;
+}
+.dark .restaurant-page .build-item__action:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ui-primary) 24%, var(--ui-surface-strong));
+  border-color: var(--ui-primary);
+  color: var(--text-1);
 }
 .dark .restaurant-page :is(.filter-chip--active, .cuisine-chip--active, .kind-btn--active, .build-item--selected, .bp-tier--ready, .opening-tier--ready) {
   background: var(--ui-primary-soft);
