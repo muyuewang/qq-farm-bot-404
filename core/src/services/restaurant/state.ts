@@ -323,7 +323,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
         opening: activities.opening || null,
         battlePass: activities.battlePass || null,
         activityError: activityResult.ok ? '' : activityResult.error,
-        build: buildResult.ok ? model.mapBuildInventory(buildResult.data) : { owned: [], items: [], categories: ['全部', '基础设施', '摆件', '墙饰', '地毯'] },
+        build: buildResult.ok ? model.mapBuildInventory(buildResult.data, mapped.layout?.placements || []) : { owned: [], items: [], categories: ['全部', '基础设施', '摆件', '墙饰', '地毯'] },
         buildError: buildResult.ok ? '' : buildResult.error,
         furnitureLimits: limits,
         decorLevels,

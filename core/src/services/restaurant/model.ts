@@ -33,6 +33,20 @@ function tsMs(value: any): number {
     return n < 100000000000 ? n * 1000 : n;
 }
 
+/** protobufjs 会把 map<int64, ...> 的键解成 8 字节哈希字符串；按十进制家具类型读取。 */
+function int64MapValue(map: any, key: any): number {
+    if (!map || typeof map !== 'object') return 0;
+    const target = String(key);
+    for (const [rawKey, rawValue] of Object.entries(map)) {
+        if (rawKey === target) return num(rawValue);
+        if (rawKey.length !== 8) continue;
+        try {
+            if (require('protobufjs').util.longFromHash(rawKey, false).toString() === target) return num(rawValue);
+        } catch { /* 非法或非 int64 键 */ }
+    }
+    return 0;
+}
+
 const CUISINE_NAMES: Record<number, string> = catalog.cuisines || {};
 const DISHES: Record<string, any> = catalog.dishes || {};
 const ITEMS: Record<string, any> = catalog.items || {};
@@ -1145,8 +1159,8 @@ function mapFurnitureItem(goods: any, reply: any, isSkin: boolean): any {
     }
     const price = num(goods?.price);
     const discountPrice = num(goods?.discount_price);
-    const typeLimit = num(limitMap[String(typeCode)]);
-    const typeOwned = num(ownedMap[String(typeCode)]);
+    const typeLimit = int64MapValue(limitMap, typeCode);
+    const typeOwned = int64MapValue(ownedMap, typeCode);
     const limit = isSkin ? (num(goods?.limit_count) || 1) : (typeLimit || num(goods?.limit_count));
     const owned = isSkin
         ? (skinIds.includes(itemId) || !!goods?.owned ? 1 : 0)
@@ -1192,7 +1206,104 @@ function mapFurnitureItem(goods: any, reply: any, isSkin: boolean): any {
     };
 }
 
-function mapBuildInventory(reply: any): any {
+function mapCatalogBaseItem(itemId: number, reply: any): any {
+    const furniture = furnitureInfo(itemId);
+    const typeCode = furniture.typeCode;
+    const typeLimit = int64MapValue(reply?.limit_by_furniture_type, typeCode);
+    const typeOwned = int64MapValue(reply?.owned_by_furniture_type, typeCode);
+    return {
+        cfgId: 0,
+        goodsId: 0,
+        price: 0,
+        originalPrice: 0,
+        discountPrice: 0,
+        limit: typeLimit,
+        goodsLimitCount: 0,
+        typeLimit,
+        owned: typeOwned,
+        boughtNum: 0,
+        itemCount: 0,
+        unlocked: typeOwned > 0,
+        furnitureCfgId: itemId,
+        baseId: furniture.baseId,
+        category: furniture.category,
+        name: furniture.name,
+        score: furniture.score,
+        baseScore: furniture.baseScore,
+        skinScore: furniture.skinScore,
+        furnitureType: furniture.type,
+        furnitureTypeCode: typeCode,
+        furnitureIcon: furniture.icon,
+        fallbackIcon: furniture.fallbackIcon,
+        iconFallback: furniture.iconFallback,
+        skinTheme: furniture.skinTheme,
+        hasIcon: furniture.hasIcon,
+        gridWidth: furniture.gridWidth,
+        gridHeight: furniture.gridHeight,
+        defaultDirection: furniture.defaultDirection,
+        defaultDirectionName: furniture.defaultDirectionName,
+        directionMask: furniture.directionMask,
+        canDrag: furniture.canDrag,
+        placeLayer: furniture.placeLayer,
+        isSkin: false,
+        unlockDecorLevel: 0,
+        unlockRestaurantLevel: 0,
+        conds: [],
+    };
+}
+
+function applyFurnitureAvailability(items: any[], reply: any, layoutPlacements: any[]): void {
+    const placedInstanceIds = new Set<number>();
+    const placedByType = new Map<number, number>();
+    for (const p of layoutPlacements || []) {
+        const instanceId = num(p?.instanceId ?? p?.instance_id ?? p?.uniqueKey);
+        if (instanceId > 0) placedInstanceIds.add(instanceId);
+        const rawTypeCode = num(p?.furnitureTypeCode);
+        const typeCode = rawTypeCode || furnitureInfo(p?.skinId || p?.furnitureCfgId || p?.itemId).typeCode;
+        if (typeCode > 0) placedByType.set(typeCode, (placedByType.get(typeCode) || 0) + 1);
+    }
+
+    const baseOwned = new Map<number, number>();
+    const baseRemaining = new Map<number, number>();
+    for (const f of reply?.furnitures || []) {
+        const baseId = num(furnitureInfo(num(f?.skin?.skin_id) || num(f?.item_id)).baseId);
+        if (!baseId) continue;
+        baseOwned.set(baseId, (baseOwned.get(baseId) || 0) + 1);
+        const instanceId = num(f?.instance_id);
+        if (!(instanceId > 0 && placedInstanceIds.has(instanceId)))
+            baseRemaining.set(baseId, (baseRemaining.get(baseId) || 0) + 1);
+    }
+
+    const baseItemCountByType = new Map<number, number>();
+    for (const key of Object.keys(FURNITURE)) {
+        if (FURNITURE[key]?.skinId) continue;
+        const code = FURNITURE_TYPE_CODES[str(FURNITURE[key]?.type)] || 0;
+        if (code > 0) baseItemCountByType.set(code, (baseItemCountByType.get(code) || 0) + 1);
+    }
+
+    for (const item of items) {
+        if (item.isSkin) {
+            item.ownedCount = item.owned > 0 ? 1 : 0;
+            item.remaining = item.ownedCount;
+            item.placedCount = 0;
+            continue;
+        }
+        const baseId = num(item.baseId) || num(item.furnitureCfgId);
+        let ownedCount = baseOwned.get(baseId) || 0;
+        let remaining = baseRemaining.get(baseId) || 0;
+        const typeCode = num(item.furnitureTypeCode);
+        // 部分固定基础设施（墙纸/地板/门等）未必出现在 furnitures 实例列表中，按类型总数兜底。
+        if (!ownedCount && item.owned > 0 && baseItemCountByType.get(typeCode) === 1) {
+            ownedCount = num(item.owned);
+            remaining = Math.max(0, ownedCount - (placedByType.get(typeCode) || 0));
+        }
+        item.ownedCount = ownedCount;
+        item.remaining = Math.max(0, remaining);
+        item.placedCount = Math.max(0, ownedCount - item.remaining);
+    }
+}
+
+function mapBuildInventory(reply: any, layoutPlacements: any[] = []): any {
     const items: any[] = [];
     for (const goods of reply?.furniture_goods || []) {
         const mapped = mapFurnitureItem(goods, reply, false);
@@ -1259,6 +1370,28 @@ function mapBuildInventory(reply: any): any {
             conds: [],
         });
     }
+    // 家具商品表只含商店出售项；桌椅、灶台等固定基础设施需要从本地家具目录补齐。
+    const representedBaseIds = new Set<number>();
+    for (const item of items) {
+        if (!item.isSkin) representedBaseIds.add(num(item.baseId) || num(item.furnitureCfgId));
+    }
+    const baseOwnedIds = new Set<number>();
+    for (const f of reply?.furnitures || []) {
+        const baseId = num(furnitureInfo(num(f?.skin?.skin_id) || num(f?.item_id)).baseId);
+        if (baseId) baseOwnedIds.add(baseId);
+    }
+    for (const key of Object.keys(FURNITURE)) {
+        const meta = FURNITURE[key];
+        if (!meta || meta.skinId) continue;
+        const baseId = num(key);
+        if (!baseId || representedBaseIds.has(baseId)) continue;
+        if (str(meta.category) !== '基础设施' && !baseOwnedIds.has(baseId)) continue;
+        const added = mapCatalogBaseItem(baseId, reply);
+        if (added.furnitureCfgId > 0) {
+            items.push(added);
+            representedBaseIds.add(baseId);
+        }
+    }
     const seen = new Set();
     const deduped = items.filter((x: any) => {
         const key = `${x.isSkin ? 's' : 'f'}:${x.cfgId}:${x.furnitureCfgId}`;
@@ -1266,6 +1399,7 @@ function mapBuildInventory(reply: any): any {
         seen.add(key);
         return true;
     });
+    applyFurnitureAvailability(deduped, reply, layoutPlacements);
     const categories = ['全部', '基础设施', '摆件', '墙饰', '地毯'];
     for (const item of deduped) {
         if (item.category && !categories.includes(item.category)) categories.push(item.category);

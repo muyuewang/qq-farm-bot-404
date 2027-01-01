@@ -459,6 +459,26 @@ test('餐厅概览含等级与装修双进度条、美化后的 8 项生涯卡�
   assert.match(view, /SKIN_TYPE_ORDER/, '换肤页应按设施部位（桌椅/灶台/地板/墙纸等）细分类目')
 })
 
+test('餐厅装修物品卡片显示剩余数量/装修评分，模式页签在房间下方且按钮位于卡片底部', () => {
+  const view = read('web/src/views/Restaurant.vue')
+  assert.match(view, /<RestaurantDecorRoom[\s\S]*?\/>\s*<div class="kind-switch decor-mode-switch"/, '建造/换肤页签应移动到房间编辑区下方')
+  assert.match(view, /class="build-item__main"/, '物品卡片应使用左侧图片、右侧说明的横向结构')
+  assert.match(view, /<div class="build-item__main">[\s\S]*?<BaseButton[^>]*class="build-item__action"/, '物品操作按钮应位于图片与说明下方')
+  assert.match(view, /class="build-item__score"[\s\S]*?装修评分/, '物品卡片应展示装修评分')
+  assert.match(view, /function buildItemStatus/, '卡片状态应统一由 buildItemStatus 生成')
+  assert.match(view, /剩余:\$\{fmt\(remaining\)\}/, '可摆放家具应显示剩余:N')
+  assert.match(view, /餐厅\$\{item\.unlockRestaurantLevel\}级解锁/, '未解锁家具应显示餐厅xx级解锁')
+  assert.match(view, /装修\$\{item\.unlockDecorLevel\}级解锁/, '未解锁家具应显示装修xx级解锁')
+  assert.match(view, /:disabled="!canChooseBuildItem\(item\)"/, '锁定或无库存且不可购买的家具应禁用摆放')
+  assert.match(view, /item\.isSkin \? '换肤' : '摆放'/, '按钮文案保持换肤/摆放')
+  assert.match(view, /<div class="filter-bar decor-filter-bar">/, '装修分类筛选应使用独立高对比容器')
+  assert.match(view, /\.dark \.restaurant-page \.decor-mode-switch \.kind-btn \{[\s\S]*?color: var\(--text-1\)/, '夜间模式未选中页签应使用高对比亮色文字')
+  assert.match(view, /\.dark \.restaurant-page \.decor-mode-switch \.kind-btn--active \{[\s\S]*?background: var\(--ui-primary\);[\s\S]*?color: var\(--on-primary\)/, '夜间模式选中页签应使用实心主题色与 on-primary 文字')
+  assert.match(view, /\.dark \.restaurant-page \.decor-filter-bar \.filter-chip \{[\s\S]*?color: var\(--text-1\)/, '夜间模式未选中分类按钮应使用高对比亮色文字')
+  assert.match(view, /\.dark \.restaurant-page \.decor-filter-bar \.filter-chip--active \{[\s\S]*?background: var\(--ui-primary\);[\s\S]*?color: var\(--on-primary\)/, '夜间模式选中分类按钮应使用实心主题色')
+  assert.match(view, /\.dark \.restaurant-page \.build-item__action \{[\s\S]*?color: var\(--text-1\)/, '夜间模式物品操作按钮应提升对比度')
+})
+
 test('餐厅偷师横幅支持待缴学费展示与结清结算入口', () => {
   const view = read('web/src/views/Restaurant.vue')
   assert.match(view, /function dispatchTuition/)
