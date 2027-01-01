@@ -20,12 +20,19 @@ import {
 // 纯展示组件：拉取、刷新、时间范围由页面统一调度，这里只处理货币/原因/关键字筛选
 const store = useCurrencyLedgerStore()
 
-const CURRENCIES: Array<{ value: LedgerCurrency, label: string, icon: string }> = [
+type CurrencyDef = { value: LedgerCurrency, label: string, icon: string }
+const FARM_CURRENCIES: CurrencyDef[] = [
   { value: 'gold', label: '金币', icon: '/game-config/resource-icons/gold.png' },
   { value: 'coupon', label: '点券', icon: '/game-config/resource-icons/coupon.png' },
   { value: 'diamond', label: '钻石', icon: '/game-config/resource-icons/diamond.png' },
   { value: 'goldBean', label: '金豆', icon: '/game-config/resource-icons/gold-bean.png' },
 ]
+const RESTAURANT_CURRENCIES: CurrencyDef[] = [
+  { value: 'restaurantCoin', label: '美食金币', icon: '/restaurant-assets/items/1034.png' },
+  { value: 'restaurantCoupon', label: '厨神券', icon: '/restaurant-assets/items/1036.png' },
+  { value: 'restaurantClock', label: '时钟', icon: '/restaurant-assets/items/1035.png' },
+]
+const CURRENCIES: CurrencyDef[] = [...FARM_CURRENCIES, ...RESTAURANT_CURRENCIES]
 const CURRENCY_OPTIONS: Array<{ value: LedgerCurrency | '', label: string, icon: string }> = [
   { value: '', label: '全部', icon: '' },
   ...CURRENCIES,
@@ -117,7 +124,7 @@ function entryTitle(entry: LedgerEntry) {
 const emptyText = computed(() => {
   if (store.hasFilter)
     return '当前筛选条件下没有明细，试试清空原因或关键字。'
-  return '暂无货币流水，运行后每笔金币、点券、钻石、金豆变化会自动记录。'
+  return '暂无货币流水，运行后每笔金币、点券、钻石、金豆变化会自动记录。餐厅货币的美食金币、厨神券与时钟变化也会自动记录。'
 })
 
 function deltaClass(delta: number) {

@@ -528,7 +528,21 @@ async function rpc(
     try {
         const decoded = replyType.decode(reply.body);
         if (route === 'get') {
-            recordOfflineSettlement(decoded?.restaurant?.offline_settlement);
+            const settlement = decoded?.restaurant?.offline_settlement;
+            recordOfflineSettlement(settlement);
+            const settlementCoin = Number(settlement?.coin) || 0;
+            if (settlementCoin > 0) {
+                try {
+                    const { applyRestaurantCurrencyDeltas } = require('../currency-ledger');
+                    applyRestaurantCurrencyDeltas(String(process.env.FARM_ACCOUNT_ID || ''), [], [
+                        { itemId: 1034, amount: settlementCoin },
+                    ], {
+                        key: 'restaurant.offline_income',
+                        label: '餐厅离线收入',
+                        summary: '餐厅离线收入',
+                    });
+                } catch { /* 旁路流水记录失败不影响餐厅读取 */ }
+            }
         }
         return decoded;
     } catch (decodeErr: any) {

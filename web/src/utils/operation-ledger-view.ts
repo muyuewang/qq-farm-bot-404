@@ -23,6 +23,8 @@ export interface LedgerViewEntry {
   metrics?: Partial<LedgerMetrics>
   // 牧场
   label?: string
+  /** 餐厅操作的一段完整说明（含消耗/获得明细） */
+  notice?: string
   completed?: number
   costs?: LedgerItem[]
   rewards?: LedgerItem[]
@@ -172,11 +174,14 @@ function landsText(entries: LedgerViewEntry[]) {
 }
 
 export function describeEntry(entry: LedgerViewEntry, standardIds: Set<number>, fmt: Fmt = plain): { title: string, detail: string } {
-  if (!entry.op) {
-    const completed = Number(entry.completed) || 0
-    const label = entry.label || entry.actionLabel || actionKeyOf(entry)
-    return { title: completed > 1 ? `${label} ×${completed}` : label, detail: ranchItemsDetail([entry], standardIds, fmt) }
-  }
+    if (!entry.op) {
+        const completed = Number(entry.completed) || 0
+        const label = entry.label || entry.actionLabel || actionKeyOf(entry)
+        return {
+            title: completed > 1 ? `${label} ×${completed}` : label,
+            detail: entry.notice || ranchItemsDetail([entry], standardIds, fmt),
+        }
+    }
   if (entry.op === 'buy_seed')
     return { title: `${seedName(entry)} ×${entry.count ?? 0}`, detail: entry.unitPrice ? `单价 ${fmt(entry.unitPrice)}` : '' }
   if (entry.op === 'plant')

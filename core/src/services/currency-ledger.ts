@@ -15,7 +15,7 @@ const { CONFIG } = require('../config/config');
  * data/currency-ledger/<账号>/<YYYY-MM-DD>.ndjson 逐行追加，state.json 保存各货币最后余额。
  */
 
-export type LedgerCurrency = 'gold' | 'coupon' | 'diamond' | 'goldBean';
+export type LedgerCurrency = 'gold' | 'coupon' | 'diamond' | 'goldBean' | 'restaurantCoin' | 'restaurantCoupon' | 'restaurantClock';
 
 export interface LedgerAttribution {
     key: string;
@@ -54,7 +54,34 @@ export interface RequestTrace {
     ledgerAttribution?: LedgerAttribution | { key: string; label: string; summary?: string; method?: string; direction?: 'in' | 'out' | 'none' };
 }
 
-const CURRENCIES: LedgerCurrency[] = ['gold', 'coupon', 'diamond', 'goldBean'];
+const FARM_CURRENCIES: LedgerCurrency[] = ['gold', 'coupon', 'diamond', 'goldBean'];
+const RESTAURANT_CURRENCIES: LedgerCurrency[] = ['restaurantCoin', 'restaurantCoupon', 'diamond', 'restaurantClock'];
+const CURRENCIES: LedgerCurrency[] = [...new Set([...FARM_CURRENCIES, ...RESTAURANT_CURRENCIES])];
+const RESTAURANT_ITEM_CURRENCIES: Record<number, LedgerCurrency> = {
+    1034: 'restaurantCoin',
+    1036: 'restaurantCoupon',
+    1035: 'restaurantClock',
+    1004: 'diamond',
+};
+const RESTAURANT_INCOME_ATTRIBUTION: Partial<Record<LedgerCurrency, LedgerAttribution>> = {
+    restaurantCoin: { key: 'restaurant.income', label: '餐厅收入', summary: '餐厅收入' },
+    restaurantCoupon: { key: 'restaurant.coupon_income', label: '厨神券收入', summary: '厨神券收入' },
+    restaurantClock: { key: 'restaurant.clock_income', label: '时钟收入', summary: '时钟收入' },
+};
+const restaurantAttributionHints = new Map<string, { attribution: LedgerAttribution; expiresAt: number }>();
+
+/** 领奖类动作完成后，若仓库余额随后出现无法逐项拆分的正向余量，优先归到该动作而不是「餐厅收入」。 */
+function setRestaurantLedgerHint(accountId: string, attribution: LedgerAttribution, now: number = Date.now(), ttlMs = 15000): void {
+    if (!accountId || !attribution?.key || !attribution?.label) return;
+    restaurantAttributionHints.set(String(accountId), { attribution, expiresAt: now + ttlMs });
+}
+
+function consumeRestaurantLedgerHint(accountId: string, now: number = Date.now()): LedgerAttribution | null {
+    const key = String(accountId);
+    const hint = restaurantAttributionHints.get(key);
+    restaurantAttributionHints.delete(key);
+    return hint && hint.expiresAt >= now ? hint.attribution : null;
+}
 const NAMESPACE = 'currency-ledger';
 const RETENTION_DAYS = 30;
 const RECENT_WINDOW_MS = 2000;
@@ -143,6 +170,13 @@ const SERVICE_LABELS: Record<string, string> = {
     CareerService: '生涯',
     InteractService: '互动',
     WeatherService: '天气',
+    RestaurantService: '餐厅',
+    RestaurantRecipeService: '餐厅菜品',
+    RestaurantStaffService: '餐厅员工',
+    RestaurantStudyService: '餐厅偷师',
+    RestaurantBuildService: '餐厅装修',
+    RestaurantSocialService: '餐厅互动',
+    RestaurantOrderService: '餐厅订单',
     UserService: '账号设置',
     GlobalSceneService: '场景',
     RandomDropService: '随机掉落',
@@ -156,6 +190,23 @@ const METHOD_LABELS: Record<string, string> = {
     'ItemService.Sell': '出售',
     'ItemService.Use': '使用道具',
     'ItemService.BatchUse': '批量使用道具',
+    'RestaurantRecipeService.RestockDish': '餐厅补货',
+    'RestaurantRecipeService.ReplaceDish': '餐厅换菜',
+    'RestaurantRecipeService.ResearchRecipe': '菜品研发',
+    'RestaurantRecipeService.TrialRecipe': '餐厅试做',
+    'RestaurantRecipeService.RevealRecipe': '查看配方',
+    'RestaurantStaffService.HireStaff': '雇佣员工',
+    'RestaurantStaffService.DismissStaff': '解雇员工',
+    'RestaurantStaffService.ChangeStaffJob': '调整员工岗位',
+    'RestaurantStaffService.ClaimWage': '领取餐厅工资',
+    'RestaurantStaffService.ResignEmployment': '辞去兼职',
+    'RestaurantStudyService.DispatchStudy': '派遣偷师',
+    'RestaurantStudyService.RecallStudy': '召回偷师',
+    'RestaurantStudyService.PayStudyTuition': '结清偷师学费',
+    'RestaurantBuildService.SaveLayout': '保存装修',
+    'RestaurantOrderService.ProcessOrders': '处理餐厅订单',
+    'RestaurantSocialService.CleanTrash': '清理餐厅垃圾',
+    'RestaurantSocialService.CleanSocialItems': '清理餐厅社交物品',
     'PlantService.Plant': '种植',
     'PlantService.Harvest': '收获',
     'PlantService.Fertilize': '施肥',
@@ -468,8 +519,64 @@ function observeDelta(accountId: string, currency: LedgerCurrency, delta: number
     return observeBalance(accountId, currency, Math.max(0, previous + change), attribution, now);
 }
 
+/** 用餐厅仓库快照建立/校准美食金币、厨神券、时钟余额。 */
+function observeRestaurantBag(accountId: string, items: any[], attribution?: LedgerAttribution | null): void {
+    if (!accountId) return;
+    const hint = consumeRestaurantLedgerHint(accountId);
+    for (const item of Array.isArray(items) ? items : []) {
+        const id = Number(item?.itemId ?? item?.id ?? item?.item_id);
+        const currency = RESTAURANT_ITEM_CURRENCIES[id];
+        const count = Number(item?.count);
+        if (!currency || !Number.isFinite(count) || count < 0) continue;
+        const state = writerFor(accountId);
+        const previous = state.balances[currency];
+        const seen = state.seen.has(currency);
+        // 基线已建立后，仓库余额的正向增量（订单/离线售卖等）统一归为餐厅收入，
+        // 避免只显示「余额刷新」；负向未归因变化仍按余额刷新处理。
+        const income = seen && previous !== undefined && count > previous
+            ? hint || RESTAURANT_INCOME_ATTRIBUTION[currency]
+            : undefined;
+        observeBalance(accountId, currency, count, income || attribution || ATTRIBUTION_BALANCE_REFRESH);
+    }
+}
+
+/** 把一次已确认餐厅操作消耗/获得的餐厅货币记账；钻石沿用全局充值通知记账，避免重复。 */
+function applyRestaurantCurrencyDeltas(
+    accountId: string,
+    costs: any[],
+    rewards: any[],
+    attribution: LedgerAttribution,
+    now: number = Date.now(),
+): void {
+    if (!accountId) return;
+    const totals = new Map<LedgerCurrency, number>();
+    const add = (list: any[], sign: number) => {
+        for (const item of Array.isArray(list) ? list : []) {
+            const id = Number(item?.itemId ?? item?.id);
+            const currency = id === 1004 ? undefined : RESTAURANT_ITEM_CURRENCIES[id];
+            const amount = Math.abs(Number(item?.amount ?? item?.count));
+            if (!currency || !Number.isFinite(amount) || amount <= 0) continue;
+            totals.set(currency, (totals.get(currency) || 0) + sign * amount);
+        }
+    };
+    add(costs, -1);
+    add(rewards, 1);
+    for (const [currency, delta] of totals) {
+        if (delta === 0) continue;
+        const state = writerFor(accountId);
+        if (!state.seen.has(currency)) {
+            // 进程刚启动、还没读仓库时，只要上次真人运行留下过余额基线，也能先把
+            // 已确认的餐厅收入/支出归到具体动作；首次运行没有基线则留给仓库首次观测。
+            if (state.balances[currency] === undefined) continue;
+            state.seen.add(currency);
+        }
+        observeDelta(accountId, currency, delta, attribution, now);
+    }
+}
+
 function resetLedgerWritersForTest(): void {
     writers.clear();
+    restaurantAttributionHints.clear();
     ledgerStore.resetPrunedStateForTest();
 }
 
@@ -478,6 +585,8 @@ function resetLedgerWritersForTest(): void {
 export interface LedgerQuery {
     days?: number;
     currency?: string;
+    /** 读取范围：farm（默认，农场/牧场四货币）或 restaurant（餐厅货币） */
+    scope?: string;
     limit?: number;
     before?: string;
     now?: number;
@@ -766,11 +875,14 @@ function readLedger(accountId: string, query: LedgerQuery = {}) {
     const days = ledgerStore.clampInt(query.days, 1, RETENTION_DAYS, 1);
     const limit = ledgerStore.clampInt(query.limit, 1, MAX_QUERY_LIMIT, 100);
     const currency = isCurrency(query.currency) ? query.currency : '';
+    const scopeCurrencies = query.scope === 'restaurant'
+        ? RESTAURANT_CURRENCIES
+        : query.scope === 'farm' ? FARM_CURRENCIES : CURRENCIES;
     const reasonFilter = String(query.reason || '').trim();
     const keyword = String(query.keyword || '').trim().slice(0, 80);
     const startKey = dateKeyOf(now - (days - 1) * ledgerStore.DAY_MS);
 
-    let entries: LedgerEntry[] = ledgerStore.readEntries(NAMESPACE, accountId, startKey, (entry: any) => isCurrency(entry.currency));
+    let entries: LedgerEntry[] = ledgerStore.readEntries(NAMESPACE, accountId, startKey, (entry: any) => scopeCurrencies.includes(entry.currency));
     if (currency) entries = entries.filter(entry => entry.currency === currency);
     const legacySeedPurchase = buildLegacySeedPurchaseMatcher(accountId, startKey, entries);
     const saleProceeds = buildSaleProceedsMatcher(accountId, startKey, entries);
@@ -834,6 +946,9 @@ module.exports = {
     isUnattributedReason,
     observeBalance,
     observeDelta,
+    observeRestaurantBag,
+    applyRestaurantCurrencyDeltas,
+    setRestaurantLedgerHint,
     pickAttribution,
     readLedger,
     resetLedgerWritersForTest,

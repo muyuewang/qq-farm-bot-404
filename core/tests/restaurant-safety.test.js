@@ -67,6 +67,7 @@ function fixture(t, overrides = {}) {
         '../utils/utils': {
             getServerTimeSec: () => now,
             getSystemDateKey: timestamp => new Date(timestamp ?? now * 1000).toISOString().slice(0, 10),
+            formatDateKeyInTimeZone: (timestamp, timeZone) => new Intl.DateTimeFormat('en-CA', { timeZone: timeZone || 'Asia/Shanghai' }).format(new Date(timestamp ?? now * 1000)),
             log: (tag, msg, meta) => logs.push({ tag, msg, meta }), logWarn: noop,
         },
         'automation-lock': { runExclusiveAutomationTask: (_name, fn) => fn() },
@@ -1264,3 +1265,76 @@ test('自动补货日志标明补后库存，并区分单次上限、预算不�
 });
 
 
+
+
+test('补货回包缺少 costs 时按菜品成本×实补数量记账，货币流水不再落为余额刷新', async t => {
+    const f = fixture(t, {});
+    let coins = 10015;
+    f.handlers.bag = () => ({ global_scene_id: 3, virtual_items: [{ id: 1034, count: coins }] });
+    f.handlers.restock = ({ slot }) => {
+        coins -= slot.count * 5;
+        return { slots: [{ ...rawSlot, remaining: rawSlot.remaining + slot.count }] };
+    };
+    const restaurant = require('../dist/services/restaurant');
+    await restaurant.getRestaurantState('overview');
+    const result = await f.operate('restock', { all: true });
+    assert.match(result.notice, /消耗 美食金币 ×40/);
+    const base = path.join(dir, 'currency-ledger', String(process.env.FARM_ACCOUNT_ID));
+    const rows = fs.readdirSync(base, { recursive: true })
+        .filter(file => String(file).endsWith('.ndjson'))
+        .flatMap(file => fs.readFileSync(path.join(base, String(file)), 'utf8').trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line)));
+    const entries = rows.filter(row => row.currency === 'restaurantCoin');
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].delta, -40);
+    assert.equal(entries[0].reasonKey, 'restaurant.restock');
+    assert.equal(rows.some(row => row.reasonKey === 'balance_refresh'), false, '补货消耗应归因到操作而不是余额刷新');
+});
+
+
+test('餐厅离线结算收入归因到餐厅收入，不再落成余额刷新', async t => {
+    const f = fixture(t, {});
+    let coin = 1000;
+    let settlement = null;
+    f.handlers.bag = () => ({ global_scene_id: 3, virtual_items: [{ id: 1034, count: coin }] });
+    f.handlers.get = () => ({ restaurant: { ...f.shop, ...(settlement ? { offline_settlement: settlement } : {}) } });
+    const restaurant = require('../dist/services/restaurant');
+    await restaurant.getRestaurantState('overview');
+    settlement = { offline_seconds: 600, started_at_ms: 1, main_sold_count: 2, side_sold_count: 1, coin: 418, exp: 10 };
+    coin = 1418;
+    await restaurant.getRestaurantState('overview');
+    const base = path.join(dir, 'currency-ledger', String(process.env.FARM_ACCOUNT_ID));
+    const rows = fs.readdirSync(base, { recursive: true })
+        .filter(file => String(file).endsWith('.ndjson'))
+        .flatMap(file => fs.readFileSync(path.join(base, String(file)), 'utf8').trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line)));
+    const entry = rows.find(row => row.currency === 'restaurantCoin');
+    assert.ok(entry, '离线结算产生的金币变化应记入餐厅货币流水');
+    assert.equal(entry.delta, 418);
+    assert.equal(entry.reasonKey, 'restaurant.offline_income');
+    assert.equal(entry.reason, '餐厅离线收入');
+    assert.equal(rows.some(row => row.reasonKey === 'balance_refresh'), false, '离线结算不应再落为余额刷新');
+});
+
+
+test('餐厅任务奖励的补偿道具计入流水并归因到任务奖励', async t => {
+    const f = fixture(t, {});
+    let coins = 1000;
+    f.handlers.bag = () => ({ global_scene_id: 3, virtual_items: [{ id: 1034, count: coins }] });
+    f.handlers.claimTask = () => {
+        coins += 50;
+        return { items: [], compensated_items: [{ id: 1034, count: 50 }] };
+    };
+    const restaurant = require('../dist/services/restaurant');
+    await restaurant.getRestaurantState('overview');
+    const result = await f.operate('claimTask', { taskId: 1 });
+    assert.match(result.notice, /美食金币 ×50/);
+    const base = path.join(dir, 'currency-ledger', String(process.env.FARM_ACCOUNT_ID));
+    const rows = fs.readdirSync(base, { recursive: true })
+        .filter(file => String(file).endsWith('.ndjson'))
+        .flatMap(file => fs.readFileSync(path.join(base, String(file)), 'utf8').trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line)));
+    const entry = rows.find(row => row.currency === 'restaurantCoin');
+    assert.ok(entry);
+    assert.equal(entry.delta, 50);
+    assert.equal(entry.reasonKey, 'restaurant.claimTask');
+    assert.equal(entry.reason, '领取任务奖励');
+    assert.equal(rows.some(row => row.reasonKey === 'restaurant.income'), false, '已知任务奖励不能冒充餐厅收入');
+});

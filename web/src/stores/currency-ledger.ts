@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import api from '@/api'
 import { useAccountStore } from '@/stores/account'
 
-export type LedgerCurrency = 'gold' | 'coupon' | 'diamond' | 'goldBean'
+export type LedgerCurrency = 'gold' | 'coupon' | 'diamond' | 'goldBean' | 'restaurantCoin' | 'restaurantCoupon' | 'restaurantClock'
 
 export interface LedgerEntry {
   id: string
