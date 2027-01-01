@@ -1,0 +1,209 @@
+{
+  "version": 1,
+  "count": 19,
+  "entries": [
+    {
+      "key": "wallTop",
+      "cocosPath": "map/deco/ceiling/wall_top_0001",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/17/17e49a25-55cf-4085-8f6e-8f3df8abb08c.f7a90.png",
+      "path": "scene/wall-top.png",
+      "bytes": 12243,
+      "sha256": "8fc53733a649c199ffbe35a36e8cf39975c06c64bc7911d466483b5e4ddd8ed3",
+      "width": 144,
+      "height": 97
+    },
+    {
+      "key": "baseboardShang",
+      "cocosPath": "map/deco/baseboard/shang_mubian",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/40/407108f2-9a29-4969-8daa-8c1836fee8b5.af264.png",
+      "path": "scene/baseboard-shang.png",
+      "bytes": 24260,
+      "sha256": "c7f9b2e08bf8810bd14a2e9652f7d892540b060160d9e4bae99a4e3229f6cb96",
+      "width": 308,
+      "height": 132
+    },
+    {
+      "key": "baseboardXia",
+      "cocosPath": "map/deco/baseboard/xia_mubian",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/32/328e64c7-6667-42ce-a77d-4c8486b578a9.5e0ef.png",
+      "path": "scene/baseboard-xia.png",
+      "bytes": 27509,
+      "sha256": "eb7bd20c3f5d1165520071b5f5a3c4b684d50598ac7fd0861c7164459f322501",
+      "width": 270,
+      "height": 112
+    },
+    {
+      "key": "baseboardDeco",
+      "cocosPath": "map/deco/baseboard/deco_0010",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/ce/ce6aaa54-968d-4579-b5ec-bc757d062bc3.9d554.png",
+      "path": "scene/baseboard-deco.png",
+      "bytes": 7143,
+      "sha256": "a40cfa8e097ae458af860ea28ab72d86b84cadf84fe81bc3013aa62a0c2c7284",
+      "width": 137,
+      "height": 97
+    },
+    {
+      "key": "baseboardEndCap",
+      "cocosPath": "map/deco/baseboard/baseboard_end_cap",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/fa/fa0ef87b-e31f-4b21-a2fd-f3d5521a739a.2eff4.png",
+      "path": "scene/baseboard-end-cap.png",
+      "bytes": 1798,
+      "sha256": "24ae5094c8e9d5dd28fe144ae753f3989c0383207024cab6693a45ab3fb07726",
+      "width": 68,
+      "height": 62
+    },
+    {
+      "key": "doorHole",
+      "cocosPath": "map/doorMask/door_hole",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/c5/c58b20f7-6d14-4a92-b3e1-27f9c4ae6d03.dade8.png",
+      "path": "scene/door-hole.png",
+      "bytes": 3187,
+      "sha256": "c48c48ccff091a37b63a6fa53c9c9a862d032b70f1a3cf0fcb9f65dfd4dfd14d",
+      "width": 205,
+      "height": 396
+    },
+    {
+      "key": "doorHoleArch",
+      "cocosPath": "map/doorMask/door_hole_arch",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/35/3562790d-7f23-48b6-a683-f5e62277faa3.30cea.png",
+      "path": "scene/door-hole-arch.png",
+      "bytes": 3929,
+      "sha256": "9399683b455489155b2319877029176e6dd57a93a854f20b21e79c739872264b",
+      "width": 205,
+      "height": 396
+    },
+    {
+      "key": "shadow1x1",
+      "cocosPath": "map/furnitureShadow/1x1",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/d9/d975d3f9-4c55-4ffb-91f7-fe517fa6b2a9.4aec2.png",
+      "path": "scene/shadow-1x1.png",
+      "bytes": 5375,
+      "sha256": "b70ef13f453a04bb82a6e0fcaf0c76e7708acf075df70eff0231143cbad26fad",
+      "width": 249,
+      "height": 136
+    },
+    {
+      "key": "shadow1x1Yuan",
+      "cocosPath": "map/furnitureShadow/1x1_yuan",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/15/15747aa1-b861-48ed-b3dd-a83436d067b2.7f01e.png",
+      "path": "scene/shadow-1x1-yuan.png",
+      "bytes": 9020,
+      "sha256": "2b7f391490cbac601c2aec6039674c3f22cfcb66259504a39dd3b7e8deaa58ec",
+      "width": 147,
+      "height": 80
+    },
+    {
+      "key": "shadowDiban",
+      "cocosPath": "map/furnitureShadow/diban",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/4f/4ffc87fb-093d-4317-9947-9b24e46ec88d.a68d7.png",
+      "path": "scene/shadow-diban.png",
+      "bytes": 3559,
+      "sha256": "8f7d5cccc0c70d944508fc9aff6c5b0e487cee81f30e63c372989250ad77c6fa",
+      "width": 338,
+      "height": 98
+    },
+    {
+      "key": "shadowQiangmian",
+      "cocosPath": "map/furnitureShadow/qiangmian",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/6e/6e846f0d-3099-430f-b6cc-1530fbec7e05.0f00a.png",
+      "path": "scene/shadow-qiangmian.png",
+      "bytes": 2416,
+      "sha256": "79615ba2583cb4a1ac25c4fcb5d2a14872a00435dcc785541dedfd6587d239f8",
+      "width": 109,
+      "height": 415
+    },
+    {
+      "key": "shadowPlate",
+      "cocosPath": "map/furnitureShadow/plate_shadow",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/99/992aedb5-f6d4-4e79-bf82-8742baaa4f55.a0ef6.png",
+      "path": "scene/shadow-plate.png",
+      "bytes": 3490,
+      "sha256": "9b62a6c24e584a212c100d42bdfe75c6ebd7d8c0cb2b350e5ea56daf2e609725",
+      "width": 150,
+      "height": 150
+    },
+    {
+      "key": "trash:1",
+      "trashId": 1,
+      "cocosPath": "restaurant/texture/rubbish/img_pingguo1",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/16/163748ef2.72eba.png",
+      "packUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/06/063748ef2.4f920.json",
+      "path": "scene/trash-1.png",
+      "bytes": 4530,
+      "sha256": "ca82270c66455965406c30e07bde4e244b13e1b0985c9f7fda890b78fe30be11",
+      "width": 40,
+      "height": 49
+    },
+    {
+      "key": "trash:2",
+      "trashId": 2,
+      "cocosPath": "restaurant/texture/rubbish/img_pingguo2",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/16/163748ef2.72eba.png",
+      "packUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/06/063748ef2.4f920.json",
+      "path": "scene/trash-2.png",
+      "bytes": 4698,
+      "sha256": "e4c1dc0b98311f92edc4845279ba18680d9c566e7bc8b75476ecd282149db5b3",
+      "width": 46,
+      "height": 50
+    },
+    {
+      "key": "trash:3",
+      "trashId": 3,
+      "cocosPath": "restaurant/texture/rubbish/img_xaingjiao",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/16/163748ef2.72eba.png",
+      "packUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/06/063748ef2.4f920.json",
+      "path": "scene/trash-3.png",
+      "bytes": 3416,
+      "sha256": "3ac608b26ebd6e701927806b1eba9d9ce70fdea2b0100845b1282857c2028ffe",
+      "width": 49,
+      "height": 42
+    },
+    {
+      "key": "trash:4",
+      "trashId": 4,
+      "cocosPath": "restaurant/texture/rubbish/img_ylg1",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/16/163748ef2.72eba.png",
+      "packUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/06/063748ef2.4f920.json",
+      "path": "scene/trash-4.png",
+      "bytes": 5127,
+      "sha256": "48933b7127ae0ca0727e8eb1872bfba528cdadc5d089b5314b123f304a3a6c66",
+      "width": 39,
+      "height": 49
+    },
+    {
+      "key": "trash:5",
+      "trashId": 5,
+      "cocosPath": "restaurant/texture/rubbish/img_ylg2",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/16/163748ef2.72eba.png",
+      "packUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/06/063748ef2.4f920.json",
+      "path": "scene/trash-5.png",
+      "bytes": 5306,
+      "sha256": "fb17e31f703611eb9ed19646e886c9c00f1073090f8f6db6e3b812f8b4ec83f7",
+      "width": 43,
+      "height": 48
+    },
+    {
+      "key": "trash:6",
+      "trashId": 6,
+      "cocosPath": "restaurant/texture/rubbish/img_yugutou1",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/16/163748ef2.72eba.png",
+      "packUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/06/063748ef2.4f920.json",
+      "path": "scene/trash-6.png",
+      "bytes": 5158,
+      "sha256": "8fd92c7e56bcc96e9132b3f0c08cecca73eac932107f1be5fcb8474489bc56d9",
+      "width": 57,
+      "height": 56
+    },
+    {
+      "key": "broom",
+      "cocosPath": "restaurant/texture/rubbish/img_saoba",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/16/163748ef2.72eba.png",
+      "packUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/06/063748ef2.4f920.json",
+      "path": "scene/broom.png",
+      "bytes": 9460,
+      "sha256": "5a506b83c11ead65136b6709a5e7b9922d37f749b36f01df8a3a24e6ded813c7",
+      "width": 67,
+      "height": 152
+    }
+  ]
+}

@@ -1,0 +1,1013 @@
+{
+  "version": 1,
+  "runtime": "spine-3.8",
+  "textureFormat": "png",
+  "count": 23,
+  "roles": [
+    {
+      "role": "main_characterM",
+      "cocosPath": "spine/player/main_characterM/main_characterM",
+      "skelUuid": "3517cebd-5f11-4d9d-8f36-201b1b6b2092",
+      "imgUuid": "2a1841d0-8009-4bc8-b010-35fe182702d6",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default",
+        "chef",
+        "clo00",
+        "clo01",
+        "guard",
+        "waiter"
+      ],
+      "animations": [
+        "eatB",
+        "eatF",
+        "foodB",
+        "foodF",
+        "idleB",
+        "idleF",
+        "makeB",
+        "makeF",
+        "poseB",
+        "poseF",
+        "sitB",
+        "sitF",
+        "studyB",
+        "studyF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/35/3517cebd-5f11-4d9d-8f36-201b1b6b2092.9f33d.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/35/3517cebd-5f11-4d9d-8f36-201b1b6b2092.3758d.json",
+      "files": {
+        "skel": {
+          "path": "spines/main_characterM/main_characterM.skel",
+          "bytes": 164061,
+          "sha256": "2b6440ee6d3117058b96df90b8de754a13a0462e7a4b83c0de0c74b0751251f2"
+        },
+        "atlas": {
+          "path": "spines/main_characterM/main_characterM.atlas",
+          "bytes": 13058,
+          "sha256": "c8cccb3a0d064c229d7cc5f3ab66b939c30b2672f65b16b152702de49d5e7953"
+        },
+        "textures": [
+          {
+            "path": "spines/main_characterM/main_characterM.png",
+            "bytes": 1164285,
+            "sha256": "6e86ae52ff8290d7992a19fcaccf5c923aa340b227aabb1d9a62d89340daed98",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/2a/2a1841d0-8009-4bc8-b010-35fe182702d6.00b37.png",
+            "width": 993,
+            "height": 929
+          }
+        ]
+      }
+    },
+    {
+      "role": "main_characterF",
+      "cocosPath": "spine/player/main_characterF/main_characterF",
+      "skelUuid": "ea184fa5-ae21-478f-97f6-f8a5a6702f81",
+      "imgUuid": "f5fd42d5-3618-4b8c-b982-f971140be8e5",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default",
+        "chef",
+        "clo00",
+        "clo01",
+        "guard",
+        "waiter"
+      ],
+      "animations": [
+        "eatB",
+        "eatF",
+        "foodB",
+        "foodF",
+        "idleB",
+        "idleF",
+        "makeB",
+        "makeF",
+        "poseB",
+        "poseF",
+        "sitB",
+        "sitF",
+        "studyB",
+        "studyF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/ea/ea184fa5-ae21-478f-97f6-f8a5a6702f81.a25c7.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/ea/ea184fa5-ae21-478f-97f6-f8a5a6702f81.74d6b.json",
+      "files": {
+        "skel": {
+          "path": "spines/main_characterF/main_characterF.skel",
+          "bytes": 163247,
+          "sha256": "c5c0169a8cf54ede46a030de30e8ec924dc54cab985a3b34c3ee94ebdfb5eb4d"
+        },
+        "atlas": {
+          "path": "spines/main_characterF/main_characterF.atlas",
+          "bytes": 13103,
+          "sha256": "6fb154432f5dc9fad27f057082f5d6e3f4f136029b61ace8fae4b08b84a7ed34"
+        },
+        "textures": [
+          {
+            "path": "spines/main_characterF/main_characterF.png",
+            "bytes": 593763,
+            "sha256": "36bad99ed9ca978eb70fa597e7d3640711cb7ffc22bb5780d0e436e7fd94954c",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/f5/f5fd42d5-3618-4b8c-b982-f971140be8e5.4da9f.png",
+            "width": 929,
+            "height": 456
+          }
+        ]
+      }
+    },
+    {
+      "role": "chefM_001",
+      "cocosPath": "spine/cook/chefM_001/chefM_001",
+      "skelUuid": "797bd792-11c3-482c-9e10-b3174205b2b7",
+      "imgUuid": "bbcd18b1-2137-43e1-8b38-2ee839c38917",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "idleB",
+        "idleF",
+        "makeB",
+        "makeF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/79/797bd792-11c3-482c-9e10-b3174205b2b7.0712e.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/79/797bd792-11c3-482c-9e10-b3174205b2b7.958df.json",
+      "files": {
+        "skel": {
+          "path": "spines/chefM_001/chefM_001.skel",
+          "bytes": 67966,
+          "sha256": "01708ac7c8b63a7ffc8b0252a07f8a45c67f87989e2285fd86c797b71d5ee2aa"
+        },
+        "atlas": {
+          "path": "spines/chefM_001/chefM_001.atlas",
+          "bytes": 10265,
+          "sha256": "9087cf21d76547ca49e0fe6bcf0c690100c6e80961a39fdcf59df4272589c2ef"
+        },
+        "textures": [
+          {
+            "path": "spines/chefM_001/chefM_001.png",
+            "bytes": 287408,
+            "sha256": "71a0d8df88bae13ac6e35a727a4dca039404c685b8c48be1b1a434636e81dbf0",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/bb/bbcd18b1-2137-43e1-8b38-2ee839c38917.9cb1e.png",
+            "width": 850,
+            "height": 267
+          }
+        ]
+      }
+    },
+    {
+      "role": "chefM_002",
+      "cocosPath": "spine/cook/chefM_002/chefM_002",
+      "skelUuid": "fd05fa24-8435-4a08-bfdc-c00e3a479ac0",
+      "imgUuid": "25bfc75d-ede9-4b14-8d8f-c6e6b79e6d9f",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "idleB",
+        "idleF",
+        "makeB",
+        "makeF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/fd/fd05fa24-8435-4a08-bfdc-c00e3a479ac0.99fe3.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/fd/fd05fa24-8435-4a08-bfdc-c00e3a479ac0.555a9.json",
+      "files": {
+        "skel": {
+          "path": "spines/chefM_002/chefM_002.skel",
+          "bytes": 59014,
+          "sha256": "590c12182fbdc82b93167eb8471a07c17b64d28e10e0c4aa6dce9a688855b9ed"
+        },
+        "atlas": {
+          "path": "spines/chefM_002/chefM_002.atlas",
+          "bytes": 10406,
+          "sha256": "d5f1134954cb925cf2cfc20be51166375f9aa97af2f3b8b4a16030a5cc419462"
+        },
+        "textures": [
+          {
+            "path": "spines/chefM_002/chefM_002.png",
+            "bytes": 301089,
+            "sha256": "edd6cf23528187e730b898c791cc708f7ac083cb629fbbd5af62300bbe0d32be",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/25/25bfc75d-ede9-4b14-8d8f-c6e6b79e6d9f.34ca3.png",
+            "width": 882,
+            "height": 267
+          }
+        ]
+      }
+    },
+    {
+      "role": "chef_onlywok",
+      "cocosPath": "spine/cook/onlywok/chef_onlywok",
+      "skelUuid": "0141d052-8053-43b4-8475-b5c23b1fa0cd",
+      "imgUuid": "3277ffc5-fce9-4952-a00e-7ab2481d6412",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "makeF_hand"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/01/0141d052-8053-43b4-8475-b5c23b1fa0cd.4c2c5.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/01/0141d052-8053-43b4-8475-b5c23b1fa0cd.9b9a0.json",
+      "files": {
+        "skel": {
+          "path": "spines/chef_onlywok/chef_onlywok.skel",
+          "bytes": 11597,
+          "sha256": "0de6dbfedefac11ec9b059145ae2ad653402df5a882d624e4ad8539a002b271e"
+        },
+        "atlas": {
+          "path": "spines/chef_onlywok/chef_onlywok.atlas",
+          "bytes": 1942,
+          "sha256": "ba5917e16f563e6ef5eee0ba3d1e350c6ecb9136d27f20bf6cc3bfdd0db9e846"
+        },
+        "textures": [
+          {
+            "path": "spines/chef_onlywok/chef_onlywok.png",
+            "bytes": 33023,
+            "sha256": "e2f5aeb002fd60ae2da43fc8e39ef2e010a3e18a641e66029644852e31f181ac",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/32/3277ffc5-fce9-4952-a00e-7ab2481d6412.ba036.png",
+            "width": 264,
+            "height": 110
+          }
+        ]
+      }
+    },
+    {
+      "role": "waiterF_001",
+      "cocosPath": "spine/waiter/waiterF_001/waiterF_001",
+      "skelUuid": "9358a877-e3c1-4b7d-a53c-2831ed0eea58",
+      "imgUuid": "d28bca5f-09cb-4bae-bbd4-c425cf92ea26",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "foodB",
+        "foodF",
+        "idleB",
+        "idleF",
+        "poseB",
+        "poseF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/93/9358a877-e3c1-4b7d-a53c-2831ed0eea58.e0b08.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/93/9358a877-e3c1-4b7d-a53c-2831ed0eea58.afd76.json",
+      "files": {
+        "skel": {
+          "path": "spines/waiterF_001/waiterF_001.skel",
+          "bytes": 95339,
+          "sha256": "a16a589b28cbc0dd2a7e4c17d3115db44d572d9502d4770b9919295776717b45"
+        },
+        "atlas": {
+          "path": "spines/waiterF_001/waiterF_001.atlas",
+          "bytes": 12541,
+          "sha256": "d620ff1b0400d26e41b1c1a3c33346b155f048b03548529924b2d6337bc95bb7"
+        },
+        "textures": [
+          {
+            "path": "spines/waiterF_001/waiterF_001.png",
+            "bytes": 472197,
+            "sha256": "29d850986fdaf7de927c2ca43921fdba62dffeffb32d0a615f7777bd944455af",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/d2/d28bca5f-09cb-4bae-bbd4-c425cf92ea26.236db.png",
+            "width": 677,
+            "height": 520
+          }
+        ]
+      }
+    },
+    {
+      "role": "waiterF_002",
+      "cocosPath": "spine/waiter/waiterF_002/waiterF_002",
+      "skelUuid": "31c49073-0158-49b0-a735-f4afefb707ef",
+      "imgUuid": "e4efb449-2b5c-4ede-a9c7-dbfe93c4b72d",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "foodB",
+        "foodF",
+        "idleB",
+        "idleF",
+        "poseB",
+        "poseF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/31/31c49073-0158-49b0-a735-f4afefb707ef.4b724.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/31/31c49073-0158-49b0-a735-f4afefb707ef.9609e.json",
+      "files": {
+        "skel": {
+          "path": "spines/waiterF_002/waiterF_002.skel",
+          "bytes": 81115,
+          "sha256": "120dedf4ece0e97cf3965f48b11c901177469a0217de212d17af4fe2bf69aa7c"
+        },
+        "atlas": {
+          "path": "spines/waiterF_002/waiterF_002.atlas",
+          "bytes": 13014,
+          "sha256": "8ecf403d1e427476bcc54172c5b8b83bb3269ef991381b2c585b87c6f43188b6"
+        },
+        "textures": [
+          {
+            "path": "spines/waiterF_002/waiterF_002.png",
+            "bytes": 464729,
+            "sha256": "f31c82aed2a3b4541a2ee39ed38f07752ec9f00275d2abf7e7de26be2a66b3fd",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/e4/e4efb449-2b5c-4ede-a9c7-dbfe93c4b72d.e3361.png",
+            "width": 677,
+            "height": 520
+          }
+        ]
+      }
+    },
+    {
+      "role": "guardM_001",
+      "cocosPath": "spine/guard/guardM_001",
+      "skelUuid": "e1d1b63e-46d6-46c9-8279-b52a4c04f82b",
+      "imgUuid": "a963df63-a686-4514-b0e2-984f5a571685",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "idleB",
+        "idleB_sp01",
+        "idleF",
+        "idleF_sp01",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/e1/e1d1b63e-46d6-46c9-8279-b52a4c04f82b.22c03.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/e1/e1d1b63e-46d6-46c9-8279-b52a4c04f82b.628f4.json",
+      "files": {
+        "skel": {
+          "path": "spines/guardM_001/guardM_001.skel",
+          "bytes": 55439,
+          "sha256": "6cb908336c9b864079bf0f2374c90a36a51051678bfd4b97b0071106b75394b5"
+        },
+        "atlas": {
+          "path": "spines/guardM_001/guardM_001.atlas",
+          "bytes": 6250,
+          "sha256": "0a16f0715385ddd2d1bca8293abd4296095fa21d2cb3f1925372f769c04a99a0"
+        },
+        "textures": [
+          {
+            "path": "spines/guardM_001/guardM_001.png",
+            "bytes": 305706,
+            "sha256": "b7cace4d865b6c89be54b464143847a58118a275edb511d1ec8c37caa6510470",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/a9/a963df63-a686-4514-b0e2-984f5a571685.294bf.png",
+            "width": 851,
+            "height": 393
+          }
+        ]
+      }
+    },
+    {
+      "role": "customerF_001",
+      "cocosPath": "spine/customer/customerF_001/customerF_001",
+      "skelUuid": "cc86048b-ef94-4c5e-a88b-eccff3174f5b",
+      "imgUuid": "4f73c866-f6d9-4484-b866-a0a286fa38e7",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "eatB",
+        "eatF",
+        "idleB",
+        "idleF",
+        "sitB",
+        "sitF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/cc/cc86048b-ef94-4c5e-a88b-eccff3174f5b.29c4b.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/cc/cc86048b-ef94-4c5e-a88b-eccff3174f5b.4ebdf.json",
+      "files": {
+        "skel": {
+          "path": "spines/customerF_001/customerF_001.skel",
+          "bytes": 82733,
+          "sha256": "72564c28ce787a27e02841fd5c14619224dfd3f1977e784991a5d7f9a823762a"
+        },
+        "atlas": {
+          "path": "spines/customerF_001/customerF_001.atlas",
+          "bytes": 8384,
+          "sha256": "41ca9eb0660d7b20e161efa8224a156fb923cb6864b9b7d32b6159c883b93794"
+        },
+        "textures": [
+          {
+            "path": "spines/customerF_001/customerF_001.png",
+            "bytes": 325080,
+            "sha256": "fa8b70934425bf70b979abd2565f1ed56b76affef6815259bfdb3c1f9e264d07",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/4f/4f73c866-f6d9-4484-b866-a0a286fa38e7.b5ac1.png",
+            "width": 1024,
+            "height": 262
+          }
+        ]
+      }
+    },
+    {
+      "role": "customerF_002",
+      "cocosPath": "spine/customer/customerF_002/customerF_002",
+      "skelUuid": "f00e11be-5547-48f8-b379-6ade31dbec9f",
+      "imgUuid": "f0872d40-f43d-406c-84c0-ae3433087c51",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "eatB",
+        "eatF",
+        "idleB",
+        "idleF",
+        "sitB",
+        "sitF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/f0/f00e11be-5547-48f8-b379-6ade31dbec9f.cab12.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/f0/f00e11be-5547-48f8-b379-6ade31dbec9f.e380b.json",
+      "files": {
+        "skel": {
+          "path": "spines/customerF_002/customerF_002.skel",
+          "bytes": 79717,
+          "sha256": "2c17bf9300567eb029d3ca2a6b8f5cbaa428c61d88056db45682af328bdb9c7a"
+        },
+        "atlas": {
+          "path": "spines/customerF_002/customerF_002.atlas",
+          "bytes": 10295,
+          "sha256": "6c83774ffa9562e237e1fbfefae8b6e65baac006eb6d563950b9086d4507fc67"
+        },
+        "textures": [
+          {
+            "path": "spines/customerF_002/customerF_002.png",
+            "bytes": 318186,
+            "sha256": "a15b432a3710b39354ba2440634cb1e5cc0b5cc17d54c080c4fbd5811be3b3e2",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/f0/f0872d40-f43d-406c-84c0-ae3433087c51.99ccf.png",
+            "width": 1022,
+            "height": 268
+          }
+        ]
+      }
+    },
+    {
+      "role": "customerF_003",
+      "cocosPath": "spine/customer/customerF_003/customerF_003",
+      "skelUuid": "860c9b5f-d4fa-4002-b21c-dad00828087a",
+      "imgUuid": "684189f2-e063-4646-95e7-551a2ebd9f0c",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "eatB",
+        "eatF",
+        "idleB",
+        "idleF",
+        "sitB",
+        "sitF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/86/860c9b5f-d4fa-4002-b21c-dad00828087a.275b1.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/86/860c9b5f-d4fa-4002-b21c-dad00828087a.fd368.json",
+      "files": {
+        "skel": {
+          "path": "spines/customerF_003/customerF_003.skel",
+          "bytes": 94794,
+          "sha256": "25cd45304e988b59f68958ba870000573efaf2e5e2cbf85440f14951f7b5fc7d"
+        },
+        "atlas": {
+          "path": "spines/customerF_003/customerF_003.atlas",
+          "bytes": 8454,
+          "sha256": "8b03572b4e6f0b80e9abea4399da6f7f63866325d0bc9939b9912529dbea1607"
+        },
+        "textures": [
+          {
+            "path": "spines/customerF_003/customerF_003.png",
+            "bytes": 243748,
+            "sha256": "be450eca10990bd72461ede4c7feb489ff44b78856c64cab2dddcf0f02232e07",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/68/684189f2-e063-4646-95e7-551a2ebd9f0c.e4e6e.png",
+            "width": 1024,
+            "height": 198
+          }
+        ]
+      }
+    },
+    {
+      "role": "customerF_004",
+      "cocosPath": "spine/customer/customerF_004/customerF_004",
+      "skelUuid": "56fa1ae7-292b-437b-8644-f38a8c763b8a",
+      "imgUuid": "80c51c0f-761c-45da-ba47-afbbbfe5490a",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "eatB",
+        "eatF",
+        "idleB",
+        "idleF",
+        "sitB",
+        "sitF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/56/56fa1ae7-292b-437b-8644-f38a8c763b8a.4120f.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/56/56fa1ae7-292b-437b-8644-f38a8c763b8a.7a1f2.json",
+      "files": {
+        "skel": {
+          "path": "spines/customerF_004/customerF_004.skel",
+          "bytes": 71004,
+          "sha256": "a1d2e4b654a3138754726fbe16dcba3a8639170c33fbc1271156b65911e8f8e1"
+        },
+        "atlas": {
+          "path": "spines/customerF_004/customerF_004.atlas",
+          "bytes": 10724,
+          "sha256": "4037b8dfc7b81b3fa96545439ee23c30cc97bc66ad78dc9fb01c104afdd91ce5"
+        },
+        "textures": [
+          {
+            "path": "spines/customerF_004/customerF_004.png",
+            "bytes": 316907,
+            "sha256": "69909b22f69f60604fa132be94b2123b1c24b2f8d4221cd7518bef5c34f66305",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/80/80c51c0f-761c-45da-ba47-afbbbfe5490a.e8489.png",
+            "width": 945,
+            "height": 298
+          }
+        ]
+      }
+    },
+    {
+      "role": "customerF_005",
+      "cocosPath": "spine/customer/customerF_005/customerF_005",
+      "skelUuid": "d678c21a-c74a-4912-b9db-efd05664b0ac",
+      "imgUuid": "ff835fad-41e2-4085-ab73-fc5e339ff76b",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "eatB",
+        "eatF",
+        "idleB",
+        "idleF",
+        "sitB",
+        "sitF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/d6/d678c21a-c74a-4912-b9db-efd05664b0ac.0281d.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/d6/d678c21a-c74a-4912-b9db-efd05664b0ac.55af5.json",
+      "files": {
+        "skel": {
+          "path": "spines/customerF_005/customerF_005.skel",
+          "bytes": 76598,
+          "sha256": "278827fad02c7a94abc5498f92f2b2c926e84fa0ef76cb36d58858de163a8fa5"
+        },
+        "atlas": {
+          "path": "spines/customerF_005/customerF_005.atlas",
+          "bytes": 8584,
+          "sha256": "d0ad5b0321afc425aafae1457b5a59bc6dcfc4e14af605e4305fe142ae15ec9d"
+        },
+        "textures": [
+          {
+            "path": "spines/customerF_005/customerF_005.png",
+            "bytes": 281473,
+            "sha256": "03b58bbacbefb189de768b3ec00161e28737be1394754dde6eb8b3741de355d1",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/ff/ff835fad-41e2-4085-ab73-fc5e339ff76b.d7d1c.png",
+            "width": 1024,
+            "height": 215
+          }
+        ]
+      }
+    },
+    {
+      "role": "customerF_006",
+      "cocosPath": "spine/customer/customerF_006/customerF_006",
+      "skelUuid": "a5e988db-29c1-4ef3-9813-dd6a308b6956",
+      "imgUuid": "f31b6ebe-bfe7-4745-a07d-0502ee622536",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "eatB",
+        "eatF",
+        "idleB",
+        "idleF",
+        "sitB",
+        "sitF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/a5/a5e988db-29c1-4ef3-9813-dd6a308b6956.78cf1.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/a5/a5e988db-29c1-4ef3-9813-dd6a308b6956.c53bd.json",
+      "files": {
+        "skel": {
+          "path": "spines/customerF_006/customerF_006.skel",
+          "bytes": 112808,
+          "sha256": "5d5503bd3d99095bbae012413fb837b8de9959ce43f58cb4077ffd71cf1cdee5"
+        },
+        "atlas": {
+          "path": "spines/customerF_006/customerF_006.atlas",
+          "bytes": 10722,
+          "sha256": "83252922ae50d70d1243abb3110f841556d0a428018021604e4d664de40be5b9"
+        },
+        "textures": [
+          {
+            "path": "spines/customerF_006/customerF_006.png",
+            "bytes": 313207,
+            "sha256": "c1953896c0ecd143620e166a3c73f0eba146dfebc5871d722ef1ff4d472f7cde",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/f3/f31b6ebe-bfe7-4745-a07d-0502ee622536.06ea2.png",
+            "width": 1024,
+            "height": 238
+          }
+        ]
+      }
+    },
+    {
+      "role": "customerM_001",
+      "cocosPath": "spine/customer/customerM_001/customerM_001",
+      "skelUuid": "5733905d-8fb7-4598-b589-e36f6964f9a8",
+      "imgUuid": "86b123d3-76af-4056-8be1-27b0d64060c2",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "eatB",
+        "eatF",
+        "idleB",
+        "idleF",
+        "sitB",
+        "sitF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/57/5733905d-8fb7-4598-b589-e36f6964f9a8.088de.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/57/5733905d-8fb7-4598-b589-e36f6964f9a8.70691.json",
+      "files": {
+        "skel": {
+          "path": "spines/customerM_001/customerM_001.skel",
+          "bytes": 62018,
+          "sha256": "dd5dfd331b630255188c04d60ceabf5f7e4bb45f2d673ef898c67b5bc8603b5a"
+        },
+        "atlas": {
+          "path": "spines/customerM_001/customerM_001.atlas",
+          "bytes": 8788,
+          "sha256": "e5f3d901b4072c967be5cdd07080bbef4372e51aeaa9ee656c1bab1b4784df6d"
+        },
+        "textures": [
+          {
+            "path": "spines/customerM_001/customerM_001.png",
+            "bytes": 216579,
+            "sha256": "0fd58e8e0dbb979929ff8581e4ab2c541c5c95726dd33fd1e86a0e83c2429445",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/86/86b123d3-76af-4056-8be1-27b0d64060c2.e8d08.png",
+            "width": 803,
+            "height": 204
+          }
+        ]
+      }
+    },
+    {
+      "role": "customerM_002",
+      "cocosPath": "spine/customer/customerM_002/customerM_002",
+      "skelUuid": "bb69deaa-f512-4b3c-aef0-1b490c181fab",
+      "imgUuid": "e6f73998-bbe6-479d-af79-88f2f7566ff3",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "eatB",
+        "eatF",
+        "idleB",
+        "idleF",
+        "sitB",
+        "sitF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/bb/bb69deaa-f512-4b3c-aef0-1b490c181fab.96772.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/bb/bb69deaa-f512-4b3c-aef0-1b490c181fab.68236.json",
+      "files": {
+        "skel": {
+          "path": "spines/customerM_002/customerM_002.skel",
+          "bytes": 59605,
+          "sha256": "de9661be071a908d175019cd37f8a7ed884b8f072cd881bccccbca329c35eff8"
+        },
+        "atlas": {
+          "path": "spines/customerM_002/customerM_002.atlas",
+          "bytes": 7965,
+          "sha256": "1d75b833527c90286dca574cfb5a8dd1a8b51b776ff2faf3b6ab16b5a8f1ccf5"
+        },
+        "textures": [
+          {
+            "path": "spines/customerM_002/customerM_002.png",
+            "bytes": 247636,
+            "sha256": "207a4889d289b20abfa2d7fcaf8a3cb37454a45456ff01f8308d4adab384a83b",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/e6/e6f73998-bbe6-479d-af79-88f2f7566ff3.79d6e.png",
+            "width": 756,
+            "height": 267
+          }
+        ]
+      }
+    },
+    {
+      "role": "customerM_003",
+      "cocosPath": "spine/customer/customerM_003/customerM_003",
+      "skelUuid": "c5fd6154-da56-4278-83fc-f9a22391baa6",
+      "imgUuid": "5f2e112f-46e0-4a72-807a-e34571a8b55f",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "eatB",
+        "eatF",
+        "idleB",
+        "idleF",
+        "sitB",
+        "sitF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/c5/c5fd6154-da56-4278-83fc-f9a22391baa6.6a064.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/c5/c5fd6154-da56-4278-83fc-f9a22391baa6.b71ac.json",
+      "files": {
+        "skel": {
+          "path": "spines/customerM_003/customerM_003.skel",
+          "bytes": 62189,
+          "sha256": "a87d21ba3ba99d80566abd11b0024e339f87070772cd62fbb5b16a122f71cb37"
+        },
+        "atlas": {
+          "path": "spines/customerM_003/customerM_003.atlas",
+          "bytes": 6621,
+          "sha256": "bd2364968f295e4a5fd0e32b767c62c535241ad3acb513e14fc5256ea98a8524"
+        },
+        "textures": [
+          {
+            "path": "spines/customerM_003/customerM_003.png",
+            "bytes": 260950,
+            "sha256": "28b9b17c8389d4692e2fadd31fd34b35971933c207be5cc0e69f42cd7b0abb10",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/5f/5f2e112f-46e0-4a72-807a-e34571a8b55f.6cdd2.png",
+            "width": 393,
+            "height": 520
+          }
+        ]
+      }
+    },
+    {
+      "role": "customerM_004",
+      "cocosPath": "spine/customer/customerM_004/customerM_004",
+      "skelUuid": "ec7575a0-850b-4fc6-bc27-55df077ee059",
+      "imgUuid": "70a643b5-ed8b-4bb2-b3cc-055024b8f99c",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "eatB",
+        "eatF",
+        "idleB",
+        "idleF",
+        "sitB",
+        "sitF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/ec/ec7575a0-850b-4fc6-bc27-55df077ee059.53a28.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/ec/ec7575a0-850b-4fc6-bc27-55df077ee059.33ab8.json",
+      "files": {
+        "skel": {
+          "path": "spines/customerM_004/customerM_004.skel",
+          "bytes": 50709,
+          "sha256": "144e427d2924ad4055e1c4969218baaf3e5366c5c0aaa699f823c8c3cf52465a"
+        },
+        "atlas": {
+          "path": "spines/customerM_004/customerM_004.atlas",
+          "bytes": 8904,
+          "sha256": "0739fb6df3936e8cddea42919e2cd158791634b9a36862d873f8a3946161acd5"
+        },
+        "textures": [
+          {
+            "path": "spines/customerM_004/customerM_004.png",
+            "bytes": 295223,
+            "sha256": "abb894cf12df8c9eacba42bed585b5d20a294d2c789e47f70313f60a97002364",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/70/70a643b5-ed8b-4bb2-b3cc-055024b8f99c.247b4.png",
+            "width": 440,
+            "height": 520
+          }
+        ]
+      }
+    },
+    {
+      "role": "customerM_005",
+      "cocosPath": "spine/customer/customerM_005/customerM_005",
+      "skelUuid": "1fda25f6-9870-4e5b-9f2d-d84469b445d7",
+      "imgUuid": "5ea8f77b-8b4a-452c-8008-d893821bc878",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "eatB",
+        "eatF",
+        "idleB",
+        "idleF",
+        "sitB",
+        "sitF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/1f/1fda25f6-9870-4e5b-9f2d-d84469b445d7.ffdf9.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/1f/1fda25f6-9870-4e5b-9f2d-d84469b445d7.27dc8.json",
+      "files": {
+        "skel": {
+          "path": "spines/customerM_005/customerM_005.skel",
+          "bytes": 70672,
+          "sha256": "c40b5ae097266deac0689a890f1d72545d10485ee3db2a2c1ef13ff3ad23fe81"
+        },
+        "atlas": {
+          "path": "spines/customerM_005/customerM_005.atlas",
+          "bytes": 8251,
+          "sha256": "915a3f8739dea65cb4f7a6f60d8b98746fd10a09c72714a350766aa83bbaed88"
+        },
+        "textures": [
+          {
+            "path": "spines/customerM_005/customerM_005.png",
+            "bytes": 483341,
+            "sha256": "00f073f538c3fda64ac243528c68e18aff1300b7ce06fc82832751b897e94019",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/5e/5ea8f77b-8b4a-452c-8008-d893821bc878.cd9f0.png",
+            "width": 1009,
+            "height": 393
+          }
+        ]
+      }
+    },
+    {
+      "role": "customerM_006",
+      "cocosPath": "spine/customer/customerM_006/customerM_006",
+      "skelUuid": "5f550d9e-59a9-4dee-8d5d-e79785b2d227",
+      "imgUuid": "94c8dcf6-e2fd-44d3-ae58-28ccca1315af",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "eatB",
+        "eatF",
+        "idleB",
+        "idleF",
+        "sitB",
+        "sitF",
+        "walkB",
+        "walkF"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/5f/5f550d9e-59a9-4dee-8d5d-e79785b2d227.6d696.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/5f/5f550d9e-59a9-4dee-8d5d-e79785b2d227.56a72.json",
+      "files": {
+        "skel": {
+          "path": "spines/customerM_006/customerM_006.skel",
+          "bytes": 56045,
+          "sha256": "697f63175f89161dabeeafe65059bcc73f47eaf42c33d3a7c0fd0c321bacc1bd"
+        },
+        "atlas": {
+          "path": "spines/customerM_006/customerM_006.atlas",
+          "bytes": 8872,
+          "sha256": "e108d94e97ca77da29e79586ab69e49db1dabae71f7f176c19f4adf757c750db"
+        },
+        "textures": [
+          {
+            "path": "spines/customerM_006/customerM_006.png",
+            "bytes": 297960,
+            "sha256": "3af652687299270910cac8ea349696ccc6face5548a2aea6b9b731d02a2f4004",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/94/94c8dcf6-e2fd-44d3-ae58-28ccca1315af.8adc6.png",
+            "width": 945,
+            "height": 267
+          }
+        ]
+      }
+    },
+    {
+      "role": "flowerbasket_20001",
+      "cocosPath": "spine/flower/flowerbasket_20001",
+      "skelUuid": "8efd1ff0-d5cc-4c70-978f-674c60fcd309",
+      "imgUuid": "88ef727e-02df-413f-8da7-3784831583dc",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "in",
+        "loop",
+        "out"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/8e/8efd1ff0-d5cc-4c70-978f-674c60fcd309.58270.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/8e/8efd1ff0-d5cc-4c70-978f-674c60fcd309.137ca.json",
+      "files": {
+        "skel": {
+          "path": "spines/flowerbasket_20001/flowerbasket_20001.skel",
+          "bytes": 15207,
+          "sha256": "5baec382dcd26cc54339d1b64e203a573d72ae3f95a0f93245596f0ae26ab88b"
+        },
+        "atlas": {
+          "path": "spines/flowerbasket_20001/flowerbasket_20001.atlas",
+          "bytes": 3455,
+          "sha256": "1a29605a5050f127ab250aee05573717645d1f2301189c398681af8278e71365"
+        },
+        "textures": [
+          {
+            "path": "spines/flowerbasket_20001/flowerbasket_20001.png",
+            "bytes": 538431,
+            "sha256": "d62646e5974a1dea729b875d9aa87e846bc7268db38435b928b4ce70d10f4454",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/88/88ef727e-02df-413f-8da7-3784831583dc.6b234.png",
+            "width": 1394,
+            "height": 332
+          }
+        ]
+      }
+    },
+    {
+      "role": "flowerbasket_20002",
+      "cocosPath": "spine/flower/flowerbasket_20002",
+      "skelUuid": "47fe339c-3ad9-4b4c-b384-a4c5120d1adb",
+      "imgUuid": "7abffeaf-e0fe-464c-9d53-401038363d5f",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "in",
+        "loop",
+        "out"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/47/47fe339c-3ad9-4b4c-b384-a4c5120d1adb.19298.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/47/47fe339c-3ad9-4b4c-b384-a4c5120d1adb.a0b20.json",
+      "files": {
+        "skel": {
+          "path": "spines/flowerbasket_20002/flowerbasket_20002.skel",
+          "bytes": 39168,
+          "sha256": "dd10390b70dcdf8e7a639796a8545b067ef488e1adee74d45df57dd59b9e7c66"
+        },
+        "atlas": {
+          "path": "spines/flowerbasket_20002/flowerbasket_20002.atlas",
+          "bytes": 1066,
+          "sha256": "c03a8a9e67fdb0e731925fb254c47a81c3fc860fd4ccfdcd0315c86e5e71b5dc"
+        },
+        "textures": [
+          {
+            "path": "spines/flowerbasket_20002/flowerbasket_20002.png",
+            "bytes": 200143,
+            "sha256": "808aa170e8cf15a355cfc8dbb2a9b2a00e69ecd8f470ecd52d867814ba6d9c89",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/7a/7abffeaf-e0fe-464c-9d53-401038363d5f.0d47f.png",
+            "width": 496,
+            "height": 276
+          }
+        ]
+      }
+    },
+    {
+      "role": "flowerbasket_effect",
+      "cocosPath": "spine/flower/flowerbasket_effect",
+      "skelUuid": "655a5ef2-7f59-432d-a8aa-43906360a490",
+      "imgUuid": "e668a500-8724-43d1-a180-42d589e811f4",
+      "spineVersion": "3.8.99",
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "in",
+        "out"
+      ],
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/65/655a5ef2-7f59-432d-a8aa-43906360a490.4fd06.bin",
+      "atlasSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/import/65/655a5ef2-7f59-432d-a8aa-43906360a490.253df.json",
+      "files": {
+        "skel": {
+          "path": "spines/flowerbasket_effect/flowerbasket_effect.skel",
+          "bytes": 4352,
+          "sha256": "4043f5837f7da657085b5d69a3801ab81a19d94983b5f60735ecc7d6a9c91cf6"
+        },
+        "atlas": {
+          "path": "spines/flowerbasket_effect/flowerbasket_effect.atlas",
+          "bytes": 4773,
+          "sha256": "94f8ff3fc03432c87dbc0869368a6397a8fe2ecf94a30171413cd9d00a1df621"
+        },
+        "textures": [
+          {
+            "path": "spines/flowerbasket_effect/flowerbasket_effect.png",
+            "bytes": 141132,
+            "sha256": "409bdc4ee48b0d7beacdd993197460504496ab580d3bc4ba797faa7cdcf180ae",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/e6/e668a500-8724-43d1-a180-42d589e811f4.e3f52.png",
+            "width": 548,
+            "height": 967
+          }
+        ]
+      }
+    }
+  ]
+}

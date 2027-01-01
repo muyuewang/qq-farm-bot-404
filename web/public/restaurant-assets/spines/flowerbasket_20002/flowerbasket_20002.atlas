@@ -1,0 +1,76 @@
+
+flowerbasket_20002.png
+size: 496,276
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+img_huabn_0
+  rotate: true
+  xy: 430, 76
+  size: 17, 20
+  orig: 17, 20
+  offset: 0, 0
+  index: -1
+img_huabn_1_1
+  rotate: true
+  xy: 452, 64
+  size: 13, 17
+  orig: 13, 17
+  offset: 0, 0
+  index: -1
+img_huabn_2
+  rotate: false
+  xy: 430, 64
+  size: 12, 10
+  orig: 12, 10
+  offset: 0, 0
+  index: -1
+img_huabn_3_1
+  rotate: false
+  xy: 452, 79
+  size: 18, 14
+  orig: 18, 14
+  offset: 0, 0
+  index: -1
+img_huabn_5_1
+  rotate: false
+  xy: 433, 48
+  size: 19, 14
+  orig: 19, 14
+  offset: 0, 0
+  index: -1
+img_hud_2
+  rotate: true
+  xy: 409, 95
+  size: 179, 85
+  orig: 179, 85
+  offset: 0, 0
+  index: -1
+mudan
+  rotate: true
+  xy: 2, 2
+  size: 272, 405
+  orig: 272, 405
+  offset: 0, 0
+  index: -1
+shuye_3
+  rotate: true
+  xy: 409, 62
+  size: 31, 19
+  orig: 31, 19
+  offset: 0, 0
+  index: -1
+vx_lizi_2
+  rotate: false
+  xy: 454, 55
+  size: 7, 7
+  orig: 7, 7
+  offset: 0, 0
+  index: -1
+vx_lizi_2_1
+  rotate: false
+  xy: 409, 38
+  size: 22, 22
+  orig: 22, 22
+  offset: 0, 0
+  index: -1

@@ -1525,10 +1525,13 @@ function onWindowPointerMove(event: PointerEvent) {
   notifyDirty()
 }
 
+let lastItemPointerUpAt = 0
+
 function onWindowPointerUp() {
   window.removeEventListener('pointermove', onWindowPointerMove)
   window.removeEventListener('pointerup', onWindowPointerUp)
   window.removeEventListener('pointercancel', onWindowPointerUp)
+  lastItemPointerUpAt = performance.now()
   drag.value = null
   hoverCell.value = null
 }
@@ -1581,6 +1584,11 @@ function onStageClick(event: MouseEvent) {
   if (pendingIsSkin.value) return
   const pending = props.pendingItem
   if (!pending || props.busy) {
+    const target = event.target as HTMLElement | SVGElement | null
+    if (target?.closest?.('[data-placement-key]') || target?.closest?.('.decor-toolbar'))
+      return
+    if (performance.now() - lastItemPointerUpAt < 80)
+      return
     selectedKey.value = ''
     return
   }
@@ -2271,6 +2279,7 @@ function zoneDisplayName(zoneId: number): string {
           'decor-sprite--dragging': drag?.key === item._key,
           'decor-sprite--skin-target': matchesPendingSkin(item),
         }"
+        :data-placement-key="item._key"
         :style="spriteStyle(item)"
         :title="`${item.furnitureName || item.furnitureType || '家具'}${Number(item.level || 1) > 1 ? ` Lv.${item.level}` : ''} · ${zoneDisplayName(item.pos.zoneId)} (${item.pos.x}, ${item.pos.y}) · ${itemFootprint(item).w}×${itemFootprint(item).h}格 · ${directionLabel(item.pos.direction)}`"
         @pointerdown="onItemPointerDown($event, item)"
@@ -2380,49 +2389,56 @@ function zoneDisplayName(zoneId: number): string {
         <button type="button" class="decor-stage__cancel" @click.stop="cancelPending">取消 (Esc)</button>
       </div>
       <div v-else-if="!placements.length" class="decor-stage__empty">房间内还没有家具，先从目录选择家具放入房间</div>
-    </div>
 
-    <div v-if="selectedItem" class="decor-toolbar">
-      <div class="decor-toolbar__name">
-        <img
-          v-if="selectedItem.hasIcon && resolveSpriteIcon(selectedItem, `sel-${selectedItem._key}`)"
-          :src="resolveSpriteIcon(selectedItem, `sel-${selectedItem._key}`)"
-          :alt="selectedItem.furnitureName"
-          @error="handleSpriteIconError(selectedItem, `sel-${selectedItem._key}`)"
-        >
-        <div>
-          <b>
-            {{ selectedItem.furnitureName || selectedItem.furnitureType }}
-            <em v-if="Number(selectedItem.level || 1) > 1" class="decor-toolbar__lv">Lv.{{ selectedItem.level }}</em>
-            <em v-if="selectedItem.skinTheme" class="decor-toolbar__theme">{{ selectedItem.skinTheme }}</em>
-          </b>
-          <span>
-            {{ zoneDisplayName(selectedItem.pos.zoneId) }} · ({{ selectedItem.pos.x }}, {{ selectedItem.pos.y }}) · {{ itemFootprint(selectedItem).w }}×{{ itemFootprint(selectedItem).h }}格 · {{ directionLabel(selectedItem.pos.direction) }}
-            <em class="decor-toolbar__kbd">· R 旋转 / 方向键微调 / Del 收纳</em>
-          </span>
+      <div
+        v-if="selectedItem"
+        class="decor-toolbar"
+        @click.stop
+        @pointerdown.stop
+        @dblclick.stop
+        @wheel.stop
+      >
+        <div class="decor-toolbar__name">
+          <img
+            v-if="selectedItem.hasIcon && resolveSpriteIcon(selectedItem, `sel-${selectedItem._key}`)"
+            :src="resolveSpriteIcon(selectedItem, `sel-${selectedItem._key}`)"
+            :alt="selectedItem.furnitureName"
+            @error="handleSpriteIconError(selectedItem, `sel-${selectedItem._key}`)"
+          >
+          <div>
+            <b>
+              {{ selectedItem.furnitureName || selectedItem.furnitureType }}
+              <em v-if="Number(selectedItem.level || 1) > 1" class="decor-toolbar__lv">Lv.{{ selectedItem.level }}</em>
+              <em v-if="selectedItem.skinTheme" class="decor-toolbar__theme">{{ selectedItem.skinTheme }}</em>
+            </b>
+            <span>
+              {{ zoneDisplayName(selectedItem.pos.zoneId) }} · ({{ selectedItem.pos.x }}, {{ selectedItem.pos.y }}) · {{ itemFootprint(selectedItem).w }}×{{ itemFootprint(selectedItem).h }}格 · {{ directionLabel(selectedItem.pos.direction) }}
+              <em class="decor-toolbar__kbd">· R 旋转 / 方向键微调 / Del 收纳</em>
+            </span>
+          </div>
         </div>
-      </div>
-      <div class="decor-toolbar__actions">
-        <button
-          type="button"
-          class="decor-tool-btn"
-          :disabled="!canRotateItem(selectedItem)"
-          :title="canRotateItem(selectedItem) ? '切换家具朝向 (R / 双击)' : '该设施朝向固定'"
-          @click="rotateSelected"
-        >
-          旋转
-        </button>
-        <button
-          type="button"
-          class="decor-tool-btn decor-tool-btn--danger"
-          :disabled="!canDragItem(selectedItem)"
-          :title="canDragItem(selectedItem) ? '收回仓库 (Delete)' : '固定设施不可收纳'"
-          @click="storeSelected"
-        >
-          收纳
-        </button>
-        <button type="button" class="decor-tool-btn" :disabled="!isItemDirty(selectedItem)" @click="resetSelected">还原</button>
-        <button type="button" class="decor-tool-btn" title="取消选中 (Esc)" @click="selectedKey = ''">取消</button>
+        <div class="decor-toolbar__actions">
+          <button
+            type="button"
+            class="decor-tool-btn"
+            :disabled="!canRotateItem(selectedItem)"
+            :title="canRotateItem(selectedItem) ? '切换家具朝向 (R / 双击)' : '该设施朝向固定'"
+            @click="rotateSelected"
+          >
+            旋转
+          </button>
+          <button
+            type="button"
+            class="decor-tool-btn decor-tool-btn--danger"
+            :disabled="!canDragItem(selectedItem)"
+            :title="canDragItem(selectedItem) ? '收回仓库 (Delete)' : '固定设施不可收纳'"
+            @click="storeSelected"
+          >
+            收纳
+          </button>
+          <button type="button" class="decor-tool-btn" :disabled="!isItemDirty(selectedItem)" @click="resetSelected">还原</button>
+          <button type="button" class="decor-tool-btn" title="取消选中 (Esc)" @click="selectedKey = ''">取消</button>
+        </div>
       </div>
     </div>
 
@@ -2899,6 +2915,11 @@ function zoneDisplayName(zoneId: number): string {
 }
 
 .decor-toolbar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  z-index: 320;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2908,7 +2929,7 @@ function zoneDisplayName(zoneId: number): string {
   border-radius: 14px;
   background: #2f3b31;
   color: #fff;
-  box-shadow: 0 10px 24px rgba(31, 44, 33, 0.22);
+  box-shadow: 0 10px 24px rgba(31, 44, 33, 0.28);
 }
 .decor-toolbar__name {
   display: flex;
