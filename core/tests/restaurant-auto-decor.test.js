@@ -1313,4 +1313,601 @@ test('前端预算输入静态契约：安全转为字符串再 trim，且限制
     assert.match(viewSrc, /function clampAutoDecorBudgetInput\(/, '应定义预算钳位函数');
 });
 
+test('摆件/地毯/墙饰无类型上限时：furnitureLimits=0 与单件限购摆件(limit=1,typeLimit=0)不得污染整类上限', () => {
+    // 复现真实线上场景：
+    // 1. furnitureLimits 对摆件(9)/地毯(8)/墙饰(10) 返回 limit=0（或未配置）表示无等级上限；
+    // 2. 商店中第一个摆件是限购 1 件的活动摆件（limit=1, goodsLimitCount=1, typeLimit=0）；
+    // 3. 店内已摆放 5 件摆件。
+    // 修复前 resolveTypeLimits 会误把 type=9 的整类上限设为 0 或 1，导致 emptySlots=0 完全不买摆件。
+    const placedItems = [
+        {
+            instanceId: 1001,
+            furnitureCfgId: 18060001,
+            baseId: 18060001,
+            skinId: 0,
+            furnitureName: '大门',
+            furnitureType: '门',
+            furnitureTypeCode: 6,
+            gridWidth: 2,
+            gridHeight: 1,
+            defaultDirection: 1,
+            directionMask: 1,
+            canDrag: false,
+            baseScore: 40,
+            pos: { zoneId: 105, x: 8, y: 2, direction: 1 },
+        },
+        ...Array.from({ length: 5 }, (_, i) => ({
+            instanceId: 2001 + i,
+            furnitureCfgId: 18090003,
+            baseId: 18090003,
+            skinId: 0,
+            furnitureName: `现有摆件#${i + 1}`,
+            furnitureType: '摆件',
+            furnitureTypeCode: 9,
+            gridWidth: 1,
+            gridHeight: 1,
+            defaultDirection: 1,
+            directionMask: 9,
+            canDrag: true,
+            baseScore: 100,
+            pos: { zoneId: 102, x: 7 + i, y: 3, direction: 1 },
+        })),
+    ];
+
+    const snapshot = makeBaseSnapshot({
+        decor: { level: 6, score: 22547, nextLevelScore: 40000, expansionScore: 22007 },
+        bag: { allItems: [{ itemId: 1034, count: 100000 }] },
+        decorLevels: [
+            { level: 6, requiredScore: 20000, buffs: [] },
+            { level: 7, requiredScore: 40000, buffs: [] },
+        ],
+        furnitureLimits: [
+            {
+                decorLevel: 6,
+                limits: [
+                    { type: 1, limit: 12 },
+                    { type: 6, limit: 1 },
+                    { type: 8, limit: 0 }, // 0 表示不限类型上限
+                    { type: 9, limit: 0 }, // 0 表示不限类型上限
+                    { type: 10, limit: 0 },
+                ],
+            },
+        ],
+        layout: { layoutId: 1, covers: [], placements: placedItems },
+        build: {
+            owned: [],
+            ownedSkinIds: [],
+            items: [
+                {
+                    furnitureCfgId: 18090011,
+                    itemId: 18090011,
+                    baseId: 18090011,
+                    isSkin: false,
+                    name: '限购活动摆件',
+                    furnitureType: '摆件',
+                    furnitureTypeCode: 9,
+                    gridWidth: 1,
+                    gridHeight: 1,
+                    defaultDirection: 1,
+                    directionMask: 9,
+                    canDrag: true,
+                    baseScore: 120,
+                    price: 5000,
+                    currencyId: 1034,
+                    limit: 1,
+                    goodsLimitCount: 1,
+                    typeLimit: 0,
+                    boughtNum: 1, // 已买满限购，仅作上限污染陷阱
+                    unlocked: true,
+                },
+                {
+                    furnitureCfgId: 18090005,
+                    itemId: 18090005,
+                    baseId: 18090005,
+                    isSkin: false,
+                    name: '常驻高分摆件',
+                    furnitureType: '摆件',
+                    furnitureTypeCode: 9,
+                    gridWidth: 1,
+                    gridHeight: 1,
+                    defaultDirection: 1,
+                    directionMask: 9,
+                    canDrag: true,
+                    baseScore: 400,
+                    price: 15000,
+                    currencyId: 1034,
+                    limit: 0,
+                    goodsLimitCount: 0,
+                    typeLimit: 0,
+                    boughtNum: 3,
+                    unlocked: true,
+                },
+            ],
+        },
+    });
+
+    const plan = planOptimalDecorLayout(snapshot, { budget: 60000 });
+    assert.ok(plan.purchasedItems.length > 0, '摆件无类型上限时应继续买进新摆件');
+    assert.equal(plan.purchasedItems[0].itemId, 18090005);
+    assert.equal(plan.purchasedItems[0].count, 4, '60000 预算应买进 4 件 15000 金币摆件');
+    assert.equal(plan.estimatedCost, 60000);
+    assert.equal(plan.plannedScore, 22547 + 4 * 400);
+    assertSpatialValidity(plan);
+});
+
+test('拥挤房间（80+ 已摆家具，仅剩 1×1 缝隙）下：2×2 高分摆件放不下时自动空间感知补买可摆下的 1×1 摆件与地毯', () => {
+    // 14×14 房间大厅 x∈[7..14](8格), y∈[3..14](12格) = 96 格
+    // 棋盘格交错摆满 84 件 1×1 摆件，确保大厅内无任何 2×2 连续空位，但留有 12 个 1×1 空位
+    const placedItems = [
+        {
+            instanceId: 1001,
+            furnitureCfgId: 18060001,
+            baseId: 18060001,
+            skinId: 0,
+            furnitureName: '大门',
+            furnitureType: '门',
+            furnitureTypeCode: 6,
+            gridWidth: 2,
+            gridHeight: 1,
+            defaultDirection: 1,
+            directionMask: 1,
+            canDrag: false,
+            baseScore: 100,
+            pos: { zoneId: 105, x: 8, y: 2, direction: 1 },
+        },
+    ];
+    let idSeq = 3000;
+    for (let y = 3; y <= 14; y++) {
+        for (let x = 7; x <= 14; x++) {
+            // 每行留 1 个孤立 1×1 空位（x = 7 + (y % 8)），使整个大厅不存在任何 2×2 连续空位
+            if (x === 7 + (y % 8)) continue;
+            idSeq++;
+            placedItems.push({
+                instanceId: idSeq,
+                furnitureCfgId: 18090003,
+                baseId: 18090003,
+                skinId: 0,
+                furnitureName: `在店摆件#${idSeq}`,
+                furnitureType: '摆件',
+                furnitureTypeCode: 9,
+                gridWidth: 1,
+                gridHeight: 1,
+                defaultDirection: 1,
+                directionMask: 9,
+                canDrag: true,
+                baseScore: 200,
+                pos: { zoneId: 102, x, y, direction: 1 },
+            });
+        }
+    }
+    // 同样把厨房 3×10 = 30 格填满，只留少量 1×1 孤立空位，杜绝 2×2 空位
+    for (let y = 5; y <= 14; y++) {
+        for (let x = 3; x <= 5; x++) {
+            if (x === 3 + (y % 3) && y % 2 === 0) continue;
+            idSeq++;
+            placedItems.push({
+                instanceId: idSeq,
+                furnitureCfgId: 18090003,
+                baseId: 18090003,
+                skinId: 0,
+                furnitureName: `厨房摆件#${idSeq}`,
+                furnitureType: '摆件',
+                furnitureTypeCode: 9,
+                gridWidth: 1,
+                gridHeight: 1,
+                defaultDirection: 1,
+                directionMask: 9,
+                canDrag: true,
+                baseScore: 200,
+                pos: { zoneId: 101, x, y, direction: 1 },
+            });
+        }
+    }
+    const baseScoreSum = 100 + (placedItems.length - 1) * 200;
+
+    const snapshot = makeBaseSnapshot({
+        decor: { level: 6, score: baseScoreSum, nextLevelScore: 40000, expansionScore: 0 },
+        expansion: { x: 14, y: 14 },
+        bag: { allItems: [{ itemId: 1034, count: 100000 }] },
+        decorLevels: [
+            { level: 6, requiredScore: 15000, buffs: [] },
+            { level: 7, requiredScore: 40000, buffs: [] },
+        ],
+        furnitureLimits: [
+            { decorLevel: 6, limits: [{ type: 6, limit: 1 }] },
+        ],
+        layout: { layoutId: 1, covers: [], placements: placedItems },
+        build: {
+            owned: [],
+            ownedSkinIds: [],
+            items: [
+                {
+                    furnitureCfgId: 18090020,
+                    itemId: 18090020,
+                    baseId: 18090020,
+                    isSkin: false,
+                    name: '超大 2×2 豪华摆件（放不下）',
+                    furnitureType: '摆件',
+                    furnitureTypeCode: 9,
+                    gridWidth: 2,
+                    gridHeight: 2,
+                    defaultDirection: 1,
+                    directionMask: 9,
+                    canDrag: true,
+                    baseScore: 900,
+                    price: 8000,
+                    currencyId: 1034,
+                    limit: 0,
+                    goodsLimitCount: 0,
+                    typeLimit: 0,
+                    boughtNum: 0,
+                    unlocked: true,
+                },
+                {
+                    furnitureCfgId: 18090005,
+                    itemId: 18090005,
+                    baseId: 18090005,
+                    isSkin: false,
+                    name: '紧凑 1×1 金币摆件',
+                    furnitureType: '摆件',
+                    furnitureTypeCode: 9,
+                    gridWidth: 1,
+                    gridHeight: 1,
+                    defaultDirection: 1,
+                    directionMask: 9,
+                    canDrag: true,
+                    baseScore: 300,
+                    price: 10000,
+                    currencyId: 1034,
+                    limit: 0,
+                    goodsLimitCount: 0,
+                    typeLimit: 0,
+                    boughtNum: 0,
+                    unlocked: true,
+                },
+            ],
+        },
+    });
+
+    const plan = planOptimalDecorLayout(snapshot, { budget: 50000 });
+    assert.ok(placedItems.length > 80, '前置条件：在店家具超过 80 件');
+    assert.ok(plan.purchasedItems.length > 0, '2×2 摆件放不下时应自动退化为买进可摆下的 1×1 摆件');
+    assert.equal(plan.purchasedItems[0].itemId, 18090005);
+    assert.equal(plan.purchasedItems[0].count, 5, '50000 预算应刚好买进 5 件 1×1 摆件');
+    assert.equal(plan.estimatedCost, 50000);
+    assert.equal(plan.plannedScore, baseScoreSum + 5 * 300);
+    assertSpatialValidity(plan);
+});
+
+test('端到端回归（actions.planAutoDecor）：80+在店家具 + 40套未标币种钻石皮肤 + 20件金币摆件/地毯/墙饰 + 15万预算，触发皮肤熔断后主动买入金币摆件大幅提分', async t => {
+    const actionsId = require.resolve('../dist/services/restaurant/actions');
+    const stateId = require.resolve('../dist/services/restaurant/state');
+    const transportId = require.resolve('../dist/services/restaurant/transport');
+    const oldActions = require.cache[actionsId];
+    const oldState = require.cache[stateId];
+    const oldTransport = require.cache[transportId];
+    t.after(() => {
+        for (const [id, mod] of [[actionsId, oldActions], [stateId, oldState], [transportId, oldTransport]]) {
+            if (mod) require.cache[id] = mod;
+            else delete require.cache[id];
+        }
+    });
+
+    // 85 件已摆家具（大门 + 10 套桌椅 + 74 件摆件），当前 Lv.6（22,547 分），升 Lv.7 需 40,000 分
+    const placedItems = [
+        {
+            instanceId: 1001,
+            furnitureCfgId: 18060001,
+            baseId: 18060001,
+            skinId: 0,
+            furnitureName: '大门',
+            furnitureType: '门',
+            furnitureTypeCode: 6,
+            gridWidth: 2,
+            gridHeight: 1,
+            defaultDirection: 1,
+            directionMask: 1,
+            canDrag: false,
+            baseScore: 100,
+            pos: { zoneId: 105, x: 8, y: 2, direction: 1 },
+        },
+    ];
+    let instSeq = 2000;
+    for (let i = 0; i < 10; i++) {
+        instSeq++;
+        placedItems.push({
+            instanceId: instSeq,
+            furnitureCfgId: 18010001,
+            baseId: 18010001,
+            skinId: 0,
+            furnitureName: `桌椅#${i + 1}`,
+            furnitureType: '桌椅',
+            furnitureTypeCode: 1,
+            gridWidth: 1,
+            gridHeight: 1,
+            defaultDirection: 1,
+            directionMask: 15,
+            canDrag: true,
+            baseScore: 120,
+            pos: { zoneId: 102, x: 7 + (i % 8), y: 3 + Math.floor(i / 8), direction: 1 },
+        });
+    }
+    let ornPlaced = 0;
+    for (let y = 5; y <= 14 && ornPlaced < 74; y++) {
+        for (let x = 7; x <= 14 && ornPlaced < 74; x++) {
+            ornPlaced++;
+            instSeq++;
+            placedItems.push({
+                instanceId: instSeq,
+                furnitureCfgId: 18090003,
+                baseId: 18090003,
+                skinId: 0,
+                furnitureName: `旧摆件#${ornPlaced}`,
+                furnitureType: '摆件',
+                furnitureTypeCode: 9,
+                gridWidth: 1,
+                gridHeight: 1,
+                defaultDirection: 1,
+                directionMask: 9,
+                canDrag: true,
+                baseScore: 150,
+                pos: { zoneId: 102, x, y, direction: 1 },
+            });
+        }
+    }
+
+    // 40 套未标注 currencyId 的低价钻石皮肤（数值 20~98，对 10 套桌椅与 74 件摆件极具 DP 诱惑力）
+    const hiddenDiamondSkinIds = new Set();
+    const shopItems = [];
+    for (let i = 0; i < 40; i++) {
+        const isChairSkin = i < 20;
+        const baseId = isChairSkin ? 18010001 : 18090003;
+        const skinId = baseId * 10000 + 100 + i;
+        hiddenDiamondSkinIds.add(skinId);
+        shopItems.push({
+            furnitureCfgId: skinId,
+            itemId: skinId,
+            baseId,
+            isSkin: true,
+            name: `未标币种钻石皮肤#${i + 1}`,
+            furnitureType: isChairSkin ? '桌椅' : '摆件',
+            category: isChairSkin ? '桌椅' : '摆件',
+            skinScore: 80 + i * 2,
+            price: 20 + i * 2, // 低数值，无 currencyId
+            owned: 0,
+            unlocked: true,
+        });
+    }
+
+    // 20 件纯金币摆件/地毯/墙饰（含首件 limit=1 陷阱项，其余不限购）
+    shopItems.push({
+        furnitureCfgId: 18090099,
+        itemId: 18090099,
+        baseId: 18090099,
+        isSkin: false,
+        name: '限购1件纪念摆件',
+        furnitureType: '摆件',
+        furnitureTypeCode: 9,
+        gridWidth: 1,
+        gridHeight: 1,
+        defaultDirection: 1,
+        directionMask: 9,
+        canDrag: true,
+        baseScore: 100,
+        price: 5000,
+        limit: 1,
+        goodsLimitCount: 1,
+        typeLimit: 0,
+        boughtNum: 1,
+        unlocked: true,
+    });
+    for (let i = 0; i < 10; i++) {
+        shopItems.push({
+            furnitureCfgId: 18090100 + i,
+            itemId: 18090100 + i,
+            baseId: 18090100 + i,
+            isSkin: false,
+            name: `金币精致摆件#${i + 1}`,
+            furnitureType: '摆件',
+            furnitureTypeCode: 9,
+            gridWidth: 1,
+            gridHeight: 1,
+            defaultDirection: 1,
+            directionMask: 9,
+            canDrag: true,
+            baseScore: 300 + i * 25,
+            price: 12000 + i * 1000,
+            limit: 0,
+            goodsLimitCount: 0,
+            typeLimit: 0,
+            boughtNum: 0,
+            unlocked: true,
+        });
+    }
+    for (let i = 0; i < 5; i++) {
+        shopItems.push({
+            furnitureCfgId: 18080100 + i,
+            itemId: 18080100 + i,
+            baseId: 18080100 + i,
+            isSkin: false,
+            name: `金币地毯#${i + 1}`,
+            furnitureType: '地毯',
+            furnitureTypeCode: 8,
+            gridWidth: 2,
+            gridHeight: 2,
+            defaultDirection: 1,
+            directionMask: 9,
+            canDrag: true,
+            baseScore: 450 + i * 20,
+            price: 18000 + i * 1000,
+            limit: 0,
+            goodsLimitCount: 0,
+            typeLimit: 0,
+            boughtNum: 0,
+            unlocked: true,
+        });
+    }
+    for (let i = 0; i < 4; i++) {
+        shopItems.push({
+            furnitureCfgId: 18100100 + i,
+            itemId: 18100100 + i,
+            baseId: 18100100 + i,
+            isSkin: false,
+            name: `金币墙饰#${i + 1}`,
+            furnitureType: '墙饰',
+            furnitureTypeCode: 10,
+            gridWidth: 1,
+            gridHeight: 1,
+            defaultDirection: 1,
+            directionMask: 5,
+            canDrag: true,
+            baseScore: 280 + i * 20,
+            price: 10000 + i * 1000,
+            limit: 0,
+            goodsLimitCount: 0,
+            typeLimit: 0,
+            boughtNum: 0,
+            unlocked: true,
+        });
+    }
+
+    const fakeSnapshot = makeBaseSnapshot({
+        exists: true,
+        decor: { level: 6, score: 22547, nextLevelScore: 40000, expansionScore: 10147 },
+        expansion: { x: 16, y: 16 },
+        bag: { allItems: [{ itemId: 1034, count: 300000 }, { itemId: 1004, count: 500 }] },
+        decorLevels: [
+            { level: 6, requiredScore: 20000, buffs: [] },
+            { level: 7, requiredScore: 40000, buffs: [] },
+        ],
+        furnitureLimits: [
+            {
+                decorLevel: 6,
+                limits: [
+                    { type: 1, limit: 10 },
+                    { type: 6, limit: 1 },
+                    { type: 8, limit: 0 },
+                    { type: 9, limit: 0 },
+                    { type: 10, limit: 0 },
+                ],
+            },
+        ],
+        layout: { layoutId: 1, covers: [], placements: placedItems },
+        build: { owned: [], ownedSkinIds: [], items: shopItems },
+    });
+
+    let previewCalls = 0;
+    require.cache[stateId] = {
+        id: stateId,
+        filename: stateId,
+        loaded: true,
+        exports: { readSnapshot: async () => fakeSnapshot },
+    };
+    require.cache[transportId] = {
+        id: transportId,
+        filename: transportId,
+        loaded: true,
+        exports: {
+            inScene: async fn => await fn(),
+            error: (code, msg) => Object.assign(new Error(msg), { code }),
+            rpc: async (method, payload) => {
+                if (method === 'previewLayout') {
+                    previewCalls++;
+                    const added = payload?.change?.added || [];
+                    const updated = payload?.change?.updated || [];
+                    let diamondSum = 0;
+                    let coinSum = 0;
+                    let scoreAdd = 0;
+                    const billedSkins = new Set();
+                    for (const u of updated) {
+                        const sid = Number(u.skin?.skin_id || u.skin_id || 0);
+                        if (sid > 0 && hiddenDiamondSkinIds.has(sid) && !billedSkins.has(sid)) {
+                            billedSkins.add(sid);
+                            const meta = shopItems.find(x => x.itemId === sid);
+                            diamondSum += meta ? meta.price : 50;
+                            scoreAdd += meta ? meta.skinScore * 10 : 500;
+                        }
+                    }
+                    for (const a of added) {
+                        const id = Number(a.item_id || a.furniture_cfg_id || 0);
+                        const meta = shopItems.find(x => x.itemId === id);
+                        if (meta) {
+                            coinSum += meta.price;
+                            scoreAdd += meta.baseScore;
+                        }
+                    }
+                    const costs = [];
+                    if (diamondSum > 0) costs.push({ id: 1004, count: diamondSum });
+                    if (coinSum > 0) costs.push({ id: 1034, count: coinSum });
+                    return {
+                        score_preview: {
+                            before_total: 22547,
+                            after_total: 22547 + scoreAdd,
+                            before_build_level: 6,
+                            after_build_level: 6,
+                        },
+                        costs,
+                    };
+                }
+                throw new Error(`unexpected rpc ${method}`);
+            },
+        },
+    };
+    delete require.cache[actionsId];
+
+    const { operate } = require('../dist/services/restaurant/actions');
+    const res = await operate('planAutoDecor', { budget: 150000, allowDiamond: false });
+    assert.equal(res.status, 'confirmed');
+    assert.ok(previewCalls <= 5, `皮肤熔断应在极少重试内跳过 40 套钻石皮肤，实际 previewCalls=${previewCalls}`);
+    assert.ok(res.autoDecorPlan.purchasedItems.length > 0, '绝不能回退成 0 购买，必须主动买入金币摆件/地毯/墙饰');
+    assert.ok(res.autoDecorPlan.estimatedCost > 100000 && res.autoDecorPlan.estimatedCost <= 150000, `应充分利用 15 万预算，实际花费=${res.autoDecorPlan.estimatedCost}`);
+    assert.ok(res.autoDecorPlan.plannedScore >= 22547 + 3000, `应显著提升评分，实际 plannedScore=${res.autoDecorPlan.plannedScore}`);
+    assert.equal(res.autoDecorPlan.serverPreview.costs.some(c => Number(c.itemId) === 1004), false, '最终方案必须 0 钻石');
+    assert.match(res.autoDecorPlan.notes.join(' '), /新购|预算/);
+});
+
+test('0 购买可观测诊断：预算低于最便宜可提分项单价时 notes 给出明确具体原因', () => {
+    const snapshot = makeBaseSnapshot({
+        decor: { level: 6, score: 22547, nextLevelScore: 40000, expansionScore: 22447 },
+        bag: { allItems: [{ itemId: 1034, count: 50000 }] },
+        decorLevels: [
+            { level: 6, requiredScore: 20000, buffs: [] },
+            { level: 7, requiredScore: 40000, buffs: [] },
+        ],
+        build: {
+            owned: [],
+            ownedSkinIds: [],
+            items: [
+                {
+                    furnitureCfgId: 18090005,
+                    itemId: 18090005,
+                    baseId: 18090005,
+                    isSkin: false,
+                    name: '高价摆件',
+                    furnitureType: '摆件',
+                    furnitureTypeCode: 9,
+                    gridWidth: 1,
+                    gridHeight: 1,
+                    defaultDirection: 1,
+                    directionMask: 9,
+                    canDrag: true,
+                    baseScore: 500,
+                    price: 20000,
+                    currencyId: 1034,
+                    limit: 0,
+                    goodsLimitCount: 0,
+                    typeLimit: 0,
+                    boughtNum: 0,
+                    unlocked: true,
+                },
+            ],
+        },
+    });
+
+    const plan = planOptimalDecorLayout(snapshot, { budget: 5000 });
+    assert.equal(plan.purchasedItems.length, 0);
+    assert.match(plan.notes.join(' '), /低于最便宜可提分项单价（20000）/);
+});
+
+
 

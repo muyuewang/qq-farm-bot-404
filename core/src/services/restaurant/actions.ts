@@ -859,9 +859,10 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const { planOptimalDecorLayout } = require('./auto-decor');
             const onlyOwned = Boolean(payload.onlyOwned);
             const allowDiamond = payload.allowDiamond === true;
-            const requestedBudget = payload.budget === undefined || payload.budget === null || payload.budget === ''
+            const rawBudgetInput = payload.budget ?? payload.goldBudget ?? payload.maxBudget;
+            const requestedBudget = rawBudgetInput === undefined || rawBudgetInput === null || rawBudgetInput === ''
                 ? null
-                : intValue(payload.budget, '装修预算', 0);
+                : intValue(rawBudgetInput, '装修预算', 0);
             const rawTargetLevel = payload.targetLevelOverride ?? payload.targetLevel;
             const targetLevelOverride = rawTargetLevel === undefined || rawTargetLevel === null || rawTargetLevel === ''
                 ? null
@@ -888,6 +889,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
             let plan: any = null;
             let preview: any = null;
             let diamondExcluded = false;
+            let excludeAllNewSkins = false;
+            let skinDiamondHits = 0;
             const layoutId = optionalLayoutId(payload) || Number(snapshot?.layout?.layoutId || 0);
             const MAX_DIAMOND_RETRY_ATTEMPTS = 20;
 
@@ -899,6 +902,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
                     allowDiamond,
                     targetLevelOverride,
                     excludeItemIds: Array.from(excludedIds),
+                    excludeAllNewSkins,
                 });
                 if (!plan.changedCount) {
                     preview = {
@@ -932,20 +936,49 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 if (diamondCost > 0 && !allowDiamond) {
                     diamondExcluded = true;
                     const purchasedList = Array.isArray(plan.purchasedItems) ? plan.purchasedItems : [];
-                    // 若同时包含金币与钻石消耗，单价大于本次钻石总消耗的项目必然是金币项，避免误剔除正常金币家具/皮肤
-                    const suspectItems = coinCost > 0
-                        ? purchasedList.filter((item: any) => Number(item?.unitPrice || 0) <= diamondCost)
-                        : purchasedList;
-                    const itemsToExclude = suspectItems.length > 0 ? suspectItems : purchasedList;
-                    const newlyExcluded: number[] = [];
-                    for (const item of itemsToExclude) {
-                        const id = Number(item?.itemId || 0);
-                        if (id > 0 && !excludedIds.has(id)) {
-                            excludedIds.add(id);
-                            newlyExcluded.push(id);
+                    const purchasedSkins = purchasedList.filter((item: any) => item?.kind === 'skin');
+                    const purchasedFurniture = purchasedList.filter((item: any) => item?.kind !== 'skin');
+                    let newlyExcludedCount = 0;
+
+                    // 餐厅皮肤商店含大量未标币种的钻石/礼包皮肤；若皮肤触发涉钻，先剔除涉钻皮肤，
+                    // 连续两次命中皮肤涉钻时直接跳过全部未拥有皮肤，把预算留给纯金币摆件/地毯/墙饰，避免耗尽重试回退 0 购买。
+                    if (purchasedSkins.length > 0) {
+                        skinDiamondHits += 1;
+                        const suspectSkins = coinCost > 0
+                            ? purchasedSkins.filter((item: any) => Number(item?.unitPrice || 0) <= diamondCost)
+                            : purchasedSkins;
+                        const skinsToExclude = suspectSkins.length > 0 ? suspectSkins : purchasedSkins;
+                        for (const item of skinsToExclude) {
+                            const id = Number(item?.itemId || 0);
+                            if (id > 0 && !excludedIds.has(id)) {
+                                excludedIds.add(id);
+                                newlyExcludedCount += 1;
+                            }
+                        }
+                        if (skinDiamondHits >= 2 && !excludeAllNewSkins) {
+                            excludeAllNewSkins = true;
+                            newlyExcludedCount += 1;
+                        }
+                    } else if (purchasedFurniture.length > 0) {
+                        // 纯家具方案涉钻时，若同时存在金币消耗，单价大于钻石总消耗的家具必然是金币项，不得误剔
+                        const suspectFurniture = coinCost > 0
+                            ? purchasedFurniture.filter((item: any) => Number(item?.unitPrice || 0) <= diamondCost)
+                            : purchasedFurniture;
+                        const furnitureToExclude = suspectFurniture.length > 0 ? suspectFurniture : purchasedFurniture;
+                        for (const item of furnitureToExclude) {
+                            const id = Number(item?.itemId || 0);
+                            if (id > 0 && !excludedIds.has(id)) {
+                                excludedIds.add(id);
+                                newlyExcludedCount += 1;
+                            }
                         }
                     }
-                    if (newlyExcluded.length > 0 && attempt < MAX_DIAMOND_RETRY_ATTEMPTS - 1) {
+
+                    if (newlyExcludedCount > 0 && attempt < MAX_DIAMOND_RETRY_ATTEMPTS - 1) {
+                        continue;
+                    }
+                    if (!excludeAllNewSkins && !onlyOwned && attempt < MAX_DIAMOND_RETRY_ATTEMPTS - 1) {
+                        excludeAllNewSkins = true;
                         continue;
                     }
                     if (!forceOnlyOwned) {
@@ -966,7 +999,12 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 }
             }
             if (diamondExcluded && plan) {
-                plan.notes = [...(plan.notes || []), '已自动排除需消耗钻石的家具/皮肤，确保零钻石消耗'];
+                plan.notes = [
+                    ...(plan.notes || []),
+                    excludeAllNewSkins
+                        ? '已自动跳过涉钻皮肤并排除涉钻家具，优先使用金币购入摆件/家具以确保零钻石消耗'
+                        : '已自动排除需消耗钻石的家具/皮肤，确保零钻石消耗',
+                ];
             }
 
             // 权威预览硬底线校验：严禁输出比当前评分更低的方案（afterTotal < beforeTotal 时回退保留当前布局）
