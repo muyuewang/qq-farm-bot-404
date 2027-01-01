@@ -12,6 +12,8 @@ const { getItemById } = require('../config/gameConfig');
 
 const ORGANIC_FERTILIZER_MALL_GOODS_ID: number = 1002;
 const INORGANIC_FERTILIZER_MALL_GOODS_ID: number = 1003;
+/** 自动买肥只接受点券(1002)计价的商品；商城报价里的 Item.id 才是币种。 */
+const FERTILIZER_COUPON_ITEM_ID: number = 1002;
 const BUY_COOLDOWN_MS: number = 10 * 60 * 1000;
 const MAX_ROUNDS: number = 100;
 const BUY_PER_ROUND: number = 10;
@@ -60,13 +62,14 @@ function mallGoodsAttribution(goods: any, goodsId: number, count: number, single
     const reward = Array.isArray(goods?.reward_items) && goods.reward_items[0] ? goods.reward_items[0] : null;
     const rewardId = toNum(reward?.id ?? reward?.item_id);
     const goodsName = String(getItemById(rewardId)?.name || '').trim() || '化肥';
+    const currencyName = String(getItemById(mallPriceCurrencyId(goods))?.name || '').trim() || '货币';
     const price = singlePrice > 0 ? singlePrice * count : 0;
     return buildLedgerAttribution({
         domain: 'mall',
         defaultSource: '商城',
         action: 'auto_buy_fertilizer',
         goodsId: rewardId || goodsId,
-        detail: price > 0 ? `已购买「${goodsName}」×${count}（金币 ${price}）` : `已购买「${goodsName}」×${count}`,
+        detail: price > 0 ? `已购买「${goodsName}」×${count}（${currencyName} ${price}）` : `已购买「${goodsName}」×${count}`,
         summaryAction: `购买「${goodsName}」`,
         method: 'MallService.Purchase',
         direction: 'out',
@@ -115,6 +118,25 @@ function parseMallPriceValue(priceField: any): number {
     return Math.max(0, Math.floor(parsed || 0));
 }
 
+/** 只认已解码的商城报价对象；未解码的二进制报价无法确认币种，自动购买一律不下单。 */
+function mallPriceCurrencyId(goods: any): number {
+    const price = goods?.price;
+    if (!price || typeof price !== 'object' || Buffer.isBuffer(price) || price instanceof Uint8Array) return 0;
+    return Math.max(0, Math.floor(toNum(price.id ?? price.item_id)));
+}
+
+/** 点券余额来自登录背包与 ItemNotify 推送的运行时状态，不是配置项。 */
+function currentCouponBalance(): number {
+    return Math.max(0, toNum((getUserState() || {}).coupon));
+}
+
+/** 币种或单价未确认时返回 null，避免对着改过计价方式或读不出报价的商品下单。 */
+function fertilizerQuote(goods: any): number | null {
+    const currencyId = mallPriceCurrencyId(goods);
+    const price = parseMallPriceValue(goods?.price);
+    return currencyId === FERTILIZER_COUPON_ITEM_ID && price > 0 ? price : null;
+}
+
 function findOrganicFertilizerMallGoods(goodsList: any[]): any {
     const list: any[] = Array.isArray(goodsList) ? goodsList : [];
     return list.find((g: any) => toNum(g && g.goods_id) === ORGANIC_FERTILIZER_MALL_GOODS_ID) || null;
@@ -139,26 +161,34 @@ async function autoBuyOrganicFertilizerViaMall(): Promise<number> {
 
     const goodsId: number = toNum(goods.goods_id);
     if (goodsId <= 0) return 0;
-    const singlePrice: number = parseMallPriceValue(goods.price);
-    let ticket: number = Math.max(0, toNum((getUserState() || {}).ticket));
-    let totalBought: number = 0;
-    let perRound: number = BUY_PER_ROUND;
-    if (singlePrice > 0 && ticket > 0) {
-        perRound = Math.max(1, Math.min(BUY_PER_ROUND, Math.floor(ticket / singlePrice) || 1));
+    const singlePrice: number | null = fertilizerQuote(goods);
+    if (singlePrice === null) {
+        log('商城', '有机肥报价币种或单价未确认，跳过自动购买', {
+            module: 'warehouse', event: '购买化肥', result: 'skip', goodsId,
+        });
+        return 0;
     }
+    let coupon: number = currentCouponBalance();
+    if (coupon < singlePrice) {
+        buyPausedNoGoldDateKey = getSystemDateKey();
+        log('商城', '点券余额不足或未确认，跳过自动购买化肥', {
+            module: 'warehouse', event: '购买化肥', result: 'skip', coupon, singlePrice,
+        });
+        return 0;
+    }
+    let totalBought: number = 0;
+    let perRound: number = Math.max(1, Math.min(BUY_PER_ROUND, Math.floor(coupon / singlePrice)));
 
     for (let i = 0; i < MAX_ROUNDS; i++) {
-        if (singlePrice > 0 && ticket > 0 && ticket < singlePrice) {
+        if (coupon < singlePrice) {
             buyPausedNoGoldDateKey = getSystemDateKey();
             break;
         }
         try {
             await purchaseMallGoods(goodsId, perRound, mallGoodsAttribution(goods, goodsId, perRound, singlePrice));
             totalBought += perRound;
-            if (singlePrice > 0 && ticket > 0) {
-                ticket = Math.max(0, ticket - (singlePrice * perRound));
-                if (ticket < singlePrice) break;
-            }
+            coupon = Math.max(0, coupon - (singlePrice * perRound));
+            if (coupon < singlePrice) break;
             await sleep(120);
         } catch (e: any) {
             const msg: string = String((e && e.message) || '');
@@ -215,20 +245,30 @@ async function autoBuyFertilizerViaMall(type: string = 'organic', targetCount: n
 
     const goodsId: number = toNum(goods.goods_id);
     if (goodsId <= 0) return 0;
-    const singlePrice: number = parseMallPriceValue(goods.price);
-    let ticket: number = Math.max(0, toNum((getUserState() || {}).ticket));
-    let totalBought: number = 0;
-    let perRound: number = BUY_PER_ROUND;
-    if (singlePrice > 0 && ticket > 0) {
-        perRound = Math.max(1, Math.min(BUY_PER_ROUND, Math.floor(ticket / singlePrice) || 1));
+    const singlePrice: number | null = fertilizerQuote(goods);
+    if (singlePrice === null) {
+        log('商城', '化肥报价币种或单价未确认，跳过自动购买', {
+            module: 'warehouse', event: '购买化肥', result: 'skip', goodsId, type,
+        });
+        return 0;
     }
+    let coupon: number = currentCouponBalance();
+    if (coupon < singlePrice) {
+        buyPausedNoGoldDateKey = getSystemDateKey();
+        log('商城', '点券余额不足或未确认，跳过自动购买化肥', {
+            module: 'warehouse', event: '购买化肥', result: 'skip', coupon, singlePrice, type,
+        });
+        return 0;
+    }
+    let totalBought: number = 0;
+    let perRound: number = Math.max(1, Math.min(BUY_PER_ROUND, Math.floor(coupon / singlePrice)));
 
     log('商城', `准备购买化肥: goodsId=${goodsId}, 单价=${singlePrice}`, {
         module: 'warehouse',
         event: '购买化肥',
         goodsId,
         singlePrice,
-        ticket,
+        coupon,
         perRound,
     });
 
@@ -236,7 +276,7 @@ async function autoBuyFertilizerViaMall(type: string = 'organic', targetCount: n
 
     for (let i = 0; i < MAX_ROUNDS; i++) {
         if (targetCount > 0 && totalBought >= remainingToBuy) break;
-        if (singlePrice > 0 && ticket > 0 && ticket < singlePrice) {
+        if (coupon < singlePrice) {
             buyPausedNoGoldDateKey = getSystemDateKey();
             break;
         }
@@ -244,10 +284,8 @@ async function autoBuyFertilizerViaMall(type: string = 'organic', targetCount: n
         try {
             await purchaseMallGoods(goodsId, buyCount, mallGoodsAttribution(goods, goodsId, buyCount, singlePrice));
             totalBought += buyCount;
-            if (singlePrice > 0 && ticket > 0) {
-                ticket = Math.max(0, ticket - (singlePrice * buyCount));
-                if (ticket < singlePrice) break;
-            }
+            coupon = Math.max(0, coupon - (singlePrice * buyCount));
+            if (coupon < singlePrice) break;
             await sleep(120);
         } catch (e: any) {
             const msg: string = String((e && e.message) || '');
