@@ -2438,10 +2438,10 @@ function markImageFailed(key: string) {
                       </div>
                       <div class="study-banner__target">
                         <strong class="study-banner__dish" :title="recipe.name">{{ recipe.name }}</strong>
-                        <span class="study-banner__host" :title="`Lv.${recipe.level || 1} · ${recipe.cuisineName}`">
-                          <span class="i-carbon-restaurant study-banner__host-icon" aria-hidden="true" />
-                          <span class="study-banner__host-name">Lv.{{ recipe.level || 1 }} · {{ recipe.cuisineName }}</span>
-                        </span>
+                      </div>
+                      <div class="study-banner__meta">
+                        <span class="recipe-level-chip">Lv.{{ recipe.level || 1 }}</span>
+                        <span class="study-banner__cuisine" :title="recipe.cuisineName">{{ recipe.cuisineName }}</span>
                       </div>
                     </div>
                   </div>
@@ -3094,10 +3094,10 @@ function markImageFailed(key: string) {
                   </div>
                   <div class="study-banner__target">
                     <strong class="study-banner__dish" :title="recipe.name">{{ recipe.name }}</strong>
-                    <span class="study-banner__host" :title="`Lv.${recipe.level || 1} · ${recipe.cuisineName}`">
-                      <span class="i-carbon-restaurant study-banner__host-icon" aria-hidden="true" />
-                      <span class="study-banner__host-name">Lv.{{ recipe.level || 1 }} · {{ recipe.cuisineName }}</span>
-                    </span>
+                  </div>
+                  <div class="study-banner__meta">
+                    <span class="recipe-level-chip">Lv.{{ recipe.level || 1 }}</span>
+                    <span class="study-banner__cuisine" :title="recipe.cuisineName">{{ recipe.cuisineName }}</span>
                   </div>
                 </div>
               </div>
@@ -4429,6 +4429,7 @@ function markImageFailed(key: string) {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  min-height: 20px;
 }
 .study-banner__dish {
   flex: 0 1 auto;
@@ -4535,6 +4536,9 @@ function markImageFailed(key: string) {
   align-items: center;
   gap: 5px;
   flex: 0 0 auto;
+  /* 单按钮的研发卡片与双按钮的偷师卡片共用操作区宽度，进度条右端才能对齐。 */
+  min-width: 92px;
+  justify-content: flex-end;
   margin-left: auto;
 }
 .study-banner__primary-btn--recall {

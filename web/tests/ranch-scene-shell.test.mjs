@@ -302,3 +302,16 @@ test('餐厅概览偷师中已拆为待处理上方的独立卡片', () => {
     '偷师中应作为独立 rest-card 卡片渲染在待处理卡片上方',
   )
 })
+
+test('餐厅研发横幅与偷师横幅使用统一的卡片布局', () => {
+  const restaurantView = read('../src/views/Restaurant.vue')
+  const sections = restaurantView.match(/<section v-if="researchingRecipes\.length"[\s\S]*?<\/section>/g) || []
+  assert.equal(sections.length, 2, '概览页与菜谱页各应有一个研发横幅')
+  for (const section of sections) {
+    assert.match(section, /class="study-banner__meta"[\s\S]*?recipe-level-chip[\s\S]*?study-banner__cuisine/, '研发横幅应与偷师横幅一样展示等级与菜系行')
+    assert.match(section, /recipe-level-chip">Lv\.\{\{ recipe\.level \|\| 1 \}\}/, '等级应使用统一的等级 chip')
+    assert.doesNotMatch(section, /study-banner__host/, '研发横幅不应再占用菜名后的店主 pill')
+    assert.doesNotMatch(section, /· \{\{ recipe\.cuisineName \}\}/, '等级与菜系不应合并进一个 pill')
+  }
+  assert.match(restaurantView, /\.study-banner__actions \{[\s\S]{0,300}?min-width:/, '操作区应有稳定宽度以对齐两种卡片的进度条')
+})
