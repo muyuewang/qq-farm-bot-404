@@ -66,6 +66,8 @@ interface UpgradeGateState {
     lastRestLevel: number;
     lastCoinBalance: number;
     lastOutcome: 'maxed' | 'insufficient' | 'error' | 'upgraded';
+    nextRequiredRestLevel: number;
+    facilitySignature: string;
 }
 
 export interface AutoUpgradeDeps {
@@ -225,6 +227,14 @@ function collectUpgradableInstances(snapshot: any): TrackedFacilityInstance[] {
     return Array.from(byId.values());
 }
 
+function buildFacilitySignature(instances: TrackedFacilityInstance[]): string {
+    return instances
+        .filter(inst => inst.placed)
+        .map(inst => `${inst.instanceId}:${inst.typeCode}:${inst.level}`)
+        .sort()
+        .join(',');
+}
+
 function findNextFurnitureUpgrade(
     instances: TrackedFacilityInstance[],
     restLevel: number,
@@ -236,12 +246,16 @@ function findNextFurnitureUpgrade(
     hasLevelEligibleUnfunded: boolean;
     hasAnyUnderMax: boolean;
     minUnfundedCost: number;
+    nextRequiredRestaurantLevel: number;
+    hasPlacedUpgradable: boolean;
 } {
     const maxSpend = coinLimit > 0 ? Math.min(availableCoins, coinLimit) : availableCoins;
     const eligible: UpgradeCandidate[] = [];
     let hasLevelEligibleUnfunded = false;
     let hasAnyUnderMax = false;
     let minUnfundedCost = Infinity;
+    let minNextRequiredLevel = Infinity;
+    const hasPlacedUpgradable = instances.some(inst => inst.placed);
 
     for (const inst of instances) {
         if (!inst.placed) continue;
@@ -261,7 +275,12 @@ function findNextFurnitureUpgrade(
         const countIndex = alreadyAtOrAbove + 1;
         const need = getFurnitureUpgradeNeed(inst.furnitureType, nextLevel, countIndex);
         if (!need || !need.coinOnly || need.coinCost <= 0) continue;
-        if (restLevel < need.requiredRestaurantLevel) continue;
+        if (restLevel < need.requiredRestaurantLevel) {
+            if (need.requiredRestaurantLevel < Number.MAX_SAFE_INTEGER && need.requiredRestaurantLevel < minNextRequiredLevel) {
+                minNextRequiredLevel = need.requiredRestaurantLevel;
+            }
+            continue;
+        }
 
         if (need.coinCost > maxSpend) {
             hasLevelEligibleUnfunded = true;
@@ -293,6 +312,8 @@ function findNextFurnitureUpgrade(
         hasLevelEligibleUnfunded,
         hasAnyUnderMax,
         minUnfundedCost: Number.isFinite(minUnfundedCost) ? minUnfundedCost : 0,
+        nextRequiredRestaurantLevel: Number.isFinite(minNextRequiredLevel) ? minNextRequiredLevel : 0,
+        hasPlacedUpgradable,
     };
 }
 
@@ -319,8 +340,18 @@ function shouldSkipByGate(
     coinBalance: number,
     now: number,
     cooldownMs: number,
+    facilitySignature = '',
 ): boolean {
     if (!gate) return false;
+    if (facilitySignature && facilitySignature !== gate.facilitySignature) {
+        return false;
+    }
+    if (gate.lastOutcome === 'maxed') {
+        if (gate.nextRequiredRestLevel > 0) {
+            return restLevel < gate.nextRequiredRestLevel;
+        }
+        return restLevel <= gate.lastRestLevel;
+    }
     if (restLevel > gate.lastRestLevel) return false;
     if (gate.lastOutcome === 'insufficient' && coinBalance > gate.lastCoinBalance) return false;
     if (gate.lastOutcome === 'upgraded') return false;
@@ -363,7 +394,7 @@ async function autoUpgradeFacilities(
     auto: any,
     guard: any,
     deps: AutoUpgradeDeps = {},
-): Promise<{ detail: string; changed: boolean }> {
+): Promise<{ detail: string; changed: boolean; notify?: boolean }> {
     const operate = deps.operateRestaurant || require('./actions').operate;
     const now = (deps.now || Date.now)();
     const cooldownMs = Math.max(0, Number(deps.cooldownMs ?? DEFAULT_COOLDOWN_MS));
@@ -377,26 +408,36 @@ async function autoUpgradeFacilities(
         Math.min(DEFAULT_MAX_UPGRADES_PER_ROUND, toSafeNonNegativeInt(auto?.restaurant_max_actions) || DEFAULT_MAX_UPGRADES_PER_ROUND),
     );
 
+    const instances = collectUpgradableInstances(snapshot);
+    const initialSignature = buildFacilitySignature(instances);
     const prevGate = gatesByAccount.get(accountKey);
-    if (shouldSkipByGate(prevGate, restLevel, coinBalance, now, cooldownMs)) {
+    if (shouldSkipByGate(prevGate, restLevel, coinBalance, now, cooldownMs, initialSignature)) {
         const skipReason = prevGate?.lastOutcome === 'insufficient'
             ? '美食金币暂无增长，冷却期内跳过桌椅与灶台升级检查'
             : prevGate?.lastOutcome === 'error'
                 ? '上次设施升级失败，等待冷却或等级提升后重试'
-                : '当前等级下可升级的桌椅与灶台均已达上限，跳过重复检查';
-        return { detail: skipReason, changed: false };
+                : prevGate?.lastOutcome === 'maxed' && prevGate.nextRequiredRestLevel > 0
+                    ? `当前等级下可升级的桌椅与灶台均已达上限，待餐厅升至 Lv.${prevGate.nextRequiredRestLevel} 后再检查`
+                    : '当前等级下可升级的桌椅与灶台均已达上限，跳过重复检查';
+        return { detail: skipReason, changed: false, notify: false };
     }
 
-    const saveGate = (outcome: UpgradeGateState['lastOutcome'], balanceAfter = coinBalance) => {
+    const saveGate = (
+        outcome: UpgradeGateState['lastOutcome'],
+        balanceAfter = coinBalance,
+        nextRequiredRestLevel = 0,
+        sig = buildFacilitySignature(instances),
+    ) => {
         gatesByAccount.set(accountKey, {
             lastCheckedAt: now,
             lastRestLevel: restLevel,
             lastCoinBalance: Math.max(0, balanceAfter),
             lastOutcome: outcome,
+            nextRequiredRestLevel: toSafeNonNegativeInt(nextRequiredRestLevel),
+            facilitySignature: sig,
         });
     };
 
-    const instances = collectUpgradableInstances(snapshot);
     const blockedTypeLevels = new Set<string>();
     const upgrades: Array<{ furnitureType: string; fromLevel: number; toLevel: number; coinSpent: number }> = [];
     let totalSpent = 0;
@@ -407,6 +448,8 @@ async function autoUpgradeFacilities(
         hasLevelEligibleUnfunded: false,
         hasAnyUnderMax: false,
         minUnfundedCost: 0,
+        nextRequiredRestaurantLevel: 0,
+        hasPlacedUpgradable: instances.some(inst => inst.placed),
     };
 
     for (let step = 0; step < maxActions; step++) {
@@ -461,43 +504,55 @@ async function autoUpgradeFacilities(
 
     if (upgrades.length > 0) {
         const remainingBalance = Math.max(0, coinBalance - totalSpent);
+        const afterSignature = buildFacilitySignature(instances);
         const reachedStepCap = upgrades.length >= maxActions;
+        let summarySuffix = '';
         if (reachedStepCap) {
-            saveGate('upgraded', remainingBalance);
+            saveGate('upgraded', remainingBalance, 0, afterSignature);
         } else if (blockedByBudget || lastScan.hasLevelEligibleUnfunded) {
-            saveGate('insufficient', remainingBalance);
+            saveGate('insufficient', remainingBalance, lastScan.nextRequiredRestaurantLevel, afterSignature);
         } else if (hadServerError) {
-            saveGate('error', remainingBalance);
+            saveGate('error', remainingBalance, lastScan.nextRequiredRestaurantLevel, afterSignature);
         } else {
-            saveGate('maxed', remainingBalance);
+            saveGate('maxed', remainingBalance, lastScan.nextRequiredRestaurantLevel, afterSignature);
+            if (lastScan.nextRequiredRestaurantLevel > restLevel) {
+                summarySuffix = `；当前 Lv.${restLevel} 可升设施已全部完成，暂不执行，待餐厅升至 Lv.${lastScan.nextRequiredRestaurantLevel} 后自动继续`;
+            } else if (!lastScan.hasAnyUnderMax) {
+                summarySuffix = '；在店桌椅与灶台均已满级（Lv.5），后续将暂停执行';
+            }
         }
         return {
-            detail: formatUpgradeSummary(upgrades),
+            detail: `${formatUpgradeSummary(upgrades)}${summarySuffix}`,
             changed: true,
         };
     }
 
     if (hadServerError) {
-        saveGate('error');
+        saveGate('error', coinBalance, lastScan.nextRequiredRestaurantLevel, initialSignature);
         return { detail: '设施升级被服务端拒绝，等待冷却或等级提升后重试', changed: false };
     }
     if (blockedByBudget || lastScan.hasLevelEligibleUnfunded) {
-        saveGate('insufficient');
+        saveGate('insufficient', coinBalance, lastScan.nextRequiredRestaurantLevel, initialSignature);
         const needHint = lastScan.minUnfundedCost > 0 ? `（下一项需美食金币 ×${lastScan.minUnfundedCost}）` : '';
         return { detail: `可用美食金币不足或受预算保护${needHint}，暂不升级桌椅与灶台`, changed: false };
     }
-    saveGate('maxed');
+    saveGate('maxed', coinBalance, lastScan.nextRequiredRestaurantLevel, initialSignature);
+    const detail = lastScan.nextRequiredRestaurantLevel > restLevel
+        ? `当前餐厅等级（Lv.${restLevel}）下桌椅与灶台均已升至可升最高级，已暂停自动升级，待餐厅升至 Lv.${lastScan.nextRequiredRestaurantLevel} 后自动重新检查并升级`
+        : !lastScan.hasPlacedUpgradable
+            ? '当前餐厅尚未摆放可升级的桌椅或灶台，暂不执行，待新增摆放后自动检查'
+            : '当前在店桌椅与灶台均已升至满级（Lv.5），已停止自动升级，待新增设施后自动检查';
     return {
-        detail: lastScan.hasAnyUnderMax
-            ? '当前餐厅等级下可升级的桌椅与灶台均已达上限，无需升级'
-            : '所有在店桌椅与灶台均已满级，无需升级',
+        detail,
         changed: false,
+        notify: true,
     };
 }
 
 module.exports = {
     autoUpgradeFacilities,
     resetUpgradeGate,
+    buildFacilitySignature,
     parseUpgradeCondition,
     parseItemsNeed,
     getFurnitureMaxLevel,

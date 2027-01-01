@@ -97,7 +97,7 @@ const ITEM_ICONS: Record<string, string> = {
     '390006': '/restaurant-assets/items/390006.png',
 };
 
-// 仓库中已落盘的独立皮肤 PNG（与 web/public/restaurant-assets/furniture 同步，启动时再扫描目录自动合并新图）。
+// 仓库中已落盘的 146 张独立皮肤 PNG（与 web/public/restaurant-assets/furniture-manifest.json 同步，启动时再扫描目录自动合并新图）。
 const EXISTING_SKIN_ICONS = new Set<string>([
     '180100010001', '180100010002', '180100010003', '180100010004', '180100010005',
     '180100010009', '180100010010', '180100010011', '180100010012', '180100010013', '180100010014', '180100010015',
@@ -115,6 +115,17 @@ const EXISTING_SKIN_ICONS = new Set<string>([
     '180600010008', '180600010009', '180600010010', '180600010011',
     '180700010001', '180700010006', '180700010007', '180700010008', '180700010009', '180700010010', '180700010011',
     '180700010012', '180700010013', '180700010014', '180700010015',
+    '180800010001', '180800020001', '180800080001', '180800090001', '180800100001', '180800110001', '180800120001',
+    '180800130001', '180800140001', '180800150001', '180800160001', '180800170001', '180800180001', '180800190001',
+    '180800200001', '180800210001', '180800220001', '180800230001', '180800240001', '180800250001', '180800260001',
+    '180800270001',
+    '180900030001', '180900040001', '180900050001', '180900060001', '180900070001', '180900080001', '180900120001',
+    '180900130001', '180900140001', '180900150001', '180900160001', '180900170001', '180900180001', '180900190001',
+    '180900200001', '180900210001', '180900220001', '180900230001', '180900240001',
+    '181000010001', '181000090001', '181000120001', '181000130001', '181000140001', '181000150001', '181000160001',
+    '181000170001', '181000180001', '181000190001', '181000200001', '181000210001', '181000220001', '181000230001',
+    '181000240001', '181000250001', '181000260001', '181000270001', '181000280001', '181000290001', '181000300001',
+    '181000310001', '181000320001',
     '181100010001', '181100010002',
 ]);
 try {
@@ -161,6 +172,7 @@ const FURNITURE_SPEC_MAP: Map<string, {
     directionMask: number;
     canDrag: boolean;
     placeLayer: number;
+    defaultSkins: string[];
 }> = (() => {
     const map = new Map();
     const rows = Array.isArray(restaurantFurnitureRows) ? restaurantFurnitureRows : [];
@@ -173,6 +185,10 @@ const FURNITURE_SPEC_MAP: Map<string, {
         const directionMask = maskRaw === null || maskRaw === undefined
             ? (1 << (defaultDirection - 1))
             : num(maskRaw);
+        const defaultSkins = str(row?.default_skins)
+            .split(';')
+            .map(s => s.trim())
+            .filter(Boolean);
         map.set(id, {
             gridWidth: Math.max(1, num(row?.grid_size?.width) || 1),
             gridHeight: Math.max(1, num(row?.grid_size?.height) || 1),
@@ -181,10 +197,21 @@ const FURNITURE_SPEC_MAP: Map<string, {
             directionMask: directionMask || (1 << (defaultDirection - 1)),
             canDrag: row?.canDrag !== false,
             placeLayer: num(row?.place_layer),
+            defaultSkins,
         });
     }
     return map;
 })();
+
+function resolveDefaultSkinId(baseId: any, level: number = 1): number {
+    const key = str(baseId);
+    if (!key) return 0;
+    const spec = FURNITURE_SPEC_MAP.get(key);
+    if (!spec || !spec.defaultSkins.length) return 0;
+    const lv = Math.max(1, num(level) || 1);
+    const idx = Math.min(spec.defaultSkins.length - 1, lv - 1);
+    return num(spec.defaultSkins[idx]);
+}
 
 function computeRestaurantLevelProgress(level: number, totalExp: number): any {
     const lv = num(level);
@@ -637,15 +664,18 @@ function mapLayout(layout: any): any {
         placements: (layout.furnitures || []).map((f: any) => {
             const itemId = num(f.item_id);
             const skinId = num(f.skin?.skin_id);
+            const level = num(f.level);
+            const displaySkinId = skinId || resolveDefaultSkinId(itemId, level);
             const baseFurniture = furnitureInfo(itemId);
-            const furniture = furnitureInfo(skinId || itemId);
+            const furniture = furnitureInfo(displaySkinId || itemId);
             return {
                 instanceId: num(f.instance_id),
                 furnitureCfgId: itemId,
                 itemId,
                 baseId: baseFurniture.baseId,
                 skinId,
-                level: num(f.level),
+                displaySkinId,
+                level,
                 pos: {
                     category: num(f.placement?.zone_id),
                     zoneId: num(f.placement?.zone_id),
@@ -1405,14 +1435,21 @@ function mapBuildInventory(reply: any, layoutPlacements: any[] = []): any {
         if (item.category && !categories.includes(item.category)) categories.push(item.category);
     }
     return {
-        owned: (reply?.furnitures || []).map((f: any) => ({
-            instanceId: num(f.instance_id),
-            furnitureCfgId: num(f.item_id),
-            itemId: num(f.item_id),
-            skinId: num(f.skin?.skin_id),
-            level: num(f.level),
-            ...furnitureInfo(num(f.skin?.skin_id) || num(f.item_id)),
-        })),
+        owned: (reply?.furnitures || []).map((f: any) => {
+            const itemId = num(f.item_id);
+            const skinId = num(f.skin?.skin_id);
+            const level = num(f.level);
+            const displaySkinId = skinId || resolveDefaultSkinId(itemId, level);
+            return {
+                instanceId: num(f.instance_id),
+                furnitureCfgId: itemId,
+                itemId,
+                skinId,
+                displaySkinId,
+                level,
+                ...furnitureInfo(displaySkinId || itemId),
+            };
+        }),
         ownedSkinIds: Array.from(ownedSkinIds),
         items: deduped,
         categories,
@@ -1455,11 +1492,15 @@ function mapLayoutPreview(reply: any): any {
         placements: (reply?.change?.added || []).map((p: any) => {
             const itemId = num(p.item_id);
             const skinId = num(p.skin?.skin_id);
-            const info = furnitureInfo(skinId || itemId);
+            const level = num(p.level);
+            const displaySkinId = skinId || resolveDefaultSkinId(itemId, level);
+            const info = furnitureInfo(displaySkinId || itemId);
             return {
                 instanceId: num(p.instance_id),
                 furnitureCfgId: itemId,
                 skinId,
+                displaySkinId,
+                level,
                 pos: {
                     zoneId: num(p.placement?.zone_id),
                     x: num(p.placement?.position_x),
@@ -1915,7 +1956,7 @@ function mapRestaurantActivities(reply: any): any {
 }
 
 module.exports = {
-    num, str, tsMs, cuisineName, dishInfo, dishName, itemName, itemIcon, furnitureInfo, roleName, recipeStatusName,
+    num, str, tsMs, cuisineName, dishInfo, dishName, itemName, itemIcon, furnitureInfo, resolveDefaultSkinId, roleName, recipeStatusName,
     sourceName, staffStateName, mapPerson, mapBuff, mapBuffs, mapEmployee, mapEmployment, mapSlots, mapDishSlot,
     mapOrder, mapDecor, mapStats, mapRecipeProgress, mapRecipeOverview, mapLayout, mapExpansion, mapBusinessForecast, mapOfflineSettlement,
     mapHireOption, mapRestaurantBrief, mapCandidate, mapItemChanges, mapFriends, mapTask, mapTasks, mapBag,

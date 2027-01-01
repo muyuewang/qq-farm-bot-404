@@ -2069,11 +2069,28 @@ test('core/src/services/restaurant/model.ts 补全已拥有皮肤目录、缺失
     assert.equal(breadSkin.furnitureIcon, '/restaurant-assets/furniture/180100010018.png');
     assert.equal(breadSkin.iconFallback, false);
 
-    // 地毯默认皮肤（无独立 PNG）仍安全回退基础地毯图
+    // 146 张官方皮肤 PNG 已全部补齐：地毯默认皮肤也直出官方高清图标，不再触发回退
     const carpetSkin = build.items.find(x => x.furnitureCfgId === 180800010001);
     assert.ok(carpetSkin, '地毯默认皮肤应出现在换肤列表');
-    assert.equal(carpetSkin.furnitureIcon, '/restaurant-assets/furniture/18080001.png');
-    assert.equal(carpetSkin.iconFallback, true);
+    assert.equal(carpetSkin.furnitureIcon, '/restaurant-assets/furniture/180800010001.png');
+    assert.equal(carpetSkin.iconFallback, false);
+
+    // 1.1 未换肤（skinId=0）的设施按 default_skins + level 自动解析 displaySkinId，且保持原始 skinId=0 不篡改
+    assert.equal(model.resolveDefaultSkinId(18010001, 1), 180100010001);
+    assert.equal(model.resolveDefaultSkinId(18010001, 3), 180100010003);
+    assert.equal(model.resolveDefaultSkinId(18010001, 5), 180100010005);
+    assert.equal(model.resolveDefaultSkinId(18020001, 2), 180200010002);
+    assert.equal(model.resolveDefaultSkinId(18020001, 5), 180200010005);
+    assert.equal(model.resolveDefaultSkinId(18030001, 4), 180300010001);
+    const defaultOwned = model.mapBuildInventory({
+        furnitures: [{ instance_id: 2, item_id: 18010001, level: 4, skin: { skin_id: 0 } }],
+        furniture_goods: [],
+        skin_ids: [],
+        skin_goods: [],
+    }).owned[0];
+    assert.equal(defaultOwned.skinId, 0, '原始 skinId=0 不可篡改');
+    assert.equal(defaultOwned.displaySkinId, 180100010004, 'Lv.4 桌椅默认展示皮肤应解析为 180100010004');
+    assert.equal(defaultOwned.icon, '/restaurant-assets/furniture/180100010004.png');
 
     // 2. 仓库常见餐厅道具均有图标
     for (const id of [1001, 1004, 1034, 1035, 1036, 1060, 1061, 1104, 6020, 6021, 6022, 6023, 80041, 80042, 80043, 390001, 390002, 390003, 390004, 390005, 390006]) {
@@ -2096,14 +2113,15 @@ test('core/src/services/restaurant/model.ts 补全已拥有皮肤目录、缺失
     assert.equal(maxed.info.levelProgress.maxLevel, true);
     assert.equal(maxed.info.levelProgress.percent, 100);
 
-    // 4. mapLayout 透传官方家具占格/朝向/可拖拽元数据与 covers.cellIds
+    // 4. mapLayout 透传官方家具占格/朝向/可拖拽元数据、displaySkinId 与 covers.cellIds
     const layout = model.mapLayout({
         layout_id: 1,
         furnitures: [
-            { instance_id: 10, item_id: 18010001, placement: { zone_id: 102, position_x: 8, position_y: 7, direction: 2 }, skin: { skin_id: 180100010018 } },
-            { instance_id: 11, item_id: 18060001, placement: { zone_id: 105, position_x: 8, position_y: 2, direction: 1 }, skin: { skin_id: 180600010011 } },
-            { instance_id: 12, item_id: 18080010, placement: { zone_id: 102, position_x: 10, position_y: 10, direction: 4 } },
-            { instance_id: 13, item_id: 18110001, placement: { zone_id: 105, position_x: 4, position_y: 2, direction: 3 } },
+            { instance_id: 10, item_id: 18010001, level: 3, placement: { zone_id: 102, position_x: 8, position_y: 7, direction: 2 }, skin: { skin_id: 180100010018 } },
+            { instance_id: 11, item_id: 18060001, level: 1, placement: { zone_id: 105, position_x: 8, position_y: 2, direction: 1 }, skin: { skin_id: 180600010011 } },
+            { instance_id: 12, item_id: 18080010, level: 1, placement: { zone_id: 102, position_x: 10, position_y: 10, direction: 4 } },
+            { instance_id: 13, item_id: 18110001, level: 1, placement: { zone_id: 105, position_x: 4, position_y: 2, direction: 3 } },
+            { instance_id: 14, item_id: 18020001, level: 5, placement: { zone_id: 101, position_x: 4, position_y: 6, direction: 1 }, skin: { skin_id: 0 } },
         ],
         covers: [
             { item_id: 180400010011, cell_ids: [30003, 140014] },
@@ -2113,11 +2131,13 @@ test('core/src/services/restaurant/model.ts 补全已拥有皮肤目录、缺失
     const door = layout.placements.find(p => p.instanceId === 11);
     const carpet = layout.placements.find(p => p.instanceId === 12);
     const sign = layout.placements.find(p => p.instanceId === 13);
+    const lv5Stove = layout.placements.find(p => p.instanceId === 14);
     assert.equal(chair.gridWidth, 1);
     assert.equal(chair.gridHeight, 2);
     assert.equal(chair.defaultDirection, 2);
     assert.equal(chair.directionMask, 15);
     assert.equal(chair.canDrag, true);
+    assert.equal(chair.displaySkinId, 180100010018);
     assert.equal(door.gridWidth, 2);
     assert.equal(door.gridHeight, 1);
     assert.equal(door.directionMask, 1);
@@ -2125,8 +2145,13 @@ test('core/src/services/restaurant/model.ts 补全已拥有皮肤目录、缺失
     assert.equal(carpet.gridWidth, 2);
     assert.equal(carpet.gridHeight, 1);
     assert.equal(carpet.defaultDirection, 4);
+    assert.equal(carpet.skinId, 0);
+    assert.equal(carpet.displaySkinId, 180800100001);
     assert.equal(sign.gridWidth, 2);
     assert.equal(sign.directionMask, 6);
+    assert.equal(lv5Stove.skinId, 0, '未换肤灶台保持 skinId=0');
+    assert.equal(lv5Stove.displaySkinId, 180200010005, 'Lv.5 灶台自动解析默认皮肤 180200010005');
+    assert.equal(lv5Stove.furnitureIcon, '/restaurant-assets/furniture/180200010005.png');
     assert.deepEqual(layout.covers[0].cellIds, [30003, 140014]);
 });
 
