@@ -467,6 +467,17 @@ test('餐厅偷师横幅支持待缴学费展示与结清结算入口', () => {
   assert.match(view, /缴学费结算/)
 })
 
+test('餐厅偷师进度卡同时展示菜品等级、菜系与偷师对象', () => {
+  const view = read('web/src/views/Restaurant.vue')
+  const blocks = [...view.matchAll(/<section v-if="activeDispatches\.length"[\s\S]*?<\/section>/g)]
+  assert.equal(blocks.length, 2, '概览与菜谱页都应展示偷师进度卡')
+  for (const [block] of blocks) {
+    assert.match(block, /Lv\.\{\{ d\.dish\.level \|\| 1 \}\}/, '偷师进度卡应展示菜品等级')
+    assert.match(block, /\{\{ d\.dish\.cuisineName \}\}/, '偷师进度卡应展示菜品菜系')
+    assert.match(block, /\{\{ d\.hostName \}\}/, '展示菜系与等级不能挤掉偷师对象')
+  }
+})
+
 test('餐厅手动查看和派遣偷师会透传机器人 hostType', () => {
   const view = read('web/src/views/Restaurant.vue')
   assert.match(view, /function visitFriend[\s\S]*?friend\.hostType[\s\S]*?act\('visitFriend'/)

@@ -2347,6 +2347,10 @@ function markImageFailed(key: string) {
                           <span class="study-banner__host-name">{{ d.hostName }}</span>
                         </span>
                       </div>
+                      <div class="study-banner__meta">
+                        <span class="recipe-level-chip">Lv.{{ d.dish.level || 1 }}</span>
+                        <span class="study-banner__cuisine" :title="d.dish.cuisineName">{{ d.dish.cuisineName }}</span>
+                      </div>
                     </div>
                   </div>
                   <div class="study-banner__foot">
@@ -2995,6 +2999,10 @@ function markImageFailed(key: string) {
                       <span class="i-carbon-store study-banner__host-icon" aria-hidden="true" />
                       <span class="study-banner__host-name">{{ d.hostName }}</span>
                     </span>
+                  </div>
+                  <div class="study-banner__meta">
+                    <span class="recipe-level-chip">Lv.{{ d.dish.level || 1 }}</span>
+                    <span class="study-banner__cuisine" :title="d.dish.cuisineName">{{ d.dish.cuisineName }}</span>
                   </div>
                 </div>
               </div>
@@ -4431,6 +4439,21 @@ function markImageFailed(key: string) {
   opacity: 0.8;
 }
 .study-banner__host-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.study-banner__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--rest-muted);
+}
+.study-banner__cuisine {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
