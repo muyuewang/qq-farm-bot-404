@@ -11,6 +11,7 @@ function createDispatcher(overrides = {}) {
     const state = { ready: true, applied: [], locks: [] };
     const dispatcher = new WorkerApiDispatcher({
         isReady: () => state.ready,
+        isGatewayHealthy: () => true,
         applyRuntimeConfig: (snapshot, syncNow) => { state.applied.push([snapshot, syncNow]); return 17; },
         getAutomation: () => ({ fertilizer: 'none' }),
         runExclusiveAutomationTask: async (name, task) => { state.locks.push(name); await task(); },
@@ -103,4 +104,29 @@ test('all dispatcher cases terminate before the next case', () => {
     }
     if (current && !terminated()) unterminated.push(current);
     assert.deepEqual(unterminated, []);
+});
+
+test('概览读取跨标签合并，串行执行且重新检查退避，不阻塞状态和其他账号', async () => {
+    let healthy = true;
+    const { dispatcher, sent } = createDispatcher({ isGatewayHealthy: () => healthy });
+    const bag = Promise.withResolvers();
+    const calls = [];
+    const first = dispatcher.readOverview('getBag', () => { calls.push('bag'); return bag.promise; });
+    const second = dispatcher.readOverview('getBag', () => { throw new Error('duplicate'); });
+    const next = dispatcher.readOverview('getDiamondBalance', async () => { calls.push('diamond'); });
+    assert.equal(await createDispatcher().dispatcher.readOverview('getBag', async () => 2), 2);
+    assert.deepEqual(calls, ['bag']);
+    healthy = false;
+    bag.resolve(1);
+    assert.deepEqual(await Promise.all([first, second]), [1, 1]);
+    await assert.rejects(next, { name: 'GatewayBusyError' });
+    assert.deepEqual(calls, ['bag']);
+    for (const method of ['getBag', 'getDiamondBalance', 'getIllustratedSnapshot']) {
+        await dispatcher.handle({ id: method, method, args: [] });
+        assert.equal(sent.at(-1).error.name, 'GatewayBusyError');
+    }
+    await dispatcher.handle({ id: 1, method: 'getSchedulers', args: [] });
+    assert.equal(sent.at(-1).error, null);
+    healthy = true;
+    assert.equal(await dispatcher.readOverview('getDiamondBalance', async () => 3), 3);
 });

@@ -19,6 +19,7 @@ interface GatewayLoadLike {
     businessPending?: number;
     backgroundPending?: number;
     heartbeatMisses?: number;
+    awaitingGatewayReply?: boolean;
     oldestPendingAgeMs?: number;
 }
 
@@ -39,9 +40,7 @@ function isGatewayIdleForLowPriority(load: GatewayLoadLike | null | undefined): 
     if (Number(load.blockingQueued) > 0) return false;
     if (Number(load.businessPending) > 0) return false;
     if (Number(load.backgroundPending) > 0) return false;
-    if (Number(load.heartbeatMisses) > 0) return false;
-    if (Number(load.oldestPendingAgeMs) >= GATEWAY_STALL_PENDING_MS) return false;
-    return true;
+    return isGatewayHealthyForBusiness(load);
 }
 
 /**
@@ -54,7 +53,7 @@ function isGatewayIdleForLowPriority(load: GatewayLoadLike | null | undefined): 
  */
 function isGatewayHealthyForBusiness(load: GatewayLoadLike | null | undefined): boolean {
     if (!load) return false;
-    if (Number(load.heartbeatMisses) > 0) return false;
+    if (load.awaitingGatewayReply || Number(load.heartbeatMisses) > 0) return false;
     if (Number(load.oldestPendingAgeMs) >= GATEWAY_STALL_PENDING_MS) return false;
     return true;
 }

@@ -2,7 +2,7 @@
 import type { RuntimeLogEntry } from '@/utils/runtime-log'
 import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import api from '@/api'
 import RanchOverview from '@/components/ranch/RanchOverview.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -25,6 +25,7 @@ import {
   syncUptimeAnchor,
   tickCountdownSlot,
 } from '@/utils/dashboard-countdown'
+import { createDashboardRefresh } from '@/utils/dashboard-refresh'
 import { formatCouponAmount, formatGoldAmount, formatGoldBeanAmount } from '@/utils/number-format'
 import { compactRuntimeLogs, formatRuntimeEventLabel, LOG_SUBMODULES, matchesRuntimeLog, matchesRuntimeSubmodule, normalizeRuntimeLog } from '@/utils/runtime-log'
 
@@ -612,28 +613,38 @@ function getExpPercent(progress: any) {
   return Math.min(100, Math.max(0, (progress.current / progress.needed) * 100))
 }
 
-async function refreshBag(force = false) {
-  if (!currentAccountId.value || !currentAccount.value?.running || !currentStatusReady.value || !status.value?.connection?.connected)
-    return
+// 退避仅暂停消耗游戏网关的读取。状态和日志仍然同步，才能观察到恢复。
+const dashboardAccount = computed(() =>
+  !isRanchScene.value && currentAccount.value?.running && currentStatusReady.value
+  && status.value?.connection?.connected
+    ? currentAccountId.value
+    : '',
+)
 
+const gatewayBackoff = computed(() => !!status.value?.connection?.gatewayBackoff)
+const dashboardReads = createDashboardRefresh({
+  paused: () => gatewayBackoff.value,
+  activeAccount: () => dashboardAccount.value,
+  bag: refreshBag,
+  diamond: refreshDiamond,
+  illustrated: refreshIllustratedLevels,
+})
+
+async function refreshBag(accountId: string) {
   const now = Date.now()
-  if (!force && now - lastBagFetchAt.value < 2500)
+  if (now - lastBagFetchAt.value < 2500)
     return
 
   lastBagFetchAt.value = now
-  await bagStore.fetchBag(currentAccountId.value)
+  return bagStore.fetchBag(accountId)
 }
 
-async function refreshDiamond(force = false) {
-  if (!currentAccountId.value || !status.value?.connection?.connected)
-    return
-
+async function refreshDiamond(accountId: string) {
   const now = Date.now()
   // 钻石余额走 pay 服务，节流 30s 避免频繁打充值接口
-  if (!force && now - lastDiamondFetchAt.value < 30000)
+  if (now - lastDiamondFetchAt.value < 30000)
     return
 
-  const accountId = currentAccountId.value
   const requestId = ++diamondRequestId
   try {
     lastDiamondFetchAt.value = now
@@ -642,19 +653,18 @@ async function refreshDiamond(force = false) {
     })
     if (requestId !== diamondRequestId || accountId !== currentAccountId.value)
       return
+    if (data.gatewayBackoff)
+      return false
     if (data.ok && typeof data.data?.diamond === 'number')
       diamondBalance.value = data.data.diamond
   }
   catch {
-    // 失败时保留上次已知值，不归零
+    // 失败时保留上次已知值，不归零，并暂停本轮后续读取。
+    return false
   }
 }
 
-async function refreshIllustratedLevels() {
-  if (!currentAccountId.value || !status.value?.connection?.connected)
-    return
-
-  const accountId = currentAccountId.value
+async function refreshIllustratedLevels(accountId: string) {
   const requestId = ++illustratedLevelRequestId
   try {
     // 新版后端只有一个快照接口：作物与超变两本图鉴在同一次请求里返回。
@@ -695,9 +705,7 @@ async function refresh(forceReloadLogs = false) {
   if (forceReloadLogs || !realtimeConnected.value)
     await statusStore.fetchLogs(currentAccountId.value, { limit: 300 })
 
-  // 仅在账号运行且连接稳定后再拉背包，避免启动阶段出现 500。
-  await refreshBag()
-  await refreshDiamond()
+  await dashboardReads.refresh('poll')
 }
 
 function syncRealtimeAccount() {
@@ -729,22 +737,22 @@ watch(currentAccountId, async (newId, oldId) => {
   if (isRanchScene.value)
     return
   await refresh(true)
-  await refreshIllustratedLevels()
   scrollToBottom()
 })
 
-watch(() => status.value?.connection?.connected, (connected) => {
-  if (connected && !isRanchScene.value) {
-    refreshBag(true)
-    refreshDiamond(true)
-    refreshIllustratedLevels()
-  }
-})
+// 首次就绪、换号、切回农场触发完整读取。网关恢复只补未完成项，避免慢图鉴触发反复刷新。
+watch([dashboardAccount, gatewayBackoff], ([accountId], [previousId]) => {
+  dashboardReads.cancel()
+  if (accountId)
+    void dashboardReads.refresh(accountId === previousId ? 'poll' : 'full')
+}, { immediate: true })
+
+onUnmounted(dashboardReads.dispose)
 
 watch(() => JSON.stringify(status.value?.operations || {}), (next, prev) => {
   if (!realtimeConnected.value || next === prev || isRanchScene.value)
     return
-  refreshBag()
+  void dashboardReads.refresh('bag')
 })
 
 function onLogScroll(event: Event) {
@@ -811,7 +819,6 @@ onMounted(async () => {
   if (isRanchScene.value)
     return
   await refresh()
-  await refreshIllustratedLevels()
   scrollToBottom()
 })
 
@@ -821,7 +828,6 @@ watch(isRanchScene, async (ranch) => {
   if (ranch)
     return
   await refresh()
-  await refreshIllustratedLevels()
   scrollToBottom()
 })
 

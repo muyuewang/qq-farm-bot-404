@@ -101,6 +101,21 @@ test('system items are dropped on clearBag and on a failed bag reply', async () 
   assert.equal(store.dashboardItems.length, 0)
 })
 
+test('网关让路时通知首页停止本轮并保留同一账号的背包', async () => {
+  const store = freshStore()
+  bagPayload = { items: [], originalItems: [], systemItems }
+  assert.equal(await store.fetchBag('1001'), true)
+  const originalGet = api.get
+  api.get = async () => ({ data: { ok: false, gatewayBackoff: true, error: '已让路' } })
+  try {
+    assert.equal(await store.fetchBag('1001'), false)
+    assert.equal(store.dashboardItems.length, 4)
+  }
+  finally {
+    api.get = originalGet
+  }
+})
+
 test('a reply for a previously selected account does not overwrite dashboard items', async () => {
   const store = freshStore('1001')
   bagPayload = { items: [], originalItems: [], systemItems }

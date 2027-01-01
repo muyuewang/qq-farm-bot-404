@@ -103,6 +103,11 @@ function handleApiError(res: Response, err: any): void {
     if (protocolMessage) payload.errorMessage = protocolMessage;
     const errorCode = Number(err?.code);
     if (Number.isFinite(errorCode) && errorCode !== 0) payload.errorCode = errorCode;
+    // 网关主动让路是可恢复的运行状态，面板应暂停本轮读取，避免上报为服务器内部错误。
+    if (err?.name === 'GatewayBusyError') {
+        res.json({ ...payload, gatewayBackoff: true });
+        return;
+    }
     if (isSoftRuntimeError(err) || isGatewayProtocolError(err)) {
         res.json(payload);
         return;
