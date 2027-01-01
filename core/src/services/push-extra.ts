@@ -6,6 +6,8 @@ export {};
  */
 const axios = require('axios').default;
 const { normalizePushParams } = require('../config/push-channels');
+const { composeMarkdownTitle } = require('./push-format');
+const { sendWeComAppWithCredentials } = require('./push-format-senders');
 
 function okResult(data: any, msg = 'ok') {
     return { code: '0', msg, data };
@@ -13,10 +15,6 @@ function okResult(data: any, msg = 'ok') {
 
 function failResult(message: string, data: any = null) {
     return { code: 'error', msg: message, error: { message }, data };
-}
-
-function escapeHtml(value: string): string {
-    return String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function encodeRfc2047(text: string): string {
@@ -27,6 +25,17 @@ async function sendGotifyMessage(payload: any) {
     const endpoint = String(payload.endpoint || '').trim().replace(/\/+$/, '');
     const token = String(payload.token || '').trim();
     const params = normalizePushParams(payload.params);
+    if (payload.format === 'markdown') {
+        const priority = Number(params.priority || '0');
+        const response = await axios.post(`${endpoint}/message?token=${encodeURIComponent(token)}`, {
+            title: payload.title,
+            message: payload.content,
+            priority: Number.isFinite(priority) ? priority : 0,
+            extras: { 'client::display': { contentType: 'text/markdown' } },
+        }, { headers: { 'Content-Type': 'application/json' } });
+        const data = response.data || {};
+        return data.id ? okResult(data) : failResult(String(data.message || data.error || 'Gotify 推送失败'), data);
+    }
     const body = new URLSearchParams({
         title: payload.title,
         message: payload.content,
@@ -47,6 +56,7 @@ async function sendNtfyMessage(payload: any) {
         Title: encodeRfc2047(payload.title),
         Priority: params.priority || '3',
     };
+    if (payload.format === 'markdown') headers['X-Markdown'] = 'yes';
     if (token) headers.Authorization = `Bearer ${token}`;
     const response = await axios.post(`${endpoint}/${encodeURIComponent(params.topic)}`, payload.content, { headers });
     const data = response.data || {};
@@ -56,7 +66,10 @@ async function sendNtfyMessage(payload: any) {
 async function sendPushMeMessage(payload: any) {
     const endpoint = String(payload.endpoint || '').trim() || 'https://push.i-i.me';
     const token = String(payload.token || '').trim();
-    const response = await axios.post(endpoint, { push_key: token, title: payload.title, content: payload.content });
+    const body: Record<string, any> = { push_key: token, title: payload.title, content: payload.content };
+    if (payload.format === 'markdown') body.type = 'markdown';
+    else if (payload.format === 'html') body.type = 'html';
+    const response = await axios.post(endpoint, body);
     const data = response.data;
     const ok = data === 'success'
         || (typeof data === 'string' && data.trim().toLowerCase() === 'success')
@@ -69,10 +82,11 @@ async function sendWxPusherSptMessage(payload: any) {
     const spts = token.split(',').map(item => item.trim()).filter(Boolean);
     if (!spts.length) return failResult('WxPusher SPT 不能为空');
     if (spts.length > 10) return failResult('WxPusher SPT 最多支持 10 个');
+    const contentType = payload.format === 'html' ? 2 : payload.format === 'markdown' ? 3 : 1;
     const body = {
-        content: `<h1>${escapeHtml(payload.title)}</h1><br/><div style="white-space: pre-wrap;">${escapeHtml(payload.content)}</div>`,
+        content: payload.content,
         summary: payload.title,
-        contentType: 2,
+        contentType,
         ...(spts.length === 1 ? { spt: spts[0] } : { sptList: spts }),
     };
     const response = await axios.post('https://wxpusher.zjiecode.com/api/send/message/simple-push', body, {
@@ -103,7 +117,9 @@ async function sendOpushMessage(payload: any) {
     let key = String(payload.token || '').trim();
     if (!/^https?:\/\//i.test(key)) key = `https://opu.sh/${key}`;
     const params = normalizePushParams(payload.params);
-    const body: Record<string, any> = { title: payload.title, body: payload.content };
+    const body: Record<string, any> = { title: payload.title };
+    if (payload.format === 'markdown') body.markdown = payload.content;
+    else body.body = payload.content;
     if (params.group) body.group = params.group;
     if (params.level) body.level = params.level;
     if (params.url) body.url = params.url;
@@ -129,7 +145,11 @@ async function sendSynologyChatMessage(payload: any) {
     const endpoint = String(payload.endpoint || '').trim();
     const token = String(payload.token || '').trim();
     const url = `${endpoint}${token}`;
-    const body = new URLSearchParams({ payload: JSON.stringify({ text: `${payload.title}\n${payload.content}` }) }).toString();
+    const format = payload.format === 'markdown' ? 'markdown' : 'text';
+    const text = format === 'markdown'
+        ? composeMarkdownTitle(payload.title, payload.content)
+        : (payload.title ? `${payload.title}\n${payload.content}` : payload.content);
+    const body = new URLSearchParams({ payload: JSON.stringify({ text }) }).toString();
     const response = await axios.post(url, body, {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     });
@@ -142,7 +162,9 @@ async function sendWePlusBotMessage(payload: any) {
     const params = normalizePushParams(payload.params);
     let content = String(payload.content || '');
     let template = 'txt';
-    if (content.length > 800) {
+    if (payload.format === 'html') {
+        template = 'html';
+    } else if (content.length > 800) {
         content = content.replace(/[\n\r]/g, '<br>');
         template = 'html';
     }
@@ -189,6 +211,32 @@ async function sendChronocatMessage(payload: any) {
         }
     }
     if (!targets.length) return failResult('Chronocat 未找到有效的 QQ 目标');
+    if (payload.format === 'markdown') {
+        const markdown = composeMarkdownTitle(payload.title, payload.content);
+        const escaped = String(markdown)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/\n/g, '&#10;');
+        const content = `<chronocat:markdown content="${escaped}"/>`;
+        const results = await Promise.all(targets.map(async (target) => {
+            try {
+                const channelId = target.chatType === 1 ? `private:${target.peerUin}` : target.peerUin;
+                const response = await axios.post(`${endpoint}/v1/message.create`, {
+                    channel_id: channelId,
+                    content,
+                }, {
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                    validateStatus: () => true,
+                });
+                return response.status >= 200 && response.status < 300;
+            } catch {
+                return false;
+            }
+        }));
+        return results.every(Boolean) ? okResult({ targets: targets.length }) : failResult('Chronocat Markdown 推送失败');
+    }
     const results = await Promise.all(targets.map(async (peer) => {
         try {
             const response = await axios.post(`${endpoint}/api/message/send`, {
@@ -208,24 +256,12 @@ async function sendChronocatMessage(payload: any) {
 
 async function sendQywxamMessage(payload: any) {
     const params = normalizePushParams(payload.params);
-    const base = String(payload.endpoint || '').trim().replace(/\/+$/, '') || 'https://qyapi.weixin.qq.com';
-    const tokenResponse = await axios.get(`${base}/cgi-bin/gettoken`, {
-        params: { corpid: params.corpId, corpsecret: params.corpSecret },
-    });
-    const tokenData = tokenResponse.data || {};
-    if (!tokenData.access_token) return failResult(String(tokenData.errmsg || '企业微信获取 access_token 失败'), tokenData);
-    const body = {
+    return sendWeComAppWithCredentials({
+        corpId: params.corpId,
+        corpSecret: params.corpSecret,
+        agentId: params.agentId,
         touser: params.touser,
-        agentid: params.agentId,
-        safe: '0',
-        msgtype: 'text',
-        text: { content: `${payload.title}\n\n${payload.content}` },
-    };
-    const response = await axios.post(`${base}/cgi-bin/message/send?access_token=${encodeURIComponent(tokenData.access_token)}`, body, {
-        headers: { 'Content-Type': 'application/json' },
-    });
-    const data = response.data || {};
-    return data.errcode === 0 ? okResult(data) : failResult(String(data.errmsg || '企业微信应用消息推送失败'), data);
+    }, payload, String(payload.endpoint || '').trim() || 'https://qyapi.weixin.qq.com');
 }
 
 async function sendMeowPushMessage(payload: any) {

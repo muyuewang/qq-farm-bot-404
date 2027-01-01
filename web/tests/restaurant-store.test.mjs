@@ -17,6 +17,9 @@ function fixture(name = 'restaurant') {
   const imports = {
     '@/api': { __esModule: true, default: { get: request, post: request } },
     '@/stores/account': { useAccountStore: () => accounts },
+    '@/utils/push-channels': {
+      normalizePushFormat: (_channel, format) => (['markdown', 'html', 'card'].includes(format) ? format : 'text'),
+    },
   }
   const source = readFileSync(new URL(`../src/stores/${name}.ts`, import.meta.url), 'utf8')
   const { outputText } = ts.transpileModule(source, {

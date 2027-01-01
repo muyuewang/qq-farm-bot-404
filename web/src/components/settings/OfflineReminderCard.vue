@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { OfflineConfig } from '@/stores/setting'
-import { computed } from 'vue'
+import type { PushMessageFormat } from '@/utils/push-channels'
+import { computed, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { getChannelFields, getPushFieldValue, setPushFieldValue } from '@/utils/push-channels'
+import PushFormatPreview from '@/components/settings/PushFormatPreview.vue'
+import { getChannelFields, getChannelFormats, getPushFieldValue, normalizePushFormat, PUSH_FORMAT_LABELS, setPushFieldValue } from '@/utils/push-channels'
 
 const props = defineProps<{
   channelOptions: { label: string, value: string | number }[]
@@ -31,6 +33,27 @@ const channelLabel = computed(() => {
   return props.channelOptions.find(option => String(option.value) === current)?.label || current || '推送'
 })
 const bodyVisible = computed(() => !props.configured || !props.collapsed)
+const availableFormats = computed(() => getChannelFormats(config.value.channel))
+const currentFormat = computed(() => normalizePushFormat(config.value.channel, config.value.pushFormat))
+const showFormatTestHint = computed(() => availableFormats.value.some(format => format === 'markdown' || format === 'html'))
+
+watch(
+  () => [config.value.channel, config.value.pushFormat] as const,
+  () => {
+    const normalized = normalizePushFormat(config.value.channel, config.value.pushFormat)
+    if (config.value.pushFormat !== normalized)
+      config.value.pushFormat = normalized
+  },
+  { immediate: true },
+)
+
+function selectFormat(format: PushMessageFormat) {
+  if (props.saving)
+    return
+  if (!availableFormats.value.includes(format))
+    return
+  config.value.pushFormat = format
+}
 </script>
 
 <template>
@@ -90,16 +113,28 @@ const bodyVisible = computed(() => !props.configured || !props.collapsed)
             :disabled="saving"
           />
         </div>
-        <BaseInput
-          v-if="config.channel === 'smtp'"
-          v-model.number="config.smtpPort"
-          label="SMTP 端口"
-          type="number"
-          min="1"
-          max="65535"
-          placeholder="465"
-          :disabled="saving"
-        />
+        <div class="flex flex-col gap-1.5">
+          <span class="text-sm text-gray-700 font-medium dark:text-gray-300">消息格式</span>
+          <div class="flex flex-wrap gap-2" role="group" aria-label="消息格式">
+            <button
+              v-for="format in availableFormats"
+              :key="format"
+              type="button"
+              class="rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55"
+              :class="currentFormat === format
+                ? 'border-[var(--theme-primary)] bg-[color-mix(in_srgb,var(--theme-primary)_12%,transparent)] text-[var(--theme-primary)]'
+                : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:border-gray-600 dark:hover:bg-gray-700'"
+              :disabled="saving"
+              :aria-pressed="currentFormat === format"
+              @click="selectFormat(format)"
+            >
+              {{ PUSH_FORMAT_LABELS[format] }}
+            </button>
+          </div>
+          <p v-if="showFormatTestHint" class="text-[11px] leading-4 text-amber-600 dark:text-amber-400">
+            Markdown、HTML 仍在测试中，需实测是否稳定
+          </p>
+        </div>
       </div>
 
       <template v-if="config.channel === 'smtp'">
@@ -112,14 +147,23 @@ const bodyVisible = computed(() => !props.configured || !props.collapsed)
             :disabled="saving"
           />
           <BaseInput
+            v-model.number="config.smtpPort"
+            label="SMTP 端口"
+            type="number"
+            min="1"
+            max="65535"
+            placeholder="465"
+            :disabled="saving"
+          />
+        </div>
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <BaseInput
             v-model="config.smtpUser"
             label="邮箱账号"
             type="text"
             placeholder="发件人邮箱地址"
             :disabled="saving"
           />
-        </div>
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
           <BaseInput
             v-model="config.smtpPass"
             label="授权码"
@@ -127,6 +171,8 @@ const bodyVisible = computed(() => !props.configured || !props.collapsed)
             placeholder="SMTP 授权码"
             :disabled="saving"
           />
+        </div>
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
           <BaseInput
             v-model="config.recipientEmail"
             label="收件人邮箱"
@@ -134,14 +180,14 @@ const bodyVisible = computed(() => !props.configured || !props.collapsed)
             placeholder="接收通知的邮箱地址"
             :disabled="saving"
           />
+          <BaseInput
+            v-model="config.senderName"
+            label="发件人名称"
+            type="text"
+            placeholder="发件人显示名称"
+            :disabled="saving"
+          />
         </div>
-        <BaseInput
-          v-model="config.senderName"
-          label="发件人名称"
-          type="text"
-          placeholder="发件人显示名称"
-          :disabled="saving"
-        />
       </template>
 
       <template v-else-if="channelFields.length">
@@ -186,6 +232,8 @@ const bodyVisible = computed(() => !props.configured || !props.collapsed)
           :disabled="saving"
         />
       </template>
+
+      <PushFormatPreview :format="currentFormat" />
     </div>
 
     <div v-if="bodyVisible" class="mt-4 flex justify-end gap-2 border-t pt-3 dark:border-gray-700">

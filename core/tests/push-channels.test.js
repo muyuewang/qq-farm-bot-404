@@ -57,6 +57,8 @@ test('qinglong 推送渠道在配置、分发、提醒与测试接口中完成�
     const files = [
         'core/src/config/push-channels.ts',
         'core/src/services/push-extra.ts',
+        'core/src/services/push-format.ts',
+        'core/src/services/push-format-senders.ts',
         'core/src/services/push.ts',
         'core/src/runtime/relogin-reminder.ts',
         'core/src/controllers/admin/account-routes.ts',
@@ -65,7 +67,8 @@ test('qinglong 推送渠道在配置、分发、提醒与测试接口中完成�
         'core/src/types/config.ts',
     ];
     for (const file of files) assert.ok(readSource(file).length > 0, file);
-    assert.match(readSource('core/src/services/push.ts'), /isNewChannel\s*\?\s*await sendNewChannelMessage/);
+    assert.match(readSource('core/src/services/push.ts'), /result = await sendNewChannelMessage\(channel, sendPayload\)/);
+    assert.match(readSource('core/src/services/push.ts'), /hasFormatChannelSender\(channel\)/);
     assert.match(readSource('core/src/runtime/relogin-reminder.ts'), /params: channelCfg\.params/);
     assert.match(readSource('core/src/controllers/admin/account-routes.ts'), /normalizePushParams\(cfg\.params\)/);
     assert.match(readSource('core/src/models/store/global-config.ts'), /normalizePushParams\(src\.params\)/);

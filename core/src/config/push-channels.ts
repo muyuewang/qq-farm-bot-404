@@ -9,6 +9,68 @@ export const PUSHOO_CHANNELS = new Set([
     'synologychat', 'weplusbot', 'aibotk', 'chronocat', 'qywxam', 'meowpush',
 ]);
 
+/** 推送正文格式：默认纯文本，Markdown/HTML 失败可降级回纯文本。 */
+export type PushMessageFormat = 'text' | 'markdown' | 'html' | 'card';
+
+export const DEFAULT_PUSH_FORMAT: PushMessageFormat = 'text';
+
+/** 各渠道原生支持的正文格式；未登记的渠道一律只发纯文本。 */
+export const PUSH_CHANNEL_FORMATS: Record<string, PushMessageFormat[]> = {
+    smtp: ['text', 'html'],
+    webhook: ['text', 'markdown', 'html'],
+    qmsg: ['text'],
+    serverchan: ['text', 'markdown'],
+    pushplus: ['text', 'markdown', 'html'],
+    pushplushxtrip: ['text', 'html'],
+    dingtalk: ['text', 'markdown', 'card'],
+    // 企业微信模板卡片强制要求带跳转 URL，这里按“不主动放链接”的要求不开放卡片。
+    wecom: ['text', 'markdown'],
+    bark: ['text', 'markdown'],
+    gocqhttp: ['text'],
+    onebot: ['text'],
+    atri: ['text'],
+    pushdeer: ['text', 'markdown'],
+    igot: ['text'],
+    telegram: ['text', 'markdown', 'html'],
+    feishu: ['text', 'card'],
+    ifttt: ['text'],
+    wecombot: ['text', 'markdown'],
+    discord: ['text', 'markdown', 'card'],
+    wxpusher: ['text', 'markdown', 'html'],
+    meow: ['text', 'html'],
+    gotify: ['text', 'markdown'],
+    ntfy: ['text', 'markdown'],
+    pushme: ['text', 'markdown', 'html'],
+    wxpusherspt: ['text', 'markdown', 'html'],
+    wpush: ['text', 'markdown', 'html'],
+    opush: ['text', 'markdown'],
+    openilink: ['text'],
+    synologychat: ['text', 'markdown'],
+    weplusbot: ['text', 'html'],
+    aibotk: ['text'],
+    chronocat: ['text', 'markdown'],
+    qywxam: ['text', 'markdown'],
+    meowpush: ['text'],
+};
+
+const PUSH_MESSAGE_FORMATS = new Set<PushMessageFormat>(['text', 'markdown', 'html', 'card']);
+
+export function getPushChannelFormats(channel: unknown): PushMessageFormat[] {
+    const key = String(channel || '').trim().toLowerCase();
+    const formats = PUSH_CHANNEL_FORMATS[key];
+    return formats ? [...formats] : [DEFAULT_PUSH_FORMAT];
+}
+
+export function normalizePushFormat(channel: unknown, value: unknown): PushMessageFormat {
+    const formats = getPushChannelFormats(channel);
+    const normalized = String(value ?? '').trim().toLowerCase() as PushMessageFormat;
+    return formats.includes(normalized) ? normalized : DEFAULT_PUSH_FORMAT;
+}
+
+export function isPushMessageFormat(value: unknown): value is PushMessageFormat {
+    return typeof value === 'string' && PUSH_MESSAGE_FORMATS.has(value as PushMessageFormat);
+}
+
 export function normalizePushParams(input: unknown): Record<string, string> {
     const src: Record<string, any> = (input && typeof input === 'object' && !Array.isArray(input)) ? input as Record<string, any> : {};
     const out: Record<string, string> = {};
@@ -76,6 +138,11 @@ export function validatePushChannelConfig(payload: Record<string, any> = {}): st
 
 module.exports = {
     PUSHOO_CHANNELS,
+    DEFAULT_PUSH_FORMAT,
+    PUSH_CHANNEL_FORMATS,
+    getPushChannelFormats,
+    normalizePushFormat,
+    isPushMessageFormat,
     normalizePushParams,
     validatePushChannelConfig,
 };

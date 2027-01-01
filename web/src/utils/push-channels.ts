@@ -12,6 +12,67 @@ export interface PushFieldDef {
   options?: PushFieldOption[]
 }
 
+export type PushMessageFormat = 'text' | 'markdown' | 'html' | 'card'
+
+export const DEFAULT_PUSH_FORMAT: PushMessageFormat = 'text'
+
+export const PUSH_FORMAT_LABELS: Record<PushMessageFormat, string> = {
+  text: '纯文本',
+  markdown: 'Markdown',
+  html: 'HTML',
+  card: '卡片',
+}
+
+/** 需与 core/src/config/push-channels.ts 的 PUSH_CHANNEL_FORMATS 保持一致。 */
+export const PUSH_CHANNEL_FORMATS: Record<string, PushMessageFormat[]> = {
+  smtp: ['text', 'html'],
+  webhook: ['text', 'markdown', 'html'],
+  qmsg: ['text'],
+  serverchan: ['text', 'markdown'],
+  pushplus: ['text', 'markdown', 'html'],
+  pushplushxtrip: ['text', 'html'],
+  dingtalk: ['text', 'markdown', 'card'],
+  wecom: ['text', 'markdown'],
+  bark: ['text', 'markdown'],
+  gocqhttp: ['text'],
+  onebot: ['text'],
+  atri: ['text'],
+  pushdeer: ['text', 'markdown'],
+  igot: ['text'],
+  telegram: ['text', 'markdown', 'html'],
+  feishu: ['text', 'card'],
+  ifttt: ['text'],
+  wecombot: ['text', 'markdown'],
+  discord: ['text', 'markdown', 'card'],
+  wxpusher: ['text', 'markdown', 'html'],
+  meow: ['text', 'html'],
+  gotify: ['text', 'markdown'],
+  ntfy: ['text', 'markdown'],
+  pushme: ['text', 'markdown', 'html'],
+  wxpusherspt: ['text', 'markdown', 'html'],
+  wpush: ['text', 'markdown', 'html'],
+  opush: ['text', 'markdown'],
+  openilink: ['text'],
+  synologychat: ['text', 'markdown'],
+  weplusbot: ['text', 'html'],
+  aibotk: ['text'],
+  chronocat: ['text', 'markdown'],
+  qywxam: ['text', 'markdown'],
+  meowpush: ['text'],
+}
+
+export function getChannelFormats(channel: unknown): PushMessageFormat[] {
+  const key = String(channel || '').trim().toLowerCase()
+  const formats = PUSH_CHANNEL_FORMATS[key]
+  return formats ? [...formats] : [DEFAULT_PUSH_FORMAT]
+}
+
+export function normalizePushFormat(channel: unknown, value: unknown): PushMessageFormat {
+  const formats = getChannelFormats(channel)
+  const normalized = String(value ?? '').trim().toLowerCase() as PushMessageFormat
+  return formats.includes(normalized) ? normalized : DEFAULT_PUSH_FORMAT
+}
+
 /** qinglong 新增渠道的必填/可选字段；path 为 endpoint/token 或 params.<key>。 */
 export const NEW_CHANNEL_FIELDS: Record<string, PushFieldDef[]> = {
   gotify: [
