@@ -885,6 +885,16 @@ message SaveLayoutReply {
     repeated corepb.Item costs = 2;
 }
 
+message UpgradeFurnitureRequest {
+    int64 instance_id = 1;
+}
+
+message UpgradeFurnitureReply {
+    Furniture furniture = 1;
+    corepb.Item cost = 2;
+    DecorScoreChange score_change = 3;
+}
+
 // ==== 社交清理 ====
 message CleanTrashRequest {
     int64 host_gid = 1;

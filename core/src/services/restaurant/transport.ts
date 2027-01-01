@@ -468,6 +468,7 @@ const ROUTES: Record<string, [string, string, string, string]> = {
     furnitureLimits: ['restaurantpb.RestaurantBuildService', 'GetFurnitureLimits', 'RestaurantGetFurnitureLimitsRequest', 'RestaurantGetFurnitureLimitsReply'],
     previewLayout: ['restaurantpb.RestaurantBuildService', 'PreviewSaveLayout', 'RestaurantPreviewSaveLayoutRequest', 'RestaurantPreviewSaveLayoutReply'],
     saveLayout: ['restaurantpb.RestaurantBuildService', 'SaveLayout', 'RestaurantSaveLayoutRequest', 'RestaurantSaveLayoutReply'],
+    upgradeFurniture: ['restaurantpb.RestaurantBuildService', 'UpgradeFurniture', 'RestaurantUpgradeFurnitureRequest', 'RestaurantUpgradeFurnitureReply'],
     tasks: ['taskpb.TaskService', 'TaskInfo', 'TaskInfoRequest', 'TaskInfoReply'],
     claimTask: ['taskpb.TaskService', 'ClaimTaskReward', 'ClaimTaskRewardRequest', 'ClaimTaskRewardReply'],
     bag: ['itempb.ItemService', 'GetBag', 'RestaurantGetBagRequest', 'RestaurantGetBagReply'],

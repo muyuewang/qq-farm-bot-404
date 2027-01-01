@@ -1,541 +1,544 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
-// 覆盖本次改动文件：
-// core/src/services/restaurant/auto-decor.ts
-// core/src/services/restaurant/auto-upgrade.ts
-// core/src/services/restaurant/actions.ts
-// core/src/services/restaurant-automation.ts
-// core/src/config/account-config-rules.ts
+const { loadProto, types } = require('../dist/utils/proto');
+const transport = require('../dist/services/restaurant/transport');
+const currencyLedger = require('../dist/services/currency-ledger');
+const {
+    autoUpgradeFacilities,
+    resetUpgradeGate,
+    parseUpgradeCondition,
+    parseItemsNeed,
+    getFurnitureMaxLevel,
+    getFurnitureUpgradeNeed,
+    findNextFurnitureUpgrade,
+} = require('../dist/services/restaurant/auto-upgrade');
+const { makeGuard } = require('../dist/services/restaurant/auto-budget');
+const { withRound } = require('../dist/services/restaurant/round');
+const network = require('../dist/utils/network');
+const actions = require('../dist/services/restaurant/actions');
+const { CONFIG } = require('../dist/config/config');
+const levelConfig = require('../src/gameConfig/restaurant/RestaurantFurnitureLevel.json');
+const needConfig = require('../src/gameConfig/restaurant/RestaurantFurnitureLevelNeed.json');
 
-const { planOptimalDecorLayout } = require('../dist/services/restaurant/auto-decor');
-const { autoUpgradeFacilities, resetUpgradeGate } = require('../dist/services/restaurant/auto-upgrade');
-const { normalizeAccountConfig, DEFAULT_ACCOUNT_CONFIG } = require('../dist/config/account-config-rules');
-
-function makeSnapshot(overrides = {}) {
+function makeSnapshot({
+    restLevel = 20,
+    coins = 2_000_000,
+    placements = [],
+    owned = [],
+} = {}) {
     return {
         exists: true,
-        info: { level: 5 },
-        decor: { level: 2, score: 160, totalScore: 160, nextLevelScore: 350, expansionScore: 0 },
-        expansion: { x: 14, y: 14 },
+        info: { level: restLevel, name: '测试餐厅' },
+        decor: { level: 5, score: 500, totalScore: 500 },
         bag: {
-            allItems: [
-                { itemId: 1034, count: 30000 },
-                { itemId: 1004, count: 500 },
-            ],
+            bagType: 3,
+            allItems: [{ itemId: 1034, name: '美食金币', count: coins, realCount: coins }],
+            virtualItems: [{ itemId: 1034, name: '美食金币', count: coins, realCount: coins }],
         },
-        decorLevels: [
-            { level: 1, requiredScore: 0, buffs: [] },
-            { level: 2, requiredScore: 150, buffs: [] },
-            { level: 3, requiredScore: 350, buffs: [] },
-            { level: 4, requiredScore: 600, buffs: [] },
-        ],
-        furnitureLimits: [
-            {
-                decorLevel: 2,
-                limits: [
-                    { type: 1, limit: 3 }, // 桌椅
-                    { type: 2, limit: 2 }, // 灶台
-                    { type: 3, limit: 2 }, // 出餐台
-                    { type: 6, limit: 1 }, // 大门
-                    { type: 7, limit: 1 }, // 学艺台
-                    { type: 9, limit: 4 }, // 摆件
-                ],
-            },
-        ],
         layout: {
             layoutId: 1,
-            covers: [],
-            placements: [
-                {
-                    instanceId: 1001,
-                    furnitureCfgId: 18060001,
-                    baseId: 18060001,
-                    skinId: 0,
-                    furnitureName: '大门',
-                    furnitureType: '门',
-                    furnitureTypeCode: 6,
-                    gridWidth: 2,
-                    gridHeight: 1,
-                    defaultDirection: 1,
-                    directionMask: 1,
-                    canDrag: false,
-                    baseScore: 40,
-                    pos: { zoneId: 105, x: 8, y: 2, direction: 1 },
-                },
-                {
-                    instanceId: 1002,
-                    furnitureCfgId: 18010001,
-                    baseId: 18010001,
-                    skinId: 0,
-                    furnitureName: '基础桌椅',
-                    furnitureType: '桌椅',
-                    furnitureTypeCode: 1,
-                    gridWidth: 1,
-                    gridHeight: 2,
-                    defaultDirection: 2,
-                    directionMask: 15,
-                    canDrag: true,
-                    baseScore: 60,
-                    pos: { zoneId: 102, x: 8, y: 5, direction: 2 },
-                },
-                {
-                    instanceId: 1003,
-                    furnitureCfgId: 18020001,
-                    baseId: 18020001,
-                    skinId: 0,
-                    furnitureName: '基础灶台',
-                    furnitureType: '灶台',
-                    furnitureTypeCode: 2,
-                    gridWidth: 1,
-                    gridHeight: 1,
-                    defaultDirection: 1,
-                    directionMask: 15,
-                    canDrag: true,
-                    baseScore: 60,
-                    pos: { zoneId: 101, x: 3, y: 5, direction: 1 },
-                },
-            ],
+            placements,
         },
         build: {
-            owned: [],
-            ownedSkinIds: [],
-            items: [
-                {
-                    furnitureCfgId: 18020001,
-                    itemId: 18020001,
-                    baseId: 18020001,
-                    isSkin: false,
-                    name: '基础灶台',
-                    furnitureType: '灶台',
-                    furnitureTypeCode: 2,
-                    gridWidth: 1,
-                    gridHeight: 1,
-                    defaultDirection: 1,
-                    directionMask: 15,
-                    canDrag: true,
-                    baseScore: 60,
-                    price: 1000,
-                    currencyId: 1034,
-                    limit: 2,
-                    goodsLimitCount: 0,
-                    boughtNum: 1,
-                    unlocked: true,
-                    unlockRestaurantLevel: 2,
-                    unlockDecorLevel: 1,
-                },
-                {
-                    furnitureCfgId: 18010001,
-                    itemId: 18010001,
-                    baseId: 18010001,
-                    isSkin: false,
-                    name: '基础桌椅',
-                    furnitureType: '桌椅',
-                    furnitureTypeCode: 1,
-                    gridWidth: 1,
-                    gridHeight: 2,
-                    defaultDirection: 2,
-                    directionMask: 15,
-                    canDrag: true,
-                    baseScore: 60,
-                    price: 800,
-                    currencyId: 1034,
-                    limit: 3,
-                    goodsLimitCount: 0,
-                    boughtNum: 1,
-                    unlocked: true,
-                    unlockRestaurantLevel: 2,
-                    unlockDecorLevel: 1,
-                },
-                {
-                    furnitureCfgId: 180200010002,
-                    itemId: 180200010002,
-                    baseId: 18020001,
-                    isSkin: true,
-                    name: '进阶灶台皮肤',
-                    furnitureType: '灶台',
-                    category: '灶台',
-                    skinScore: 120,
-                    price: 1500,
-                    currencyId: 1034,
-                    owned: 0,
-                    unlocked: true,
-                    unlockRestaurantLevel: 3,
-                    unlockDecorLevel: 2,
-                },
-                {
-                    furnitureCfgId: 180100010002,
-                    itemId: 180100010002,
-                    baseId: 18010001,
-                    isSkin: true,
-                    name: '钻石豪华桌椅皮肤',
-                    furnitureType: '桌椅',
-                    category: '桌椅',
-                    skinScore: 999,
-                    price: 50,
-                    currencyId: 1004,
-                    owned: 0,
-                    unlocked: true,
-                    unlockRestaurantLevel: 1,
-                    unlockDecorLevel: 1,
-                },
-                {
-                    furnitureCfgId: 18090005,
-                    itemId: 18090005,
-                    baseId: 18090005,
-                    isSkin: false,
-                    name: '未解锁高等级摆件',
-                    furnitureType: '摆件',
-                    furnitureTypeCode: 9,
-                    gridWidth: 1,
-                    gridHeight: 1,
-                    defaultDirection: 1,
-                    directionMask: 9,
-                    canDrag: true,
-                    baseScore: 500,
-                    price: 500,
-                    currencyId: 1034,
-                    limit: 2,
-                    goodsLimitCount: 0,
-                    boughtNum: 0,
-                    unlocked: false,
-                    unlockRestaurantLevel: 10,
-                    unlockDecorLevel: 5,
-                },
-            ],
+            owned,
         },
-        ...overrides,
     };
 }
 
-function makeGuard(availableCoins = 20000, performOverride = null) {
-    const performed = [];
+function makeTable(instanceId, level = 1) {
     return {
-        performed,
-        availableCoins: () => availableCoins,
-        perform: async (spec, fn) => {
-            performed.push(spec);
-            if (performOverride) return await performOverride(spec, fn);
-            return await fn();
-        },
+        instanceId,
+        furnitureCfgId: 18010001,
+        itemId: 18010001,
+        furnitureType: '桌椅',
+        furnitureTypeCode: 1,
+        level,
     };
 }
 
-test('upgradeAll 策略：等级与美食金币充足时优先扩建灶台与桌椅，再升设施皮肤，绝不买钻石项或未解锁项', () => {
-    const snapshot = makeSnapshot();
-    const plan = planOptimalDecorLayout(snapshot, {
-        strategy: 'upgradeAll',
-        budget: 10000,
-        allowDiamond: false,
-    });
-
-    const boughtIds = plan.purchasedItems.map(i => i.itemId);
-    assert.ok(boughtIds.includes(18020001), '应补齐空缺的灶台');
-    assert.ok(boughtIds.includes(18010001), '应补齐空缺的桌椅');
-    assert.ok(boughtIds.includes(180200010002), '应升级已解锁的美食金币灶台皮肤');
-    assert.equal(boughtIds.includes(180100010002), false, '绝不可购买钻石皮肤');
-    assert.equal(boughtIds.includes(18090005), false, '绝不可购买未达等级门槛的设施');
-
-    // 灶台 1000×1 + 桌椅 800×2 + 灶台皮肤 1500×1 = 4100
-    assert.equal(plan.estimatedCost, 4100);
-    assert.equal(plan.plannedScore, 160 + 60 + 120 + 120);
-    assert.equal(plan.draftPlacements.filter(p => p.furnitureTypeCode === 2).length, 2, '灶台应升至当前等级上限 2');
-    assert.equal(plan.draftPlacements.filter(p => p.furnitureTypeCode === 1).length, 3, '桌椅应升至当前等级上限 3');
-});
-
-test('upgradeAll 策略：预算有限时严格按 灶台→桌椅→皮肤 顺序部分升级，绝不超支', () => {
-    const snapshot = makeSnapshot();
-    // 预算 1800：先买 1 个灶台(1000)，剩余 800 买 1 套桌椅(800)，皮肤(1500)买不起跳过
-    const plan = planOptimalDecorLayout(snapshot, {
-        strategy: 'upgradeAll',
-        budget: 1800,
-        allowDiamond: false,
-    });
-    assert.equal(plan.estimatedCost, 1800);
-    const stove = plan.purchasedItems.find(i => i.itemId === 18020001);
-    const table = plan.purchasedItems.find(i => i.itemId === 18010001);
-    const skin = plan.purchasedItems.find(i => i.itemId === 180200010002);
-    assert.equal(stove?.count, 1, '优先升级 1 个灶台');
-    assert.equal(table?.count, 1, '剩余预算补 1 套桌椅');
-    assert.equal(skin, undefined, '超出剩余预算的皮肤不买');
-});
-
-test('autoUpgradeFacilities：等级与金币充足时执行 planAutoDecor(upgradeAll) + guard.perform(saveLayout) 并输出中文摘要', async () => {
-    resetUpgradeGate('acc_ok');
-    const snapshot = makeSnapshot();
-    const calls = [];
-    const guard = makeGuard(20000);
-    const operateRestaurant = async (action, payload) => {
-        calls.push({ action, payload });
-        if (action === 'planAutoDecor') {
-            assert.equal(payload.strategy, 'upgradeAll');
-            assert.equal(payload.allowDiamond, false);
-            assert.equal(payload.budget, 5000, '应受 restaurant_coin_limit=5000 钳位');
-            return {
-                autoDecorPlan: {
-                    changedCount: 3,
-                    currentScore: 160,
-                    plannedScore: 460,
-                    currentLevel: 2,
-                    plannedLevel: 3,
-                    purchasedItems: [
-                        { itemId: 18020001, name: '基础灶台', count: 1, kind: 'furniture' },
-                        { itemId: 18010001, name: '基础桌椅', count: 2, kind: 'furniture' },
-                        { itemId: 180200010002, name: '进阶灶台皮肤', count: 1, kind: 'skin' },
-                    ],
-                    layoutChange: { added: [{ itemId: 18020001 }], updated: [], removedInstanceIds: [] },
-                },
-                layoutPreview: {
-                    costs: [{ itemId: 1034, name: '美食金币', amount: 4100 }],
-                    decorChange: { oldScore: 160, newScore: 460, oldDecorLevel: 2, newDecorLevel: 3 },
-                },
-            };
-        }
-        if (action === 'saveLayout') {
-            assert.equal(payload.allowDiamond, false);
-            return { costs: [{ itemId: 1034, amount: 4100 }] };
-        }
-        throw new Error(`unexpected action ${action}`);
+function makeStove(instanceId, level = 1) {
+    return {
+        instanceId,
+        furnitureCfgId: 18020001,
+        itemId: 18020001,
+        furnitureType: '灶台',
+        furnitureTypeCode: 2,
+        level,
     };
+}
 
-    const res = await autoUpgradeFacilities(
-        snapshot,
-        { restaurant_coin_limit: 5000 },
-        guard,
-        { operateRestaurant, accountKey: 'acc_ok', now: () => 1_000_000 },
-    );
+function makeDecor(instanceId, typeCode, furnitureType, itemId) {
+    return {
+        instanceId,
+        furnitureCfgId: itemId,
+        itemId,
+        furnitureType,
+        furnitureTypeCode: typeCode,
+        level: 1,
+    };
+}
+
+function makeMockGuard(initialCoins, opts = {}) {
+    let coins = initialCoins;
+    const performs = [];
+    return {
+        performs,
+        async availableCoins() {
+            return coins;
+        },
+        async perform(spec, fn) {
+            performs.push(spec);
+            if (opts.blockPerform) return null;
+            if (spec.amount > coins) return null;
+            const res = await fn();
+            coins = Math.max(0, coins - spec.amount);
+            return res;
+        },
+        finish() {},
+    };
+}
+
+function makeTempAccount(name) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), `qq-farm-upgrade-${name}-`));
+    const prevDataDir = CONFIG.dataDir;
+    const prevAccountId = process.env.FARM_ACCOUNT_ID;
+    CONFIG.dataDir = dir;
+    process.env.FARM_ACCOUNT_ID = `test-${name}`;
+    return () => {
+        CONFIG.dataDir = prevDataDir;
+        if (prevAccountId === undefined) delete process.env.FARM_ACCOUNT_ID;
+        else process.env.FARM_ACCOUNT_ID = prevAccountId;
+        fs.rmSync(dir, { recursive: true, force: true });
+    };
+}
+
+test('1. protobuf 协议编解码往返、路由注册与流水归因核对', async () => {
+    await loadProto();
+    const Req = types.RestaurantUpgradeFurnitureRequest;
+    const Rep = types.RestaurantUpgradeFurnitureReply;
+    assert.ok(Req, '应自动注册 RestaurantUpgradeFurnitureRequest');
+    assert.ok(Rep, '应自动注册 RestaurantUpgradeFurnitureReply');
+
+    // 验证字段号与官方 restaurantpb.ts 完全一致
+    assert.equal(Req.fields.instance_id.id, 1);
+    assert.equal(Rep.fields.furniture.id, 1);
+    assert.equal(Rep.fields.cost.id, 2);
+    assert.equal(Rep.fields.score_change.id, 3);
+
+    const reqBytes = Req.encode(Req.fromObject({ instance_id: 123456 })).finish();
+    const reqDecoded = Req.decode(reqBytes);
+    assert.equal(Number(reqDecoded.instance_id), 123456);
+
+    const repBytes = Rep.encode(Rep.fromObject({
+        furniture: {
+            instance_id: 123456,
+            item_id: 18010001,
+            level: 2,
+            buffs: [{ cfg_id: 30001, type: 1, effect_value: 800 }],
+        },
+        cost: { id: 1034, count: 100000 },
+        score_change: {
+            before: { total_score: 500, decor_level: 5 },
+            after: { total_score: 520, decor_level: 5 },
+        },
+    })).finish();
+    const repDecoded = Rep.decode(repBytes);
+    assert.equal(Number(repDecoded.furniture.instance_id), 123456);
+    assert.equal(Number(repDecoded.furniture.level), 2);
+    assert.equal(Number(repDecoded.furniture.buffs[0].cfg_id), 30001);
+    assert.equal(Number(repDecoded.cost.id), 1034);
+    assert.equal(Number(repDecoded.cost.count), 100000);
+    assert.equal(Number(repDecoded.score_change.before.total_score), 500);
+    assert.equal(Number(repDecoded.score_change.after.total_score), 520);
+
+    // 路由与流水归因
+    assert.deepEqual(transport.ROUTES.upgradeFurniture, [
+        'restaurantpb.RestaurantBuildService',
+        'UpgradeFurniture',
+        'RestaurantUpgradeFurnitureRequest',
+        'RestaurantUpgradeFurnitureReply',
+    ]);
+    const attr = currencyLedger.describeMethod('gamepb.restaurantpb.RestaurantBuildService', 'UpgradeFurniture');
+    assert.equal(attr.label, '升级餐厅设施');
+});
+
+test('2. 官方配置表校验：10 条等级 + 152 条消耗全为 1034 美食金币且解析准确', () => {
+    assert.equal(levelConfig.length, 10);
+    assert.equal(needConfig.length, 152);
+    assert.equal(getFurnitureMaxLevel('桌椅'), 5);
+    assert.equal(getFurnitureMaxLevel('灶台'), 5);
+    assert.equal(getFurnitureMaxLevel('地毯'), 1);
+
+    for (const row of needConfig) {
+        const parsed = getFurnitureUpgradeNeed(row.furniture_type, row.level, row.count);
+        assert.ok(parsed, `应能查到 ${row.furniture_type} Lv.${row.level} #${row.count}`);
+        assert.equal(parsed.coinOnly, true, `配置 ${row.furniture_type} Lv.${row.level} #${row.count} 应仅含 1034 美食金币`);
+        assert.ok(parsed.coinCost > 0);
+        assert.ok(parsed.requiredRestaurantLevel > 0);
+    }
+
+    assert.deepEqual(parseUpgradeCondition('餐厅等级:12'), { requiredRestaurantLevel: 12 });
+    assert.deepEqual(parseItemsNeed('1034:100000'), [{ itemId: 1034, amount: 100000 }]);
+
+    // 核对官方关键节点
+    assert.equal(getFurnitureUpgradeNeed('桌椅', 2, 1).requiredRestaurantLevel, 12);
+    assert.equal(getFurnitureUpgradeNeed('桌椅', 2, 1).coinCost, 100000);
+    assert.equal(getFurnitureUpgradeNeed('桌椅', 2, 3).requiredRestaurantLevel, 16);
+    assert.equal(getFurnitureUpgradeNeed('桌椅', 2, 3).coinCost, 201000);
+    assert.equal(getFurnitureUpgradeNeed('桌椅', 2, 4).requiredRestaurantLevel, 18);
+    assert.equal(getFurnitureUpgradeNeed('灶台', 2, 1).requiredRestaurantLevel, 15);
+    assert.equal(getFurnitureUpgradeNeed('灶台', 2, 1).coinCost, 241000);
+    assert.equal(getFurnitureUpgradeNeed('桌椅', 3, 1).requiredRestaurantLevel, 27);
+    assert.equal(getFurnitureUpgradeNeed('桌椅', 3, 1).coinCost, 820000);
+    assert.equal(getFurnitureUpgradeNeed('灶台', 3, 1).requiredRestaurantLevel, 30);
+    assert.equal(getFurnitureUpgradeNeed('灶台', 3, 1).coinCost, 991000);
+});
+
+test('3. count 递增校验：16 级餐厅 4 张 Lv.1 桌椅自动连升 3 张并在第 4 张（需 18 级）自动停止', async () => {
+    resetUpgradeGate('count-test');
+    const calls = [];
+    const levels = new Map([[101, 1], [102, 1], [103, 1], [104, 1]]);
+    const snapshot = makeSnapshot({
+        restLevel: 16,
+        coins: 1_000_000,
+        placements: [makeTable(101, 1), makeTable(102, 1), makeTable(103, 1), makeTable(104, 1)],
+    });
+    const guard = makeMockGuard(1_000_000);
+
+    const res = await autoUpgradeFacilities(snapshot, { restaurant_coin_limit: 0, restaurant_max_actions: 30 }, guard, {
+        accountKey: 'count-test',
+        now: () => 1_000_000,
+        operateRestaurant: async (action, payload) => {
+            calls.push({ action, payload });
+            assert.equal(action, 'upgradeFurniture');
+            const nextLv = (levels.get(payload.instanceId) || 1) + 1;
+            levels.set(payload.instanceId, nextLv);
+            const expectedCosts = [100000, 100000, 201000];
+            const cost = expectedCosts[calls.length - 1];
+            return {
+                status: 'confirmed',
+                furniture: { instanceId: payload.instanceId, itemId: 18010001, level: nextLv },
+                costs: [{ itemId: 1034, name: '美食金币', amount: cost }],
+            };
+        },
+    });
 
     assert.equal(res.changed, true);
-    assert.match(res.detail, /已自动升级设施：基础灶台、基础桌椅 ×2、进阶灶台皮肤/);
-    assert.match(res.detail, /消耗美食金币 ×4100/);
-    assert.match(res.detail, /装修评分 160 → 460（Lv\.2 → Lv\.3）/);
-    assert.equal(guard.performed.length, 1);
-    assert.equal(guard.performed[0].currency, 1034);
-    assert.equal(guard.performed[0].amount, 4100);
-    assert.equal(calls.map(c => c.action).join(','), 'planAutoDecor,saveLayout');
+    assert.equal(calls.length, 3);
+    assert.deepEqual(calls.map(c => c.payload.instanceId), [101, 102, 103]);
+    assert.match(res.detail, /已升级桌椅 ×3（Lv\.1→2）/);
+    assert.match(res.detail, /共消耗美食金币 ×401000/);
+
+    // 若仓库中另有 1 张未摆放的 Lv.2 桌椅，应计入 alreadyAtOrAbove（count 从 2 起算）
+    const nextScan = findNextFurnitureUpgrade([
+        { instanceId: 201, itemId: 18010001, furnitureType: '桌椅', typeCode: 1, level: 1, placed: true },
+        { instanceId: 299, itemId: 18010001, furnitureType: '桌椅', typeCode: 1, level: 2, placed: false },
+    ], 14, 500_000, 0);
+    assert.equal(nextScan.candidate.instanceId, 201);
+    assert.equal(nextScan.candidate.countIndex, 2);
+    assert.equal(nextScan.candidate.requiredRestaurantLevel, 14);
 });
 
-test('autoUpgradeFacilities：预览含钻石(1004)或非美食金币消耗时硬拦截，绝不调用 saveLayout', async () => {
-    resetUpgradeGate('acc_diamond');
-    const snapshot = makeSnapshot();
-    const guard = makeGuard(20000);
-    let saveCalled = false;
-    const operateRestaurant = async (action) => {
-        if (action === 'planAutoDecor') {
+test('4. 跨级连升：30 级餐厅金币充足时，桌椅与灶台自动从 Lv.1→Lv.2 继续连升至 Lv.3', async () => {
+    resetUpgradeGate('cross-level');
+    const calls = [];
+    const levels = new Map([[301, 1], [302, 1]]);
+    const snapshot = makeSnapshot({
+        restLevel: 30,
+        coins: 5_000_000,
+        placements: [makeTable(301, 1), makeStove(302, 1)],
+    });
+    const guard = makeMockGuard(5_000_000);
+
+    const res = await autoUpgradeFacilities(snapshot, { restaurant_coin_limit: 0, restaurant_max_actions: 30 }, guard, {
+        accountKey: 'cross-level',
+        now: () => 2_000_000,
+        operateRestaurant: async (action, payload) => {
+            calls.push({ action, instanceId: payload.instanceId });
+            assert.equal(action, 'upgradeFurniture');
+            const prev = levels.get(payload.instanceId) || 1;
+            const next = prev + 1;
+            levels.set(payload.instanceId, next);
+            const need = getFurnitureUpgradeNeed(payload.instanceId === 301 ? '桌椅' : '灶台', next, 1);
             return {
-                autoDecorPlan: {
-                    changedCount: 1,
-                    purchasedItems: [{ itemId: 180100010002, name: '隐藏钻石皮肤', count: 1, kind: 'skin' }],
-                    layoutChange: { added: [], updated: [{ instanceId: 1002 }], removedInstanceIds: [] },
-                },
-                layoutPreview: {
-                    costs: [{ itemId: 1004, name: '钻石', amount: 30 }],
-                },
+                status: 'confirmed',
+                furniture: { instanceId: payload.instanceId, level: next },
+                costs: [{ itemId: 1034, name: '美食金币', amount: need.coinCost }],
             };
-        }
-        if (action === 'saveLayout') {
-            saveCalled = true;
-            return {};
-        }
-        throw new Error(`unexpected action ${action}`);
-    };
+        },
+    });
 
-    const res = await autoUpgradeFacilities(
-        snapshot,
-        { restaurant_coin_limit: 5000 },
-        guard,
-        { operateRestaurant, accountKey: 'acc_diamond', now: () => 1_000_000 },
-    );
-
-    assert.equal(res.changed, false);
-    assert.equal(saveCalled, false, '涉钻预览绝不可执行 saveLayout');
-    assert.equal(guard.performed.length, 0);
-    assert.match(res.detail, /钻石消耗 ×30.*拦截/);
+    assert.equal(res.changed, true);
+    // 顺序应先完成全部 Lv.1→2（桌椅 100k < 灶台 241k），再完成全部 Lv.2→3（桌椅 820k < 灶台 991k）
+    assert.deepEqual(calls.map(c => c.instanceId), [301, 302, 301, 302]);
+    assert.equal(levels.get(301), 3);
+    assert.equal(levels.get(302), 3);
+    assert.match(res.detail, /桌椅 ×1（Lv\.1→2）/);
+    assert.match(res.detail, /灶台 ×1（Lv\.1→2）/);
+    assert.match(res.detail, /桌椅 ×1（Lv\.2→3）/);
+    assert.match(res.detail, /灶台 ×1（Lv\.2→3）/);
+    assert.match(res.detail, /共消耗美食金币 ×2152000/);
 });
 
-test('autoUpgradeFacilities：余额/预算/保留额不足时静默跳过，余额增加或等级提升后立即解除冷却重试', async () => {
-    resetUpgradeGate('acc_budget');
-    let planCalls = 0;
-    const operateRestaurant = async (action) => {
-        if (action === 'planAutoDecor') {
-            planCalls += 1;
+test('5. 绝对零装修：场上有地毯/摆件/墙饰/招牌/出餐台/学艺台时，绝不调用 planAutoDecor 或 saveLayout', async () => {
+    resetUpgradeGate('zero-decor');
+    const calledActions = [];
+    const snapshot = makeSnapshot({
+        restLevel: 15,
+        coins: 1_000_000,
+        placements: [
+            makeTable(401, 1),
+            makeStove(402, 1),
+            makeDecor(403, 3, '出餐台', 18030001),
+            makeDecor(404, 7, '学艺台', 18070001),
+            makeDecor(405, 8, '地毯', 18080001),
+            makeDecor(406, 9, '摆件', 18090001),
+            makeDecor(407, 10, '墙饰', 18100001),
+            makeDecor(408, 11, '招牌', 18110001),
+        ],
+    });
+    const guard = makeMockGuard(1_000_000);
+
+    const res = await autoUpgradeFacilities(snapshot, { restaurant_coin_limit: 0, restaurant_max_actions: 30 }, guard, {
+        accountKey: 'zero-decor',
+        now: () => 3_000_000,
+        operateRestaurant: async (action, payload) => {
+            calledActions.push({ action, instanceId: payload?.instanceId });
+            assert.notEqual(action, 'planAutoDecor');
+            assert.notEqual(action, 'saveLayout');
+            assert.equal(action, 'upgradeFurniture');
             return {
-                autoDecorPlan: {
-                    changedCount: 0,
-                    diagnostics: { zeroPurchaseReason: '预算不足，低于最便宜可提分项单价（1000）' },
-                },
+                status: 'confirmed',
+                furniture: { instanceId: payload.instanceId, level: 2 },
+                costs: [{ itemId: 1034, name: '美食金币', amount: payload.instanceId === 401 ? 100000 : 241000 }],
             };
-        }
-        throw new Error(`unexpected action ${action}`);
-    };
+        },
+    });
 
-    // 第 1 次：金币 500，预算不足 -> 记入 insufficient 冷却
-    const snapLow = makeSnapshot({ bag: { allItems: [{ itemId: 1034, count: 500 }] } });
-    const r1 = await autoUpgradeFacilities(
-        snapLow,
-        { restaurant_coin_limit: 5000 },
-        makeGuard(500),
-        { operateRestaurant, accountKey: 'acc_budget', now: () => 10_000, cooldownMs: 60_000 },
-    );
-    assert.equal(r1.changed, false);
-    assert.equal(planCalls, 1);
-
-    // 第 2 次：冷却期内且余额未增加 -> 跳过，不调 planAutoDecor
-    const r2 = await autoUpgradeFacilities(
-        snapLow,
-        { restaurant_coin_limit: 5000 },
-        makeGuard(500),
-        { operateRestaurant, accountKey: 'acc_budget', now: () => 20_000, cooldownMs: 60_000 },
-    );
-    assert.equal(r2.changed, false);
-    assert.equal(planCalls, 1, '余额未增长时应在冷却期内跳过');
-
-    // 第 3 次：虽然还在冷却期，但美食金币余额增加 -> 立即重新检查
-    const snapHigher = makeSnapshot({ bag: { allItems: [{ itemId: 1034, count: 3000 }] } });
-    await autoUpgradeFacilities(
-        snapHigher,
-        { restaurant_coin_limit: 5000 },
-        makeGuard(3000),
-        { operateRestaurant, accountKey: 'acc_budget', now: () => 25_000, cooldownMs: 60_000 },
-    );
-    assert.equal(planCalls, 2, '美食金币增长后应立即解除冷却重新检查');
+    assert.equal(res.changed, true);
+    assert.deepEqual(calledActions, [
+        { action: 'upgradeFurniture', instanceId: 401 },
+        { action: 'upgradeFurniture', instanceId: 402 },
+    ]);
 });
 
-test('autoUpgradeFacilities：已满级/无可升级项时冷却防抖，餐厅等级提升后立即解除冷却重新检查', async () => {
-    resetUpgradeGate('acc_maxed');
-    let planCalls = 0;
-    const operateRestaurant = async (action) => {
-        if (action === 'planAutoDecor') {
-            planCalls += 1;
-            return { autoDecorPlan: { changedCount: 0, diagnostics: { zeroPurchaseReason: '' } } };
-        }
-        throw new Error(`unexpected action ${action}`);
-    };
+test('6. 端到端集成：真实 makeGuard + 真实 actions.operate(upgradeFurniture)（默认不限额、保留额、单次/每日上限、冷却与重检、服务端拒绝）', async () => {
+    await loadProto();
+    const cleanup = makeTempAccount('e2e');
+    const prevSend = network.sendMsgAsync;
+    const prevGetUserState = network.getUserState;
+    const prevGetWs = network.getWs;
+    const prevLoginScene = network.loginGameScene;
 
-    const snapLv5 = makeSnapshot({ info: { level: 5 } });
-    const r1 = await autoUpgradeFacilities(
-        snapLv5,
-        { restaurant_coin_limit: 5000 },
-        makeGuard(20000),
-        { operateRestaurant, accountKey: 'acc_maxed', now: () => 10_000, cooldownMs: 60_000 },
-    );
-    assert.equal(r1.changed, false);
-    assert.equal(planCalls, 1);
+    const sentRpcs = [];
+    const serverLevels = new Map([[501, 1], [502, 1], [503, 1]]);
+    let rejectNext = false;
 
-    // 同等级、冷却期内 -> 静默跳过
-    const r2 = await autoUpgradeFacilities(
-        snapLv5,
-        { restaurant_coin_limit: 5000 },
-        makeGuard(20000),
-        { operateRestaurant, accountKey: 'acc_maxed', now: () => 30_000, cooldownMs: 60_000 },
-    );
-    assert.equal(r2.changed, false);
-    assert.equal(planCalls, 1);
-
-    // 餐厅升级到 Lv.6 -> 立即解除冷却
-    const snapLv6 = makeSnapshot({ info: { level: 6 } });
-    await autoUpgradeFacilities(
-        snapLv6,
-        { restaurant_coin_limit: 5000 },
-        makeGuard(20000),
-        { operateRestaurant, accountKey: 'acc_maxed', now: () => 35_000, cooldownMs: 60_000 },
-    );
-    assert.equal(planCalls, 2, '餐厅等级提升后应立即解除冷却重新检查');
-});
-
-test('autoUpgradeFacilities：guard.perform 因预算/保留额拦截返回 null 时安全跳过不报错', async () => {
-    resetUpgradeGate('acc_guard_block');
-    const guard = makeGuard(5000, async () => null);
-    const operateRestaurant = async (action) => {
-        if (action === 'planAutoDecor') {
-            return {
-                autoDecorPlan: {
-                    changedCount: 1,
-                    purchasedItems: [{ itemId: 18020001, name: '基础灶台', count: 1 }],
-                    layoutChange: { added: [{ itemId: 18020001 }], updated: [], removedInstanceIds: [] },
-                },
-                layoutPreview: { costs: [{ itemId: 1034, amount: 1000 }] },
-            };
-        }
-        throw new Error(`unexpected action ${action}`);
-    };
-
-    const res = await autoUpgradeFacilities(
-        makeSnapshot(),
-        { restaurant_coin_limit: 5000 },
-        guard,
-        { operateRestaurant, accountKey: 'acc_guard_block', now: () => 10_000 },
-    );
-    assert.equal(res.changed, false);
-    assert.match(res.detail, /预算|保留额/);
-});
-
-test('autoUpgradeFacilities：服务端保存报错时记录失败项排除清单并上抛异常，冷却到期重试时自动排除该项', async () => {
-    resetUpgradeGate('acc_err');
-    const seenExcludes = [];
-    let attempt = 0;
-    const operateRestaurant = async (action, payload) => {
-        if (action === 'planAutoDecor') {
-            attempt += 1;
-            seenExcludes.push(payload.excludeItemIds || []);
-            if (attempt === 1) {
-                return {
-                    autoDecorPlan: {
-                        changedCount: 1,
-                        purchasedItems: [{ itemId: 18020001, name: '异常灶台', count: 1 }],
-                        layoutChange: { added: [{ itemId: 18020001 }], updated: [], removedInstanceIds: [] },
-                    },
-                    layoutPreview: { costs: [{ itemId: 1034, amount: 1000 }] },
-                };
+    try {
+        network.getUserState = () => ({ gid: '900001', globalSceneId: 3, unlockedSceneIds: [1, 3] });
+        network.getWs = () => ({ readyState: 1 });
+        network.loginGameScene = async () => null;
+        network.sendMsgAsync = async (service, method, body) => {
+            sentRpcs.push({ service, method });
+            assert.equal(service, 'gamepb.restaurantpb.RestaurantBuildService');
+            assert.equal(method, 'UpgradeFurniture');
+            if (rejectNext) {
+                rejectNext = false;
+                const err = new Error('条件不满足 (code=1054201)');
+                err.name = 'GatewayError';
+                err.code = 1054201;
+                err.serviceName = service;
+                err.methodName = method;
+                throw err;
             }
-            return { autoDecorPlan: { changedCount: 0 } };
-        }
-        if (action === 'saveLayout') {
-            throw new Error('SaveLayout 失败 code=1050099');
-        }
-        throw new Error(`unexpected action ${action}`);
-    };
+            const req = types.RestaurantUpgradeFurnitureRequest.decode(body);
+            const id = Number(req.instance_id);
+            const nextLv = (serverLevels.get(id) || 1) + 1;
+            serverLevels.set(id, nextLv);
+            const cost = id === 503 ? 241000 : 100000;
+            const replyBody = types.RestaurantUpgradeFurnitureReply.encode(
+                types.RestaurantUpgradeFurnitureReply.fromObject({
+                    furniture: {
+                        instance_id: id,
+                        item_id: id === 503 ? 18020001 : 18010001,
+                        level: nextLv,
+                        buffs: [{ cfg_id: id === 503 ? 40001 : 30001, type: 1, effect_value: 800 }],
+                    },
+                    cost: { id: 1034, count: cost },
+                    score_change: {
+                        before: { total_score: 500, decor_level: 5 },
+                        after: { total_score: 510, decor_level: 5 },
+                    },
+                }),
+            ).finish();
+            return { body: replyBody };
+        };
 
-    await assert.rejects(
-        () => autoUpgradeFacilities(
-            makeSnapshot(),
-            { restaurant_coin_limit: 5000 },
-            makeGuard(10000),
-            { operateRestaurant, accountKey: 'acc_err', now: () => 10_000, cooldownMs: 60_000 },
-        ),
-        /code=1050099/,
-    );
+        // 6a. 默认不限额 + 最低保留额保护（余额 250,000，保留 100,000 → 可用 150,000，只能升 1 张 100k 桌椅）
+        resetUpgradeGate('e2e-a');
+        const autoReserve = {
+            restaurant_coin_reserve: 100_000,
+            restaurant_coin_limit: 0,
+            restaurant_coin_daily: 0,
+            restaurant_max_actions: 30,
+        };
+        const snapReserve = makeSnapshot({
+            restLevel: 15,
+            coins: 250_000,
+            placements: [makeTable(501, 1), makeTable(502, 1), makeStove(503, 1)],
+        });
+        const resA = await withRound({
+            auto: autoReserve,
+            deadline: Date.now() + 60_000,
+            valid: () => true,
+            writes: 0,
+            prices: new Map(),
+            balances: new Map(),
+            reason: '',
+        }, async () => {
+            const guard = makeGuard(autoReserve, snapReserve);
+            return autoUpgradeFacilities(snapReserve, autoReserve, guard, {
+                accountKey: 'e2e-a',
+                now: () => 10_000,
+                operateRestaurant: actions.operate,
+            });
+        });
+        assert.equal(resA.changed, true);
+        assert.equal(sentRpcs.length, 1);
+        assert.equal(serverLevels.get(501), 2);
+        assert.equal(serverLevels.get(502), 1);
 
-    // 冷却到期后重试，应携带失败商品 ID 18020001 到 excludeItemIds
-    const retry = await autoUpgradeFacilities(
-        makeSnapshot(),
-        { restaurant_coin_limit: 5000 },
-        makeGuard(10000),
-        { operateRestaurant, accountKey: 'acc_err', now: () => 80_000, cooldownMs: 60_000 },
-    );
-    assert.equal(retry.changed, false);
-    assert.deepEqual(seenExcludes, [[], [18020001]]);
-});
+        // 6b. 冷却期内余额未增长应跳过，余额增长后立刻重检并升第 2 张桌椅
+        const snapSameCoin = makeSnapshot({
+            restLevel: 15,
+            coins: 150_000,
+            placements: [makeTable(501, 2), makeTable(502, 1), makeStove(503, 1)],
+        });
+        const resSkip = await autoUpgradeFacilities(snapSameCoin, autoReserve, makeMockGuard(50_000), {
+            accountKey: 'e2e-a',
+            now: () => 20_000,
+            operateRestaurant: actions.operate,
+        });
+        assert.equal(resSkip.changed, false);
+        assert.match(resSkip.detail, /冷却期内跳过/);
 
-test('配置归一化与自动化接线：restaurant_auto_upgrade_facilities 默认关闭、支持显式开启、且在 restaurant-automation 中先于自动雇佣执行', () => {
-    assert.equal(DEFAULT_ACCOUNT_CONFIG.automation.restaurant_auto_upgrade_facilities, false);
+        const snapMoreCoin = makeSnapshot({
+            restLevel: 15,
+            coins: 300_000,
+            placements: [makeTable(501, 2), makeTable(502, 1), makeStove(503, 1)],
+        });
+        const resB = await withRound({
+            auto: autoReserve,
+            deadline: Date.now() + 60_000,
+            valid: () => true,
+            writes: 0,
+            prices: new Map(),
+            balances: new Map(),
+            reason: '',
+        }, async () => {
+            const guard = makeGuard(autoReserve, snapMoreCoin);
+            return autoUpgradeFacilities(snapMoreCoin, autoReserve, guard, {
+                accountKey: 'e2e-a',
+                now: () => 25_000,
+                operateRestaurant: actions.operate,
+            });
+        });
+        assert.equal(resB.changed, true);
+        assert.equal(serverLevels.get(502), 2);
 
-    const defaultNormalized = normalizeAccountConfig({ automation: {} });
-    assert.equal(defaultNormalized.automation.restaurant_auto_upgrade_facilities, false);
+        // 6c. 单次上限 restaurant_coin_limit=150,000 拦截 241,000 的灶台
+        resetUpgradeGate('e2e-c');
+        const autoLimit = {
+            restaurant_coin_reserve: 0,
+            restaurant_coin_limit: 150_000,
+            restaurant_coin_daily: 0,
+            restaurant_max_actions: 30,
+        };
+        const snapStoveOnly = makeSnapshot({
+            restLevel: 15,
+            coins: 500_000,
+            placements: [makeTable(501, 2), makeTable(502, 2), makeStove(503, 1)],
+        });
+        const resLimit = await withRound({
+            auto: autoLimit,
+            deadline: Date.now() + 60_000,
+            valid: () => true,
+            writes: 0,
+            prices: new Map(),
+            balances: new Map(),
+            reason: '',
+        }, async () => {
+            const guard = makeGuard(autoLimit, snapStoveOnly);
+            return autoUpgradeFacilities(snapStoveOnly, autoLimit, guard, {
+                accountKey: 'e2e-c',
+                now: () => 30_000,
+                operateRestaurant: actions.operate,
+            });
+        });
+        assert.equal(resLimit.changed, false);
+        assert.equal(serverLevels.get(503), 1);
 
-    const enabledNormalized = normalizeAccountConfig({ automation: { restaurant_auto_upgrade_facilities: true } });
-    assert.equal(enabledNormalized.automation.restaurant_auto_upgrade_facilities, true);
+        // 6d. 服务端拒绝安全跳过并进入冷却，不抛错、不死循环；餐厅升级后打破冷却重检
+        resetUpgradeGate('e2e-d');
+        rejectNext = true;
+        const autoOpen = {
+            restaurant_coin_reserve: 0,
+            restaurant_coin_limit: 0,
+            restaurant_coin_daily: 0,
+            restaurant_max_actions: 30,
+        };
+        const resErr = await withRound({
+            auto: autoOpen,
+            deadline: Date.now() + 60_000,
+            valid: () => true,
+            writes: 0,
+            prices: new Map(),
+            balances: new Map(),
+            reason: '',
+        }, async () => {
+            const guard = makeGuard(autoOpen, snapStoveOnly);
+            return autoUpgradeFacilities(snapStoveOnly, autoOpen, guard, {
+                accountKey: 'e2e-d',
+                now: () => 40_000,
+                operateRestaurant: actions.operate,
+            });
+        });
+        assert.equal(resErr.changed, false);
+        assert.match(resErr.detail, /被服务端拒绝/);
 
-    const disabledNormalized = normalizeAccountConfig({ automation: { restaurant_auto_upgrade_facilities: false } });
-    assert.equal(disabledNormalized.automation.restaurant_auto_upgrade_facilities, false);
-
-    const fs = require('node:fs');
-    const path = require('node:path');
-    const autoSrc = fs.readFileSync(path.resolve(__dirname, '../src/services/restaurant-automation.ts'), 'utf8');
-    const upgradeIdx = autoSrc.indexOf("runStep('自动升级餐厅设施', 'restaurant_auto_upgrade_facilities'");
-    const hireIdx = autoSrc.indexOf("runStep('按空岗雇佣员工', 'restaurant_auto_hire'");
-    assert.ok(upgradeIdx > 0, 'restaurant-automation.ts 必须接入自动升级餐厅设施步骤');
-    assert.ok(hireIdx > 0, 'restaurant-automation.ts 必须存在自动雇佣员工步骤');
-    assert.ok(upgradeIdx < hireIdx, '自动升级餐厅设施必须排在自动雇佣员工之前，以便新增灶台后立即按配比招人');
-    assert.match(autoSrc, /resetUpgradeGate/, 'resetSchedule 应清理设施升级冷却门控');
+        // 餐厅升级（15 → 16）打破错误冷却并成功升级灶台
+        const snapLevelUp = makeSnapshot({
+            restLevel: 16,
+            coins: 500_000,
+            placements: [makeTable(501, 2), makeTable(502, 2), makeStove(503, 1)],
+        });
+        const resAfterLevelUp = await withRound({
+            auto: autoOpen,
+            deadline: Date.now() + 60_000,
+            valid: () => true,
+            writes: 0,
+            prices: new Map(),
+            balances: new Map(),
+            reason: '',
+        }, async () => {
+            const guard = makeGuard(autoOpen, snapLevelUp);
+            return autoUpgradeFacilities(snapLevelUp, autoOpen, guard, {
+                accountKey: 'e2e-d',
+                now: () => 41_000,
+                operateRestaurant: actions.operate,
+            });
+        });
+        assert.equal(resAfterLevelUp.changed, true);
+        assert.equal(serverLevels.get(503), 2);
+    } finally {
+        network.sendMsgAsync = prevSend;
+        network.getUserState = prevGetUserState;
+        network.getWs = prevGetWs;
+        network.loginGameScene = prevLoginScene;
+        cleanup();
+    }
 });

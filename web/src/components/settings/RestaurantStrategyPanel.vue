@@ -133,12 +133,12 @@ const GROUPS: SwitchGroup[] = [
   },
   {
     id: 'restaurant-facility',
-    title: '设施与装修',
-    subtitle: '达到等级且美食金币充足时自动扩建/升级桌椅、灶台等设施与皮肤；仅用美食金币、不花钻石，受预算与最低保留额保护',
+    title: '基础设施升级',
+    subtitle: '餐厅等级与美食金币足够时，自动将桌椅与灶台从 1 级升至 5 级，加快用餐与做菜；不改动装修布局、不买摆件/地毯/皮肤，仅用美食金币、不花钻石',
     icon: 'i-carbon-paint-brush',
     tone: 'amber',
     items: [
-      ['restaurant_auto_upgrade_facilities', '自动升级餐厅设施（等级与美食金币足够时自动升级桌椅/灶台等，仅用美食金币、不花钻石）'],
+      ['restaurant_auto_upgrade_facilities', '自动升级桌椅与灶台等级（等级与美食金币足够时自动将桌椅/灶台从 1 级升至 5 级，加快用餐与做菜；不改动装修布局、不买摆件/地毯/皮肤，仅用美食金币）'],
     ],
   },
   {

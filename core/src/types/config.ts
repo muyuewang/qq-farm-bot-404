@@ -215,7 +215,7 @@ export interface AutomationConfig extends RanchAutomationConfig {
   restaurant_auto_patrol: boolean;
   restaurant_auto_mooch: boolean;
   restaurant_auto_place_items: boolean;
-  /** 餐厅桌子、椅子、灶台等设施与皮肤达到等级且美食金币足够时自动升级（仅用美食金币、不花钻石） */
+  /** 餐厅设施自动升级：餐厅等级与美食金币足够时，自动调用 UpgradeFurniture 将桌椅与灶台从 1 级升至 5 级（不改动装修布局、不买摆件/地毯/皮肤，仅用美食金币、不花钻石） */
   restaurant_auto_upgrade_facilities: boolean;
   /**
    * 巡田自动务农时跳过清理农场里已放置的互动道具（烟花 / 小兔子 / 大葱 / 青蛙）。

@@ -1,0 +1,1066 @@
+[
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 1,
+    "cond": "餐厅等级:12",
+    "items_need": "1034:100000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 2,
+    "cond": "餐厅等级:14",
+    "items_need": "1034:100000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 3,
+    "cond": "餐厅等级:16",
+    "items_need": "1034:201000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 4,
+    "cond": "餐厅等级:18",
+    "items_need": "1034:201000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 5,
+    "cond": "餐厅等级:20",
+    "items_need": "1034:202000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 6,
+    "cond": "餐厅等级:23",
+    "items_need": "1034:203000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 7,
+    "cond": "餐厅等级:26",
+    "items_need": "1034:203000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 8,
+    "cond": "餐厅等级:29",
+    "items_need": "1034:205000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 9,
+    "cond": "餐厅等级:32",
+    "items_need": "1034:206000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 10,
+    "cond": "餐厅等级:35",
+    "items_need": "1034:207000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 11,
+    "cond": "餐厅等级:38",
+    "items_need": "1034:209000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 12,
+    "cond": "餐厅等级:41",
+    "items_need": "1034:211000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 13,
+    "cond": "餐厅等级:44",
+    "items_need": "1034:213000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 14,
+    "cond": "餐厅等级:47",
+    "items_need": "1034:215000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 15,
+    "cond": "餐厅等级:50",
+    "items_need": "1034:218000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 16,
+    "cond": "餐厅等级:53",
+    "items_need": "1034:220000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 17,
+    "cond": "餐厅等级:56",
+    "items_need": "1034:223000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 18,
+    "cond": "餐厅等级:59",
+    "items_need": "1034:227000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 19,
+    "cond": "餐厅等级:62",
+    "items_need": "1034:230000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 20,
+    "cond": "餐厅等级:65",
+    "items_need": "1034:234000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 21,
+    "cond": "餐厅等级:68",
+    "items_need": "1034:238000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 22,
+    "cond": "餐厅等级:71",
+    "items_need": "1034:242000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 23,
+    "cond": "餐厅等级:74",
+    "items_need": "1034:247000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 24,
+    "cond": "餐厅等级:77",
+    "items_need": "1034:252000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 25,
+    "cond": "餐厅等级:80",
+    "items_need": "1034:257000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 26,
+    "cond": "餐厅等级:83",
+    "items_need": "1034:263000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 27,
+    "cond": "餐厅等级:86",
+    "items_need": "1034:269000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 28,
+    "cond": "餐厅等级:89",
+    "items_need": "1034:275000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 29,
+    "cond": "餐厅等级:92",
+    "items_need": "1034:281000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "count": 30,
+    "cond": "餐厅等级:95",
+    "items_need": "1034:288000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 1,
+    "cond": "餐厅等级:27",
+    "items_need": "1034:820000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 2,
+    "cond": "餐厅等级:29",
+    "items_need": "1034:824000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 3,
+    "cond": "餐厅等级:31",
+    "items_need": "1034:830000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 4,
+    "cond": "餐厅等级:33",
+    "items_need": "1034:836000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 5,
+    "cond": "餐厅等级:35",
+    "items_need": "1034:843000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 6,
+    "cond": "餐厅等级:38",
+    "items_need": "1034:855000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 7,
+    "cond": "餐厅等级:41",
+    "items_need": "1034:869000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 8,
+    "cond": "餐厅等级:44",
+    "items_need": "1034:885000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 9,
+    "cond": "餐厅等级:47",
+    "items_need": "1034:904000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 10,
+    "cond": "餐厅等级:50",
+    "items_need": "1034:925000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 11,
+    "cond": "餐厅等级:53",
+    "items_need": "1034:949000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 12,
+    "cond": "餐厅等级:56",
+    "items_need": "1034:976000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 13,
+    "cond": "餐厅等级:59",
+    "items_need": "1034:1005000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 14,
+    "cond": "餐厅等级:62",
+    "items_need": "1034:1038000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 15,
+    "cond": "餐厅等级:65",
+    "items_need": "1034:1075000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 16,
+    "cond": "餐厅等级:68",
+    "items_need": "1034:1114000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 17,
+    "cond": "餐厅等级:71",
+    "items_need": "1034:1158000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 18,
+    "cond": "餐厅等级:74",
+    "items_need": "1034:1205000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 19,
+    "cond": "餐厅等级:77",
+    "items_need": "1034:1257000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 20,
+    "cond": "餐厅等级:80",
+    "items_need": "1034:1312000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 21,
+    "cond": "餐厅等级:83",
+    "items_need": "1034:1372000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 22,
+    "cond": "餐厅等级:86",
+    "items_need": "1034:1436000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 23,
+    "cond": "餐厅等级:89",
+    "items_need": "1034:1505000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 24,
+    "cond": "餐厅等级:92",
+    "items_need": "1034:1579000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 25,
+    "cond": "餐厅等级:95",
+    "items_need": "1034:1657000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 26,
+    "cond": "餐厅等级:98",
+    "items_need": "1034:1741000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 27,
+    "cond": "餐厅等级:101",
+    "items_need": "1034:1830000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 28,
+    "cond": "餐厅等级:104",
+    "items_need": "1034:1925000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 29,
+    "cond": "餐厅等级:107",
+    "items_need": "1034:2025000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "count": 30,
+    "cond": "餐厅等级:110",
+    "items_need": "1034:2131000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 1,
+    "cond": "餐厅等级:42",
+    "items_need": "1034:1528000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 2,
+    "cond": "餐厅等级:44",
+    "items_need": "1034:1622000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 3,
+    "cond": "餐厅等级:46",
+    "items_need": "1034:1726000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 4,
+    "cond": "餐厅等级:48",
+    "items_need": "1034:1843000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 5,
+    "cond": "餐厅等级:50",
+    "items_need": "1034:1972000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 6,
+    "cond": "餐厅等级:53",
+    "items_need": "1034:2192000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 7,
+    "cond": "餐厅等级:56",
+    "items_need": "1034:2446000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 8,
+    "cond": "餐厅等级:59",
+    "items_need": "1034:2735000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 9,
+    "cond": "餐厅等级:62",
+    "items_need": "1034:3064000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 10,
+    "cond": "餐厅等级:65",
+    "items_need": "1034:3436000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 11,
+    "cond": "餐厅等级:68",
+    "items_need": "1034:3852000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 12,
+    "cond": "餐厅等级:71",
+    "items_need": "1034:4317000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 13,
+    "cond": "餐厅等级:74",
+    "items_need": "1034:4834000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 14,
+    "cond": "餐厅等级:77",
+    "items_need": "1034:5407000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 15,
+    "cond": "餐厅等级:80",
+    "items_need": "1034:6037000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 16,
+    "cond": "餐厅等级:83",
+    "items_need": "1034:6730000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 17,
+    "cond": "餐厅等级:86",
+    "items_need": "1034:7488000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 18,
+    "cond": "餐厅等级:89",
+    "items_need": "1034:8316000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 19,
+    "cond": "餐厅等级:92",
+    "items_need": "1034:9216000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 20,
+    "cond": "餐厅等级:95",
+    "items_need": "1034:10192000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 21,
+    "cond": "餐厅等级:98",
+    "items_need": "1034:11249000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 22,
+    "cond": "餐厅等级:101",
+    "items_need": "1034:12390000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 23,
+    "cond": "餐厅等级:104",
+    "items_need": "1034:13619000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 24,
+    "cond": "餐厅等级:107",
+    "items_need": "1034:14939000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 25,
+    "cond": "餐厅等级:110",
+    "items_need": "1034:16356000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 26,
+    "cond": "餐厅等级:113",
+    "items_need": "1034:17872000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 27,
+    "cond": "餐厅等级:116",
+    "items_need": "1034:19493000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 28,
+    "cond": "餐厅等级:119",
+    "items_need": "1034:21221000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 29,
+    "cond": "餐厅等级:122",
+    "items_need": "1034:23062000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "count": 30,
+    "cond": "餐厅等级:125",
+    "items_need": "1034:25020000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 1,
+    "cond": "餐厅等级:57",
+    "items_need": "1034:14000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 2,
+    "cond": "餐厅等级:59",
+    "items_need": "1034:16000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 3,
+    "cond": "餐厅等级:61",
+    "items_need": "1034:19000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 4,
+    "cond": "餐厅等级:63",
+    "items_need": "1034:21000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 5,
+    "cond": "餐厅等级:65",
+    "items_need": "1034:24000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 6,
+    "cond": "餐厅等级:68",
+    "items_need": "1034:28000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 7,
+    "cond": "餐厅等级:71",
+    "items_need": "1034:33000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 8,
+    "cond": "餐厅等级:74",
+    "items_need": "1034:39000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 9,
+    "cond": "餐厅等级:77",
+    "items_need": "1034:45000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 10,
+    "cond": "餐厅等级:80",
+    "items_need": "1034:52000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 11,
+    "cond": "餐厅等级:83",
+    "items_need": "1034:61000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 12,
+    "cond": "餐厅等级:86",
+    "items_need": "1034:70000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 13,
+    "cond": "餐厅等级:89",
+    "items_need": "1034:80000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 14,
+    "cond": "餐厅等级:92",
+    "items_need": "1034:91000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 15,
+    "cond": "餐厅等级:95",
+    "items_need": "1034:103000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 16,
+    "cond": "餐厅等级:98",
+    "items_need": "1034:116000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 17,
+    "cond": "餐厅等级:101",
+    "items_need": "1034:131000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 18,
+    "cond": "餐厅等级:104",
+    "items_need": "1034:147000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 19,
+    "cond": "餐厅等级:107",
+    "items_need": "1034:165000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 20,
+    "cond": "餐厅等级:110",
+    "items_need": "1034:184000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 21,
+    "cond": "餐厅等级:113",
+    "items_need": "1034:205000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 22,
+    "cond": "餐厅等级:116",
+    "items_need": "1034:228000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 23,
+    "cond": "餐厅等级:119",
+    "items_need": "1034:252000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 24,
+    "cond": "餐厅等级:122",
+    "items_need": "1034:278000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 25,
+    "cond": "餐厅等级:125",
+    "items_need": "1034:306000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 26,
+    "cond": "餐厅等级:128",
+    "items_need": "1034:337000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 27,
+    "cond": "餐厅等级:131",
+    "items_need": "1034:369000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 28,
+    "cond": "餐厅等级:134",
+    "items_need": "1034:404000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 29,
+    "cond": "餐厅等级:137",
+    "items_need": "1034:442000000"
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "count": 30,
+    "cond": "餐厅等级:140",
+    "items_need": "1034:481000000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 2,
+    "count": 1,
+    "cond": "餐厅等级:15",
+    "items_need": "1034:241000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 2,
+    "count": 2,
+    "cond": "餐厅等级:25",
+    "items_need": "1034:244000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 2,
+    "count": 3,
+    "cond": "餐厅等级:35",
+    "items_need": "1034:248000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 2,
+    "count": 4,
+    "cond": "餐厅等级:45",
+    "items_need": "1034:256000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 2,
+    "count": 5,
+    "cond": "餐厅等级:55",
+    "items_need": "1034:266000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 2,
+    "count": 6,
+    "cond": "餐厅等级:65",
+    "items_need": "1034:279000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 2,
+    "count": 7,
+    "cond": "餐厅等级:75",
+    "items_need": "1034:296000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 2,
+    "count": 8,
+    "cond": "餐厅等级:85",
+    "items_need": "1034:317000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 3,
+    "count": 1,
+    "cond": "餐厅等级:30",
+    "items_need": "1034:991000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 3,
+    "count": 2,
+    "cond": "餐厅等级:40",
+    "items_need": "1034:1034000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 3,
+    "count": 3,
+    "cond": "餐厅等级:50",
+    "items_need": "1034:1104000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 3,
+    "count": 4,
+    "cond": "餐厅等级:60",
+    "items_need": "1034:1208000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 3,
+    "count": 5,
+    "cond": "餐厅等级:70",
+    "items_need": "1034:1354000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 3,
+    "count": 6,
+    "cond": "餐厅等级:80",
+    "items_need": "1034:1549000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 3,
+    "count": 7,
+    "cond": "餐厅等级:90",
+    "items_need": "1034:1798000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 3,
+    "count": 8,
+    "cond": "餐厅等级:100",
+    "items_need": "1034:2110000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 4,
+    "count": 1,
+    "cond": "餐厅等级:45",
+    "items_need": "1034:1964000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 4,
+    "count": 2,
+    "cond": "餐厅等级:55",
+    "items_need": "1034:2742000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 4,
+    "count": 3,
+    "cond": "餐厅等级:65",
+    "items_need": "1034:3968000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 4,
+    "count": 4,
+    "cond": "餐厅等级:75",
+    "items_need": "1034:5767000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 4,
+    "count": 5,
+    "cond": "餐厅等级:85",
+    "items_need": "1034:8277000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 4,
+    "count": 6,
+    "cond": "餐厅等级:95",
+    "items_need": "1034:11646000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 4,
+    "count": 7,
+    "cond": "餐厅等级:105",
+    "items_need": "1034:16028000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 4,
+    "count": 8,
+    "cond": "餐厅等级:115",
+    "items_need": "1034:21587000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 5,
+    "count": 1,
+    "cond": "餐厅等级:60",
+    "items_need": "1034:20000000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 5,
+    "count": 2,
+    "cond": "餐厅等级:70",
+    "items_need": "1034:35000000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 5,
+    "count": 3,
+    "cond": "餐厅等级:80",
+    "items_need": "1034:59000000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 5,
+    "count": 4,
+    "cond": "餐厅等级:90",
+    "items_need": "1034:93000000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 5,
+    "count": 5,
+    "cond": "餐厅等级:100",
+    "items_need": "1034:141000000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 5,
+    "count": 6,
+    "cond": "餐厅等级:110",
+    "items_need": "1034:206000000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 5,
+    "count": 7,
+    "cond": "餐厅等级:120",
+    "items_need": "1034:292000000"
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 5,
+    "count": 8,
+    "cond": "餐厅等级:130",
+    "items_need": "1034:401000000"
+  }
+]

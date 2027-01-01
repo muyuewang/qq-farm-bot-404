@@ -1,0 +1,60 @@
+[
+  {
+    "furniture_type": "桌椅",
+    "level": 1,
+    "score_gain": 0
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 2,
+    "score_gain": 0,
+    "buff_ids": 30001
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 3,
+    "score_gain": 0,
+    "buff_ids": 30002
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 4,
+    "score_gain": 0,
+    "buff_ids": 30003
+  },
+  {
+    "furniture_type": "桌椅",
+    "level": 5,
+    "score_gain": 0,
+    "buff_ids": 30004
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 1,
+    "score_gain": 0
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 2,
+    "score_gain": 0,
+    "buff_ids": 40001
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 3,
+    "score_gain": 0,
+    "buff_ids": 40002
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 4,
+    "score_gain": 0,
+    "buff_ids": 40003
+  },
+  {
+    "furniture_type": "灶台",
+    "level": 5,
+    "score_gain": 0,
+    "buff_ids": 40004
+  }
+]
