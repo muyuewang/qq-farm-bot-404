@@ -1064,12 +1064,12 @@ test('无法升级但预算 > 0：单品不限购(goodsLimitCount=0)且历史 bo
         },
     });
 
-    const plan = planOptimalDecorLayout(snapshot, { budget: 50005 });
+    const plan = planOptimalDecorLayout(snapshot, { budget: 50505 });
     assert.equal(plan.plannedLevel, 6);
-    assert.ok(plan.purchasedItems.length > 0, '预算 > 0 且存在可提分家具时必须主动购入');
-    assert.equal(plan.estimatedCost, 50004, '应买进 50,004 金币的 +600 分摆件，不因大额预算离散化漏选');
-    assert.equal(plan.plannedScore, 22547 + 600);
-    assert.ok(plan.estimatedCost <= 50005);
+    assert.ok(plan.purchasedItems.length === 2, '预算 > 0 时应优先买皮肤，再用剩余贴边预算买进摆件');
+    assert.equal(plan.estimatedCost, 50504, '应先买 500 金币皮肤再用剩余预算买进 50,004 金币的 +600 分摆件，不因大额预算离散化漏选');
+    assert.equal(plan.plannedScore, 22547 + 120 + 600);
+    assert.ok(plan.estimatedCost <= 50505);
     assertSpatialValidity(plan);
 
     // 预算 1000 时买不起摆件，但买得起 500 金币的桌椅皮肤，应主动买皮肤提分
@@ -2455,6 +2455,338 @@ test('图鉴获取即累加皮肤规则：已拥有高分皮肤(840/1020)时仍�
     assert.equal(buyOnePlan.purchasedItems[0].scoreGain, 350);
     assert.equal(buyOnePlan.plannedScore, 22547 + 350);
     assert.equal(buyOnePlan.layoutChange.updated.length, 1, '买 1 套桌椅皮肤时仅应修改 1 张桌椅实例');
+});
+
+test('优化 1：皮肤严格优先于摆件（卡线升级与无法升级预算最大化均先买皮肤，剩余预算/缺口再买摆件）', () => {
+    const skinA = 180100010009; // 桌椅皮肤：+350 分 / 3000 金币
+    const skinB = 180600010008; // 大门皮肤：+425 分 / 4000 金币
+    const ornamentHigh = 18090005; // 高分摆件：+600 分 / 2500 金币（单分和性价比都故意高于皮肤，测试绝不抢占皮肤预算）
+    const ornamentSmall = 18090003; // 小摆件：+180 分 / 1200 金币
+
+    // 场景 A：无法升级（Lv.6 -> Lv.7 差 17,453 分），预算有限时必须严格先买齐可购皮肤，剩余预算再买摆件
+    const maxScoreSnapshot = makeBaseSnapshot({
+        decor: { level: 6, totalScore: 22547, score: 22547, nextLevelScore: 40000, expansionScore: 10000 },
+        decorLevels: [
+            { level: 6, requiredScore: 20000, buffs: [] },
+            { level: 7, requiredScore: 40000, buffs: [] },
+        ],
+        bag: { allItems: [{ itemId: 1034, count: 50000 }] },
+        furnitureLimits: [
+            { decorLevel: 6, limits: [{ type: 1, limit: 6 }, { type: 6, limit: 1 }, { type: 9, limit: 10 }] },
+        ],
+        build: {
+            owned: [],
+            ownedSkinIds: [],
+            items: [
+                {
+                    furnitureCfgId: skinA,
+                    itemId: skinA,
+                    baseId: 18010001,
+                    isSkin: true,
+                    name: '桌椅皮肤A',
+                    furnitureType: '桌椅',
+                    category: '桌椅',
+                    skinScore: 350,
+                    price: 3000,
+                    currencyId: 1034,
+                    owned: 0,
+                    unlocked: true,
+                },
+                {
+                    furnitureCfgId: skinB,
+                    itemId: skinB,
+                    baseId: 18060001,
+                    isSkin: true,
+                    name: '大门皮肤B',
+                    furnitureType: '门',
+                    category: '墙饰',
+                    skinScore: 425,
+                    price: 4000,
+                    currencyId: 1034,
+                    owned: 0,
+                    unlocked: true,
+                },
+                {
+                    furnitureCfgId: ornamentHigh,
+                    itemId: ornamentHigh,
+                    baseId: ornamentHigh,
+                    isSkin: false,
+                    name: '超高分摆件',
+                    furnitureType: '摆件',
+                    furnitureTypeCode: 9,
+                    gridWidth: 1,
+                    gridHeight: 1,
+                    defaultDirection: 1,
+                    directionMask: 9,
+                    canDrag: true,
+                    baseScore: 600,
+                    price: 2500,
+                    currencyId: 1034,
+                    limit: 5,
+                    goodsLimitCount: 5,
+                    boughtNum: 0,
+                    unlocked: true,
+                },
+            ],
+        },
+    });
+
+    // 预算 7000：刚好买齐 2 套皮肤（3000 + 4000 = 7000），不能被高分摆件抢占预算
+    const tightPlan = planOptimalDecorLayout(maxScoreSnapshot, { budget: 7000 });
+    assert.equal(tightPlan.purchasedItems.every(i => i.kind === 'skin'), true, '预算刚好够买齐皮肤时应全部优先买皮肤');
+    assert.equal(tightPlan.purchasedItems.length, 2);
+    assert.equal(tightPlan.estimatedCost, 7000);
+    assert.equal(tightPlan.plannedScore, 22547 + 350 + 425);
+
+    // 预算 9500：先买齐 2 套皮肤（7000），剩余 2500 再买 1 件摆件（2500）
+    const twoPhasePlan = planOptimalDecorLayout(maxScoreSnapshot, { budget: 9500 });
+    const boughtSkins = twoPhasePlan.purchasedItems.filter(i => i.kind === 'skin');
+    const boughtFurns = twoPhasePlan.purchasedItems.filter(i => i.kind === 'furniture');
+    assert.equal(boughtSkins.length, 2, '应先买齐全部 2 套可购皮肤');
+    assert.equal(boughtFurns.length, 1, '剩余 2500 预算再买 1 件摆件');
+    assert.equal(boughtFurns[0].count, 1);
+    assert.equal(twoPhasePlan.estimatedCost, 9500);
+    assert.equal(twoPhasePlan.plannedScore, 22547 + 350 + 425 + 600);
+    assertSpatialValidity(twoPhasePlan);
+
+    // 场景 B：卡线升级（当前 100 分）
+    // B1：目标 Lv.2 = 450 分（差 350 分），皮肤A(+350/3000) 可单独卡线跨过，尽管摆件(+600/2500)更便宜但必须优先仅用皮肤升级
+    const levelUpSnapshot = makeBaseSnapshot({
+        decor: { level: 1, totalScore: 100, score: 100, nextLevelScore: 450, expansionScore: 0 },
+        decorLevels: [
+            { level: 1, requiredScore: 0, buffs: [] },
+            { level: 2, requiredScore: 450, buffs: [] },
+            { level: 3, requiredScore: 9999, buffs: [] },
+        ],
+        bag: { allItems: [{ itemId: 1034, count: 50000 }] },
+        build: {
+            owned: [],
+            ownedSkinIds: [],
+            items: [
+                {
+                    furnitureCfgId: skinA,
+                    itemId: skinA,
+                    baseId: 18010001,
+                    isSkin: true,
+                    name: '桌椅皮肤A',
+                    furnitureType: '桌椅',
+                    category: '桌椅',
+                    skinScore: 350,
+                    price: 3000,
+                    currencyId: 1034,
+                    owned: 0,
+                    unlocked: true,
+                },
+                {
+                    furnitureCfgId: ornamentHigh,
+                    itemId: ornamentHigh,
+                    baseId: ornamentHigh,
+                    isSkin: false,
+                    name: '廉价高分摆件',
+                    furnitureType: '摆件',
+                    furnitureTypeCode: 9,
+                    gridWidth: 1,
+                    gridHeight: 1,
+                    defaultDirection: 1,
+                    directionMask: 9,
+                    canDrag: true,
+                    baseScore: 600,
+                    price: 2500,
+                    currencyId: 1034,
+                    limit: 5,
+                    goodsLimitCount: 5,
+                    boughtNum: 0,
+                    unlocked: true,
+                },
+                {
+                    furnitureCfgId: ornamentSmall,
+                    itemId: ornamentSmall,
+                    baseId: ornamentSmall,
+                    isSkin: false,
+                    name: '补缺小摆件',
+                    furnitureType: '摆件',
+                    furnitureTypeCode: 9,
+                    gridWidth: 1,
+                    gridHeight: 1,
+                    defaultDirection: 1,
+                    directionMask: 9,
+                    canDrag: true,
+                    baseScore: 180,
+                    price: 1200,
+                    currencyId: 1034,
+                    limit: 5,
+                    goodsLimitCount: 5,
+                    boughtNum: 0,
+                    unlocked: true,
+                },
+            ],
+        },
+    });
+    const skinOnlyLevelUp = planOptimalDecorLayout(levelUpSnapshot, { budget: 10000 });
+    assert.equal(skinOnlyLevelUp.plannedLevel, 2);
+    assert.equal(skinOnlyLevelUp.purchasedItems.length, 1);
+    assert.equal(skinOnlyLevelUp.purchasedItems[0].kind, 'skin', '单靠皮肤即可跨过 Lv.2 门槛时应仅买皮肤不买摆件');
+    assert.equal(skinOnlyLevelUp.purchasedItems[0].itemId, skinA);
+    assert.equal(skinOnlyLevelUp.plannedScore, 450);
+
+    // B2：目标 Lv.2 = 600 分（差 500 分），皮肤A(+350) 单独不够，应先选皮肤A(+350)，再用小摆件(+180/1200)精准补齐剩余 150 分缺口
+    const mixedLevelUpSnapshot = {
+        ...levelUpSnapshot,
+        decorLevels: [
+            { level: 1, requiredScore: 0, buffs: [] },
+            { level: 2, requiredScore: 600, buffs: [] },
+            { level: 3, requiredScore: 9999, buffs: [] },
+        ],
+    };
+    const mixedLevelUp = planOptimalDecorLayout(mixedLevelUpSnapshot, { budget: 10000 });
+    assert.equal(mixedLevelUp.plannedLevel, 2);
+    assert.ok(mixedLevelUp.purchasedItems.some(i => i.kind === 'skin' && i.itemId === skinA), '皮肤覆盖部分缺口时必须优先保留皮肤');
+    assert.ok(mixedLevelUp.purchasedItems.some(i => i.kind === 'furniture' && i.itemId === ornamentSmall), '剩余 150 分缺口应由 1200 金币小摆件精准补齐');
+    assert.equal(mixedLevelUp.estimatedCost, 3000 + 1200);
+    assert.equal(mixedLevelUp.plannedScore, 100 + 350 + 180);
+    assertSpatialValidity(mixedLevelUp);
+});
+
+test('优化 2：审美选位回归（摆件贴墙边/角落、墙饰留间距不死挤一角、灶台沿左墙 x=3 纵向排齐，100% 合法不重叠）', () => {
+    const snapshot = makeBaseSnapshot({
+        decor: { level: 1, totalScore: 100, score: 100, nextLevelScore: 9999, expansionScore: 0 },
+        decorLevels: [
+            { level: 1, requiredScore: 0, buffs: [] },
+            { level: 2, requiredScore: 9999, buffs: [] },
+        ],
+        expansion: { x: 14, y: 14 },
+        bag: { allItems: [{ itemId: 1034, count: 50000 }] },
+        furnitureLimits: [
+            {
+                decorLevel: 1,
+                limits: [
+                    { type: 1, limit: 6 },
+                    { type: 2, limit: 4 },
+                    { type: 6, limit: 1 },
+                    { type: 8, limit: 4 },
+                    { type: 9, limit: 6 },
+                    { type: 10, limit: 6 },
+                ],
+            },
+        ],
+        build: {
+            owned: [],
+            ownedSkinIds: [],
+            items: [
+                {
+                    furnitureCfgId: 18090003,
+                    itemId: 18090003,
+                    baseId: 18090003,
+                    isSkin: false,
+                    name: '绿植摆件',
+                    furnitureType: '摆件',
+                    furnitureTypeCode: 9,
+                    gridWidth: 1,
+                    gridHeight: 1,
+                    defaultDirection: 1,
+                    directionMask: 9,
+                    canDrag: true,
+                    baseScore: 100,
+                    price: 500,
+                    currencyId: 1034,
+                    limit: 3,
+                    goodsLimitCount: 3,
+                    boughtNum: 0,
+                    unlocked: true,
+                },
+                {
+                    furnitureCfgId: 18100003,
+                    itemId: 18100003,
+                    baseId: 18100003,
+                    isSkin: false,
+                    name: '装饰挂画',
+                    furnitureType: '墙饰',
+                    furnitureTypeCode: 10,
+                    gridWidth: 1,
+                    gridHeight: 1,
+                    defaultDirection: 1,
+                    directionMask: 5,
+                    canDrag: true,
+                    baseScore: 100,
+                    price: 500,
+                    currencyId: 1034,
+                    limit: 3,
+                    goodsLimitCount: 3,
+                    boughtNum: 0,
+                    unlocked: true,
+                },
+                {
+                    furnitureCfgId: 18020001,
+                    itemId: 18020001,
+                    baseId: 18020001,
+                    isSkin: false,
+                    name: '基础灶台',
+                    furnitureType: '灶台',
+                    furnitureTypeCode: 2,
+                    gridWidth: 1,
+                    gridHeight: 1,
+                    defaultDirection: 1,
+                    directionMask: 15,
+                    canDrag: true,
+                    baseScore: 100,
+                    price: 500,
+                    currencyId: 1034,
+                    limit: 3,
+                    goodsLimitCount: 3,
+                    boughtNum: 0,
+                    unlocked: true,
+                },
+            ],
+        },
+    });
+
+    const plan = planOptimalDecorLayout(snapshot, { budget: 4500 });
+    assertSpatialValidity(plan);
+
+    const { cols, rows } = plan.roomGrid;
+    const hallBounds = zoneBounds(102, cols, rows);
+
+    // 1. 摆件：全部贴墙边/外缘，且至少有 1 件占据角落，绝不孤零零放在大厅正中央
+    const ornaments = plan.draftPlacements.filter(p => p.furnitureTypeCode === 9);
+    assert.equal(ornaments.length, 3, '应摆入全部 3 件摆件');
+    for (const o of ornaments) {
+        assert.equal(o.pos.zoneId, 102, '空旷大厅时摆件应优先放在大厅');
+        const touchesEdge = o.pos.x === hallBounds.minX
+            || o.pos.x === hallBounds.maxX
+            || o.pos.y === hallBounds.minY
+            || o.pos.y === hallBounds.maxY;
+        assert.ok(touchesEdge, `摆件应贴墙边或角落，不能孤立在大厅中央: ${JSON.stringify(o.pos)}`);
+    }
+    const hasCornerOrnament = ornaments.some(o =>
+        (o.pos.x === hallBounds.minX || o.pos.x === hallBounds.maxX)
+        && (o.pos.y === hallBounds.minY || o.pos.y === hallBounds.maxY),
+    );
+    assert.ok(hasCornerOrnament, '应优先利用大厅角落放置摆件');
+
+    // 2. 墙饰：在东北墙保持间隔（相邻墙饰间距 >= 2 格坐标差，即至少留 1 格空隙），且不全挤在最左端 x=3,4,5
+    const wallDecors = plan.draftPlacements.filter(p => p.furnitureTypeCode === 10);
+    assert.equal(wallDecors.length, 3, '应摆入全部 3 件墙饰');
+    const neWallDecors = wallDecors.filter(p => p.pos.zoneId === 105).sort((a, b) => a.pos.x - b.pos.x);
+    assert.ok(neWallDecors.length >= 2, '东北墙宽裕时墙饰应优先挂在东北墙');
+    for (let i = 1; i < neWallDecors.length; i++) {
+        assert.ok(
+            neWallDecors[i].pos.x - neWallDecors[i - 1].pos.x >= 2,
+            `东北墙饰应留出至少 1 格间隔而非紧挨死挤: ${JSON.stringify(neWallDecors.map(w => w.pos))}`,
+        );
+    }
+    assert.notDeepEqual(
+        neWallDecors.map(w => w.pos.x),
+        [3, 4, 5],
+        '墙饰不应死挤在最左端角落',
+    );
+
+    // 3. 灶台：在厨房沿左墙 x=3 纵向整齐排成一列
+    const stoves = plan.draftPlacements.filter(p => p.furnitureTypeCode === 2);
+    assert.equal(stoves.length, 3, '应摆入全部 3 个灶台');
+    for (const s of stoves) {
+        assert.equal(s.pos.zoneId, 101, '灶台应放在厨房');
+        assert.equal(s.pos.x, 3, `灶台应沿厨房左墙 x=3 整齐排成一列: ${JSON.stringify(s.pos)}`);
+    }
 });
 
 

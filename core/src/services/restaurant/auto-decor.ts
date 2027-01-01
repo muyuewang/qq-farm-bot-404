@@ -393,11 +393,28 @@ function resolveBudget(snapshot: any, options: AutoDecorOptions): { budget: numb
     return { budget: ownedGold ?? 0, ownedGold, requestedBudget: null, budgetClamped: false };
 }
 
-/** 4-Layer 空间排布器：严格遵守分区边界、朝向旋转与叠放白名单。 */
+interface PlacedRect {
+    typeCode: number;
+    zoneId: number;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    direction: number;
+}
+
+function rectEdgeGap(ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number): { gapX: number; gapY: number } {
+    const gapX = Math.max(0, Math.max(ax - (bx + bw), bx - (ax + aw)));
+    const gapY = Math.max(0, Math.max(ay - (by + bh), by - (ay + ah)));
+    return { gapX, gapY };
+}
+
+/** 4-Layer 空间排布器：严格遵守分区边界、朝向旋转与叠放白名单，并内置按家具类型的审美选位打分。 */
 class SpatialGrid {
     readonly cols: number;
     readonly rows: number;
     private cells: Map<string, number[]> = new Map();
+    private placedRects: PlacedRect[] = [];
 
     constructor(cols: number, rows: number) {
         this.cols = cols;
@@ -439,6 +456,214 @@ class SpatialGrid {
                 else this.cells.set(k, [typeCode]);
             }
         }
+        this.placedRects.push({
+            typeCode,
+            zoneId: pos.zoneId,
+            x: pos.x,
+            y: pos.y,
+            w: fp.w,
+            h: fp.h,
+            direction: pos.direction,
+        });
+    }
+
+    private scoreSpot(tc: number, fp: { w: number; h: number }, pos: Pos, defaultDirection: number): number {
+        const zb = zoneBounds(pos.zoneId, this.cols, this.rows);
+        const x1 = pos.x;
+        const y1 = pos.y;
+        const x2 = pos.x + fp.w - 1;
+        const y2 = pos.y + fp.h - 1;
+        const dTop = y1 - zb.minY;
+        const dBottom = zb.maxY - y2;
+        const dLeft = x1 - zb.minX;
+        const dRight = zb.maxX - x2;
+        let score = pos.direction === defaultDirection ? 4 : 0;
+
+        if (tc === 9) {
+            // 摆件：优先大厅贴墙边与角落，远离中央过道，同类沿边整齐排列
+            if (pos.zoneId === 102) {
+                score += 18;
+                if (dTop === 0) score += 45;
+                if (dRight === 0) score += 45;
+                if (dBottom === 0) score += 38;
+                if (dLeft === 0) score += 26;
+            } else {
+                if (dLeft === 0) score += 32;
+                if (dBottom === 0) score += 36;
+                if (dRight === 0) score += 20;
+                if (dTop === 0) score += 18;
+            }
+            const touchesHoriz = dTop === 0 || dBottom === 0;
+            const touchesVert = dLeft === 0 || dRight === 0;
+            if (touchesHoriz && touchesVert) score += 36;
+            const minEdgeDist = Math.min(dTop, dBottom, dLeft, dRight);
+            if (minEdgeDist > 0) {
+                score -= 32 * Math.min(minEdgeDist, 4);
+            }
+            const midX = (zb.minX + zb.maxX) / 2;
+            const midY = (zb.minY + zb.maxY) / 2;
+            const halfW = Math.max(1, (zb.maxX - zb.minX) / 2);
+            const halfH = Math.max(1, (zb.maxY - zb.minY) / 2);
+            const cx = (x1 + x2) / 2;
+            const cy = (y1 + y2) / 2;
+            const distNorm = Math.hypot((cx - midX) / halfW, (cy - midY) / halfH);
+            score += distNorm * 14;
+
+            // 尽量不堵正门入口正下方
+            if (pos.zoneId === 102 && dTop === 0) {
+                for (const r of this.placedRects) {
+                    if (r.typeCode === 6 && r.zoneId === 105 && x1 <= r.x + r.w - 1 && x2 >= r.x) {
+                        score -= 22;
+                    }
+                }
+            }
+            // 同类贴边整齐排列加分；避免非贴边时插在桌椅中间
+            let adjacentSameEdge = false;
+            let adjacentChair = false;
+            for (const r of this.placedRects) {
+                if (r.zoneId !== pos.zoneId) continue;
+                const { gapX, gapY } = rectEdgeGap(x1, y1, fp.w, fp.h, r.x, r.y, r.w, r.h);
+                const touching = (gapX === 0 && gapY === 0);
+                if (r.typeCode === 9 && touching && (r.x === x1 || r.y === y1)) {
+                    adjacentSameEdge = true;
+                }
+                if (r.typeCode === 1 && touching) {
+                    adjacentChair = true;
+                }
+            }
+            if (adjacentSameEdge && minEdgeDist === 0) score += 16;
+            if (adjacentChair && minEdgeDist > 0) score -= 18;
+            return score;
+        }
+
+        if (tc === 1) {
+            // 桌椅：在大厅优先与已有桌椅同行/同列对齐，宽裕时留 1 格过道，紧张时允许紧凑摆放
+            const chairs = this.placedRects.filter(r => r.typeCode === 1 && r.zoneId === pos.zoneId);
+            if (chairs.length === 0) {
+                if (dLeft >= 1 && dTop >= 1) score += 18;
+                score -= (Math.abs(x1 - (zb.minX + 1)) + Math.abs(y1 - (zb.minY + 1))) * 1.5;
+                return score;
+            }
+            let alignedRow = false;
+            let alignedCol = false;
+            let idealAisle = false;
+            let twoGapAisle = false;
+            let touchingAny = false;
+            let sameDir = false;
+            for (const c of chairs) {
+                if (c.y === y1) alignedRow = true;
+                if (c.x === x1) alignedCol = true;
+                if (c.direction === pos.direction) sameDir = true;
+                const { gapX, gapY } = rectEdgeGap(x1, y1, fp.w, fp.h, c.x, c.y, c.w, c.h);
+                if (gapX === 0 && gapY === 0) touchingAny = true;
+                if ((c.x === x1 && gapY === 1) || (c.y === y1 && gapX === 1)) idealAisle = true;
+                else if ((c.x === x1 && gapY === 2) || (c.y === y1 && gapX === 2)) twoGapAisle = true;
+            }
+            if (alignedRow) score += 26;
+            if (alignedCol) score += 26;
+            if (sameDir) score += 10;
+            if (idealAisle && !touchingAny) score += 45;
+            else if (twoGapAisle && !touchingAny) score += 16;
+            if (touchingAny) score -= 24;
+            return score;
+        }
+
+        if (tc === 2) {
+            // 灶台：在厨房优先沿左墙 x=3 纵向整齐排成一列
+            if (x1 === 3) score += 100;
+            else if (x1 === 4) score += 20;
+            const stoves = this.placedRects.filter(r => r.typeCode === 2 && r.zoneId === pos.zoneId);
+            let sameCol = false;
+            let adjacentVertical = false;
+            let sameDir = false;
+            for (const s of stoves) {
+                if (s.x === x1) {
+                    sameCol = true;
+                    const { gapX, gapY } = rectEdgeGap(x1, y1, fp.w, fp.h, s.x, s.y, s.w, s.h);
+                    if (gapX === 0 && gapY === 0) adjacentVertical = true;
+                }
+                if (s.direction === pos.direction) sameDir = true;
+            }
+            if (sameCol) score += 30;
+            if (adjacentVertical) score += 24;
+            if (sameDir) score += 10;
+            score -= (y1 - zb.minY) * 1.5;
+            return score;
+        }
+
+        if (tc === 8) {
+            // 地毯：优先大厅核心桌椅下方或与已有地毯相邻成片、朝向统一
+            if (pos.zoneId === 102) score += 28;
+            else if (pos.zoneId === 101) score += 8;
+            let chairCells = 0;
+            for (let cx = x1; cx <= x2; cx++) {
+                for (let cy = y1; cy <= y2; cy++) {
+                    const occ = this.cells.get(this.key(cx, cy));
+                    if (occ && occ.includes(1)) chairCells += 1;
+                }
+            }
+            score += chairCells * 22;
+            const carpets = this.placedRects.filter(r => r.typeCode === 8 && r.zoneId === pos.zoneId);
+            let touchingCarpet = false;
+            let alignedCarpet = false;
+            let sameDir = false;
+            for (const r of carpets) {
+                const { gapX, gapY } = rectEdgeGap(x1, y1, fp.w, fp.h, r.x, r.y, r.w, r.h);
+                if (gapX === 0 && gapY === 0) touchingCarpet = true;
+                if (r.x === x1 || r.y === y1) alignedCarpet = true;
+                if (r.direction === pos.direction) sameDir = true;
+            }
+            if (touchingCarpet) score += 36;
+            if (alignedCarpet) score += 14;
+            if (sameDir) score += 10;
+            if (chairCells === 0 && carpets.length === 0) {
+                const minEdgeDist = Math.min(dTop, dBottom, dLeft, dRight);
+                if (minEdgeDist === 0) score += 12;
+            }
+            return score;
+        }
+
+        if (tc === 10 || tc === 11) {
+            // 墙饰 / 招牌：东北墙优先（避开门位），保持均匀间距（优先留 1 格间隔），优先墙面中段/对称视觉区
+            if (pos.zoneId === 105) score += 12;
+            const isHorizontal = pos.zoneId === 105;
+            const axisStart = isHorizontal ? x1 : y1;
+            const axisEnd = isHorizontal ? x2 : y2;
+            const axisMin = isHorizontal ? zb.minX : zb.minY;
+            const axisMax = isHorizontal ? zb.maxX : zb.maxY;
+            const wallMid = (axisMin + axisMax) / 2;
+            const candMid = (axisStart + axisEnd) / 2;
+            const halfSpan = Math.max(1, (axisMax - axisMin) / 2);
+            score += 22 * (1 - Math.abs(candMid - wallMid) / halfSpan);
+            if (axisStart === axisMin || axisEnd === axisMax) score -= 8;
+
+            let minDecorGap = Infinity;
+            let minDoorGap = Infinity;
+            for (const r of this.placedRects) {
+                if (r.zoneId !== pos.zoneId) continue;
+                const rStart = isHorizontal ? r.x : r.y;
+                const rEnd = isHorizontal ? r.x + r.w - 1 : r.y + r.h - 1;
+                const gap = Math.max(0, Math.max(axisStart - rEnd - 1, rStart - axisEnd - 1));
+                if (r.typeCode === 10 || r.typeCode === 11) {
+                    if (gap < minDecorGap) minDecorGap = gap;
+                } else if (r.typeCode === 6) {
+                    if (gap < minDoorGap) minDoorGap = gap;
+                }
+            }
+            if (minDecorGap !== Infinity) {
+                if (minDecorGap === 0) score -= 38;
+                else if (minDecorGap === 1) score += 42;
+                else if (minDecorGap === 2) score += 30;
+                else score += 16;
+            }
+            if (minDoorGap !== Infinity) {
+                if (minDoorGap === 0) score -= 12;
+                else if (minDoorGap === 1) score += 10;
+            }
+            return score;
+        }
+
+        return score;
     }
 
     findSpot(item: { furnitureTypeCode: number; gridWidth: number; gridHeight: number; defaultDirection: number; directionMask: number; origPos: Pos | null }): Pos | null {
@@ -447,6 +672,8 @@ class SpatialGrid {
             return { ...item.origPos };
         }
         const zones = allowedZonesForType(tc);
+        let bestPos: Pos | null = null;
+        let bestScore = -Infinity;
         for (const zoneId of zones) {
             const zb = zoneBounds(zoneId, this.cols, this.rows);
             const dirs = allowedDirsForItemInZone(item.directionMask, item.defaultDirection, zoneId);
@@ -456,14 +683,17 @@ class SpatialGrid {
                 for (let y = zb.minY; y <= zb.maxY - fp.h + 1; y++) {
                     for (let x = zb.minX; x <= zb.maxX - fp.w + 1; x++) {
                         const pos: Pos = { zoneId, x, y, direction: dir };
-                        if (this.canPlace(tc, item.gridWidth, item.gridHeight, pos)) {
-                            return pos;
+                        if (!this.canPlace(tc, item.gridWidth, item.gridHeight, pos)) continue;
+                        const s = this.scoreSpot(tc, fp, pos, item.defaultDirection);
+                        if (s > bestScore) {
+                            bestScore = s;
+                            bestPos = pos;
                         }
                     }
                 }
             }
         }
-        return null;
+        return bestPos;
     }
 }
 
@@ -1388,9 +1618,10 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
 
     const baseDiff = buildLayoutDiff(serverPlacements, baselinePlaced, layoutId);
     const maxAddedAllowed = Math.max(0, MAX_LAYOUT_CHANGE_ITEMS - baseDiff.added.length);
+    const maxUpdatedAllowed = Math.max(0, MAX_LAYOUT_CHANGE_ITEMS - baseDiff.updated.length);
     const maxRemovedAllowed = Math.max(0, MAX_LAYOUT_CHANGE_ITEMS - baseDiff.removedInstanceIds.length);
 
-    const buildGroupsForDp = (): DpOption[][] => {
+    const buildFurnitureGroupsForDp = (): DpOption[][] => {
         const groups: DpOption[][] = [];
         const allTypes = new Set<number>([...purchasableByType.keys()]);
 
@@ -1450,18 +1681,22 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
                 if (grp.length) groups.push(grp);
             }
         }
+        return groups;
+    };
 
+    const buildSkinGroupsForDp = (): DpOption[][] => {
+        const groups: DpOption[][] = [];
         // 皮肤购买组（官方图鉴获取即累加规则）：
         // 任意未拥有且 skinBonus > 0 的皮肤均全额加 +skin.skinBonus；
         // 有 M 件在场实例的品类单次 SaveLayout 最多可挂载 M 套不同新皮肤（每套只占 1 个实例的 updated 名额）。
-        if (!options.excludeAllNewSkins) {
+        if (!options.excludeAllNewSkins && maxUpdatedAllowed > 0) {
             for (const [baseId, count] of baselineCountByBase.entries()) {
                 if (count <= 0) continue;
                 const buyableSkins = (skinsByBase.get(baseId) || [])
                     .filter(isBuyableSkin)
                     .sort((a, b) => (b.skinBonus / Math.max(1, b.price)) - (a.skinBonus / Math.max(1, a.price)) || b.skinBonus - a.skinBonus);
                 if (!buyableSkins.length) continue;
-                const numSkinSlots = Math.min(count, buyableSkins.length, MAX_LAYOUT_CHANGE_ITEMS);
+                const numSkinSlots = Math.min(count, buyableSkins.length, maxUpdatedAllowed);
                 const skinSlotGroups: DpOption[][] = Array.from({ length: numSkinSlots }, () => []);
                 for (let i = 0; i < buyableSkins.length; i++) {
                     const skin = buyableSkins[i];
@@ -1480,7 +1715,6 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
                 }
             }
         }
-
         return groups;
     };
 
@@ -1651,9 +1885,9 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
     };
 
     /**
-     * 空间感知的预算贪心填充器：
-     * 当分组背包选出的大占格家具因房间拥挤放不下（导致 unplaced 或 0 购买）时，
-     * 直接在真实 SpatialGrid 上逐件试摆可买摆件/地毯/墙饰与皮肤，确保预算内能买且能摆下的最高分组合一定落盘。
+     * 空间感知的预算贪心填充器（严格先买皮肤，剩余预算再买摆件/地毯/墙饰）：
+     * 1. 先用预算购买可购未拥有皮肤（每套新皮肤只挂到该品类的 1 个空闲实例上，省 updated 配额）；
+     * 2. 再用剩余预算在真实 SpatialGrid 上逐件试摆可买摆件/地毯/墙饰，确保预算内能买且能摆下的最高分组合落盘。
      */
     const fillBudgetSpatially = (
         seedPlacements: NormalizedFurniture[],
@@ -1677,6 +1911,51 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
         let spent = buildPurchasedSummary(currentPlaced).reduce((s, x) => s + x.totalPrice, 0);
         let remainingBudget = Math.max(0, budget - spent);
 
+        // 第一步：优先购买未拥有皮肤（不占地面空间，每套仅改 1 个空闲实例的 skinId）
+        if (!options.excludeAllNewSkins && remainingBudget > 0) {
+            const purchasedSkinIds = new Set<number>();
+            const usedInstanceIndexes = new Set<number>();
+            const presentBaseIds = new Set<number>();
+            for (let i = 0; i < currentPlaced.length; i++) {
+                const p = currentPlaced[i];
+                presentBaseIds.add(p.baseId);
+                if (p.skinId > 0 && !ownedSkinIdSet.has(p.skinId)) {
+                    purchasedSkinIds.add(p.skinId);
+                    usedInstanceIndexes.add(i);
+                }
+            }
+            const skinOpts: Array<{ baseId: number; skin: CatalogSkin; gain: number }> = [];
+            for (const baseId of presentBaseIds) {
+                for (const skin of skinsByBase.get(baseId) || []) {
+                    if (purchasedSkinIds.has(skin.skinId) || !isBuyableSkin(skin) || skin.price > remainingBudget) continue;
+                    skinOpts.push({ baseId, skin, gain: skin.skinBonus });
+                }
+            }
+            skinOpts.sort((a, b) => {
+                if (mode === 'gain') {
+                    return b.gain - a.gain || a.skin.price - b.skin.price;
+                }
+                return (b.gain / Math.max(1, b.skin.price)) - (a.gain / Math.max(1, a.skin.price)) || b.gain - a.gain;
+            });
+            for (const opt of skinOpts) {
+                if (purchasedSkinIds.has(opt.skin.skinId) || opt.skin.price > remainingBudget) continue;
+                const targetIdx = currentPlaced.findIndex((p, idx) => p.baseId === opt.baseId && !usedInstanceIndexes.has(idx));
+                if (targetIdx < 0) continue;
+                const prevItem = currentPlaced[targetIdx];
+                currentPlaced[targetIdx] = applySkinMeta(prevItem, opt.skin);
+                const trialDiff = buildLayoutDiff(serverPlacements, currentPlaced, layoutId);
+                if (!withinProtocolDiffCap(trialDiff)) {
+                    currentPlaced[targetIdx] = prevItem;
+                    continue;
+                }
+                purchasedSkinIds.add(opt.skin.skinId);
+                usedInstanceIndexes.add(targetIdx);
+                spent += opt.skin.price;
+                remainingBudget = Math.max(0, budget - spent);
+            }
+        }
+
+        // 第二步：用剩余预算在真实 SpatialGrid 上试摆可买摆件/地毯/墙饰
         const furniturePool = [...purchasableFurniture].map(cand => ({
             cand,
             score: cand.baseScore,
@@ -1719,45 +1998,6 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             }
         }
 
-        // 若未熔断新皮肤，用剩余预算购买未拥有皮肤：每套新皮肤只挂到该品类的 1 个空闲实例上（不浪费 updated 配额）
-        if (!options.excludeAllNewSkins && remainingBudget > 0) {
-            const purchasedSkinIds = new Set<number>();
-            const usedInstanceIndexes = new Set<number>();
-            const presentBaseIds = new Set<number>();
-            for (let i = 0; i < currentPlaced.length; i++) {
-                const p = currentPlaced[i];
-                presentBaseIds.add(p.baseId);
-                if (p.skinId > 0 && !ownedSkinIdSet.has(p.skinId)) {
-                    purchasedSkinIds.add(p.skinId);
-                    usedInstanceIndexes.add(i);
-                }
-            }
-            const skinOpts: Array<{ baseId: number; skin: CatalogSkin; gain: number }> = [];
-            for (const baseId of presentBaseIds) {
-                for (const skin of skinsByBase.get(baseId) || []) {
-                    if (purchasedSkinIds.has(skin.skinId) || !isBuyableSkin(skin) || skin.price > remainingBudget) continue;
-                    skinOpts.push({ baseId, skin, gain: skin.skinBonus });
-                }
-            }
-            skinOpts.sort((a, b) => (b.gain / Math.max(1, b.skin.price)) - (a.gain / Math.max(1, a.skin.price)) || b.gain - a.gain);
-            for (const opt of skinOpts) {
-                if (purchasedSkinIds.has(opt.skin.skinId) || opt.skin.price > remainingBudget) continue;
-                const targetIdx = currentPlaced.findIndex((p, idx) => p.baseId === opt.baseId && !usedInstanceIndexes.has(idx));
-                if (targetIdx < 0) continue;
-                const prevItem = currentPlaced[targetIdx];
-                currentPlaced[targetIdx] = applySkinMeta(prevItem, opt.skin);
-                const trialDiff = buildLayoutDiff(serverPlacements, currentPlaced, layoutId);
-                if (!withinProtocolDiffCap(trialDiff)) {
-                    currentPlaced[targetIdx] = prevItem;
-                    continue;
-                }
-                purchasedSkinIds.add(opt.skin.skinId);
-                usedInstanceIndexes.add(targetIdx);
-                spent += opt.skin.price;
-                remainingBudget = Math.max(0, budget - spent);
-            }
-        }
-
         const diff = buildLayoutDiff(serverPlacements, currentPlaced, layoutId);
         if (!withinProtocolDiffCap(diff)) return null;
         const purchasedItems = buildPurchasedSummary(currentPlaced);
@@ -1774,7 +2014,29 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
         };
     };
 
-    const groups = buildGroupsForDp();
+    const skinGroups = buildSkinGroupsForDp();
+    const furnitureGroups = buildFurnitureGroupsForDp();
+    const groups = [...skinGroups, ...furnitureGroups];
+
+    const pruneRedundantForTarget = (chosenList: DpOption[], targetScore: number): DpOption[] => {
+        // 反向冗余裁剪：同等条件下优先保留皮肤、先裁剪摆件（同类按花费降序、增益升序裁剪）
+        let activeChosen = [...chosenList];
+        const calcTotalGain = (list: DpOption[]) => list.reduce((s, x) => s + x.gain, 0);
+        const sortedForPrune = [...activeChosen].sort((a, b) => {
+            const kindA = a.ref.kind === 'furniture' ? 0 : 1;
+            const kindB = b.ref.kind === 'furniture' ? 0 : 1;
+            return kindA - kindB || b.cost - a.cost || a.gain - b.gain;
+        });
+        for (const candidate of sortedForPrune) {
+            const idx = activeChosen.indexOf(candidate);
+            if (idx < 0) continue;
+            const without = activeChosen.filter((_, i) => i !== idx);
+            if (baselineScore + calcTotalGain(without) >= targetScore) {
+                activeChosen = without;
+            }
+        }
+        return activeChosen;
+    };
 
     const tryBuildPlanForTarget = (targetScore: number) => {
         if (baselineScore >= targetScore) {
@@ -1787,23 +2049,36 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             };
         }
         const neededDelta = targetScore - baselineScore;
-        const solved = solveMinCostGroupedKnapsack(groups, neededDelta, budget);
-        if (!solved.feasible) return null;
 
-        // 反向冗余裁剪：按花费降序、增益升序移除多余购买
-        let activeChosen = [...solved.chosen];
-        const calcTotalGain = (list: DpOption[]) => list.reduce((s, x) => s + x.gain, 0);
-        const sortedForPrune = [...activeChosen].sort((a, b) => b.cost - a.cost || a.gain - b.gain);
-        for (const candidate of sortedForPrune) {
-            const idx = activeChosen.indexOf(candidate);
-            if (idx < 0) continue;
-            const without = activeChosen.filter((_, i) => i !== idx);
-            if (baselineScore + calcTotalGain(without) >= targetScore) {
-                activeChosen = without;
+        // 1) 优先尝试仅用可购皮肤卡线跨过目标门槛（最小花费不多买）
+        if (skinGroups.length > 0) {
+            const skinOnlySolved = solveMinCostGroupedKnapsack(skinGroups, neededDelta, budget);
+            if (skinOnlySolved.feasible) {
+                const pruned = pruneRedundantForTarget(skinOnlySolved.chosen, targetScore);
+                const attempt = materializeChosen(pruned, targetScore);
+                if (attempt && attempt.ok) return attempt;
+            }
+
+            // 2) 单靠皮肤仍有缺口时：优先用高性价比皮肤覆盖尽可能多的缺口，剩余缺口再由家具精准补齐
+            const skinMaxPick = solveMaxScoreGroupedKnapsack(skinGroups, budget);
+            if (skinMaxPick.chosen.length > 0 && skinMaxPick.gain < neededDelta) {
+                const remDelta = neededDelta - skinMaxPick.gain;
+                const remBudget = Math.max(0, budget - skinMaxPick.cost);
+                const furnSolved = solveMinCostGroupedKnapsack(furnitureGroups, remDelta, remBudget);
+                if (furnSolved.feasible) {
+                    const combined = pruneRedundantForTarget([...skinMaxPick.chosen, ...furnSolved.chosen], targetScore);
+                    const attempt = materializeChosen(combined, targetScore);
+                    if (attempt && attempt.ok) return attempt;
+                }
             }
         }
 
-        return materializeChosen(activeChosen, targetScore);
+        // 3) 联合分组背包兜底（防止高价皮肤耗尽预算导致漏解，裁剪时仍优先保留皮肤、先裁摆件）
+        const solved = solveMinCostGroupedKnapsack(groups, neededDelta, budget);
+        if (!solved.feasible) return null;
+
+        const pruned = pruneRedundantForTarget(solved.chosen, targetScore);
+        return materializeChosen(pruned, targetScore);
     };
 
     // 卡线升级仅针对高于当前等级（level > currentDecorLevel）的目标
@@ -1837,17 +2112,31 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
     }
 
     // =========================================================================
-    // 无法升到更高等级时的兜底：在预算内追求最高评分（绝不降分，含空间感知二次填充）
+    // 无法升到更高等级时的兜底：两阶段预算分配（先买皮肤，剩余预算再买摆件，绝不降分）
     // =========================================================================
     const nextLevelRow = decorLevels.find(r => r.level > currentDecorLevel);
-    const maxScoreSolved = solveMaxScoreGroupedKnapsack(groups, budget);
+    const skinMaxSolved = skinGroups.length > 0
+        ? solveMaxScoreGroupedKnapsack(skinGroups, budget)
+        : { cost: 0, gain: 0, chosen: [] as DpOption[] };
+    const remainingBudgetAfterSkins = Math.max(0, budget - skinMaxSolved.cost);
+    const furnMaxSolved = furnitureGroups.length > 0 && remainingBudgetAfterSkins > 0
+        ? solveMaxScoreGroupedKnapsack(furnitureGroups, remainingBudgetAfterSkins)
+        : { cost: 0, gain: 0, chosen: [] as DpOption[] };
+    const twoPhaseChosen = [...skinMaxSolved.chosen, ...furnMaxSolved.chosen];
     let bestMaxAttempt: ReturnType<typeof materializeChosen> = null;
 
-    if (maxScoreSolved.chosen.length > 0) {
-        let chosenForMax = [...maxScoreSolved.chosen];
+    if (twoPhaseChosen.length > 0) {
+        let chosenForMax = [...twoPhaseChosen];
         let maxAttempt = materializeChosen(chosenForMax);
         if (!maxAttempt && chosenForMax.length > 1) {
-            chosenForMax.sort((a, b) => (b.gain / Math.max(1, b.cost)) - (a.gain / Math.max(1, a.cost)) || b.gain - a.gain);
+            // 若超出协议改动上限需缩减时，优先保留皮肤、先缩减摆件
+            chosenForMax.sort((a, b) => {
+                const kindA = a.ref.kind === 'skin' ? 0 : 1;
+                const kindB = b.ref.kind === 'skin' ? 0 : 1;
+                return kindA - kindB
+                    || (b.gain / Math.max(1, b.cost)) - (a.gain / Math.max(1, a.cost))
+                    || b.gain - a.gain;
+            });
             while (chosenForMax.length > 0 && !maxAttempt) {
                 chosenForMax = chosenForMax.slice(0, Math.min(chosenForMax.length - 1, MAX_LAYOUT_CHANGE_ITEMS));
                 maxAttempt = materializeChosen(chosenForMax);
@@ -1855,7 +2144,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
         }
         if (maxAttempt && maxAttempt.ok && maxAttempt.score > baselineScore && maxAttempt.score >= effectiveCurrentScore) {
             bestMaxAttempt = maxAttempt;
-            // 若 DP 选中项中有部分因空间不足未能摆入且还有剩余预算，再用真实网格二次补齐能摆下的小件
+            // 若 DP 选中项中有部分家具因空间不足未能摆入且还有剩余预算，再用真实网格二次补齐能摆下的小件
             if (maxAttempt.unplacedCount > 0 && maxAttempt.cost < budget) {
                 const toppedUp = fillBudgetSpatially(maxAttempt.placements, 'ratio');
                 if (toppedUp && toppedUp.score > bestMaxAttempt.score) {
@@ -1865,7 +2154,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
         }
     }
 
-    // 若分组背包因空间冲突或大占格物品落空，直接用真实网格贪心填充兜底，绝不白白 0 购买
+    // 若两阶段背包因空间冲突或大占格物品落空，直接用真实网格贪心填充兜底（同样先买皮肤再买摆件）
     if (!bestMaxAttempt || bestMaxAttempt.score <= baselineScore) {
         for (const mode of ['ratio', 'gain'] as const) {
             const spatialAttempt = fillBudgetSpatially(baselinePlaced, mode);
