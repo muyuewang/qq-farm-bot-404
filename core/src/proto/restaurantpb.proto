@@ -802,10 +802,12 @@ message GetHostLearnersReply {
 
 // ==== 装修 ====
 message BuildRedDot {
-    repeated uint32 new_furniture_ids = 1;
-    repeated uint32 new_skin_ids = 2;
-    repeated uint32 unlocked_furniture_ids = 3;
-    repeated uint32 unlocked_skin_ids = 4;
+    // 服务端下发的是 64 位家具/皮肤配置 ID（皮肤 ID 为 11 位，如 180100010011），
+    // uint32 会在 6 字节 varint 上抛 index out of range，导致整个 GetBuildInventoryReply 解码失败。
+    repeated int64 new_furniture_ids = 1;
+    repeated int64 new_skin_ids = 2;
+    repeated int64 unlocked_furniture_ids = 3;
+    repeated int64 unlocked_skin_ids = 4;
 }
 
 message GetBuildInventoryRequest {}
