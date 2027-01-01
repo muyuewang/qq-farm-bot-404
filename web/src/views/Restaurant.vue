@@ -850,8 +850,11 @@ watch(currentAccountId, () => {
   visitLoadingGid.value = ''
   visitDetails.value = {}
   showAutoDecor.value = false
+  autoDecorLoading.value = false
   autoDecorPlan.value = null
   autoDecorError.value = ''
+  autoDecorForm.budgetInput = ''
+  autoDecorForm.targetLevel = ''
 })
 watch(restaurantLogs, (entries) => {
   overviewLogSync.onLogs(entries, Number(state.value?.fetchedAt || 0))
@@ -1813,8 +1816,12 @@ function clampAutoDecorBudgetInput(normalizeInteger = false) {
     autoDecorForm.budgetInput = String(Math.floor(clamped))
 }
 
-watch(currentGoldBalance, () => {
-  if (showAutoDecor.value)
+watch(currentGoldBalance, (nextBalance) => {
+  if (!showAutoDecor.value)
+    return
+  if (String(autoDecorForm.budgetInput ?? '').trim() === '' && nextBalance !== null)
+    autoDecorForm.budgetInput = String(nextBalance)
+  else
     clampAutoDecorBudgetInput(true)
 })
 
@@ -1831,6 +1838,7 @@ function openAutoDecorModal() {
 async function runAutoDecorPlan() {
   if (busy.value || autoDecorLoading.value)
     return
+  const version = accountGeneration
   autoDecorError.value = ''
   autoDecorLoading.value = true
   try {
@@ -1861,13 +1869,16 @@ async function runAutoDecorPlan() {
         payload.targetLevel = Math.floor(parsedTarget)
     }
     const result = await act('planAutoDecor', payload)
+    if (version !== accountGeneration)
+      return
     if (result?.autoDecorPlan)
       autoDecorPlan.value = result.autoDecorPlan
     else if (restaurant.error)
       autoDecorError.value = restaurant.error
   }
   finally {
-    autoDecorLoading.value = false
+    if (version === accountGeneration)
+      autoDecorLoading.value = false
   }
 }
 
@@ -3871,7 +3882,17 @@ function markImageFailed(key: string) {
                 </li>
               </ul>
             </div>
-            <p v-else class="rest-muted-text">本方案完全复用仓库与店内已有家具/皮肤，无需购买新物品。</p>
+            <div v-else class="auto-decor-empty">
+              <p class="rest-muted-text">本方案未新增购买，完全复用仓库与店内已有家具/皮肤。</p>
+              <p v-if="autoDecorPlan.diagnostics" class="rest-muted-text">
+                诊断信息：有效预算 {{ fmt(autoDecorPlan.diagnostics.effectiveBudget ?? autoDecorPlan.budget ?? 0) }} 金币
+                · 可购家具 {{ autoDecorPlan.diagnostics.purchasableFurnitureCount ?? 0 }} 种
+                · 可购皮肤 {{ autoDecorPlan.diagnostics.purchasableSkinCount ?? 0 }} 套
+                <template v-if="autoDecorPlan.diagnostics.zeroPurchaseReason">
+                  · 原因：{{ autoDecorPlan.diagnostics.zeroPurchaseReason }}
+                </template>
+              </p>
+            </div>
 
             <ul v-if="autoDecorPlan.notes?.length" class="auto-decor-notes">
               <li v-for="(note, idx) in autoDecorPlan.notes" :key="idx">{{ note }}</li>

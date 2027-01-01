@@ -890,9 +890,10 @@ async function operate(action: string, input: any = {}): Promise<any> {
             let preview: any = null;
             let diamondExcluded = false;
             let excludeAllNewSkins = false;
+            let maxExcludedDiamondSkinPrice = 0;
             let skinDiamondHits = 0;
             const layoutId = optionalLayoutId(payload) || Number(snapshot?.layout?.layoutId || 0);
-            const MAX_DIAMOND_RETRY_ATTEMPTS = 20;
+            const MAX_DIAMOND_RETRY_ATTEMPTS = 25;
 
             for (let attempt = 0; attempt < MAX_DIAMOND_RETRY_ATTEMPTS; attempt++) {
                 const forceOnlyOwned = onlyOwned || attempt === MAX_DIAMOND_RETRY_ATTEMPTS - 1;
@@ -903,6 +904,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
                     targetLevelOverride,
                     excludeItemIds: Array.from(excludedIds),
                     excludeAllNewSkins,
+                    maxExcludedDiamondSkinPrice: maxExcludedDiamondSkinPrice > 0 ? maxExcludedDiamondSkinPrice : null,
                 });
                 if (!plan.changedCount) {
                     preview = {
@@ -940,8 +942,9 @@ async function operate(action: string, input: any = {}): Promise<any> {
                     const purchasedFurniture = purchasedList.filter((item: any) => item?.kind !== 'skin');
                     let newlyExcludedCount = 0;
 
-                    // 餐厅皮肤商店含大量未标币种的钻石/礼包皮肤；若皮肤触发涉钻，先剔除涉钻皮肤，
-                    // 连续两次命中皮肤涉钻时直接跳过全部未拥有皮肤，把预算留给纯金币摆件/地毯/墙饰，避免耗尽重试回退 0 购买。
+                    // 餐厅皮肤商店含大量未标币种的低价钻石皮肤（数值通常 20~500），而金币皮肤通常数千至数万；
+                    // 连续两次命中涉钻皮肤时，按已命中的涉钻皮肤最高单价批量跳过低价钻石皮肤，
+                    // 避免误杀金币皮肤，同时快速收敛到金币皮肤 + 金币摆件/地毯/墙饰方案。
                     if (purchasedSkins.length > 0) {
                         skinDiamondHits += 1;
                         const suspectSkins = coinCost > 0
@@ -955,9 +958,12 @@ async function operate(action: string, input: any = {}): Promise<any> {
                                 newlyExcludedCount += 1;
                             }
                         }
-                        if (skinDiamondHits >= 2 && !excludeAllNewSkins) {
-                            excludeAllNewSkins = true;
-                            newlyExcludedCount += 1;
+                        if (skinDiamondHits >= 2) {
+                            const maxHitPrice = Math.max(0, ...skinsToExclude.map((item: any) => Number(item?.unitPrice || 0)));
+                            if (maxHitPrice > maxExcludedDiamondSkinPrice) {
+                                maxExcludedDiamondSkinPrice = maxHitPrice;
+                                newlyExcludedCount += 1;
+                            }
                         }
                     } else if (purchasedFurniture.length > 0) {
                         // 纯家具方案涉钻时，若同时存在金币消耗，单价大于钻石总消耗的家具必然是金币项，不得误剔
@@ -1003,7 +1009,9 @@ async function operate(action: string, input: any = {}): Promise<any> {
                     ...(plan.notes || []),
                     excludeAllNewSkins
                         ? '已自动跳过涉钻皮肤并排除涉钻家具，优先使用金币购入摆件/家具以确保零钻石消耗'
-                        : '已自动排除需消耗钻石的家具/皮肤，确保零钻石消耗',
+                        : maxExcludedDiamondSkinPrice > 0
+                            ? `已自动批量排除单价 ≤ ${maxExcludedDiamondSkinPrice} 的涉钻皮肤并保留金币皮肤与金币摆件，确保零钻石消耗`
+                            : '已自动排除需消耗钻石的家具/皮肤，确保零钻石消耗',
                 ];
             }
 
@@ -1032,6 +1040,10 @@ async function operate(action: string, input: any = {}): Promise<any> {
                     notes: [
                         `官方预览检测到候选方案评分低于当前评分（${serverNewScore} < ${serverOldScore}），已自动保留当前布局（0 变动、评分不降）`,
                     ],
+                    diagnostics: {
+                        ...(plan.diagnostics || {}),
+                        zeroPurchaseReason: `官方预览检测到候选方案评分低于当前评分（${serverNewScore} < ${serverOldScore}），已自动保留当前布局`,
+                    },
                 };
                 preview = {
                     placements: [],
