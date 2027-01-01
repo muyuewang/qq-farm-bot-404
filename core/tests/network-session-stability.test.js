@@ -134,3 +134,40 @@ test('a failed handshake ends once and never reuses its Code', () => {
     assert.equal(h.api.getWs(), null);
     assert.equal(h.sockets.length, 1);
 });
+
+test('inbound activity during transient heartbeat stalls delays termination until full silent miss streak', async () => {
+    await loadProto();
+    const h = harness();
+    const disconnects = [];
+    h.api.networkEvents.on('disconnected', event => disconnects.push(event));
+    h.api.connect('synthetic-code');
+    await h.api.login();
+    h.api.setSender(async () => { throw new Error('synthetic timeout'); });
+    const heartbeat = h.tasks.get('heartbeat_interval');
+
+    h.advance(45000);
+    await heartbeat();
+    assert.equal(disconnects.length, 0);
+
+    // 62s 时收到服务端一条合法入站帧，证明链路未死，静默失拍归零但总失拍保持 1。
+    h.advance(17000);
+    const frame = types.GateMessage.encode({ meta: { message_type: 3, server_seq: 1 }, body: Buffer.alloc(0) }).finish();
+    h.sockets[0].emit('message', Buffer.from(frame));
+    assert.equal(h.api.snapshot().heartbeatMissCount, 1);
+    assert.equal(h.api.snapshot().lastInboundAgeMs, 0);
+
+    // 后续 4 次心跳超时（总失拍 5，但静默失拍仅 4）不提前断开。
+    for (const delta of [8000, 25000, 25000, 25000]) {
+        h.advance(delta);
+        await heartbeat();
+        assert.equal(disconnects.length, 0);
+    }
+
+    // 第 5 次静默失拍到达且入站静默 > 30s，终止连接且不重放一次性 Code。
+    h.advance(25000);
+    await heartbeat();
+    assert.equal(disconnects.length, 1);
+    assert.equal(disconnects[0].source, 'heartbeat_timeout');
+    assert.equal(h.sockets[0].terminated, true);
+    assert.equal(h.sockets.length, 1);
+});

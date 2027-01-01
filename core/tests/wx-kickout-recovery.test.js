@@ -473,23 +473,39 @@ test('并发换码只执行一次；服务端返回旧 Code 时绝不重放', as
     assert.equal(replay.logs.some(entry => entry.action === 'auto_relogin_failed'), true);
 });
 
-test('仅被踢/WS 400 触发；非微信、无凭据、普通断线和开关关闭都不排程', t => {
+test('被踢、WS 400 与心跳超时触发；普通 ws_close、非微信、无凭据和开关关闭都不排程', async t => {
     const h = createHarness();
     t.after(h.cleanup);
-    assert.equal(h.service.onTerminalEvent('1', 'disconnect', { source: 'heartbeat_timeout' }), false);
+    assert.equal(h.service.onTerminalEvent('1', 'disconnect', { source: 'ws_close' }), false);
+    assert.equal(h.service.onTerminalEvent('1', 'disconnect', { source: 'login_timeout' }), false);
+    assert.equal(h.service.onTerminalEvent('1', 'disconnect', { source: 'heartbeat_timeout' }), true);
+    assert.equal(h.scheduler.getDelay('relogin_1'), 5 * MINUTE);
+    assert.equal(
+        h.logs.some(entry => entry.action === 'kickout_relogin_scheduled' && entry.msg.includes('心跳超时断线')),
+        true,
+    );
+    await h.scheduler.run('relogin_1');
+    assert.equal(h.issued.length, 1);
+    assert.equal(h.accounts[0].code, 'new-code-1');
+    assert.equal(h.started.length, 1);
+    assert.equal(h.started[0].code, 'new-code-1');
+
     assert.equal(h.service.onTerminalEvent('1', 'ws_400', { code: 400 }), true);
     h.service.onManualStop('1');
 
     h.accounts[0].platform = 'qq';
     assert.equal(h.service.onTerminalEvent('1', 'kickout', {}), false);
+    assert.equal(h.service.onTerminalEvent('1', 'disconnect', { source: 'heartbeat_timeout' }), false);
     h.accounts[0].platform = 'wx';
 
     h.settings.wxKickoutRelogin.enabled = false;
     assert.equal(h.service.onTerminalEvent('1', 'kickout', {}), false);
+    assert.equal(h.service.onTerminalEvent('1', 'disconnect', { source: 'heartbeat_timeout' }), false);
     h.settings.wxKickoutRelogin.enabled = true;
 
     h.credentialStore.delete('1');
     assert.equal(h.service.onTerminalEvent('1', 'kickout', {}), false);
+    assert.equal(h.service.onTerminalEvent('1', 'disconnect', { source: 'heartbeat_timeout' }), false);
     assert.equal(h.scheduler.has('relogin_1'), false);
 });
 

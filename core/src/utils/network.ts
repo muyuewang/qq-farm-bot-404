@@ -15,7 +15,7 @@ const { types } = require('./proto');
 const { toLong, toNum, syncServerTime, getServerTimeSec, formatDateKeyInTimeZone, log, logWarn, sleep } = require('./utils');
 const cryptoWasm = require('./crypto-wasm');
 const { GatewayTokenProvider } = require('./gateway-token');
-const { MAX_HEARTBEAT_MISSES, shouldTerminateForHeartbeat } = require('./keepalive-policy');
+const { resolveHeartbeatPolicy, shouldTerminateForHeartbeat } = require('./keepalive-policy');
 const { HeartbeatMonitor } = require('./network-heartbeat');
 const { ShareInfoCache } = require('./network-share-info');
 const { countBlockingQueuedRequests, shouldLogRequestPressure } = require('./request-pressure');
@@ -1304,8 +1304,9 @@ function startHeartbeat(context: ConnectionContext): void {
             const recoveredMisses = heartbeatMonitor.getMissCount();
             const heartbeatOutageMs = heartbeatMonitor.getSilence().heartbeatMs;
             heartbeatMonitor.noteSuccess();
+            const { maxMisses } = resolveHeartbeatPolicy();
             if (recoveredMisses > 0) {
-                logWarn('心跳', `心跳恢复 · 连续 ${recoveredMisses}/${MAX_HEARTBEAT_MISSES} 次未响应后重新收到回包`
+                logWarn('心跳', `心跳恢复 · 连续 ${recoveredMisses}/${maxMisses} 次未响应后重新收到回包`
                     + ` · 静默 ${Math.round(heartbeatOutageMs / 1000)}s · 近60s ${trafficMeter.formatWindow(60000)}`,
                     { gid: userState.gid, event: 'heartbeat_recovered', misses: recoveredMisses });
             }
@@ -1318,9 +1319,13 @@ function startHeartbeat(context: ConnectionContext): void {
             heartbeat.failures += 1;
             const failure = heartbeatMonitor.noteFailure(performance.now());
             const { inboundSilenceMs, heartbeatSilenceMs } = failure;
+            const { maxMisses } = resolveHeartbeatPolicy();
+            const silentMissText = failure.silentMisses !== failure.misses
+                ? ` · 静默失拍 ${failure.silentMisses}/${maxMisses}`
+                : '';
             logWarn(
                 '心跳',
-                `心跳未响应 · miss ${failure.misses}/${MAX_HEARTBEAT_MISSES}`
+                `心跳未响应 · miss ${failure.misses}/${maxMisses}${silentMissText}`
                 + ` · 心跳静默 ${Math.round(heartbeatSilenceMs / 1000)}s · 入站静默 ${Math.round(inboundSilenceMs / 1000)}s`
                 + ` · 在途 ${pendingCallbacks.size} · 排队 ${requestQueue.length}`
                 + ` · 在途明细 ${describePendingRequests()}`
@@ -1332,7 +1337,7 @@ function startHeartbeat(context: ConnectionContext): void {
             log('心跳', '连续心跳超时且连接无入站数据，账号将停止运行...');
             finalizeConnection(context, {
                 source: 'heartbeat_timeout',
-                reason: `${Math.round(inboundSilenceMs / 1000)}s 无入站数据 · 连续 ${failure.misses} 次心跳失败`
+                reason: `${Math.round(inboundSilenceMs / 1000)}s 无入站数据 · 连续 ${failure.silentMisses} 次心跳失败`
                     + ` · 掉线前 60s 流量 ${trafficMeter.formatWindow(60000)}`
                     + ` · 停顿 ${stallProbe.summary()} · ${formatTcpSnapshot(context.socket)}`,
             });
