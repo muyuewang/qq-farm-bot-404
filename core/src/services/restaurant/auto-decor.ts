@@ -887,7 +887,8 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
 
     const restLevel = Math.max(1, num(snapshot?.info?.level) || 1);
     const currentDecorLevel = Math.max(1, num(snapshot?.decor?.level) || 1);
-    const currentScore = num(snapshot?.decor?.score);
+    const hasServerScore = snapshot?.decor?.totalScore !== undefined || snapshot?.decor?.score !== undefined;
+    const currentScore = num(snapshot?.decor?.totalScore ?? snapshot?.decor?.score);
     const layoutId = num(snapshot?.layout?.layoutId);
     const serverPlacements: any[] = Array.isArray(snapshot?.layout?.placements) ? snapshot.layout.placements : [];
     const buildOwned: any[] = Array.isArray(snapshot?.build?.owned) ? snapshot.build.owned : [];
@@ -983,17 +984,23 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
     };
 
     // 2. 建立当前在店原始快照（绝对零降分兜底锚点）与仓库未摆放实例
-    const currentPlacementsScore = serverPlacements.reduce((sum, p) => {
-        const itemId = num(p?.furnitureCfgId ?? p?.itemId);
-        const baseScore = resolveBaseScore(itemId, furnitureCatalogMap, p);
-        const skinBonus = resolveSkinBonus(num(p?.skinId), baseScore, skinCatalogMap);
-        return sum + baseScore + skinBonus;
-    }, 0);
-    const staticBaseScore = Math.max(
-        num(snapshot?.decor?.expansionScore),
-        currentScore > 0 ? Math.max(0, currentScore - currentPlacementsScore) : num(snapshot?.decor?.expansionScore),
-    );
-    const effectiveCurrentScore = Math.max(currentScore, staticBaseScore + currentPlacementsScore);
+    // 官方图鉴规则：皮肤「获取即累加」；已拥有皮肤已计入 decor.skin_score，换穿已有皮肤 +0 分，
+    // 仅本次新购的未拥有皮肤按唯一 skinId 全额累加 skinBonus。
+    const computeLayoutBreakdown = (placements: Array<{ baseId: number; baseScore: number; skinId: number; skinBonus: number }>) => {
+        let furnitureScore = 0;
+        const newSkinIds = new Set<number>();
+        let newSkinScore = 0;
+        for (const p of placements) {
+            furnitureScore += num(p.baseScore);
+            const sid = num(p.skinId);
+            if (sid > 0 && !ownedSkinIdSet.has(sid) && !newSkinIds.has(sid)) {
+                newSkinIds.add(sid);
+                const skinMeta = skinById.get(sid);
+                newSkinScore += skinMeta ? num(skinMeta.skinBonus) : num(p.skinBonus);
+            }
+        }
+        return { furnitureScore, newSkinScore, total: furnitureScore + newSkinScore };
+    };
 
     const serverPlacementByInstance = new Map<number, any>();
     for (const p of serverPlacements) {
@@ -1001,7 +1008,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
         if (id > 0) serverPlacementByInstance.set(id, p);
     }
 
-    const normalizeInstance = (raw: any, fromServerPlacement: boolean, upgradeOwnedSkin: boolean): NormalizedFurniture | null => {
+    const normalizeInstance = (raw: any, fromServerPlacement: boolean): NormalizedFurniture | null => {
         const instanceId = num(raw?.instanceId);
         const itemId = num(raw?.furnitureCfgId ?? raw?.itemId);
         if (instanceId <= 0 || itemId <= 0) return null;
@@ -1011,10 +1018,6 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
         const baseScore = resolveBaseScore(itemId, furnitureCatalogMap, raw);
         const curSkinId = num(raw?.skinId);
         const curSkinBonus = resolveSkinBonus(curSkinId, baseScore, skinCatalogMap);
-        const bestOwnedSkin = upgradeOwnedSkin ? bestOwnedSkinForBase(baseId) : null;
-        const chosenSkin = bestOwnedSkin && bestOwnedSkin.skinBonus > curSkinBonus
-            ? bestOwnedSkin
-            : (curSkinId > 0 ? skinById.get(curSkinId) || null : null);
         const origPos: Pos | null = fromServerPlacement && raw?.pos ? {
             zoneId: num(raw.pos.zoneId ?? raw.pos.category ?? 102),
             x: num(raw.pos.x ?? raw.pos.subcategory),
@@ -1023,7 +1026,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
         } : null;
         const canDrag = raw?.canDrag !== undefined ? Boolean(raw.canDrag) : (info?.canDrag !== false);
 
-        const baseObj: NormalizedFurniture = {
+        return {
             instanceId,
             furnitureCfgId: itemId,
             itemId,
@@ -1047,31 +1050,40 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             placeLayer: num(raw?.placeLayer ?? info?.placeLayer),
             baseScore,
             skinBonus: curSkinBonus,
-            totalScore: baseScore + curSkinBonus,
+            totalScore: baseScore,
             isOwnedInstance: true,
             isNewPurchase: false,
             price: 0,
             origPos,
             pos: origPos ? { ...origPos } : { zoneId: 102, x: 7, y: 3, direction: num(raw?.defaultDirection ?? info?.defaultDirection) || 1 },
         };
-        if (chosenSkin && chosenSkin.skinId !== curSkinId) {
-            return applySkinMeta(baseObj, chosenSkin);
-        }
-        return baseObj;
     };
 
     // 原始在店布局（0 变动兜底）
     const currentServerNormalized: NormalizedFurniture[] = [];
     for (const p of serverPlacements) {
-        const inst = normalizeInstance(p, true, false);
+        const inst = normalizeInstance(p, true);
         if (inst) currentServerNormalized.push(inst);
     }
 
-    // 构造所有已拥有实例（在店优先，仓库未摆放其次）
+    // 基准分严格以服务端真实 totalScore/score 为准，绝不被本地重算覆盖；
+    // 任意候选方案均采用相对当前布局的增量法：currentScore + deltaFurnitureScore + deltaSkinScore
+    const currentBreakdown = computeLayoutBreakdown(currentServerNormalized);
+    const effectiveCurrentScore = hasServerScore
+        ? currentScore
+        : num(snapshot?.decor?.expansionScore) + currentBreakdown.total;
+    const estimateScore = (placements: NormalizedFurniture[]): number => {
+        const next = computeLayoutBreakdown(placements);
+        const deltaFurnitureScore = next.furnitureScore - currentBreakdown.furnitureScore;
+        const deltaSkinScore = next.newSkinScore;
+        return Math.max(0, effectiveCurrentScore + deltaFurnitureScore + deltaSkinScore);
+    };
+
+    // 构造所有已拥有实例（在店优先，仓库未摆放其次；不给已有家具批量换穿已有皮肤，避免 0 加分却浪费 updated 配额）
     const placedOwnedNormalized: NormalizedFurniture[] = [];
     const seenOwnedIds = new Set<number>();
     for (const p of serverPlacements) {
-        const inst = normalizeInstance(p, true, true);
+        const inst = normalizeInstance(p, true);
         if (inst) {
             seenOwnedIds.add(inst.instanceId);
             placedOwnedNormalized.push(inst);
@@ -1081,31 +1093,10 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
     for (const o of buildOwned) {
         const id = num(o?.instanceId);
         if (id > 0 && !seenOwnedIds.has(id)) {
-            const inst = normalizeInstance(o, false, true);
+            const inst = normalizeInstance(o, false);
             if (inst) {
                 seenOwnedIds.add(id);
                 warehouseOwnedNormalized.push(inst);
-            }
-        }
-    }
-
-    // 限制已有皮肤升级的 updated 数量不超过协议 80 上限（优先给皮肤增益最大的家具换肤）
-    const skinUpgradeCandidates = placedOwnedNormalized
-        .map((inst, idx) => {
-            const raw = serverPlacementByInstance.get(inst.instanceId);
-            const origSkin = num(raw?.skinId);
-            const origBonus = resolveSkinBonus(origSkin, inst.baseScore, skinCatalogMap);
-            return { idx, inst, changed: inst.skinId !== origSkin, delta: inst.skinBonus - origBonus };
-        })
-        .filter(x => x.changed);
-    if (skinUpgradeCandidates.length > MAX_LAYOUT_CHANGE_ITEMS) {
-        skinUpgradeCandidates.sort((a, b) => b.delta - a.delta);
-        const keepSkinIdx = new Set(skinUpgradeCandidates.slice(0, MAX_LAYOUT_CHANGE_ITEMS).map(x => x.idx));
-        for (const item of skinUpgradeCandidates) {
-            if (!keepSkinIdx.has(item.idx)) {
-                const raw = serverPlacementByInstance.get(item.inst.instanceId);
-                const reverted = normalizeInstance(raw, true, false);
-                if (reverted) placedOwnedNormalized[item.idx] = reverted;
             }
         }
     }
@@ -1224,35 +1215,36 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
     }
 
     let baselinePlaced = layoutPlacementsFourLayers(fixedInstances, baselineMovableWorking, cols, rows).placed;
-    let baselineScore = staticBaseScore + baselinePlaced.reduce((sum, p) => sum + p.totalScore, 0);
+    let baselineScore = estimateScore(baselinePlaced);
     const baselineDiffCheck = buildLayoutDiff(serverPlacements, baselinePlaced, layoutId);
     if (baselineScore < effectiveCurrentScore || !withinProtocolDiffCap(baselineDiffCheck)) {
         baselinePlaced = currentServerNormalized;
         baselineScore = effectiveCurrentScore;
     }
-    const baselineLevel = levelForScore(decorLevels, baselineScore, currentDecorLevel);
+    const baselineChanged = baselineDiffCheck.added.length + baselineDiffCheck.updated.length + baselineDiffCheck.removedInstanceIds.length;
+    const baselineLevel = baselineChanged === 0
+        ? currentDecorLevel
+        : levelForScore(decorLevels, baselineScore, currentDecorLevel);
 
     const baselineCountByBase = new Map<number, number>();
     for (const p of baselinePlaced) {
         baselineCountByBase.set(p.baseId, (baselineCountByBase.get(p.baseId) || 0) + 1);
     }
 
-    const isBuyableSkin = (s: CatalogSkin, baseBonus: number): boolean => (
+    const isBuyableSkin = (s: CatalogSkin): boolean => (
         !s.owned
         && s.unlocked
+        && s.skinBonus > 0
         && !excludeSet.has(s.skinId)
         && (options.allowDiamond || (s.currencyId !== DIAMOND_ID && !(maxExcludedDiamondSkinPrice > 0 && s.price <= maxExcludedDiamondSkinPrice)))
-        && s.skinBonus > baseBonus
     );
 
     let purchasableSkinCount = 0;
     if (!options.excludeAllNewSkins) {
         for (const [baseId, count] of baselineCountByBase.entries()) {
             if (count <= 0) continue;
-            const bestOwned = bestOwnedSkinForBase(baseId);
-            const baseBonus = bestOwned ? bestOwned.skinBonus : 0;
             for (const s of skinsByBase.get(baseId) || []) {
-                if (isBuyableSkin(s, baseBonus)) purchasableSkinCount += 1;
+                if (isBuyableSkin(s)) purchasableSkinCount += 1;
             }
         }
     }
@@ -1272,7 +1264,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             ? [`输入预算（${requestedBudget}）超过当前拥有餐厅金币，已自动调整为当前全部余额（${budget}）`, ...notes]
             : [...notes];
         let safeZeroReason = zeroPurchaseReason;
-        let finalScore = staticBaseScore + safePlacements.reduce((sum, p) => sum + p.totalScore, 0);
+        let finalScore = estimateScore(safePlacements);
         let diff = buildLayoutDiff(serverPlacements, safePlacements, layoutId);
 
         if (finalScore < effectiveCurrentScore || !withinProtocolDiffCap(diff)) {
@@ -1284,11 +1276,13 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             safeZeroReason = '候选方案未超过当前评分或超出单次 80 件变动上限，已保留现有布局';
         }
 
-        const finalLevel = levelForScore(decorLevels, finalScore, currentDecorLevel);
+        const changedCount = diff.added.length + diff.updated.length + diff.removedInstanceIds.length;
+        const finalLevel = changedCount === 0
+            ? currentDecorLevel
+            : levelForScore(decorLevels, finalScore, currentDecorLevel);
         const estimatedCost = safePurchased.reduce((sum, p) => sum + p.totalPrice, 0);
         const ownedReusedCount = safePlacements.filter(p => p.isOwnedInstance).length;
         const newFurnitureCount = safePlacements.filter(p => p.isNewPurchase).length;
-        const changedCount = diff.added.length + diff.updated.length + diff.removedInstanceIds.length;
 
         const draftPlacements = safePlacements.map(p => ({
             instanceId: p.instanceId,
@@ -1422,7 +1416,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             let replaceableCount = 0;
             for (const oldItem of ownedPlaced) {
                 if (replaceableCount >= maxRemovedAllowed) break;
-                slotBaselines.push({ replaced: oldItem, baseVal: oldItem.totalScore });
+                slotBaselines.push({ replaced: oldItem, baseVal: oldItem.baseScore });
                 replaceableCount += 1;
             }
             if (!slotBaselines.length) continue;
@@ -1431,11 +1425,10 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             let offset = 0;
             for (const cand of cands) {
                 const cap = Math.min(cand.perGoodsCap, slotBaselines.length);
-                const bestSkin = bestOwnedSkinForBase(cand.baseId);
-                const candScore = cand.baseScore + (bestSkin ? bestSkin.skinBonus : 0);
                 for (let k = 0; k < cap; k++) {
                     const slotIdx = (offset + k) % slotBaselines.length;
                     const slot = slotBaselines[slotIdx];
+                    const candScore = cand.baseScore;
                     const gain = candScore - slot.baseVal;
                     if (gain <= 0) continue;
                     slotGroups[slotIdx].push({
@@ -1445,7 +1438,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
                             kind: 'furniture',
                             typeCode,
                             cand,
-                            bestSkin,
+                            bestSkin: null,
                             replaced: slot.replaced,
                             candScore,
                         },
@@ -1458,36 +1451,40 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             }
         }
 
-        // 皮肤购买组：每个已有实例的 baseId 最多买 1 套更优皮肤（若涉钻熔断跳过新皮肤则仅购家具）
+        // 皮肤购买组（官方图鉴获取即累加规则）：
+        // 任意未拥有且 skinBonus > 0 的皮肤均全额加 +skin.skinBonus；
+        // 有 M 件在场实例的品类单次 SaveLayout 最多可挂载 M 套不同新皮肤（每套只占 1 个实例的 updated 名额）。
         if (!options.excludeAllNewSkins) {
             for (const [baseId, count] of baselineCountByBase.entries()) {
                 if (count <= 0) continue;
-                const bestOwned = bestOwnedSkinForBase(baseId);
-                const baseBonus = bestOwned ? bestOwned.skinBonus : 0;
-                const buyableSkins = (skinsByBase.get(baseId) || []).filter(s => isBuyableSkin(s, baseBonus));
+                const buyableSkins = (skinsByBase.get(baseId) || [])
+                    .filter(isBuyableSkin)
+                    .sort((a, b) => (b.skinBonus / Math.max(1, b.price)) - (a.skinBonus / Math.max(1, a.price)) || b.skinBonus - a.skinBonus);
                 if (!buyableSkins.length) continue;
-                const grp: DpOption[] = buyableSkins.map(skin => ({
-                    gain: count * (skin.skinBonus - baseBonus),
-                    cost: skin.price,
-                    ref: {
-                        kind: 'skin',
-                        baseId,
-                        skin,
-                        previousSkin: bestOwned,
-                        count,
-                    },
-                }));
-                groups.push(grp);
+                const numSkinSlots = Math.min(count, buyableSkins.length, MAX_LAYOUT_CHANGE_ITEMS);
+                const skinSlotGroups: DpOption[][] = Array.from({ length: numSkinSlots }, () => []);
+                for (let i = 0; i < buyableSkins.length; i++) {
+                    const skin = buyableSkins[i];
+                    skinSlotGroups[i % numSkinSlots].push({
+                        gain: skin.skinBonus,
+                        cost: skin.price,
+                        ref: {
+                            kind: 'skin',
+                            baseId,
+                            skin,
+                        },
+                    });
+                }
+                for (const grp of skinSlotGroups) {
+                    if (grp.length) groups.push(grp);
+                }
             }
         }
 
         return groups;
     };
 
-    const buildPurchasedSummary = (
-        placedList: NormalizedFurniture[],
-        purchasedSkinByBase: Map<number, CatalogSkin>,
-    ) => {
+    const buildPurchasedSummary = (placedList: NormalizedFurniture[]) => {
         const purchaseSummaryMap = new Map<string, { kind: 'furniture' | 'skin'; itemId: number; name: string; count: number; unitPrice: number; totalPrice: number; scoreGain: number }>();
         for (const p of placedList) {
             if (!p.isNewPurchase) continue;
@@ -1496,7 +1493,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             if (prev) {
                 prev.count += 1;
                 prev.totalPrice += p.price;
-                prev.scoreGain += p.totalScore;
+                prev.scoreGain += p.baseScore;
             } else {
                 purchaseSummaryMap.set(key, {
                     kind: 'furniture',
@@ -1505,24 +1502,26 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
                     count: 1,
                     unitPrice: p.price,
                     totalPrice: p.price,
-                    scoreGain: p.totalScore,
+                    scoreGain: p.baseScore,
                 });
             }
         }
-        for (const [baseId, skin] of purchasedSkinByBase.entries()) {
-            const usedCount = placedList.filter(p => p.baseId === baseId && p.skinId === skin.skinId).length;
-            if (usedCount <= 0) continue;
-            const prevOwned = bestOwnedSkinForBase(baseId);
-            const deltaBonus = Math.max(0, skin.skinBonus - (prevOwned ? prevOwned.skinBonus : 0));
-            purchaseSummaryMap.set(`s:${skin.skinId}`, {
-                kind: 'skin',
-                itemId: skin.skinId,
-                name: skin.name,
-                count: 1,
-                unitPrice: skin.price,
-                totalPrice: skin.price,
-                scoreGain: usedCount * deltaBonus,
-            });
+        const seenNewSkinIds = new Set<number>();
+        for (const p of placedList) {
+            if (p.skinId > 0 && !ownedSkinIdSet.has(p.skinId) && !seenNewSkinIds.has(p.skinId)) {
+                const skin = skinById.get(p.skinId);
+                if (!skin) continue;
+                seenNewSkinIds.add(p.skinId);
+                purchaseSummaryMap.set(`s:${skin.skinId}`, {
+                    kind: 'skin',
+                    itemId: skin.skinId,
+                    name: skin.name,
+                    count: 1,
+                    unitPrice: skin.price,
+                    totalPrice: skin.price,
+                    scoreGain: skin.skinBonus,
+                });
+            }
         }
         return Array.from(purchaseSummaryMap.values());
     };
@@ -1559,39 +1558,57 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             origPos: null,
             pos: { zoneId: 102, x: 7, y: 3, direction: cand.defaultDirection },
         };
-        return applySkinMeta(baseItem, bestSkin);
+        return bestSkin ? applySkinMeta(baseItem, bestSkin) : baseItem;
+    };
+
+    const assignPurchasedSkinsOnce = (
+        fixedList: NormalizedFurniture[],
+        movableList: NormalizedFurniture[],
+        skinsByBaseToBuy: Map<number, CatalogSkin[]>,
+    ) => {
+        const cursorByBase = new Map<number, number>();
+        const applyOnce = (inst: NormalizedFurniture): NormalizedFurniture => {
+            const list = skinsByBaseToBuy.get(inst.baseId);
+            if (!list || !list.length) return inst;
+            const idx = cursorByBase.get(inst.baseId) || 0;
+            if (idx >= list.length) return inst;
+            cursorByBase.set(inst.baseId, idx + 1);
+            return applySkinMeta(inst, list[idx]);
+        };
+        return {
+            nextFixed: fixedList.map(applyOnce),
+            nextMovable: movableList.map(applyOnce),
+        };
     };
 
     const materializeChosen = (chosen: DpOption[], requireExactScore?: number) => {
         const replacedInstanceIds = new Set<number>();
         const replacedByNewItem = new Map<NormalizedFurniture, NormalizedFurniture>();
         const newPurchasedFurniture: NormalizedFurniture[] = [];
-        const purchasedSkinByBase = new Map<number, CatalogSkin>();
+        const purchasedSkinsByBase = new Map<number, CatalogSkin[]>();
 
         for (const opt of chosen) {
             if (opt.ref.kind === 'furniture') {
-                const newItem = makeNewFurnitureItem(opt.ref.cand, opt.ref.bestSkin);
+                const newItem = makeNewFurnitureItem(opt.ref.cand, null);
                 if (opt.ref.replaced) {
                     replacedInstanceIds.add(opt.ref.replaced.instanceId);
                     replacedByNewItem.set(newItem, opt.ref.replaced);
                 }
                 newPurchasedFurniture.push(newItem);
             } else if (opt.ref.kind === 'skin') {
-                purchasedSkinByBase.set(opt.ref.baseId, opt.ref.skin);
+                const list = purchasedSkinsByBase.get(opt.ref.baseId) || [];
+                if (!list.some(s => s.skinId === opt.ref.skin.skinId)) {
+                    list.push(opt.ref.skin);
+                    purchasedSkinsByBase.set(opt.ref.baseId, list);
+                }
             }
         }
 
-        const nextFixed = baselineFixedPlaced.map(f => {
-            const upgradedSkin = purchasedSkinByBase.get(f.baseId);
-            return upgradedSkin ? applySkinMeta(f, upgradedSkin) : f;
-        });
-        const nextMovable = [
+        const rawMovable = [
             ...baselineMovablePlaced.filter(p => !replacedInstanceIds.has(p.instanceId)),
             ...newPurchasedFurniture,
-        ].map(m => {
-            const upgradedSkin = purchasedSkinByBase.get(m.baseId);
-            return upgradedSkin ? applySkinMeta(m, upgradedSkin) : m;
-        });
+        ];
+        const { nextFixed, nextMovable } = assignPurchasedSkinsOnce(baselineFixedPlaced, rawMovable, purchasedSkinsByBase);
 
         let placedResult = layoutPlacementsFourLayers(nextFixed, nextMovable, cols, rows);
         // 若某个「以新换旧」的新家具因空间放不下而落入 unplaced，恢复被它替换的原家具，防止无故降分
@@ -1599,32 +1616,27 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             const restored: NormalizedFurniture[] = [];
             for (const unp of placedResult.unplaced) {
                 const orig = replacedByNewItem.get(unp);
-                if (orig) {
-                    const upgradedSkin = purchasedSkinByBase.get(orig.baseId);
-                    restored.push(upgradedSkin ? applySkinMeta(orig, upgradedSkin) : orig);
-                }
+                if (orig) restored.push(orig);
             }
             if (restored.length > 0) {
                 const survivedNew = placedResult.placed.filter(p => p.isNewPurchase);
-                const survivedMovable = [
+                const rawSurvived = [
                     ...baselineMovablePlaced.filter(p => !replacedInstanceIds.has(p.instanceId)),
                     ...restored,
                     ...survivedNew,
-                ].map(m => {
-                    const upgradedSkin = purchasedSkinByBase.get(m.baseId);
-                    return upgradedSkin ? applySkinMeta(m, upgradedSkin) : m;
-                });
-                placedResult = layoutPlacementsFourLayers(nextFixed, survivedMovable, cols, rows);
+                ];
+                const reassigned = assignPurchasedSkinsOnce(baselineFixedPlaced, rawSurvived, purchasedSkinsByBase);
+                placedResult = layoutPlacementsFourLayers(reassigned.nextFixed, reassigned.nextMovable, cols, rows);
             }
         }
 
-        const placedScore = staticBaseScore + placedResult.placed.reduce((sum, p) => sum + p.totalScore, 0);
+        const placedScore = estimateScore(placedResult.placed);
         if (requireExactScore !== undefined && placedScore < requireExactScore) return null;
 
         const diff = buildLayoutDiff(serverPlacements, placedResult.placed, layoutId);
         if (!withinProtocolDiffCap(diff)) return null;
 
-        const purchasedItems = buildPurchasedSummary(placedResult.placed, purchasedSkinByBase);
+        const purchasedItems = buildPurchasedSummary(placedResult.placed);
         const totalCost = purchasedItems.reduce((s, x) => s + x.totalPrice, 0);
         if (totalCost > budget) return null;
 
@@ -1632,7 +1644,6 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             ok: true,
             placements: placedResult.placed,
             purchasedItems,
-            purchasedSkinByBase,
             unplacedCount: placedResult.unplaced.length,
             cost: totalCost,
             score: placedScore,
@@ -1646,7 +1657,6 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
      */
     const fillBudgetSpatially = (
         seedPlacements: NormalizedFurniture[],
-        seedSkins: Map<number, CatalogSkin>,
         mode: 'ratio' | 'gain',
     ) => {
         const grid = new SpatialGrid(cols, rows);
@@ -1654,7 +1664,6 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
         for (const p of currentPlaced) {
             grid.place(p.furnitureTypeCode, p.gridWidth, p.gridHeight, p.pos);
         }
-        const activeSkins = new Map<number, CatalogSkin>(seedSkins);
         const initialDiff = buildLayoutDiff(serverPlacements, currentPlaced, layoutId);
         let addedUsed = initialDiff.added.length;
         const typeCounts = new Map<number, number>();
@@ -1665,14 +1674,13 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
                 goodsUsed.set(p.furnitureCfgId, (goodsUsed.get(p.furnitureCfgId) || 0) + 1);
             }
         }
-        let spent = buildPurchasedSummary(currentPlaced, activeSkins).reduce((s, x) => s + x.totalPrice, 0);
+        let spent = buildPurchasedSummary(currentPlaced).reduce((s, x) => s + x.totalPrice, 0);
         let remainingBudget = Math.max(0, budget - spent);
 
-        const furniturePool = [...purchasableFurniture].map(cand => {
-            const bestSkin = bestOwnedSkinForBase(cand.baseId);
-            const score = cand.baseScore + (bestSkin ? bestSkin.skinBonus : 0);
-            return { cand, bestSkin, score };
-        }).filter(x => x.score > 0 && x.cand.price <= remainingBudget);
+        const furniturePool = [...purchasableFurniture].map(cand => ({
+            cand,
+            score: cand.baseScore,
+        })).filter(x => x.score > 0 && x.cand.price <= remainingBudget);
 
         furniturePool.sort((a, b) => {
             if (mode === 'gain') {
@@ -1688,21 +1696,19 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             progressed = false;
             for (const entry of furniturePool) {
                 if (addedUsed >= MAX_LAYOUT_CHANGE_ITEMS || remainingBudget <= 0) break;
-                const { cand, bestSkin } = entry;
+                const { cand } = entry;
                 if (cand.price > remainingBudget) continue;
                 const usedCnt = goodsUsed.get(cand.itemId) || 0;
                 if (usedCnt >= cand.perGoodsCap) continue;
                 const curTypeCnt = typeCounts.get(cand.typeCode) || 0;
                 if (typeLimits.has(cand.typeCode) && curTypeCnt >= typeLimits.get(cand.typeCode)!) continue;
 
-                const draftItem = makeNewFurnitureItem(cand, bestSkin);
+                const draftItem = makeNewFurnitureItem(cand, null);
                 const spot = grid.findSpot(draftItem);
                 if (!spot) continue;
 
                 grid.place(draftItem.furnitureTypeCode, draftItem.gridWidth, draftItem.gridHeight, spot);
-                const upgradedSkin = activeSkins.get(draftItem.baseId);
-                const placedItem = upgradedSkin ? applySkinMeta({ ...draftItem, pos: spot }, upgradedSkin) : { ...draftItem, pos: spot };
-                currentPlaced.push(placedItem);
+                currentPlaced.push({ ...draftItem, pos: spot });
                 typeCounts.set(cand.typeCode, curTypeCnt + 1);
                 goodsUsed.set(cand.itemId, usedCnt + 1);
                 addedUsed += 1;
@@ -1713,36 +1719,40 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             }
         }
 
-        // 若未熔断新皮肤，顺带尝试用剩余预算购买能给在场家具提分的皮肤
+        // 若未熔断新皮肤，用剩余预算购买未拥有皮肤：每套新皮肤只挂到该品类的 1 个空闲实例上（不浪费 updated 配额）
         if (!options.excludeAllNewSkins && remainingBudget > 0) {
-            const countByBase = new Map<number, number>();
-            for (const p of currentPlaced) {
-                countByBase.set(p.baseId, (countByBase.get(p.baseId) || 0) + 1);
+            const purchasedSkinIds = new Set<number>();
+            const usedInstanceIndexes = new Set<number>();
+            const presentBaseIds = new Set<number>();
+            for (let i = 0; i < currentPlaced.length; i++) {
+                const p = currentPlaced[i];
+                presentBaseIds.add(p.baseId);
+                if (p.skinId > 0 && !ownedSkinIdSet.has(p.skinId)) {
+                    purchasedSkinIds.add(p.skinId);
+                    usedInstanceIndexes.add(i);
+                }
             }
             const skinOpts: Array<{ baseId: number; skin: CatalogSkin; gain: number }> = [];
-            for (const [baseId, count] of countByBase.entries()) {
-                if (count <= 0 || activeSkins.has(baseId)) continue;
-                const bestOwned = bestOwnedSkinForBase(baseId);
-                const baseBonus = bestOwned ? bestOwned.skinBonus : 0;
+            for (const baseId of presentBaseIds) {
                 for (const skin of skinsByBase.get(baseId) || []) {
-                    if (!isBuyableSkin(skin, baseBonus) || skin.price > remainingBudget) continue;
-                    skinOpts.push({ baseId, skin, gain: count * (skin.skinBonus - baseBonus) });
+                    if (purchasedSkinIds.has(skin.skinId) || !isBuyableSkin(skin) || skin.price > remainingBudget) continue;
+                    skinOpts.push({ baseId, skin, gain: skin.skinBonus });
                 }
             }
             skinOpts.sort((a, b) => (b.gain / Math.max(1, b.skin.price)) - (a.gain / Math.max(1, a.skin.price)) || b.gain - a.gain);
             for (const opt of skinOpts) {
-                if (activeSkins.has(opt.baseId) || opt.skin.price > remainingBudget) continue;
-                activeSkins.set(opt.baseId, opt.skin);
-                for (let i = 0; i < currentPlaced.length; i++) {
-                    if (currentPlaced[i].baseId === opt.baseId) {
-                        currentPlaced[i] = applySkinMeta(currentPlaced[i], opt.skin);
-                    }
-                }
+                if (purchasedSkinIds.has(opt.skin.skinId) || opt.skin.price > remainingBudget) continue;
+                const targetIdx = currentPlaced.findIndex((p, idx) => p.baseId === opt.baseId && !usedInstanceIndexes.has(idx));
+                if (targetIdx < 0) continue;
+                const prevItem = currentPlaced[targetIdx];
+                currentPlaced[targetIdx] = applySkinMeta(prevItem, opt.skin);
                 const trialDiff = buildLayoutDiff(serverPlacements, currentPlaced, layoutId);
                 if (!withinProtocolDiffCap(trialDiff)) {
-                    activeSkins.delete(opt.baseId);
+                    currentPlaced[targetIdx] = prevItem;
                     continue;
                 }
+                purchasedSkinIds.add(opt.skin.skinId);
+                usedInstanceIndexes.add(targetIdx);
                 spent += opt.skin.price;
                 remainingBudget = Math.max(0, budget - spent);
             }
@@ -1750,15 +1760,14 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
 
         const diff = buildLayoutDiff(serverPlacements, currentPlaced, layoutId);
         if (!withinProtocolDiffCap(diff)) return null;
-        const purchasedItems = buildPurchasedSummary(currentPlaced, activeSkins);
+        const purchasedItems = buildPurchasedSummary(currentPlaced);
         const totalCost = purchasedItems.reduce((s, x) => s + x.totalPrice, 0);
         if (totalCost > budget) return null;
-        const finalScore = staticBaseScore + currentPlaced.reduce((sum, p) => sum + p.totalScore, 0);
+        const finalScore = estimateScore(currentPlaced);
         return {
             ok: true,
             placements: currentPlaced,
             purchasedItems,
-            purchasedSkinByBase: activeSkins,
             unplacedCount: 0,
             cost: totalCost,
             score: finalScore,
@@ -1848,7 +1857,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
             bestMaxAttempt = maxAttempt;
             // 若 DP 选中项中有部分因空间不足未能摆入且还有剩余预算，再用真实网格二次补齐能摆下的小件
             if (maxAttempt.unplacedCount > 0 && maxAttempt.cost < budget) {
-                const toppedUp = fillBudgetSpatially(maxAttempt.placements, maxAttempt.purchasedSkinByBase, 'ratio');
+                const toppedUp = fillBudgetSpatially(maxAttempt.placements, 'ratio');
                 if (toppedUp && toppedUp.score > bestMaxAttempt.score) {
                     bestMaxAttempt = toppedUp;
                 }
@@ -1859,7 +1868,7 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
     // 若分组背包因空间冲突或大占格物品落空，直接用真实网格贪心填充兜底，绝不白白 0 购买
     if (!bestMaxAttempt || bestMaxAttempt.score <= baselineScore) {
         for (const mode of ['ratio', 'gain'] as const) {
-            const spatialAttempt = fillBudgetSpatially(baselinePlaced, new Map<number, CatalogSkin>(), mode);
+            const spatialAttempt = fillBudgetSpatially(baselinePlaced, mode);
             if (spatialAttempt && spatialAttempt.ok && spatialAttempt.score > baselineScore && spatialAttempt.score >= effectiveCurrentScore) {
                 if (!bestMaxAttempt || spatialAttempt.score > bestMaxAttempt.score || (spatialAttempt.score === bestMaxAttempt.score && spatialAttempt.cost < bestMaxAttempt.cost)) {
                     bestMaxAttempt = spatialAttempt;
@@ -1890,10 +1899,8 @@ function planOptimalDecorLayout(snapshot: any, rawOptions: AutoDecorOptions = {}
     if (!options.excludeAllNewSkins) {
         for (const [baseId, count] of baselineCountByBase.entries()) {
             if (count <= 0) continue;
-            const bestOwned = bestOwnedSkinForBase(baseId);
-            const baseBonus = bestOwned ? bestOwned.skinBonus : 0;
             for (const s of skinsByBase.get(baseId) || []) {
-                if (isBuyableSkin(s, baseBonus)) {
+                if (isBuyableSkin(s)) {
                     allBuyablePrices.push(s.price);
                 }
             }

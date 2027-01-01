@@ -150,7 +150,7 @@ test('mapDecorRewards 按装修等级升序映射门槛评分与加成', () => {
     assert.equal(mapped[2].buffs[0].effectValue, 20);
 });
 
-test('阶段 1：0 成本基线优先复用仓库已有家具与已有皮肤并实现 0 花费升级', () => {
+test('阶段 1：0 成本基线优先复用仓库已有家具实现 0 花费升级，且不对已拥有皮肤做无意义换装', () => {
     const snapshot = makeBaseSnapshot({
         build: {
             owned: [
@@ -167,7 +167,7 @@ test('阶段 1：0 成本基线优先复用仓库已有家具与已有皮肤并�
                     defaultDirection: 1,
                     directionMask: 9,
                     canDrag: true,
-                    baseScore: 70,
+                    baseScore: 110,
                 },
             ],
             ownedSkinIds: [180100010002],
@@ -192,9 +192,11 @@ test('阶段 1：0 成本基线优先复用仓库已有家具与已有皮肤并�
     const plan = planOptimalDecorLayout(snapshot, { onlyOwned: true });
     assert.equal(plan.estimatedCost, 0);
     assert.equal(plan.purchasedItems.length, 0);
-    // 40(门) + 60(桌椅) + 40(已有桌椅皮肤) + 70(仓库盆栽) = 210 >= 200 -> 升至 Lv.2
+    // 皮肤为图鉴获取即累加，已有皮肤已计入当前分，不产生虚拟加分也不浪费 updated 配额：
+    // 100(当前基线) + 110(仓库盆栽) = 210 >= 200 -> 升至 Lv.2
     assert.equal(plan.plannedScore, 210);
     assert.equal(plan.plannedLevel, 2);
+    assert.equal(plan.layoutChange.updated.length, 0, '已有皮肤不应产生无意义的 updated 换装变动');
     assert.equal(plan.ownedReusedCount, 3);
     assertSpatialValidity(plan);
 });
@@ -2170,6 +2172,291 @@ test('前端账号切换完整重置与零购买诊断信息静态契约', () =>
         '自动装潢弹窗应在 0 购买时展示结构化诊断信息',
     );
 });
+
+test('小号计分公式回归：皮肤分按 baseId 品类唯一计 1 次且基准分严格以服务端 totalScore 为准，0 变动绝不虚高或误判等级', () => {
+    const tableSkinOld = 180100010002;
+    const stoveSkinOld = 180200010002;
+    const tableSkinNew = 180100010009;
+
+    const placedItems = [];
+    let instId = 5000;
+    // 20 张穿戴 840 分皮肤的桌椅（大厅 10x10 空间足够）
+    for (let i = 0; i < 20; i++) {
+        instId++;
+        placedItems.push({
+            instanceId: instId,
+            furnitureCfgId: 18010001,
+            baseId: 18010001,
+            skinId: tableSkinOld,
+            furnitureName: `桌椅#${i + 1}`,
+            furnitureType: '桌椅',
+            furnitureTypeCode: 1,
+            gridWidth: 1,
+            gridHeight: 1,
+            defaultDirection: 1,
+            directionMask: 15,
+            canDrag: true,
+            baseScore: 60,
+            pos: { zoneId: 102, x: 7 + (i % 8), y: 3 + Math.floor(i / 8), direction: 1 },
+        });
+    }
+    // 10 个穿戴 660 分皮肤的灶台（厨房 3x10 空间足够）
+    for (let i = 0; i < 10; i++) {
+        instId++;
+        placedItems.push({
+            instanceId: instId,
+            furnitureCfgId: 18020001,
+            baseId: 18020001,
+            skinId: stoveSkinOld,
+            furnitureName: `灶台#${i + 1}`,
+            furnitureType: '灶台',
+            furnitureTypeCode: 2,
+            gridWidth: 1,
+            gridHeight: 1,
+            defaultDirection: 1,
+            directionMask: 15,
+            canDrag: true,
+            baseScore: 50,
+            pos: { zoneId: 101, x: 3 + (i % 3), y: 5 + Math.floor(i / 3), direction: 1 },
+        });
+    }
+
+    const baseDecorLevels = [
+        { level: 1, requiredScore: 0, buffs: [] },
+        { level: 2, requiredScore: 6200, buffs: [] },
+        { level: 3, requiredScore: 9500, buffs: [] },
+        { level: 7, requiredScore: 25000, buffs: [] },
+    ];
+
+    const snapshot = makeBaseSnapshot({
+        decor: { level: 1, totalScore: 4200, score: 4200, nextLevelScore: 6200, expansionScore: 1000 },
+        decorLevels: baseDecorLevels,
+        bag: { allItems: [{ itemId: 1034, count: 20000 }] },
+        furnitureLimits: [
+            { decorLevel: 1, limits: [{ type: 1, limit: 20 }, { type: 2, limit: 10 }] },
+        ],
+        layout: { layoutId: 1, covers: [], placements: placedItems },
+        build: {
+            owned: [],
+            ownedSkinIds: [tableSkinOld, stoveSkinOld],
+            items: [
+                {
+                    furnitureCfgId: tableSkinOld,
+                    itemId: tableSkinOld,
+                    baseId: 18010001,
+                    isSkin: true,
+                    name: '旧桌椅皮肤',
+                    furnitureType: '桌椅',
+                    category: '桌椅',
+                    skinScore: 840,
+                    price: 2000,
+                    owned: 1,
+                    unlocked: true,
+                },
+                {
+                    furnitureCfgId: stoveSkinOld,
+                    itemId: stoveSkinOld,
+                    baseId: 18020001,
+                    isSkin: true,
+                    name: '旧灶台皮肤',
+                    furnitureType: '灶台',
+                    category: '灶台',
+                    skinScore: 660,
+                    price: 1800,
+                    owned: 1,
+                    unlocked: true,
+                },
+                {
+                    furnitureCfgId: tableSkinNew,
+                    itemId: tableSkinNew,
+                    baseId: 18010001,
+                    isSkin: true,
+                    name: '新桌椅皮肤',
+                    furnitureType: '桌椅',
+                    category: '桌椅',
+                    skinScore: 1040,
+                    price: 1000,
+                    currencyId: 1034,
+                    owned: 0,
+                    unlocked: false,
+                    unlockRestaurantLevel: 1,
+                    unlockDecorLevel: 1,
+                },
+            ],
+        },
+    });
+
+    // 1. 0 变动时：预计评分严格等于服务端真实 4200（Lv.1），绝不虚高到 26,000+ 或误判为 Lv.7
+    const zeroChangePlan = planOptimalDecorLayout(snapshot, { onlyOwned: true });
+    assert.equal(zeroChangePlan.changedCount, 0);
+    assert.equal(zeroChangePlan.currentScore, 4200);
+    assert.equal(zeroChangePlan.plannedScore, 4200);
+    assert.equal(zeroChangePlan.currentLevel, 1);
+    assert.equal(zeroChangePlan.plannedLevel, 1);
+
+    // 2. 皮肤属于图鉴「获取即累加」：购买 1040 分新皮肤全额计入 +1040 分（不减去已拥有的 840 分皮肤，也不乘以 20 张桌椅），
+    // 且只需修改 1 张桌椅的 skinId（不浪费 20 条 updated 配额）
+    const upgradeSkinPlan = planOptimalDecorLayout(snapshot, { budget: 2000 });
+    assert.equal(upgradeSkinPlan.purchasedItems.length, 1);
+    assert.equal(upgradeSkinPlan.purchasedItems[0].itemId, tableSkinNew);
+    assert.equal(upgradeSkinPlan.purchasedItems[0].scoreGain, 1040, '新购皮肤应按图鉴获取即累加全额计 1 次 +1040');
+    assert.equal(upgradeSkinPlan.plannedScore, 5240, '预计分应为 4200 + 1040 = 5240，而非乘以 20 张桌椅');
+    assert.equal(upgradeSkinPlan.plannedLevel, 1, '5240 分仍低于 Lv.2(6200)，不得误判升级');
+    assert.equal(upgradeSkinPlan.layoutChange.updated.length, 1, '买 1 套新皮肤只需修改 1 个桌椅实例，不得占用 20 条 updated 配额');
+});
+
+test('图鉴获取即累加皮肤规则：已拥有高分皮肤(840/1020)时仍识别并购买低分金币皮肤(350/425)，全额累加评分且单套仅改 1 件实例', () => {
+    const ownedTableSkin = 180100010002; // 840 分（已拥有）
+    const ownedFloorSkin = 180400010002; // 1020 分（已拥有）
+    const shopTableSkin = 180100010009;  // 350 分（未拥有金币皮肤）
+    const shopFloorSkin = 180400010003;  // 425 分（未拥有金币皮肤）
+
+    const placedItems = [];
+    let instId = 6000;
+    // 20 张桌椅（未穿戴皮肤，验证阶段 1 不会批量换穿已有 840 分皮肤）
+    for (let i = 0; i < 20; i++) {
+        instId++;
+        placedItems.push({
+            instanceId: instId,
+            furnitureCfgId: 18010001,
+            baseId: 18010001,
+            skinId: 0,
+            furnitureName: `桌椅#${i + 1}`,
+            furnitureType: '桌椅',
+            furnitureTypeCode: 1,
+            gridWidth: 1,
+            gridHeight: 1,
+            defaultDirection: 1,
+            directionMask: 15,
+            canDrag: true,
+            baseScore: 60,
+            pos: { zoneId: 102, x: 7 + (i % 8), y: 3 + Math.floor(i / 8), direction: 1 },
+        });
+    }
+    // 1 个地板（穿戴已拥有的 1020 分皮肤）
+    placedItems.push({
+        instanceId: 7001,
+        furnitureCfgId: 18040001,
+        baseId: 18040001,
+        skinId: ownedFloorSkin,
+        furnitureName: '基础地板',
+        furnitureType: '地板',
+        furnitureTypeCode: 4,
+        gridWidth: 1,
+        gridHeight: 1,
+        defaultDirection: 1,
+        directionMask: 1,
+        canDrag: false,
+        baseScore: 0,
+        pos: { zoneId: 102, x: 7, y: 3, direction: 1 },
+    });
+
+    const snapshot = makeBaseSnapshot({
+        decor: { level: 6, totalScore: 22547, score: 22547, nextLevelScore: 40000, expansionScore: 10000 },
+        decorLevels: [
+            { level: 6, requiredScore: 20000, buffs: [] },
+            { level: 7, requiredScore: 40000, buffs: [] },
+        ],
+        bag: { allItems: [{ itemId: 1034, count: 50000 }] },
+        furnitureLimits: [
+            { decorLevel: 6, limits: [{ type: 1, limit: 20 }, { type: 4, limit: 1 }] },
+        ],
+        layout: { layoutId: 1, covers: [], placements: placedItems },
+        build: {
+            owned: [],
+            ownedSkinIds: [ownedTableSkin, ownedFloorSkin],
+            items: [
+                {
+                    furnitureCfgId: ownedTableSkin,
+                    itemId: ownedTableSkin,
+                    baseId: 18010001,
+                    isSkin: true,
+                    name: '已有高分桌椅皮肤(840)',
+                    furnitureType: '桌椅',
+                    category: '桌椅',
+                    skinScore: 840,
+                    price: 8000,
+                    currencyId: 1034,
+                    owned: 1,
+                    unlocked: true,
+                },
+                {
+                    furnitureCfgId: ownedFloorSkin,
+                    itemId: ownedFloorSkin,
+                    baseId: 18040001,
+                    isSkin: true,
+                    name: '已有高分地板皮肤(1020)',
+                    furnitureType: '地板',
+                    category: '地板',
+                    skinScore: 1020,
+                    price: 10000,
+                    currencyId: 1034,
+                    owned: 1,
+                    unlocked: true,
+                },
+                {
+                    furnitureCfgId: shopTableSkin,
+                    itemId: shopTableSkin,
+                    baseId: 18010001,
+                    isSkin: true,
+                    name: '金币桌椅皮肤(350)',
+                    furnitureType: '桌椅',
+                    category: '桌椅',
+                    skinScore: 350,
+                    price: 3000,
+                    currencyId: 1034,
+                    owned: 0,
+                    unlocked: false,
+                    unlockRestaurantLevel: 1,
+                    unlockDecorLevel: 1,
+                },
+                {
+                    furnitureCfgId: shopFloorSkin,
+                    itemId: shopFloorSkin,
+                    baseId: 18040001,
+                    isSkin: true,
+                    name: '金币地板皮肤(425)',
+                    furnitureType: '地板',
+                    category: '地板',
+                    skinScore: 425,
+                    price: 4000,
+                    currencyId: 1034,
+                    owned: 0,
+                    unlocked: false,
+                    unlockRestaurantLevel: 1,
+                    unlockDecorLevel: 1,
+                },
+            ],
+        },
+    });
+
+    // 1. 仅用已有物品：已有 840 分桌椅皮肤不产生虚拟加分，也不把 20 张桌椅换装浪费 updated 配额
+    const ownedOnlyPlan = planOptimalDecorLayout(snapshot, { onlyOwned: true });
+    assert.equal(ownedOnlyPlan.plannedScore, 22547, '切换已有皮肤不应产生虚拟加分');
+    assert.equal(ownedOnlyPlan.layoutChange.updated.length, 0, '不应批量换穿已有皮肤浪费 updated 配额');
+
+    // 2. 预算 10000：已拥有 840/1020 分皮肤绝不过滤 350/425 分未拥有金币皮肤，两套均被识别并购入
+    const buyBothPlan = planOptimalDecorLayout(snapshot, { budget: 10000 });
+    assert.equal(buyBothPlan.diagnostics.purchasableSkinCount, 2, '两套未拥有低分金币皮肤必须全部进入可购皮肤候选');
+    assert.equal(buyBothPlan.purchasedItems.length, 2);
+    const tableSkinBuy = buyBothPlan.purchasedItems.find(i => i.itemId === shopTableSkin);
+    const floorSkinBuy = buyBothPlan.purchasedItems.find(i => i.itemId === shopFloorSkin);
+    assert.ok(tableSkinBuy && floorSkinBuy, '350 分桌椅皮肤和 425 分地板皮肤应全部购入');
+    assert.equal(tableSkinBuy.scoreGain, 350, '桌椅新皮肤应全额计入 +350');
+    assert.equal(floorSkinBuy.scoreGain, 425, '地板新皮肤应全额计入 +425');
+    assert.equal(buyBothPlan.estimatedCost, 7000);
+    assert.equal(buyBothPlan.plannedScore, 22547 + 350 + 425);
+    assert.equal(buyBothPlan.layoutChange.updated.length, 2, '20 张桌椅 + 1 个地板买 2 套皮肤只应改 2 个实例，不浪费 updated 配额');
+
+    // 3. 预算 3500 只够买 350 分桌椅皮肤：20 张桌椅在场时只改 1 张桌椅的 skinId
+    const buyOnePlan = planOptimalDecorLayout(snapshot, { budget: 3500 });
+    assert.equal(buyOnePlan.purchasedItems.length, 1);
+    assert.equal(buyOnePlan.purchasedItems[0].itemId, shopTableSkin);
+    assert.equal(buyOnePlan.purchasedItems[0].scoreGain, 350);
+    assert.equal(buyOnePlan.plannedScore, 22547 + 350);
+    assert.equal(buyOnePlan.layoutChange.updated.length, 1, '买 1 套桌椅皮肤时仅应修改 1 张桌椅实例');
+});
+
 
 
 
