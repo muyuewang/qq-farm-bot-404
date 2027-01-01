@@ -929,6 +929,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
         }
         case 'planAutoDecor': {
             const { planOptimalDecorLayout } = require('./auto-decor');
+            const strategy = payload.strategy === 'upgradeAll' ? 'upgradeAll' : 'minCostThreshold';
             const onlyOwned = Boolean(payload.onlyOwned);
             const allowDiamond = payload.allowDiamond === true;
             const rawBudgetInput = payload.budget ?? payload.goldBudget ?? payload.maxBudget;
@@ -970,6 +971,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
             for (let attempt = 0; attempt < MAX_DIAMOND_RETRY_ATTEMPTS; attempt++) {
                 const forceOnlyOwned = onlyOwned || attempt === MAX_DIAMOND_RETRY_ATTEMPTS - 1;
                 plan = planOptimalDecorLayout(snapshot, {
+                    strategy,
                     onlyOwned: forceOnlyOwned,
                     budget,
                     allowDiamond,

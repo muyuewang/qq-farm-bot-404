@@ -94,6 +94,7 @@ test('餐厅与系统英文事件标识统一转为中文展示名，不再裸�
   assert.equal(formatRuntimeEventLabel('restaurant_read'), '读取餐厅')
   assert.equal(formatRuntimeEventLabel('restaurant_auto_study'), '餐厅自动偷师')
   assert.equal(formatRuntimeEventLabel('restaurant_auto_recall_study'), '餐厅召回偷师')
+  assert.equal(formatRuntimeEventLabel('restaurant_auto_upgrade_facilities'), '餐厅设施升级')
   assert.equal(formatRuntimeEventLabel('antidata_roundtrip'), '安全数据上报')
   assert.equal(formatRuntimeEventLabel('close_friend_auto'), '密友互动')
   assert.equal(runtimeLogModule(log({ tag: '餐厅' })), 'restaurant')

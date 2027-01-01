@@ -70,6 +70,16 @@ export const RESTAURANT_AUTOMATION_GROUPS: RestaurantSwitchGroup[] = [
     ],
   },
   {
+    id: 'restaurant-facility',
+    title: '设施与装修',
+    subtitle: '达到等级且美食金币充足时自动扩建/升级桌椅、灶台等设施与皮肤；仅用美食金币、不花钻石，受预算与最低保留额保护',
+    icon: 'i-carbon-paint-brush',
+    tone: 'amber',
+    items: [
+      ['restaurant_auto_upgrade_facilities', '自动升级餐厅设施（等级与美食金币足够时自动升级桌椅/灶台等，仅用美食金币、不花钻石）'],
+    ],
+  },
+  {
     id: 'restaurant-study',
     title: '偷师学习',
     subtitle: '默认每 30 分钟最多尝试一次派遣；开启极速偷师后学完准点续偷。学费和访问名单在「巡查与清洁」中设置。',

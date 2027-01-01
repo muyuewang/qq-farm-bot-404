@@ -36,7 +36,7 @@ const automationKeys = [
   'restaurant_hire_duration_by_grade', 'restaurant_hire_hours', 'restaurant_hire_hours_grade0',
   'restaurant_hire_hours_grade1', 'restaurant_hire_hours_grade2', 'restaurant_hire_hours_grade3',
   'restaurant_hire_roles', 'restaurant_hire_limit', 'restaurant_auto_dismiss', 'restaurant_dismiss_min_grade',
-  'restaurant_auto_claim_reward',
+  'restaurant_auto_claim_reward', 'restaurant_auto_upgrade_facilities',
   'farm', 'farm_push', 'farm_illustrated', 'sell',
   'land_upgrade', 'fertilizer_gift', 'open_companion_gift', 'fertilizer_buy_organic', 'fertilizer_buy_normal',
   'fertilizer', 'fertilizer_multi_season', 'fertilizer_land_types', 'fertilizer_smart_seconds',
