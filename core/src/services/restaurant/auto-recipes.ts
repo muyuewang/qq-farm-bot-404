@@ -10,13 +10,26 @@ export interface RecipeTrials {
     lastTrialAt?: number;
 }
 
-const PER_ROUND_RECIPES = 2;
-const PER_ROUND_TRIALS = 8;
+const PER_ROUND_RECIPES = 3;
+const PER_ROUND_TRIALS = 30;
 const MAX_INGREDIENTS = 4;
 const INVALID_TRIAL_COUNT_CODE = 1054209;
 const validId = (id: number) => Number.isSafeInteger(id) && id > 0 && id <= 2147483647;
 const key = (ids: number[]) => [...ids].sort((a, b) => a - b).join(',');
 const idsOf = (ids: any): number[] => Array.isArray(ids) ? [...new Set<number>(ids.map(Number).filter(validId))] : [];
+
+function toNum(value: any): number {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+    if (typeof value === 'bigint') return Number(value);
+    if (typeof value === 'string' && /^\d+$/.test(value)) return Number(value);
+    if (value && typeof value === 'object') {
+        if (typeof value.toNumber === 'function') return Number(value.toNumber());
+        if (Object.hasOwn(value, 'low')) {
+            return (Number(value.high || 0) >>> 0) * 4294967296 + (Number(value.low) >>> 0);
+        }
+    }
+    return NaN;
+}
 
 function errorCode(cause: any): number {
     const direct = Number(cause?.code);
@@ -30,11 +43,24 @@ function isInvalidTrialCountError(cause: any): boolean {
     return errorCode(cause) === INVALID_TRIAL_COUNT_CODE || msg.includes('试配食材种类数错误');
 }
 
-function maxTrialsFor(poolSize: number, requiredCount: number): number {
-    return Math.max(4, Math.ceil(Math.max(1, poolSize) / Math.max(1, requiredCount)) + 2);
+function combinations(pool: number[], k: number): number[][] {
+    const out: number[][] = [];
+    const walk = (start: number, cur: number[]) => {
+        if (cur.length === k) {
+            out.push([...cur]);
+            return;
+        }
+        for (let i = start; i < pool.length; i++) {
+            cur.push(pool[i]);
+            walk(i + 1, cur);
+            cur.pop();
+        }
+    };
+    walk(0, []);
+    return out;
 }
 
-// 菜谱目录是候选池，不是正确答案。只保留明确匹配项，下一轮补入没试过的食材。
+// 在候选池内枚举未失败过的组合，优先包含已命中的食材，避免全部食材都出现过一次后误以为无可试组合。
 function nextTrial(recipe: any, history: RecipeTrials, targetCountOverride?: number) {
     const pool = idsOf(recipe.ingredients);
     const previous = idsOf(recipe.trialProgress?.ingredientIds);
@@ -49,14 +75,18 @@ function nextTrial(recipe: any, history: RecipeTrials, targetCountOverride?: num
     );
 
     if (!targetCountOverride && previous.length === targetCount && !rejected(previous)) return previous;
-    if (history.known || history.failed.length >= maxTrialsFor(pool.length, targetCount)) return [];
-
+    const candidates = combinations(pool, Math.min(targetCount, pool.length))
+        .filter(ids => !rejected(ids));
+    if (!candidates.length) return [];
+    const matchSet = new Set(history.matches);
     const used = new Set(history.failed.flat());
-    const matches = idsOf(history.matches).filter(id => !pool.length || pool.includes(id));
-    const fresh = pool.filter(id => !used.has(id) && !matches.includes(id));
-    const next = [...matches, ...fresh].slice(0, targetCount);
-    if (next.length < targetCount) return [];
-    return rejected(next) ? [] : next;
+    const score = (ids: number[]) => {
+        const hits = ids.filter(id => matchSet.has(id)).length;
+        const overlap = ids.filter(id => used.has(id)).length;
+        return hits * 100 - overlap;
+    };
+    candidates.sort((a, b) => score(b) - score(a));
+    return candidates[0];
 }
 
 export async function autoResearchRecipes(snapshot: any, auto: any, guard: Guard, operate: Operate) {
@@ -148,7 +178,7 @@ export async function autoResearchRecipes(snapshot: any, auto: any, guard: Guard
 
             if (!trialResult.matched) {
                 const matched = new Set<number>((trialResult.slots || []).filter((slot: any) => slot.match === true)
-                    .map((slot: any) => Number(slot.ingredient_id)));
+                    .map((slot: any) => toNum(slot.ingredient_id)));
                 history.matches = [...new Set([...idsOf(history.matches), ...ingredientIds.filter(id => matched.has(id))])];
                 history.failed.push(ingredientIds);
                 guard.saveTrials(recipeId, history);
@@ -158,13 +188,14 @@ export async function autoResearchRecipes(snapshot: any, auto: any, guard: Guard
             history.known = ingredientIds;
             guard.saveTrials(recipeId, history);
             const cost = trialResult.researchCost;
-            if (Number(cost?.id) !== 1034 || !Object.hasOwn(cost, 'count') || !/^\d+$/.test(String(cost.count)) ||
-                !Number.isSafeInteger(Number(cost.count))) {
+            const costId = toNum(cost?.id);
+            const costAmount = toNum(cost?.count);
+            if (costId !== 1034 || !Number.isSafeInteger(costAmount) || costAmount < 0) {
                 details.push(`${name}：没有有效的美食金币报价`);
                 break;
             }
             const done = await guard.perform({
-                key: researchKey, label: `研发${name}`, currency: 1034, amount: Number(cost.count),
+                key: researchKey, label: `研发${name}`, currency: 1034, amount: costAmount,
             }, () => operate('research', { recipeId }));
             if (done) {
                 details.push(`研发${name}(Lv.${recipe.level})`);
