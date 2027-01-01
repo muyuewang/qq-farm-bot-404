@@ -727,6 +727,16 @@ function mapBagItem(raw: any) {
           priceRate: text(item.product.priceRate) || '0',
         }
       : null,
+    /** 闪耀动物的色系/成色/档位；后端在牧场产物 mutation_type=2 中解析。 */
+    shine: item.shine && typeof item.shine === 'object'
+      ? {
+          colorId: number(item.shine.colorId, 0) || 0,
+          colorName: text(item.shine.colorName),
+          tier: number(item.shine.tier, 0) || 0,
+          tierName: text(item.shine.tierName),
+          score: number(item.shine.score, 0) || 0,
+        }
+      : null,
   }
 }
 

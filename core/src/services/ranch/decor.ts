@@ -22,6 +22,25 @@ const SHINE_TIERS: Record<number, string> = {
     5: '极曜',
 };
 
+/** 闪耀动物作为牧场产物入仓时，色系/成色/档位在 ranch_product.mutations（mutation_type=2）中。 */
+function mapRanchShineMutation(ranchProduct: any): any {
+    const mutations = Array.isArray(ranchProduct?.mutations) ? ranchProduct.mutations : [];
+    const payload = mutations.find((entry: any) => Number(entry?.mutation_type) === 2 && entry?.shine);
+    const shine = payload?.shine;
+    if (!shine) return null;
+    const seriesId = Number(shine.series_id) || 0;
+    const tier = Number(shine.tier) || 0;
+    const score = Math.max(0, Number(shine.point) || 0);
+    if (!seriesId && !tier && !score) return null;
+    return {
+        colorId: seriesId,
+        colorName: SHINE_COLORS[seriesId]?.name || '未知',
+        tier,
+        tierName: SHINE_TIERS[tier] || '未知',
+        score,
+    };
+}
+
 function normalizeTimeMs(value: any): number {
     const time = Number(value || 0);
     if (!Number.isFinite(time) || time <= 0) return 0;
@@ -250,5 +269,5 @@ module.exports = {
     getRanchDecorPanel, preparePlaceDecor, verifyPlaceDecorReply, parsePanel,
     prepareClaimDecorReward, verifyClaimDecorRewardReply,
     prepareRecallDecor, verifyRecallDecorReply, recallDecorMessage, sortPlaceCandidates,
-    SHINE_COLORS, SHINE_TIERS, DECOR_LIMIT, SHINE_GIFT_ITEM_ID,
+    SHINE_COLORS, SHINE_TIERS, mapRanchShineMutation, DECOR_LIMIT, SHINE_GIFT_ITEM_ID,
 };

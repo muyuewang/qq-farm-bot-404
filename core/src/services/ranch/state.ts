@@ -180,9 +180,11 @@ function canLockRanchItem(item: any): boolean {
 }
 
 function inventory(raw: any): any[] {
+    const { mapRanchShineMutation } = require('./decor');
     return raw.bag.physical_items.map((item: any) => {
         const metadata = itemMap.get(Number(item.id));
         const animal = cubMap.get(Number(item.id));
+        const ranchProduct = item.item_detail?.ranch_product || null;
         return {
             ...itemDto(item), uid: quantity(item.uid), locked: item.is_locked, lockable: canLockRanchItem(item), tabId: Number(item.tab_id) || Number(metadata?.show_tab_ids) || 0,
             type: metadata?.type || 0, sellPrices: item.show?.sells?.map(itemDto) || [],
@@ -193,10 +195,12 @@ function inventory(raw: any): any[] {
             can: canMap.get(Number(item.id)) || null, animalId: animal?.id || null, giantCub: !!animal?.giantCubItemId,
             shineCub: !!animal?.shineCubItemId,
             husbandryType: animal?.husbandry_type ?? null,
-            product: item.item_detail?.ranch_product ? {
-                weightX10: item.item_detail.ranch_product.weight_x10, tier: item.item_detail.ranch_product.tier,
-                priceRate: quantity(item.item_detail.ranch_product.price_rate),
+            product: ranchProduct ? {
+                weightX10: ranchProduct.weight_x10, tier: ranchProduct.tier,
+                priceRate: quantity(ranchProduct.price_rate),
             } : null,
+            // 牧场产物上的闪耀变异记录色系/成色/档位，锁定物品也要展示。
+            shine: mapRanchShineMutation(ranchProduct),
         };
     });
 }
