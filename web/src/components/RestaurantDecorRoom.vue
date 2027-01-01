@@ -1,6 +1,31 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import type { ResolvedDecorSprite } from '@/utils/restaurant-decor-skin'
+import type { StageViewport } from '@/utils/restaurant-decor-ux'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import {
+  computeStreetBackgroundRect,
+  OFFICIAL_WALL_HEIGHT_RATIO,
+  resolveDecorRenderParts,
+  resolveDisplaySkinId,
+  resolveFloorSurfaceSkin,
+  resolveWallSurfaceSkin,
+} from '@/utils/restaurant-decor-skin'
+import {
+  clampStagePan,
+  computePendingRemainingQuota,
+  createDecorHistory,
+  screenToStageCoords,
+  STAGE_MAX_ZOOM,
+  STAGE_MIN_ZOOM,
+  STAGE_ZOOM_STEP,
+  summarizeDecorDraftChanges,
+  zoomStageAtPoint,
+} from '@/utils/restaurant-decor-ux'
+import {
+  applyOfficialLayoutScheme,
+  getOfficialLayoutSchemes,
+} from '@/utils/restaurant-layout-schemes'
 
 /** 餐厅装修可视化编辑器：按官方等距地图、区域规则、家具占格比例与朝向渲染，支持拖拽吸附、旋转、换肤与预览保存。 */
 const props = defineProps<{
@@ -154,6 +179,7 @@ interface LocalPlacement {
     y: number
     direction: number
     skinId: number
+    displaySkinId?: number
     furnitureName?: string
     furnitureType?: string
     furnitureCategory?: string
@@ -168,13 +194,43 @@ interface LocalPlacement {
 
 const items = ref<LocalPlacement[]>([])
 const selectedKey = ref('')
+const showStreetBg = ref(true)
+const showGrid = ref(false)
+const viewport = ref<StageViewport>({ zoom: 1, panX: 0, panY: 0 })
+const panDrag = ref<{ startX: number, startY: number, startPanX: number, startPanY: number, moved: boolean } | null>(null)
+const pendingDirection = ref<number | null>(null)
+const decorHistory = createDecorHistory<LocalPlacement[]>(60)
+const historyCounts = ref({ undo: 0, redo: 0 })
+const officialSchemes = getOfficialLayoutSchemes()
+const schemeStatus = ref('')
 const failedIcons = ref<Record<string, boolean>>({})
+const failedCatalogKeys = ref<Record<string, boolean>>({})
 const stageRef = ref<HTMLElement | null>(null)
 const drag = ref<{ key: string, startX: number, startY: number, moved: boolean } | null>(null)
 const hoverCell = ref<{ zoneId: number, x: number, y: number, w: number, h: number, valid: boolean } | null>(null)
 const ghostPos = ref<{ zoneId: number, x: number, y: number, direction: number } | null>(null)
 let keySeq = 0
 let baseSig = ''
+let suppressNextStageClick = false
+
+function syncHistoryCounts() {
+  historyCounts.value = decorHistory.counts()
+}
+
+function pushHistorySnapshot() {
+  decorHistory.push(items.value)
+  syncHistoryCounts()
+}
+
+const zoomPercent = computed(() => Math.round(viewport.value.zoom * 100))
+const isViewportModified = computed(() =>
+  Math.abs(viewport.value.zoom - 1) > 0.005
+  || Math.abs(viewport.value.panX) > 1
+  || Math.abs(viewport.value.panY) > 1,
+)
+const viewportTransformStyle = computed(() => ({
+  transform: `translate(${(viewport.value.panX / STAGE_W) * 100}%, ${(viewport.value.panY / STAGE_H) * 100}%) scale(${viewport.value.zoom})`,
+}))
 
 function baseIdOf(item: any): number {
   const base = Number(item?.baseId || 0)
@@ -322,16 +378,18 @@ const grid = computed<GridMetrics>(() => {
   const roomCols = cols - MIN_FLOOR_COORD + 1
   const roomRows = rows - MIN_FLOOR_COORD + 1
   const sumSpan = roomCols + roomRows
-  // 同时约束水平与垂直包络，确保墙体顶和底角在 1000×700 舞台内留足呼吸边距。
-  const tw = Math.min(32, 860 / sumSpan, 580 / (sumSpan / 2 + 102 / 32))
+  // 同时约束水平与垂直包络，放大默认 12×12 餐厅主体并保留一圈清爽街景边框，更大扩建房型仍等比收敛在舞台内。
+  const tw = Math.min(46, 940 / sumSpan, 650 / (sumSpan / 2 + OFFICIAL_WALL_HEIGHT_RATIO))
   const th = tw / 2
-  // 与官方 128×128 墙纸切片（正面宽 32px、高 102px）严格保持 102/32 比例。
-  const wallH = (102 / 32) * tw
+  // 与官方高清墙纸切片（139×420，墙面净高 365px / 单格半宽 108px）严格保持比例一致。
+  const wallH = OFFICIAL_WALL_HEIGHT_RATIO * tw
   const mid = (2 * MIN_FLOOR_COORD + cols + rows) / 2
   const cx = STAGE_W / 2 - ((cols - rows) / 2) * tw
-  const cy = STAGE_H / 2 + wallH / 2 + 8
+  const cy = STAGE_H / 2 + wallH / 2 + 4
   return { cols, rows, roomCols, roomRows, mid, cx, cy, tw, th, wallH }
 })
+
+const streetBgRect = computed(() => computeStreetBackgroundRect(grid.value, STAGE_W, STAGE_H))
 
 function clonePos(pos: any) {
   return {
@@ -354,7 +412,7 @@ function serverSignature() {
   return `${props.expansion?.x || 14}x${props.expansion?.y || 14}:${floorCoverCellCount.value}:${JSON.stringify(placements)}`
 }
 
-function loadFromServer() {
+function loadFromServer(options?: { keepHistory?: boolean }) {
   baseSig = serverSignature()
   items.value = (props.placements || []).map((p: any) => {
     const pos = clonePos(p.pos)
@@ -367,6 +425,7 @@ function loadFromServer() {
       _origPos: {
         ...pos,
         skinId: Number(p.skinId || 0),
+        displaySkinId: Number(p.displaySkinId || 0),
         furnitureName: p.furnitureName || '',
         furnitureType: p.furnitureType || '',
         furnitureCategory: p.furnitureCategory || '',
@@ -379,8 +438,13 @@ function loadFromServer() {
     }
   })
   selectedKey.value = ''
+  schemeStatus.value = ''
   hoverCell.value = null
   ghostPos.value = null
+  if (!options?.keepHistory) {
+    decorHistory.clear()
+    syncHistoryCounts()
+  }
 }
 
 watch(serverSignature, (sig) => {
@@ -389,17 +453,47 @@ watch(serverSignature, (sig) => {
 }, { immediate: true })
 
 watch(() => props.pendingItem, (item) => {
-  if (item) {
+  pendingDirection.value = null
+  ghostPos.value = null
+  hoverCell.value = null
+  if (item)
     selectedKey.value = ''
-    ghostPos.value = null
-  }
 })
 
 const selectedItem = computed(() => items.value.find(i => i._key === selectedKey.value) || null)
+const activeItems = computed(() => items.value.filter(i => !i._removed))
 const wallSurfaceItems = computed(() => items.value.filter(i => !i._removed && isWallSurfaceItem(i)))
 const floorSurfaceItems = computed(() => items.value.filter(i => !i._removed && isFloorSurfaceItem(i)))
 const visibleItems = computed(() => items.value.filter(i => !i._removed && !isSurfaceItem(i)))
 const doorItems = computed(() => visibleItems.value.filter(isDoorItem))
+
+const activeWallSkinId = computed(() => {
+  const placed = wallSurfaceItems.value[0]
+  if (placed) {
+    const resolved = resolveDisplaySkinId(placed)
+    if (resolved) return resolved
+  }
+  const cover = (props.covers || []).find((c: any) => String(c?.itemId || '').startsWith(String(WALL_BASE_ID)))
+  if (cover?.itemId) {
+    const resolved = resolveDisplaySkinId({ skinId: cover.itemId, baseId: WALL_BASE_ID })
+    if (resolved) return resolved
+  }
+  return '180500010001'
+})
+
+const activeFloorSkinId = computed(() => {
+  const placed = floorSurfaceItems.value[0]
+  if (placed) {
+    const resolved = resolveDisplaySkinId(placed)
+    if (resolved) return resolved
+  }
+  const cover = (props.covers || []).find((c: any) => String(c?.itemId || '').startsWith(String(FLOOR_BASE_ID)))
+  if (cover?.itemId) {
+    const resolved = resolveDisplaySkinId({ skinId: cover.itemId, baseId: FLOOR_BASE_ID })
+    if (resolved) return resolved
+  }
+  return '180400010001'
+})
 
 const activeWallIcon = computed(() => {
   const placed = wallSurfaceItems.value[0]
@@ -465,6 +559,14 @@ const skinTargets = computed(() => {
 
 const dirtyCount = computed(() => items.value.filter(isItemDirty).length)
 const dirty = computed(() => dirtyCount.value > 0)
+const draftSummary = computed(() => summarizeDecorDraftChanges(buildChange()))
+const pendingQuota = computed(() => computePendingRemainingQuota(props.pendingItem, activeItems.value))
+const gridVisible = computed(() =>
+  showGrid.value
+  || !showStreetBg.value
+  || !!drag.value
+  || (!!props.pendingItem && !pendingIsSkin.value),
+)
 
 function buildChange() {
   const serverMap = new Map<number, any>()
@@ -524,8 +626,7 @@ function pointFromEvent(event: PointerEvent | MouseEvent) {
   if (!el) return { fx: MIN_FLOOR_COORD, fy: MIN_FLOOR_COORD }
   const rect = el.getBoundingClientRect()
   if (!rect.width || !rect.height) return { fx: MIN_FLOOR_COORD, fy: MIN_FLOOR_COORD }
-  const sx = (event.clientX - rect.left) / rect.width * STAGE_W
-  const sy = (event.clientY - rect.top) / rect.height * STAGE_H
+  const { sx, sy } = screenToStageCoords(event.clientX, event.clientY, rect, viewport.value, STAGE_W, STAGE_H)
   const g = grid.value
   const a = (sx - g.cx) / g.tw
   const b = (sy - g.cy) / g.th
@@ -533,6 +634,77 @@ function pointFromEvent(event: PointerEvent | MouseEvent) {
     fx: (a + b + g.mid) / 2,
     fy: (b - a + g.mid) / 2,
   }
+}
+
+function zoomBy(delta: number) {
+  viewport.value = zoomStageAtPoint(
+    viewport.value,
+    viewport.value.zoom + delta,
+    STAGE_W / 2,
+    STAGE_H / 2,
+    STAGE_W,
+    STAGE_H,
+  )
+}
+
+function resetViewport() {
+  viewport.value = { zoom: 1, panX: 0, panY: 0 }
+}
+
+function onStageWheel(event: WheelEvent) {
+  if (!event.ctrlKey && !event.metaKey) return
+  const el = stageRef.value
+  if (!el) return
+  event.preventDefault()
+  const rect = el.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  const anchorX = ((event.clientX - rect.left) / rect.width) * STAGE_W
+  const anchorY = ((event.clientY - rect.top) / rect.height) * STAGE_H
+  const delta = event.deltaY < 0 ? STAGE_ZOOM_STEP : -STAGE_ZOOM_STEP
+  viewport.value = zoomStageAtPoint(viewport.value, viewport.value.zoom + delta, anchorX, anchorY, STAGE_W, STAGE_H)
+}
+
+function onStagePointerDown(event: PointerEvent) {
+  if (props.busy || drag.value) return
+  if (event.button !== undefined && event.button !== 0) return
+  if (viewport.value.zoom <= 1) return
+  panDrag.value = {
+    startX: event.clientX,
+    startY: event.clientY,
+    startPanX: viewport.value.panX,
+    startPanY: viewport.value.panY,
+    moved: false,
+  }
+  window.addEventListener('pointermove', onPanPointerMove)
+  window.addEventListener('pointerup', onPanPointerUp)
+  window.addEventListener('pointercancel', onPanPointerUp)
+}
+
+function onPanPointerMove(event: PointerEvent) {
+  const current = panDrag.value
+  const el = stageRef.value
+  if (!current || !el) return
+  const dx = event.clientX - current.startX
+  const dy = event.clientY - current.startY
+  if (!current.moved && Math.hypot(dx, dy) < 4) return
+  current.moved = true
+  const rect = el.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  const nextPanX = current.startPanX + (dx / rect.width) * STAGE_W
+  const nextPanY = current.startPanY + (dy / rect.height) * STAGE_H
+  const clamped = clampStagePan(nextPanX, nextPanY, viewport.value.zoom, STAGE_W, STAGE_H)
+  viewport.value = { zoom: viewport.value.zoom, panX: clamped.panX, panY: clamped.panY }
+}
+
+function onPanPointerUp() {
+  window.removeEventListener('pointermove', onPanPointerMove)
+  window.removeEventListener('pointerup', onPanPointerUp)
+  window.removeEventListener('pointercancel', onPanPointerUp)
+  if (panDrag.value?.moved) {
+    suppressNextStageClick = true
+    queueMicrotask(() => { suppressNextStageClick = false })
+  }
+  panDrag.value = null
 }
 
 function allowedDirections(item: any): number[] {
@@ -670,23 +842,7 @@ function ghostImgStyle(pos: any, pending: any) {
   return isSpriteFlipped({ ...pending, pos }) ? { transform: 'scaleX(-1)' } : undefined
 }
 
-/** 桌椅在 dir=1（↗）与 dir=4（↖）时椅子位于前侧（静态图集只有后侧椅视角），在椅格额外给出清晰朝向座标，消除歧义。 */
-function chairSeatOverlay(item: any): { cx: number, cy: number, arrow: string, points: string } | null {
-  if (!isChairTableItem(item)) return null
-  const dir = Number(item?.pos?.direction || 2)
-  if (dir !== 1 && dir !== 4) return null
-  const x = Number(item?.pos?.x || 3)
-  const y = Number(item?.pos?.y || 3)
-  const seatX = dir === 4 ? x + 1 : x
-  const seatY = dir === 1 ? y + 1 : y
-  const p = proj(seatX, seatY)
-  return {
-    cx: p.x,
-    cy: p.y,
-    arrow: DIRECTION_ARROWS[dir] || '',
-    points: diamondPoints(seatX, seatY, 4),
-  }
-}
+
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value))
@@ -794,21 +950,22 @@ const zonePolygons = computed(() => {
 
 const floorCells = computed(() => {
   const g = grid.value
-  // 官方 128×128 地板菱形有效像素：x∈[2,124](宽122,中心63), y∈[33,94](高61,中心63.5)
-  const fs = (2 * g.tw + 0.8) / 122
-  const size = 128 * fs
-  const cells: Array<{ x: number, y: number, points: string, imgX: number, imgY: number, imgSize: number }> = []
+  const spec = resolveFloorSurfaceSkin(activeFloorSkinId.value, g)
+  const bleed = 0.6
+  const imgW = spec ? spec.width + bleed : 128 * ((2 * g.tw + 0.8) / 122)
+  const imgH = spec ? spec.height + bleed : imgW
+  const src = spec?.src || activeFloorIcon.value
+  const cells: Array<{ x: number, y: number, points: string, src: string, imgX: number, imgY: number, imgW: number, imgH: number }> = []
   for (let y = MIN_FLOOR_COORD; y <= g.rows; y++) {
     for (let x = MIN_FLOOR_COORD; x <= g.cols; x++) {
       const p = proj(x, y)
-      cells.push({
-        x,
-        y,
-        points: diamondPoints(x, y),
-        imgX: p.x - 63 * fs,
-        imgY: p.y - 63.5 * fs,
-        imgSize: size,
-      })
+      const imgX = spec
+        ? p.x + spec.offsetX - imgW * spec.anchorX
+        : p.x - (63 / 128) * imgW
+      const imgY = spec
+        ? p.y - spec.offsetY - imgH * (1 - spec.anchorY)
+        : p.y - (63.5 / 128) * imgH
+      cells.push({ x, y, points: diamondPoints(x, y), src, imgX, imgY, imgW, imgH })
     }
   }
   return cells
@@ -816,22 +973,61 @@ const floorCells = computed(() => {
 
 const wallTiles = computed(() => {
   const g = grid.value
-  // 官方 128×128 墙纸切片：正面底边从 (51,124) 到 (83,108)（宽32、高差-16），左侧为 8px 厚度边。
-  const s = (g.tw + 0.35) / 32
-  const size = 128 * s
-  const left: Array<{ key: string, x: number, y: number, size: number }> = []
-  const right: Array<{ key: string, x: number, y: number, size: number }> = []
+  const leftSpec = resolveWallSurfaceSkin(activeWallSkinId.value, 'left', g)
+  const rightSpec = resolveWallSurfaceSkin(activeWallSkinId.value, 'right', g)
+  const left: Array<{ key: string, src: string, x: number, y: number, w: number, h: number, flipX: boolean }> = []
+  const right: Array<{ key: string, src: string, x: number, y: number, w: number, h: number, flipX: boolean }> = []
+  const bleed = 0.5
+
   for (let y = MIN_FLOOR_COORD; y <= g.rows; y++) {
-    const p = proj(MIN_FLOOR_COORD, y)
-    const ax = p.x
-    const ay = p.y - g.th
-    left.push({ key: `wl-${y}`, x: ax - 83 * s, y: ay - 108 * s, size })
+    if (leftSpec) {
+      const p = proj(2, y)
+      const w = leftSpec.width + bleed
+      const h = leftSpec.height + bleed
+      const effAx = leftSpec.flipX ? 1 - leftSpec.anchorX : leftSpec.anchorX
+      const visLeft = p.x + leftSpec.offsetX - w * effAx
+      const top = p.y - leftSpec.offsetY - h * (1 - leftSpec.anchorY)
+      left.push({
+        key: `wl-${y}`,
+        src: leftSpec.src,
+        x: leftSpec.flipX ? -(visLeft + w) : visLeft,
+        y: top,
+        w,
+        h,
+        flipX: leftSpec.flipX,
+      })
+    }
+    else {
+      const s = (g.tw + 0.35) / 32
+      const size = 128 * s
+      const p = proj(MIN_FLOOR_COORD, y)
+      left.push({ key: `wl-${y}`, src: activeWallIcon.value, x: p.x - 83 * s, y: p.y - g.th - 108 * s, w: size, h: size, flipX: false })
+    }
   }
   for (let x = MIN_FLOOR_COORD; x <= g.cols; x++) {
-    const p = proj(x, MIN_FLOOR_COORD)
-    const ax = p.x
-    const ay = p.y - g.th
-    right.push({ key: `wr-${x}`, x: -(ax + 83 * s), y: ay - 108 * s, size })
+    if (rightSpec) {
+      const p = proj(x, 2)
+      const w = rightSpec.width + bleed
+      const h = rightSpec.height + bleed
+      const effAx = rightSpec.flipX ? 1 - rightSpec.anchorX : rightSpec.anchorX
+      const visLeft = p.x + rightSpec.offsetX - w * effAx
+      const top = p.y - rightSpec.offsetY - h * (1 - rightSpec.anchorY)
+      right.push({
+        key: `wr-${x}`,
+        src: rightSpec.src,
+        x: rightSpec.flipX ? -(visLeft + w) : visLeft,
+        y: top,
+        w,
+        h,
+        flipX: rightSpec.flipX,
+      })
+    }
+    else {
+      const s = (g.tw + 0.35) / 32
+      const size = 128 * s
+      const p = proj(x, MIN_FLOOR_COORD)
+      right.push({ key: `wr-${x}`, src: activeWallIcon.value, x: -(p.x + 83 * s), y: p.y - g.th - 108 * s, w: size, h: size, flipX: true })
+    }
   }
   return { left, right }
 })
@@ -851,6 +1047,35 @@ const walls = computed(() => {
     left: `${startPoint.x},${startPoint.y - g.wallH} ${leftEnd.x},${leftEnd.y - g.wallH} ${leftEnd.x},${leftEnd.y} ${startPoint.x},${startPoint.y}`,
     floorOutline: `${startPoint.x},${startPoint.y} ${rightEnd.x},${rightEnd.y} ${bottomEnd.x},${bottomEnd.y} ${leftEnd.x},${leftEnd.y}`,
   }
+})
+
+// 右墙门洞镂空多边形：用于 SVG mask 裁切右墙底色、墙纸与阴影，透出底层官方街景。
+const doorWallCutouts = computed(() => {
+  const g = grid.value
+  return doorItems.value
+    .filter(door => Number(door.pos?.zoneId ?? 105) === 105)
+    .map((door) => {
+      const x = Number(door.pos?.x || 8)
+      const fp = itemFootprint(door, door.pos?.direction)
+      const pLeft = proj(x, MIN_FLOOR_COORD)
+      const pRight = proj(x + fp.w - 1, MIN_FLOOR_COORD)
+      const t1x = pLeft.x
+      const t1y = pLeft.y - g.th
+      const t2x = pRight.x + g.tw
+      const t2y = pRight.y
+      // 水平向内微缩 4% 藏入门框左右木柱后，高度收敛到 2.88 * tw（全部 11 款官方门框上沿均在 2.92~3.20 * tw，门洞上沿在 2.69~2.94 * tw），
+      // 既保证门框内 100% 透出真实街景，又完整保留门框上方连续的墙头横梁与花边。
+      const inset = 0.04
+      const p1x = t1x + (t2x - t1x) * inset
+      const p1y = t1y + (t2y - t1y) * inset
+      const p2x = t1x + (t2x - t1x) * (1 - inset)
+      const p2y = t1y + (t2y - t1y) * (1 - inset)
+      const cutH = g.tw * 2.88
+      return {
+        key: `cut-${door._key}`,
+        points: `${p1x},${p1y - cutH} ${p2x},${p2y - cutH} ${p2x},${p2y} ${p1x},${p1y}`,
+      }
+    })
 })
 
 // 门口地面迎宾暖光（门位 x..x+1, y=3..4），提升大门营业氛围与空间定位。
@@ -876,14 +1101,7 @@ const doorWelcomeBeams = computed(() => {
   })
 })
 
-const chairOverlays = computed(() => {
-  const list: Array<{ key: string, cx: number, cy: number, arrow: string, points: string }> = []
-  for (const item of visibleItems.value) {
-    const ov = chairSeatOverlay(item)
-    if (ov) list.push({ key: `chair-${item._key}`, ...ov })
-  }
-  return list
-})
+
 
 const selectedFootprint = computed(() => {
   const item = selectedItem.value
@@ -1038,8 +1256,56 @@ function computeSpriteMetrics(item: any, pos: { zoneId: number, x: number, y: nu
   }
 }
 
+function computeSpriteZIndex(item: any, pos: { zoneId: number, x: number, y: number, direction: number }): number {
+  const zoneId = Number(pos?.zoneId || 102)
+  if (WALL_ZONES.has(zoneId) || isWallItem(item)) {
+    if (isDoorItem(item)) return 24
+    if (isSignItem(item)) return 26
+    return 25
+  }
+  if (isCarpetItem(item)) return 8
+  const fp = itemFootprint(item, pos?.direction)
+  const x = Number(pos?.x || MIN_FLOOR_COORD)
+  const y = Number(pos?.y || MIN_FLOOR_COORD)
+  return 40 + Math.round(((x + fp.w - 1) + (y + fp.h - 1)) * 4 + (x + fp.w - 1))
+}
+
+const resolvedSprites = computed(() => {
+  const map = new Map<string, ResolvedDecorSprite | null>()
+  const g = grid.value
+  for (const item of visibleItems.value) {
+    map.set(item._key, resolveDecorRenderParts(item, item.pos, g, STAGE_W, STAGE_H))
+  }
+  return map
+})
+
+const resolvedGhost = computed<ResolvedDecorSprite | null>(() => {
+  if (!ghostPos.value || !props.pendingItem) return null
+  return resolveDecorRenderParts(props.pendingItem, ghostPos.value, grid.value, STAGE_W, STAGE_H)
+})
+
+function activeCatalogSprite(item: LocalPlacement): ResolvedDecorSprite | null {
+  if (failedCatalogKeys.value[item._key]) return null
+  return resolvedSprites.value.get(item._key) || null
+}
+
+function markCatalogFailed(key: string) {
+  failedCatalogKeys.value = { ...failedCatalogKeys.value, [key]: true }
+}
+
 function spriteStyle(item: any) {
-  const m = computeSpriteMetrics(item, item?.pos || { zoneId: 102, x: 3, y: 3, direction: 1 })
+  const pos = item?.pos || { zoneId: 102, x: 3, y: 3, direction: 1 }
+  const resolved = item?._key ? activeCatalogSprite(item) : null
+  if (resolved) {
+    return {
+      left: `${resolved.leftPct}%`,
+      top: `${resolved.topPct}%`,
+      width: `${resolved.widthPct}%`,
+      height: `${resolved.heightPct}%`,
+      zIndex: computeSpriteZIndex(item, pos),
+    }
+  }
+  const m = computeSpriteMetrics(item, pos)
   return {
     'left': `${m.leftPct}%`,
     'top': `${m.topPct}%`,
@@ -1050,6 +1316,15 @@ function spriteStyle(item: any) {
 }
 
 function ghostStyle(pos: any) {
+  const resolved = !failedCatalogKeys.value.ghost ? resolvedGhost.value : null
+  if (resolved) {
+    return {
+      left: `${resolved.leftPct}%`,
+      top: `${resolved.topPct}%`,
+      width: `${resolved.widthPct}%`,
+      height: `${resolved.heightPct}%`,
+    }
+  }
   const m = computeSpriteMetrics(props.pendingItem || {}, pos)
   return {
     'left': `${m.leftPct}%`,
@@ -1064,7 +1339,7 @@ function pendingAsItem() {
   if (!item) return null
   const spec = furnitureSpecOf(item)
   const zoneId = inferZone(item)
-  const direction = WALL_ZONES.has(zoneId) ? wallDirectionFor(item, zoneId) : spec.defaultDir
+  const direction = pendingDirection.value ?? (WALL_ZONES.has(zoneId) ? wallDirectionFor(item, zoneId) : spec.defaultDir)
   return {
     ...item,
     furnitureCfgId: item.furnitureCfgId,
@@ -1074,6 +1349,36 @@ function pendingAsItem() {
     furnitureIcon: item.furnitureIcon,
     hasIcon: item.hasIcon,
     pos: { zoneId, x: 0, y: 0, direction },
+  }
+}
+
+function rotatePendingDirection() {
+  const pending = props.pendingItem
+  if (!pending || pending.isSkin || isWallItem(pending)) return
+  const dirs = allowedDirections(pending)
+  if (dirs.length <= 1) return
+  const cur = pendingDirection.value ?? (ghostPos.value?.direction ?? furnitureSpecOf(pending).defaultDir ?? dirs[0] ?? 1)
+  const idx = dirs.indexOf(cur)
+  const next = dirs[(idx + 1) % dirs.length] ?? dirs[0] ?? 1
+  pendingDirection.value = next
+  if (ghostPos.value && !WALL_ZONES.has(ghostPos.value.zoneId)) {
+    const dummy = pendingAsItem()
+    if (dummy) {
+      const fp = itemFootprint(dummy, next)
+      const zb = zoneBounds(ghostPos.value.zoneId)
+      const nx = clamp(ghostPos.value.x, zb.minX, Math.max(zb.minX, zb.maxX - fp.w + 1))
+      const ny = clamp(ghostPos.value.y, zb.minY, Math.max(zb.minY, zb.maxY - fp.h + 1))
+      const nextPos = { ...ghostPos.value, x: nx, y: ny, direction: next }
+      ghostPos.value = nextPos
+      hoverCell.value = {
+        zoneId: nextPos.zoneId,
+        x: nextPos.x,
+        y: nextPos.y,
+        w: fp.w,
+        h: fp.h,
+        valid: isPlacementValid(dummy, nextPos),
+      }
+    }
   }
 }
 
@@ -1101,6 +1406,7 @@ function handleSpriteIconError(item: any, key: string) {
 }
 
 function notifyDirty() {
+  schemeStatus.value = ''
   emit('clear-preview')
 }
 
@@ -1158,8 +1464,10 @@ function applyPendingSkin(target: LocalPlacement) {
   const skinId = Number(pending.furnitureCfgId || pending.skinId || 0)
   const targets = skinTargets.value
   if (!skinId || !targets.length) return
+  pushHistorySnapshot()
   for (const item of targets) {
     item.skinId = skinId
+    item.displaySkinId = skinId
     item.furnitureName = pending.name || pending.furnitureName || item.furnitureName
     item.furnitureType = pending.furnitureType || item.furnitureType
     item.furnitureCategory = pending.category || pending.furnitureCategory || item.furnitureCategory
@@ -1179,6 +1487,10 @@ function applyPendingSkin(target: LocalPlacement) {
       [`surface-floor-${item._key}`]: false,
       [`surface-floor-${item._key}:fb`]: false,
     }
+    failedCatalogKeys.value = {
+      ...failedCatalogKeys.value,
+      [item._key]: false,
+    }
   }
   selectedKey.value = isSurfaceItem(target) ? '' : target._key
   ghostPos.value = null
@@ -1195,7 +1507,10 @@ function onWindowPointerMove(event: PointerEvent) {
   const dx = event.clientX - currentDrag.startX
   const dy = event.clientY - currentDrag.startY
   if (!currentDrag.moved && Math.hypot(dx, dy) < 4) return
-  currentDrag.moved = true
+  if (!currentDrag.moved) {
+    pushHistorySnapshot()
+    currentDrag.moved = true
+  }
   const cell = resolveCell(event, item)
   const fp = itemFootprint(item, cell.direction)
   item.pos = { ...item.pos, ...cell }
@@ -1259,23 +1574,39 @@ function findUnplacedOwned(item: any) {
 }
 
 function onStageClick(event: MouseEvent) {
+  if (suppressNextStageClick) {
+    suppressNextStageClick = false
+    return
+  }
   if (pendingIsSkin.value) return
   const pending = props.pendingItem
   if (!pending || props.busy) {
     selectedKey.value = ''
     return
   }
+  const remainingBefore = pendingQuota.value.remaining
+  if (remainingBefore !== null && remainingBefore <= 0) {
+    cancelPending()
+    return
+  }
   const dummy = pendingAsItem()
   if (!dummy) return
   const cell = resolveCell(event, dummy)
+  const keepPlacing = remainingBefore === null || remainingBefore > 1
+  pushHistorySnapshot()
   const revived = items.value.find(i => i._removed && Number(i.furnitureCfgId) === Number(pending.furnitureCfgId))
   if (revived) {
     revived._removed = false
     revived.pos = { ...revived.pos, zoneId: cell.zoneId, x: cell.x, y: cell.y, direction: cell.direction }
-    selectedKey.value = revived._key
-    ghostPos.value = null
-    hoverCell.value = null
-    emit('clear-pending')
+    selectedKey.value = keepPlacing ? '' : revived._key
+    if (!keepPlacing) {
+      ghostPos.value = null
+      hoverCell.value = null
+      emit('clear-pending')
+    }
+    else if (hoverCell.value) {
+      hoverCell.value = { ...hoverCell.value, valid: false }
+    }
     notifyDirty()
     return
   }
@@ -1313,16 +1644,22 @@ function onStageClick(event: MouseEvent) {
     _origPos: null,
   }
   items.value.push(newItem)
-  selectedKey.value = newItem._key
-  ghostPos.value = null
-  hoverCell.value = null
-  emit('clear-pending')
+  selectedKey.value = keepPlacing ? '' : newItem._key
+  if (!keepPlacing) {
+    ghostPos.value = null
+    hoverCell.value = null
+    emit('clear-pending')
+  }
+  else if (hoverCell.value) {
+    hoverCell.value = { ...hoverCell.value, valid: false }
+  }
   notifyDirty()
 }
 
 function rotateSelected() {
   const item = selectedItem.value
   if (!item || !canRotateItem(item)) return
+  pushHistorySnapshot()
   if (isWallItem(item)) {
     const onRightWall = Number(item.pos?.zoneId) === 105
     const nextZone = onRightWall ? 106 : 105
@@ -1367,6 +1704,7 @@ function rotateSelected() {
 function storeSelected() {
   const item = selectedItem.value
   if (!item || !canDragItem(item)) return
+  pushHistorySnapshot()
   if (item._isNew)
     items.value = items.value.filter(i => i._key !== item._key)
   else
@@ -1378,6 +1716,7 @@ function storeSelected() {
 function resetSelected() {
   const item = selectedItem.value
   if (!item) return
+  pushHistorySnapshot()
   if (item._isNew || !item._origPos) {
     items.value = items.value.filter(i => i._key !== item._key)
     selectedKey.value = ''
@@ -1391,6 +1730,7 @@ function resetSelected() {
       direction: item._origPos.direction,
     }
     item.skinId = Number(item._origPos.skinId || 0)
+    item.displaySkinId = Number(item._origPos.displaySkinId || 0)
     item.furnitureName = item._origPos.furnitureName || item.furnitureName
     item.furnitureType = item._origPos.furnitureType || item.furnitureType
     item.furnitureCategory = item._origPos.furnitureCategory || item.furnitureCategory
@@ -1406,25 +1746,184 @@ function resetSelected() {
       [`sel-${item._key}`]: false,
       [`sel-${item._key}:fb`]: false,
     }
+    failedCatalogKeys.value = {
+      ...failedCatalogKeys.value,
+      [item._key]: false,
+    }
   }
   notifyDirty()
 }
 
-function resetAll() {
-  loadFromServer()
+function undoHistory() {
+  if (props.busy) return
+  const prev = decorHistory.undo(items.value)
+  if (!prev) return
+  items.value = prev
+  syncHistoryCounts()
+  if (selectedKey.value && !items.value.some(i => i._key === selectedKey.value && !i._removed))
+    selectedKey.value = ''
+  hoverCell.value = null
+  ghostPos.value = null
   notifyDirty()
 }
 
+function redoHistory() {
+  if (props.busy) return
+  const next = decorHistory.redo(items.value)
+  if (!next) return
+  items.value = next
+  syncHistoryCounts()
+  if (selectedKey.value && !items.value.some(i => i._key === selectedKey.value && !i._removed))
+    selectedKey.value = ''
+  hoverCell.value = null
+  ghostPos.value = null
+  notifyDirty()
+}
+
+function resetAll() {
+  if (dirty.value)
+    pushHistorySnapshot()
+  loadFromServer({ keepHistory: true })
+  notifyDirty()
+}
+
+function applyScheme(schemeId: number) {
+  if (props.busy || !items.value.length) return
+  const g = grid.value
+  const result = applyOfficialLayoutScheme(
+    schemeId,
+    items.value,
+    { minX: MIN_FLOOR_COORD, maxX: g.cols, minY: MIN_FLOOR_COORD, maxY: g.rows },
+  )
+  if (result.movedCount > 0)
+    pushHistorySnapshot()
+  const byKey = new Map(result.placements.map(p => [p._key, p.pos]))
+  for (const item of items.value) {
+    const nextPos = byKey.get(item._key)
+    if (nextPos) {
+      item.pos = { ...nextPos }
+    }
+  }
+  selectedKey.value = ''
+  hoverCell.value = null
+  ghostPos.value = null
+  notifyDirty()
+  schemeStatus.value = result.movedCount > 0
+    ? `已套用「${result.schemeName}」草稿（调整 ${result.movedCount} 件）`
+    : `当前家具已符合「${result.schemeName}」`
+}
+
 function cancelPending() {
+  pendingDirection.value = null
   ghostPos.value = null
   hoverCell.value = null
   emit('clear-pending')
 }
 
+function isKeyboardShortcutBlocked(target: EventTarget | null): boolean {
+  if (typeof document !== 'undefined' && document.querySelector('.dish-modal'))
+    return true
+  if (target instanceof HTMLElement) {
+    const tag = target.tagName
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable)
+      return true
+  }
+  return false
+}
+
+function nudgeSelected(dx: number, dy: number) {
+  const item = selectedItem.value
+  if (!item || !canDragItem(item) || props.busy) return
+  const zid = Number(item.pos.zoneId)
+  const nextPos = WALL_ZONES.has(zid)
+    ? (zid === 105 ? { ...item.pos, x: Number(item.pos.x) + dx } : { ...item.pos, y: Number(item.pos.y) + dy })
+    : { ...item.pos, x: Number(item.pos.x) + dx, y: Number(item.pos.y) + dy }
+  if (!isPlacementValid(item, nextPos, item._key)) return
+  pushHistorySnapshot()
+  item.pos = nextPos
+  notifyDirty()
+}
+
+function onWindowKeyDown(event: KeyboardEvent) {
+  if (props.busy || isKeyboardShortcutBlocked(event.target)) return
+  const mod = event.ctrlKey || event.metaKey
+  const key = event.key.toLowerCase()
+  if (mod && key === 'z' && !event.shiftKey) {
+    if (historyCounts.value.undo > 0) {
+      event.preventDefault()
+      undoHistory()
+    }
+    return
+  }
+  if ((mod && key === 'z' && event.shiftKey) || (event.ctrlKey && key === 'y')) {
+    if (historyCounts.value.redo > 0) {
+      event.preventDefault()
+      redoHistory()
+    }
+    return
+  }
+  if (mod || event.altKey) return
+  if (key === 'escape') {
+    if (props.pendingItem) {
+      event.preventDefault()
+      cancelPending()
+    }
+    else if (selectedKey.value) {
+      event.preventDefault()
+      selectedKey.value = ''
+    }
+    return
+  }
+  if (key === 'r') {
+    if (props.pendingItem && !pendingIsSkin.value) {
+      event.preventDefault()
+      rotatePendingDirection()
+    }
+    else if (selectedItem.value && canRotateItem(selectedItem.value)) {
+      event.preventDefault()
+      rotateSelected()
+    }
+    return
+  }
+  if (key === 'delete' || key === 'backspace') {
+    if (selectedItem.value && canDragItem(selectedItem.value)) {
+      event.preventDefault()
+      storeSelected()
+    }
+    return
+  }
+  if (selectedItem.value && canDragItem(selectedItem.value)) {
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      nudgeSelected(0, -1)
+    }
+    else if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      nudgeSelected(0, 1)
+    }
+    else if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      nudgeSelected(-1, 0)
+    }
+    else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      nudgeSelected(1, 0)
+    }
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onWindowKeyDown)
+})
+
 onBeforeUnmount(() => {
   window.removeEventListener('pointermove', onWindowPointerMove)
   window.removeEventListener('pointerup', onWindowPointerUp)
   window.removeEventListener('pointercancel', onWindowPointerUp)
+  window.removeEventListener('pointermove', onPanPointerMove)
+  window.removeEventListener('pointerup', onPanPointerUp)
+  window.removeEventListener('pointercancel', onPanPointerUp)
+  window.removeEventListener('keydown', onWindowKeyDown)
 })
 
 function recycleAll() {
@@ -1434,6 +1933,7 @@ function recycleAll() {
   if (!count) return
   if (typeof window !== 'undefined' && !window.confirm(`确定将店内 ${count} 件可收纳家具收回仓库吗？固定设施与墙纸地板会保留，点击保存后生效。`))
     return
+  pushHistorySnapshot()
   for (const item of removable) {
     item._removed = true
   }
@@ -1481,109 +1981,6 @@ const previewSummary = computed(() => {
 function zoneDisplayName(zoneId: number): string {
   return ZONE_RULES[Number(zoneId)]?.name || `区域 ${zoneId}`
 }
-
-function applyDraftPlacements(draftPlacements: any[], options?: { keepPreview?: boolean }) {
-  if (!Array.isArray(draftPlacements)) return
-  const serverMap = new Map<number, any>()
-  for (const p of props.placements || [])
-    serverMap.set(Number(p.instanceId), p)
-
-  const nextItems: LocalPlacement[] = []
-  const keptServerIds = new Set<number>()
-
-  for (const raw of draftPlacements) {
-    const id = Number(raw?.instanceId || 0)
-    const pos = clonePos(raw?.pos)
-    const orig = id > 0 ? serverMap.get(id) : null
-    if (orig) {
-      keptServerIds.add(id)
-      const origPos = clonePos(orig.pos)
-      nextItems.push({
-        ...orig,
-        ...raw,
-        instanceId: id,
-        skinId: Number(raw?.skinId ?? orig.skinId ?? 0),
-        pos,
-        _key: `s-${id}`,
-        _isNew: false,
-        _removed: false,
-        _origPos: {
-          ...origPos,
-          skinId: Number(orig.skinId || 0),
-          furnitureName: orig.furnitureName || '',
-          furnitureType: orig.furnitureType || '',
-          furnitureCategory: orig.furnitureCategory || '',
-          furnitureIcon: orig.furnitureIcon || '',
-          fallbackIcon: orig.fallbackIcon || '',
-          iconFallback: !!orig.iconFallback,
-          skinTheme: orig.skinTheme || '',
-          hasIcon: !!orig.hasIcon,
-        },
-      })
-    }
-    else {
-      const spec = furnitureSpecOf(raw)
-      nextItems.push({
-        ...raw,
-        instanceId: id > 0 ? id : 0,
-        furnitureCfgId: Number(raw?.furnitureCfgId || raw?.itemId || 0),
-        itemId: Number(raw?.itemId || raw?.furnitureCfgId || 0),
-        baseId: Number(raw?.baseId || raw?.furnitureCfgId || raw?.itemId || 0),
-        skinId: Number(raw?.skinId || 0),
-        level: Number(raw?.level || 1),
-        furnitureTypeCode: spec.typeCode,
-        gridWidth: spec.w,
-        gridHeight: spec.h,
-        defaultDirection: spec.defaultDir,
-        directionMask: spec.mask,
-        canDrag: spec.canDrag,
-        placeLayer: spec.layer,
-        pos,
-        _key: `n-${++keySeq}`,
-        _isNew: true,
-        _removed: false,
-        _origPos: null,
-      })
-    }
-  }
-
-  for (const [id, orig] of serverMap.entries()) {
-    if (keptServerIds.has(id)) continue
-    const origPos = clonePos(orig.pos)
-    nextItems.push({
-      ...orig,
-      pos: { ...origPos },
-      _key: `s-${id}`,
-      _isNew: false,
-      _removed: true,
-      _origPos: {
-        ...origPos,
-        skinId: Number(orig.skinId || 0),
-        furnitureName: orig.furnitureName || '',
-        furnitureType: orig.furnitureType || '',
-        furnitureCategory: orig.furnitureCategory || '',
-        furnitureIcon: orig.furnitureIcon || '',
-        fallbackIcon: orig.fallbackIcon || '',
-        iconFallback: !!orig.iconFallback,
-        skinTheme: orig.skinTheme || '',
-        hasIcon: !!orig.hasIcon,
-      },
-    })
-  }
-
-  items.value = nextItems
-  selectedKey.value = ''
-  hoverCell.value = null
-  ghostPos.value = null
-  failedIcons.value = {}
-  emit('clear-pending')
-  if (!options?.keepPreview)
-    notifyDirty()
-}
-
-defineExpose({
-  applyDraftPlacements,
-})
 </script>
 
 <template>
@@ -1592,10 +1989,107 @@ defineExpose({
       <div class="decor-editor__bar-left">
         <span class="decor-editor__size">场地 {{ grid.roomCols }} × {{ grid.roomRows }}</span>
         <span class="decor-editor__meta">店内 {{ placements.length }} 件</span>
-        <span v-if="dirty" class="decor-editor__dirty">待保存 {{ dirtyCount }} 处修改</span>
-        <span v-else class="decor-editor__meta">拖动家具调整位置，双击或点「旋转」切换朝向</span>
+        <span v-if="dirty" class="decor-editor__dirty">
+          待保存 {{ dirtyCount }} 处
+          <em v-if="draftSummary.added" class="decor-diff-tag decor-diff-tag--add">+{{ draftSummary.added }}新增</em>
+          <em v-if="draftSummary.updated" class="decor-diff-tag decor-diff-tag--upd">~{{ draftSummary.updated }}调整</em>
+          <em v-if="draftSummary.removed" class="decor-diff-tag decor-diff-tag--rem">-{{ draftSummary.removed }}回收</em>
+        </span>
+        <span v-if="schemeStatus" class="decor-editor__scheme-tip">{{ schemeStatus }}</span>
+        <span v-else-if="!dirty" class="decor-editor__meta">拖动调整 · 双击/R 旋转 · Ctrl+滚轮缩放</span>
       </div>
       <div class="decor-editor__bar-right">
+        <div class="decor-tool-group" role="group" aria-label="撤销与重做">
+          <button
+            type="button"
+            class="decor-bar-chip"
+            :disabled="busy || historyCounts.undo === 0"
+            title="撤销上一步 (Ctrl/Cmd+Z)"
+            @click="undoHistory"
+          >
+            撤销
+          </button>
+          <button
+            type="button"
+            class="decor-bar-chip"
+            :disabled="busy || historyCounts.redo === 0"
+            title="重做 (Ctrl/Cmd+Shift+Z)"
+            @click="redoHistory"
+          >
+            重做
+          </button>
+        </div>
+        <div class="decor-tool-group" role="group" aria-label="画布缩放">
+          <button
+            type="button"
+            class="decor-bar-chip decor-bar-chip--icon"
+            :disabled="viewport.zoom <= STAGE_MIN_ZOOM"
+            title="缩小画布"
+            @click="zoomBy(-STAGE_ZOOM_STEP)"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            class="decor-bar-chip decor-bar-chip--zoom"
+            :disabled="!isViewportModified"
+            title="点击复位视角至 100%（支持 Ctrl/Cmd + 滚轮缩放，放大后拖拽空白平移）"
+            @click="resetViewport"
+          >
+            {{ zoomPercent }}%
+          </button>
+          <button
+            type="button"
+            class="decor-bar-chip decor-bar-chip--icon"
+            :disabled="viewport.zoom >= STAGE_MAX_ZOOM"
+            title="放大画布"
+            @click="zoomBy(STAGE_ZOOM_STEP)"
+          >
+            +
+          </button>
+          <button
+            v-if="isViewportModified"
+            type="button"
+            class="decor-bar-chip"
+            title="复位画布缩放与平移"
+            @click="resetViewport"
+          >
+            复位
+          </button>
+        </div>
+        <div class="decor-scheme-group" role="group" aria-label="官方布局方案">
+          <button
+            v-for="scheme in officialSchemes"
+            :key="scheme.id"
+            type="button"
+            class="decor-bar-chip"
+            :disabled="busy || !placements.length"
+            :title="`按官方「${scheme.name}」重排现有家具（不增删、不换肤，仅更新本地草稿）`"
+            @click="applyScheme(scheme.id)"
+          >
+            {{ scheme.shortName }}
+          </button>
+        </div>
+        <button
+          type="button"
+          class="decor-bar-chip"
+          :class="{ 'decor-bar-chip--active': showStreetBg }"
+          :aria-pressed="showStreetBg"
+          title="切换官方街景背景与纯色编辑底图"
+          @click="showStreetBg = !showStreetBg"
+        >
+          街景
+        </button>
+        <button
+          type="button"
+          class="decor-bar-chip"
+          :class="{ 'decor-bar-chip--active': showGrid }"
+          :aria-pressed="showGrid"
+          title="切换地面网格与区域辅助线（拖拽或摆放家具时自动显示）"
+          @click="showGrid = !showGrid"
+        >
+          网格
+        </button>
         <BaseButton size="sm" :disabled="busy || !placements.length" @click="recycleAll">一键回收</BaseButton>
         <BaseButton size="sm" :disabled="busy || !dirty" @click="resetAll">还原</BaseButton>
       </div>
@@ -1605,13 +2099,34 @@ defineExpose({
       ref="stageRef"
       class="decor-stage"
       :class="{
+        'decor-stage--street': showStreetBg,
+        'decor-stage--grid': gridVisible,
+        'decor-stage--pannable': viewport.zoom > 1 && !drag,
+        'decor-stage--panning': !!panDrag?.moved,
         'decor-stage--placing': !!pendingItem && !pendingIsSkin,
         'decor-stage--skinning': pendingIsSkin && skinTargets.length > 0,
       }"
+      @wheel="onStageWheel"
+      @pointerdown="onStagePointerDown"
       @pointermove="onStagePointerMove"
       @pointerleave="onStagePointerLeave"
       @click="onStageClick"
     >
+      <div class="decor-stage__viewport" :style="viewportTransformStyle">
+      <img
+        v-if="showStreetBg"
+        class="decor-stage__street-bg"
+        :src="streetBgRect.src"
+        alt=""
+        aria-hidden="true"
+        draggable="false"
+        :style="{
+          left: `${streetBgRect.leftPct}%`,
+          top: `${streetBgRect.topPct}%`,
+          width: `${streetBgRect.widthPct}%`,
+          height: `${streetBgRect.heightPct}%`,
+        }"
+      >
       <svg class="decor-stage__svg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet">
         <defs>
           <linearGradient id="decor-wall-left" x1="0" y1="0" x2="0.2" y2="1">
@@ -1630,61 +2145,74 @@ defineExpose({
             <stop offset="0" stop-color="#fbf0d6" />
             <stop offset="1" stop-color="#f0dcb3" />
           </linearGradient>
+          <mask id="decor-right-wall-cutout">
+            <rect x="-200" y="-200" width="1400" height="1100" fill="white" />
+            <polygon
+              v-for="cut in doorWallCutouts"
+              :key="cut.key"
+              :points="cut.points"
+              fill="black"
+            />
+          </mask>
         </defs>
-        <!-- 底层墙体与地面兜底 -->
+        <!-- 底层左墙与地面兜底 -->
         <polygon :points="walls.left" fill="url(#decor-wall-left)" stroke="#6f8a63" stroke-width="2" />
-        <polygon :points="walls.right" fill="url(#decor-wall-right)" stroke="#6f8a63" stroke-width="2" />
         <polygon :points="walls.floorOutline" fill="url(#decor-floor-base)" />
-        <!-- 墙纸切片沿左右两面墙等距平铺（与游戏房间一致） -->
+        <!-- 墙纸切片沿左右两面墙等距平铺（官方高清 139×420 墙砖素材） -->
         <g class="decor-surface-wall">
           <image
             v-for="tile in wallTiles.left"
             :key="tile.key"
-            :href="activeWallIcon"
+            :href="tile.src"
             :x="tile.x"
             :y="tile.y"
-            :width="tile.size"
-            :height="tile.size"
+            :width="tile.w"
+            :height="tile.h"
+            :transform="tile.flipX ? 'scale(-1, 1)' : undefined"
             preserveAspectRatio="none"
           />
-          <image
-            v-for="tile in wallTiles.right"
-            :key="tile.key"
-            :href="activeWallIcon"
-            :x="tile.x"
-            :y="tile.y"
-            :width="tile.size"
-            :height="tile.size"
-            transform="scale(-1, 1)"
-            preserveAspectRatio="none"
-          />
-          <!-- 右墙轻微侧光阴影，增强等距立体感 -->
-          <polygon :points="walls.right" fill="rgba(54, 38, 22, 0.08)" pointer-events="none" />
+          <g class="decor-right-wall-group" :mask="doorWallCutouts.length ? 'url(#decor-right-wall-cutout)' : undefined">
+            <polygon :points="walls.right" fill="url(#decor-wall-right)" stroke="#6f8a63" stroke-width="2" />
+            <image
+              v-for="tile in wallTiles.right"
+              :key="tile.key"
+              :href="tile.src"
+              :x="tile.x"
+              :y="tile.y"
+              :width="tile.w"
+              :height="tile.h"
+              :transform="tile.flipX ? 'scale(-1, 1)' : undefined"
+              preserveAspectRatio="none"
+            />
+            <!-- 右墙轻微侧光阴影，增强等距立体感 -->
+            <polygon :points="walls.right" fill="rgba(54, 38, 22, 0.08)" pointer-events="none" />
+          </g>
         </g>
-        <!-- 地板切片沿室内等距菱形网格平铺 -->
+        <!-- 地板切片沿室内等距菱形网格平铺（官方高清 216×108 地砖素材） -->
         <g class="decor-surface-floor">
           <image
             v-for="cell in floorCells"
             :key="`f-${cell.x}:${cell.y}`"
-            :href="activeFloorIcon"
+            :href="cell.src"
             :x="cell.imgX"
             :y="cell.imgY"
-            :width="cell.imgSize"
-            :height="cell.imgSize"
+            :width="cell.imgW"
+            :height="cell.imgH"
             preserveAspectRatio="none"
           />
           <polygon
             v-for="cell in floorCells"
             :key="`${cell.x}:${cell.y}`"
+            class="decor-grid-cell"
             :points="cell.points"
             fill="none"
             stroke="rgba(137, 95, 55, 0.13)"
             stroke-width="0.85"
           />
           <!-- 轻微功能区提示（学艺区 / 厨房 / 出餐带），拖拽摆放时直观感知区域边界 -->
-          <polygon :points="zonePolygons.study" fill="rgba(116, 152, 212, 0.07)" stroke="rgba(116, 152, 212, 0.22)" stroke-width="1" stroke-dasharray="4 3" />
-          <polygon :points="zonePolygons.kitchen" fill="rgba(224, 154, 72, 0.06)" stroke="rgba(205, 134, 52, 0.2)" stroke-width="1" stroke-dasharray="4 3" />
-          <polygon :points="zonePolygons.serve" fill="rgba(122, 92, 62, 0.09)" stroke="rgba(122, 92, 62, 0.25)" stroke-width="1" />
+          <polygon class="decor-zone-study" :points="zonePolygons.study" fill="rgba(116, 152, 212, 0.07)" stroke="rgba(116, 152, 212, 0.22)" stroke-width="1" stroke-dasharray="4 3" />
+          <polygon class="decor-zone-kitchen" :points="zonePolygons.kitchen" fill="rgba(224, 154, 72, 0.06)" stroke="rgba(205, 134, 52, 0.2)" stroke-width="1" stroke-dasharray="4 3" />
+          <polygon class="decor-zone-serve" :points="zonePolygons.serve" fill="rgba(122, 92, 62, 0.09)" stroke="rgba(122, 92, 62, 0.25)" stroke-width="1" />
           <!-- 大门入口迎宾暖光 -->
           <polygon
             v-for="beam in doorWelcomeBeams"
@@ -1693,20 +2221,6 @@ defineExpose({
             fill="url(#decor-door-light)"
             pointer-events="none"
           />
-        </g>
-        <!-- 前侧椅（dir=1 ↗ / dir=4 ↖）座椅格朝向标识，让对桌布局的椅位一目了然 -->
-        <g v-if="chairOverlays.length" class="decor-chair-hints" pointer-events="none">
-          <g v-for="ov in chairOverlays" :key="ov.key">
-            <polygon :points="ov.points" fill="rgba(255, 214, 138, 0.28)" stroke="rgba(191, 117, 41, 0.55)" stroke-width="1.2" />
-            <text
-              :x="ov.cx"
-              :y="ov.cy + 4"
-              text-anchor="middle"
-              fill="#914d12"
-              font-size="11"
-              font-weight="700"
-            >{{ ov.arrow }}</text>
-          </g>
         </g>
         <!-- 换肤交互热区：选中墙纸或地板皮肤时点击整面墙/地面即可应用 -->
         <g
@@ -1747,6 +2261,7 @@ defineExpose({
         :key="item._key"
         class="decor-sprite"
         :class="{
+          'decor-sprite--catalog': !!activeCatalogSprite(item),
           'decor-sprite--wall': isWallItem(item),
           'decor-sprite--door': isDoorItem(item),
           'decor-sprite--carpet': isCarpetItem(item),
@@ -1757,13 +2272,31 @@ defineExpose({
           'decor-sprite--skin-target': matchesPendingSkin(item),
         }"
         :style="spriteStyle(item)"
-        :title="`${item.furnitureName || item.furnitureType || '家具'} · ${zoneDisplayName(item.pos.zoneId)} (${item.pos.x}, ${item.pos.y}) · ${itemFootprint(item).w}×${itemFootprint(item).h}格 · ${directionLabel(item.pos.direction)}`"
+        :title="`${item.furnitureName || item.furnitureType || '家具'}${Number(item.level || 1) > 1 ? ` Lv.${item.level}` : ''} · ${zoneDisplayName(item.pos.zoneId)} (${item.pos.x}, ${item.pos.y}) · ${itemFootprint(item).w}×${itemFootprint(item).h}格 · ${directionLabel(item.pos.direction)}`"
         @pointerdown="onItemPointerDown($event, item)"
         @click="onItemClick($event, item)"
         @dblclick.stop="selectedKey = item._key; rotateSelected()"
       >
+        <template v-if="activeCatalogSprite(item)">
+          <img
+            v-for="part in activeCatalogSprite(item)!.parts"
+            :key="part.key"
+            class="decor-sprite__part"
+            :src="part.src"
+            :alt="item.furnitureName || item.furnitureType"
+            :style="{
+              left: `${part.relLeftPct}%`,
+              top: `${part.relTopPct}%`,
+              width: `${part.relWidthPct}%`,
+              height: `${part.relHeightPct}%`,
+              transform: part.flipX ? 'scaleX(-1)' : undefined,
+            }"
+            draggable="false"
+            @error="markCatalogFailed(item._key)"
+          >
+        </template>
         <img
-          v-if="item.hasIcon && resolveSpriteIcon(item, `i-${item._key}`)"
+          v-else-if="item.hasIcon && resolveSpriteIcon(item, `i-${item._key}`)"
           :src="resolveSpriteIcon(item, `i-${item._key}`)"
           :alt="item.furnitureName || item.furnitureType"
           :style="spriteImgStyle(item)"
@@ -1771,12 +2304,7 @@ defineExpose({
           @error="handleSpriteIconError(item, `i-${item._key}`)"
         >
         <span v-else class="decor-sprite__fallback">{{ (item.furnitureType || '家具').slice(0, 1) }}</span>
-        <span
-          v-if="isChairTableItem(item) && (Number(item.pos.direction) === 1 || Number(item.pos.direction) === 4)"
-          class="decor-sprite__chair-dir"
-          :class="Number(item.pos.direction) === 4 ? 'decor-sprite__chair-dir--br' : 'decor-sprite__chair-dir--bl'"
-          :title="`椅朝向：${directionLabel(item.pos.direction)}`"
-        >{{ directionArrow(item.pos.direction) }}</span>
+        <span v-if="Number(item.level || 1) > 1" class="decor-sprite__level">Lv.{{ item.level }}</span>
         <span v-if="selectedKey === item._key && canRotateItem(item)" class="decor-sprite__dir" :title="directionLabel(item.pos.direction)">{{ directionArrow(item.pos.direction) }}</span>
         <span v-if="item.iconFallback && item.skinTheme" class="decor-sprite__theme">{{ item.skinTheme }}</span>
         <span v-if="selectedKey === item._key && item._isNew" class="decor-sprite__badge">新</span>
@@ -1786,13 +2314,32 @@ defineExpose({
         v-if="ghostPos && pendingItem"
         class="decor-sprite decor-ghost"
         :class="{
+          'decor-sprite--catalog': !!resolvedGhost && !failedCatalogKeys.ghost,
           'decor-sprite--wall': WALL_ZONES.has(Number(ghostPos.zoneId)),
           'decor-ghost--invalid': hoverCell && !hoverCell.valid,
         }"
         :style="ghostStyle(ghostPos)"
       >
+        <template v-if="resolvedGhost && !failedCatalogKeys.ghost">
+          <img
+            v-for="part in resolvedGhost.parts"
+            :key="part.key"
+            class="decor-sprite__part"
+            :src="part.src"
+            :alt="pendingItem.name"
+            :style="{
+              left: `${part.relLeftPct}%`,
+              top: `${part.relTopPct}%`,
+              width: `${part.relWidthPct}%`,
+              height: `${part.relHeightPct}%`,
+              transform: part.flipX ? 'scaleX(-1)' : undefined,
+            }"
+            draggable="false"
+            @error="markCatalogFailed('ghost')"
+          >
+        </template>
         <img
-          v-if="pendingItem.hasIcon && pendingItem.furnitureIcon && !failedIcons[`ghost-${pendingItem.furnitureCfgId}`]"
+          v-else-if="pendingItem.hasIcon && pendingItem.furnitureIcon && !failedIcons[`ghost-${pendingItem.furnitureCfgId}`]"
           :src="pendingItem.furnitureIcon"
           :alt="pendingItem.name"
           :style="ghostImgStyle(ghostPos, pendingItem)"
@@ -1800,6 +2347,7 @@ defineExpose({
           @error="markIconFailed(`ghost-${pendingItem.furnitureCfgId}`)"
         >
         <span v-else class="decor-sprite__fallback">{{ (pendingItem.furnitureType || '家具').slice(0, 1) }}</span>
+      </div>
       </div>
 
       <div v-if="pendingItem" class="decor-stage__hint" :class="{ 'decor-stage__hint--error': pendingIsSkin && !skinTargets.length }">
@@ -1818,11 +2366,20 @@ defineExpose({
           </template>
         </template>
         <template v-else>
-          放置「{{ pendingItem.name || pendingItem.furnitureType }}」（{{ itemFootprint(pendingItem).w }}×{{ itemFootprint(pendingItem).h }}格）：点击房间绿色区域确认
+          放置「{{ pendingItem.name || pendingItem.furnitureType }}」（{{ itemFootprint(pendingItem, pendingDirection ?? undefined).w }}×{{ itemFootprint(pendingItem, pendingDirection ?? undefined).h }}格<template v-if="pendingQuota.remaining !== null"> · 还可放 {{ pendingQuota.remaining }} 件</template>）：点击房间连续放置
         </template>
-        <button type="button" class="decor-stage__cancel" @click.stop="cancelPending">取消</button>
+        <button
+          v-if="!pendingIsSkin && canRotateItem(pendingItem) && !isWallItem(pendingItem)"
+          type="button"
+          class="decor-stage__action"
+          title="旋转待放置朝向 (R)"
+          @click.stop="rotatePendingDirection"
+        >
+          旋转 (R)
+        </button>
+        <button type="button" class="decor-stage__cancel" @click.stop="cancelPending">取消 (Esc)</button>
       </div>
-      <div v-else-if="!placements.length" class="decor-stage__empty">房间内还没有家具，先从下方选择家具拖入房间</div>
+      <div v-else-if="!placements.length" class="decor-stage__empty">房间内还没有家具，先从目录选择家具放入房间</div>
     </div>
 
     <div v-if="selectedItem" class="decor-toolbar">
@@ -1834,8 +2391,15 @@ defineExpose({
           @error="handleSpriteIconError(selectedItem, `sel-${selectedItem._key}`)"
         >
         <div>
-          <b>{{ selectedItem.furnitureName || selectedItem.furnitureType }}</b>
-          <span>{{ zoneDisplayName(selectedItem.pos.zoneId) }} · 坐标 ({{ selectedItem.pos.x }}, {{ selectedItem.pos.y }}) · {{ itemFootprint(selectedItem).w }}×{{ itemFootprint(selectedItem).h }}格 · {{ directionLabel(selectedItem.pos.direction) }}</span>
+          <b>
+            {{ selectedItem.furnitureName || selectedItem.furnitureType }}
+            <em v-if="Number(selectedItem.level || 1) > 1" class="decor-toolbar__lv">Lv.{{ selectedItem.level }}</em>
+            <em v-if="selectedItem.skinTheme" class="decor-toolbar__theme">{{ selectedItem.skinTheme }}</em>
+          </b>
+          <span>
+            {{ zoneDisplayName(selectedItem.pos.zoneId) }} · ({{ selectedItem.pos.x }}, {{ selectedItem.pos.y }}) · {{ itemFootprint(selectedItem).w }}×{{ itemFootprint(selectedItem).h }}格 · {{ directionLabel(selectedItem.pos.direction) }}
+            <em class="decor-toolbar__kbd">· R 旋转 / 方向键微调 / Del 收纳</em>
+          </span>
         </div>
       </div>
       <div class="decor-toolbar__actions">
@@ -1843,7 +2407,7 @@ defineExpose({
           type="button"
           class="decor-tool-btn"
           :disabled="!canRotateItem(selectedItem)"
-          :title="canRotateItem(selectedItem) ? '切换家具朝向（也可双击家具旋转）' : '该设施朝向固定'"
+          :title="canRotateItem(selectedItem) ? '切换家具朝向 (R / 双击)' : '该设施朝向固定'"
           @click="rotateSelected"
         >
           旋转
@@ -1852,12 +2416,13 @@ defineExpose({
           type="button"
           class="decor-tool-btn decor-tool-btn--danger"
           :disabled="!canDragItem(selectedItem)"
-          :title="canDragItem(selectedItem) ? '收回仓库' : '固定设施不可收纳'"
+          :title="canDragItem(selectedItem) ? '收回仓库 (Delete)' : '固定设施不可收纳'"
           @click="storeSelected"
         >
           收纳
         </button>
         <button type="button" class="decor-tool-btn" :disabled="!isItemDirty(selectedItem)" @click="resetSelected">还原</button>
+        <button type="button" class="decor-tool-btn" title="取消选中 (Esc)" @click="selectedKey = ''">取消</button>
       </div>
     </div>
 
@@ -1869,8 +2434,13 @@ defineExpose({
             · 装修等级 {{ previewSummary.decorChange.oldDecorLevel }} → {{ previewSummary.decorChange.newDecorLevel }}
           </span>
         </template>
-        <span v-if="previewSummary.costs.length">
-          消耗：{{ previewSummary.costs.map((c: any) => `${c.name} ×${c.amount}`).join('、') }}
+        <span v-if="previewSummary.costs.length" class="decor-preview__costs">
+          消耗：
+          <template v-for="(c, idx) in previewSummary.costs" :key="`${c.itemId}:${idx}`">
+            <span v-if="Number(idx) > 0">、</span>
+            <strong v-if="Number(c.itemId) === 1004" class="decor-preview__diamond">💎 {{ c.name || '钻石' }} ×{{ c.amount }}</strong>
+            <span v-else>{{ c.name }} ×{{ c.amount }}</span>
+          </template>
         </span>
         <span v-else>本次摆放无需额外消耗</span>
       </div>
@@ -1921,12 +2491,85 @@ defineExpose({
   font-size: 12px;
 }
 .decor-editor__dirty {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 3px 9px;
   border-radius: 999px;
   background: #fff0d8;
   color: #b35d1f;
   font-size: 12px;
   font-weight: 600;
+}
+.decor-diff-tag {
+  font-style: normal;
+  font-size: 11px;
+  padding: 0 5px;
+  border-radius: 999px;
+  line-height: 16px;
+}
+.decor-diff-tag--add {
+  background: rgba(63, 143, 91, 0.16);
+  color: #2c6d42;
+}
+.decor-diff-tag--upd {
+  background: rgba(217, 139, 58, 0.18);
+  color: #9e5316;
+}
+.decor-diff-tag--rem {
+  background: rgba(216, 74, 58, 0.16);
+  color: #b63b2d;
+}
+.decor-editor__scheme-tip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #ebf6ee;
+  color: #2f6f46;
+  font-size: 12px;
+  font-weight: 600;
+}
+.decor-scheme-group,
+.decor-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.decor-bar-chip {
+  border: 1px solid rgba(138, 114, 95, 0.26);
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: #fffaf2;
+  color: #6f543d;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.decor-bar-chip--icon {
+  padding: 4px 8px;
+  min-width: 24px;
+}
+.decor-bar-chip--zoom {
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
+}
+.decor-bar-chip:hover:not(:disabled) {
+  background: #f5ead9;
+  border-color: rgba(138, 91, 44, 0.4);
+}
+.decor-bar-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.decor-bar-chip--active {
+  background: #3f8f5b;
+  border-color: #3f8f5b;
+  color: #fff;
+}
+.decor-bar-chip--active:hover:not(:disabled) {
+  background: #357c4e;
+  border-color: #357c4e;
 }
 
 .decor-stage {
@@ -1941,6 +2584,106 @@ defineExpose({
     radial-gradient(circle at 50% 30%, rgba(255, 250, 235, 0.9), rgba(243, 232, 207, 0.9));
   touch-action: none;
   user-select: none;
+}
+.decor-stage__viewport {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.decor-stage--pannable {
+  cursor: grab;
+}
+.decor-stage--panning {
+  cursor: grabbing;
+}
+.decor-stage--street {
+  background: #8db95e;
+}
+.decor-stage__street-bg {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+.decor-grid-cell,
+.decor-zone-study,
+.decor-zone-kitchen,
+.decor-zone-serve {
+  transition: opacity 0.18s ease, stroke-opacity 0.18s ease;
+}
+.decor-stage--street:not(.decor-stage--grid) .decor-grid-cell {
+  stroke-opacity: 0;
+}
+.decor-stage--street:not(.decor-stage--grid) .decor-zone-study,
+.decor-stage--street:not(.decor-stage--grid) .decor-zone-kitchen,
+.decor-stage--street:not(.decor-stage--grid) .decor-zone-serve {
+  opacity: 0;
+}
+.decor-stage--street.decor-stage--grid .decor-grid-cell {
+  stroke-opacity: 0.72;
+}
+.decor-stage--street.decor-stage--grid .decor-zone-study,
+.decor-stage--street.decor-stage--grid .decor-zone-kitchen,
+.decor-stage--street.decor-stage--grid .decor-zone-serve {
+  opacity: 0.78;
+}
+.decor-stage__action {
+  border: 0;
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: rgba(255, 255, 255, 0.28);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.decor-stage__action:hover {
+  background: rgba(255, 255, 255, 0.4);
+}
+.decor-toolbar__theme {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(217, 139, 58, 0.28);
+  color: #ffd59e;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+}
+.decor-toolbar__kbd {
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.5);
+}
+.decor-preview__costs {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.decor-preview__diamond {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.14);
+  color: #1d4ed8;
+  font-weight: 700;
+}
+.dark .decor-preview__diamond {
+  background: rgba(96, 165, 250, 0.22);
+  color: #93c5fd;
+}
+.dark .decor-diff-tag--add {
+  background: rgba(111, 208, 140, 0.2);
+  color: #8ce2a6;
+}
+.dark .decor-diff-tag--upd {
+  background: rgba(242, 166, 90, 0.22);
+  color: #ffc88a;
+}
+.dark .decor-diff-tag--rem {
+  background: rgba(248, 113, 113, 0.2);
+  color: #fca5a5;
 }
 .decor-stage--placing {
   cursor: crosshair;
@@ -1961,6 +2704,7 @@ defineExpose({
   width: 100%;
   height: 100%;
   pointer-events: none;
+  z-index: 1;
 }
 .decor-surface-hit {
   pointer-events: all;
@@ -2047,14 +2791,33 @@ defineExpose({
 .decor-sprite--dirty {
   filter: drop-shadow(0 0 5px rgba(217, 121, 50, 0.65));
 }
+.decor-sprite--catalog {
+  transform: none;
+}
+.decor-sprite__part {
+  position: absolute;
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
 .decor-sprite--skin-target {
   cursor: pointer;
   filter: drop-shadow(0 0 3px #f2b352) drop-shadow(0 0 9px rgba(235, 137, 42, 0.9));
   animation: decor-skin-pulse 1.1s ease-in-out infinite alternate;
 }
+.decor-sprite--catalog.decor-sprite--skin-target {
+  animation: decor-skin-pulse-catalog 1.1s ease-in-out infinite alternate;
+}
 @keyframes decor-skin-pulse {
   from { transform: translate(-50%, var(--anchor-y)) scale(1); }
   to { transform: translate(-50%, var(--anchor-y)) scale(1.05); }
+}
+@keyframes decor-skin-pulse-catalog {
+  from { transform: scale(1); }
+  to { transform: scale(1.04); }
 }
 .decor-sprite--dragging {
   cursor: grabbing;
@@ -2075,6 +2838,22 @@ defineExpose({
   font-size: 10px;
   font-weight: 700;
 }
+.decor-sprite__level {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(34, 42, 36, 0.78);
+  border: 1px solid rgba(255, 224, 150, 0.65);
+  color: #ffe39b;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 13px;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  z-index: 3;
+}
 .decor-sprite__dir {
   position: absolute;
   left: 2px;
@@ -2092,29 +2871,7 @@ defineExpose({
   line-height: 1;
   pointer-events: none;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
-}
-.decor-sprite__chair-dir {
-  position: absolute;
-  bottom: 8%;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: rgba(179, 93, 31, 0.9);
-  border: 1.5px solid #fff7e8;
-  color: #fff;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
-  pointer-events: none;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.26);
-}
-.decor-sprite__chair-dir--br {
-  right: 4%;
-}
-.decor-sprite__chair-dir--bl {
-  left: 4%;
+  z-index: 4;
 }
 .decor-sprite__theme {
   position: absolute;
@@ -2174,6 +2931,16 @@ defineExpose({
 }
 .decor-toolbar__name b {
   font-size: 13px;
+}
+.decor-toolbar__lv {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 224, 150, 0.18);
+  color: #ffe39b;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
 }
 .decor-toolbar__name span {
   color: rgba(255, 255, 255, 0.65);
@@ -2256,6 +3023,29 @@ defineExpose({
 .dark .decor-editor__dirty {
   background: var(--rest-orange-soft, rgba(242, 166, 90, 0.16));
   color: var(--rest-accent-ink, #ffc07a);
+}
+.dark .decor-editor__scheme-tip {
+  background: rgba(111, 208, 140, 0.14);
+  color: var(--rest-green, #6fd08c);
+}
+.dark .decor-bar-chip {
+  background: var(--rest-soft, #232b36);
+  border-color: rgba(180, 189, 203, 0.22);
+  color: var(--rest-ink, #e8ecf3);
+}
+.dark .decor-bar-chip:hover:not(:disabled) {
+  background: var(--rest-track, #333c49);
+}
+.dark .decor-bar-chip--active {
+  background: #3f8f5b;
+  border-color: #4ea56d;
+  color: #fff;
+}
+.dark .decor-stage--street {
+  background: #273724;
+}
+.dark .decor-stage--street .decor-stage__street-bg {
+  filter: brightness(0.76) contrast(1.04) saturate(0.9);
 }
 .dark .decor-preview {
   background: var(--rest-soft, #232b36);

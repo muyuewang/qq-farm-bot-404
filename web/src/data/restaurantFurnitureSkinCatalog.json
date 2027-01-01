@@ -1,0 +1,9744 @@
+{
+  "version": 1,
+  "skins": {
+    "180100010001": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5024,
+                0.2678
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                183
+              ]
+            },
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5042,
+                0.2762
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                110,
+                97
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5042,
+                0.2762
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                110,
+                97
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5024,
+                0.2678
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                183
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5042,
+                0.2762
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                110,
+                97
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5024,
+                0.2678
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                183
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5024,
+                0.2678
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                183
+              ]
+            },
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5042,
+                0.2762
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                110,
+                97
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180100010002": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.4976,
+                0.2663
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                184
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5619,
+                0.1034
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                113,
+                87
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "flipX": true,
+              "anchor": [
+                0.1667,
+                0.2444
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                75,
+                135
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.4883,
+                0.2062
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                128,
+                160
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.4976,
+                0.2663
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                184
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.4883,
+                0.2062
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                128,
+                160
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.4976,
+                0.2663
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                184
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.4976,
+                0.2663
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                184
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "anchor": [
+                0.5619,
+                0.1034
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                113,
+                87
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "anchor": [
+                0.1667,
+                0.2444
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                75,
+                135
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180100010003": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.4976,
+                0.2692
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                182
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5636,
+                0.0889
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                110,
+                90
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "flipX": true,
+              "anchor": [
+                0.2841,
+                0.2105
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                88,
+                152
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5189,
+                0.1798
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                132,
+                178
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.4976,
+                0.2692
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                182
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5189,
+                0.1798
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                132,
+                178
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.4976,
+                0.2692
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                182
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.4976,
+                0.2692
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                182
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "anchor": [
+                0.5636,
+                0.0889
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                110,
+                90
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "anchor": [
+                0.2841,
+                0.2105
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                88,
+                152
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180100010004": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2747
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                182
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5299,
+                0.2182
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                117,
+                110
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "flipX": true,
+              "anchor": [
+                0.186,
+                0.2105
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                86,
+                152
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5368,
+                0.1854
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                136,
+                178
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.2747
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                182
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5368,
+                0.1854
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                136,
+                178
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.2747
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                182
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2747
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                182
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "anchor": [
+                0.5299,
+                0.2182
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                117,
+                110
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "anchor": [
+                0.186,
+                0.2105
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                86,
+                152
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180100010005": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2692
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                182
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5545,
+                0.1196
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                110,
+                92
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "flipX": true,
+              "anchor": [
+                0.1829,
+                0.2252
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                82,
+                151
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5038,
+                0.1742
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                130,
+                178
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.2692
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                182
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5038,
+                0.1742
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                130,
+                178
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.2692
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                182
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2692
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                212,
+                182
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "anchor": [
+                0.5545,
+                0.1196
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                110,
+                92
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "anchor": [
+                0.1829,
+                0.2252
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                82,
+                151
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180100010009": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.4976,
+                0.2833
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                209,
+                180
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.4741,
+                0.1158
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                116,
+                95
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "flipX": true,
+              "anchor": [
+                0.141,
+                0.2121
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                78,
+                165
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5315,
+                0.1714
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                127,
+                175
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.4976,
+                0.2833
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                209,
+                180
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5315,
+                0.1714
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                127,
+                175
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.4976,
+                0.2833
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                209,
+                180
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.4976,
+                0.2833
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                209,
+                180
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "anchor": [
+                0.4741,
+                0.1158
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                116,
+                95
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "anchor": [
+                0.141,
+                0.2121
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                78,
+                165
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180100010010": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2747
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                211,
+                182
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5442,
+                0.1818
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                113,
+                88
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "flipX": true,
+              "anchor": [
+                0.1914,
+                0.2468
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                81,
+                154
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.512,
+                0.2069
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                125,
+                174
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.2747
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                211,
+                182
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.512,
+                0.2069
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                125,
+                174
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.2747
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                211,
+                182
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2747
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                211,
+                182
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "anchor": [
+                0.5442,
+                0.1818
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                113,
+                88
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "anchor": [
+                0.1914,
+                0.2468
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                81,
+                154
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180100010011": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5025,
+                0.2737
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                202,
+                179
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5741,
+                0.1266
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                108,
+                79
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "flipX": true,
+              "anchor": [
+                0.2051,
+                0.2409
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                78,
+                137
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5156,
+                0.1824
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                128,
+                170
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5025,
+                0.2737
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                202,
+                179
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5156,
+                0.1824
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                128,
+                170
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5025,
+                0.2737
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                202,
+                179
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5025,
+                0.2737
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                202,
+                179
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "anchor": [
+                0.5741,
+                0.1266
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                108,
+                79
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "anchor": [
+                0.2051,
+                0.2409
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                78,
+                137
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180100010012": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2692
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                211,
+                182
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5435,
+                0.1333
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                115,
+                90
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "flipX": true,
+              "anchor": [
+                0.4646,
+                0.2158
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                113,
+                139
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5269,
+                0.1818
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                130,
+                165
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.2692
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                211,
+                182
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5269,
+                0.1818
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                130,
+                165
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.2692
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                211,
+                182
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2692
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                211,
+                182
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "anchor": [
+                0.5435,
+                0.1333
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                115,
+                90
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "anchor": [
+                0.4646,
+                0.2158
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                113,
+                139
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180100010013": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.488,
+                0.2611
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                208,
+                180
+              ]
+            },
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5,
+                0.2816
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                115,
+                103
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2816
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                115,
+                103
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.488,
+                0.2611
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                208,
+                180
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5,
+                0.2816
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                115,
+                103
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.488,
+                0.2611
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                208,
+                180
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.488,
+                0.2611
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                208,
+                180
+              ]
+            },
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2816
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                115,
+                103
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180100010014": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2703
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                211,
+                185
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.6515,
+                0.1413
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                99,
+                92
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "flipX": true,
+              "anchor": [
+                0.2595,
+                0.2292
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                79,
+                144
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.1695
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                124,
+                177
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.2703
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                211,
+                185
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5,
+                0.1695
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                124,
+                177
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.2703
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                211,
+                185
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2703
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                211,
+                185
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "anchor": [
+                0.6515,
+                0.1413
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                99,
+                92
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "anchor": [
+                0.2595,
+                0.2292
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                79,
+                144
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180100010015": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.1437
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                208,
+                160
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5442,
+                0.1818
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                113,
+                88
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "flipX": true,
+              "anchor": [
+                0.2616,
+                0.2069
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                86,
+                145
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5233,
+                0.1834
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                129,
+                169
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.1437
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                208,
+                160
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5233,
+                0.1834
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                129,
+                169
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.1437
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                208,
+                160
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.1437
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                208,
+                160
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "anchor": [
+                0.5442,
+                0.1818
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                113,
+                88
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "anchor": [
+                0.2616,
+                0.2069
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                86,
+                145
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180100010016": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.495,
+                0.1875
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                200,
+                160
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5588,
+                0.1034
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                102,
+                87
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "flipX": true,
+              "anchor": [
+                0.2472,
+                0.1916
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                89,
+                167
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5276,
+                0.1761
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                127,
+                176
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.495,
+                0.1875
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                200,
+                160
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5276,
+                0.1761
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                127,
+                176
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.495,
+                0.1875
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                200,
+                160
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.495,
+                0.1875
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                200,
+                160
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "anchor": [
+                0.5588,
+                0.1034
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                102,
+                87
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "anchor": [
+                0.2472,
+                0.1916
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                89,
+                167
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180100010017": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2928
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                213,
+                181
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.516,
+                0.0784
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                125,
+                102
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "flipX": true,
+              "anchor": [
+                0.2013,
+                0.2
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                77,
+                150
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5285,
+                0.1882
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                123,
+                170
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.2928
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                213,
+                181
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5285,
+                0.1882
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                123,
+                170
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.2928
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                213,
+                181
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2928
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                213,
+                181
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "anchor": [
+                0.516,
+                0.0784
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                125,
+                102
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "anchor": [
+                0.2013,
+                0.2
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                77,
+                150
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180100010018": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.1989
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                189,
+                151
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5261,
+                0.1548
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                115,
+                84
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "flipX": true,
+              "anchor": [
+                0.2011,
+                0.2174
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                92,
+                161
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "anchor": [
+                0.5333,
+                0.1732
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                135,
+                179
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.2053
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                189,
+                151
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "parts": [
+            {
+              "image": "chair_0010",
+              "layer": "back",
+              "flipX": true,
+              "anchor": [
+                0.5333,
+                0.1732
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                135,
+                179
+              ]
+            },
+            {
+              "image": "table_1111",
+              "layer": "front",
+              "anchor": [
+                0.5,
+                0.2053
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                189,
+                151
+              ]
+            }
+          ]
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "parts": [
+            {
+              "image": "table_1111",
+              "layer": "back",
+              "anchor": [
+                0.5,
+                0.2053
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                189,
+                151
+              ]
+            },
+            {
+              "image": "seat_1000",
+              "layer": "back",
+              "anchor": [
+                0.5261,
+                0.1548
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                115,
+                84
+              ]
+            },
+            {
+              "image": "backrest_1000",
+              "layer": "front",
+              "anchor": [
+                0.2011,
+                0.2174
+              ],
+              "cell": [
+                0,
+                1
+              ],
+              "size": [
+                92,
+                161
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180200010001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        }
+      ]
+    },
+    "180200010002": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.4976,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.4976,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.4976,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.4976,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        }
+      ]
+    },
+    "180200010003": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5024,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5024,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5024,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5024,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        }
+      ]
+    },
+    "180200010004": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5024,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5024,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5024,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5024,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              178
+            ]
+          }
+        }
+      ]
+    },
+    "180200010005": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5024,
+              0.2881
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              177
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5024,
+              0.2881
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              177
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5024,
+              0.2881
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              177
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5024,
+              0.2881
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              177
+            ]
+          }
+        }
+      ]
+    },
+    "180200010011": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.4926,
+              0.2874
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              204,
+              174
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.4926,
+              0.2874
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              204,
+              174
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.4926,
+              0.2874
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              204,
+              174
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.4926,
+              0.2874
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              204,
+              174
+            ]
+          }
+        }
+      ]
+    },
+    "180200010016": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.4976,
+              0.2825
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              177
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.4976,
+              0.2825
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              177
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.4976,
+              0.2825
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              177
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.4976,
+              0.2825
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              177
+            ]
+          }
+        }
+      ]
+    },
+    "180200010017": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5024,
+              0.2881
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              177
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5024,
+              0.2881
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              177
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5024,
+              0.2881
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              177
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5024,
+              0.2881
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              177
+            ]
+          }
+        }
+      ]
+    },
+    "180200010018": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5,
+              0.2948
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              173
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.2948
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              173
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5,
+              0.2948
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              173
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.2948
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              173
+            ]
+          }
+        }
+      ]
+    },
+    "180200010019": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5049,
+              0.2784
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              176
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5049,
+              0.2784
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              176
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5049,
+              0.2784
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              176
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5049,
+              0.2784
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              206,
+              176
+            ]
+          }
+        }
+      ]
+    },
+    "180200010020": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5,
+              0.2898
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              176
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.2898
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              176
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5,
+              0.2898
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              176
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.2898
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              176
+            ]
+          }
+        }
+      ]
+    },
+    "180200010021": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.2865
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              205,
+              178
+            ]
+          }
+        }
+      ]
+    },
+    "180200010022": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5021,
+              0.2951
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              236,
+              183
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5021,
+              0.2951
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              236,
+              183
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5021,
+              0.2951
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              236,
+              183
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5021,
+              0.2951
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              236,
+              183
+            ]
+          }
+        }
+      ]
+    },
+    "180200010023": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5024,
+              0.2849
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              207,
+              179
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5024,
+              0.2849
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              207,
+              179
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5024,
+              0.2849
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              207,
+              179
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5024,
+              0.2849
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              207,
+              179
+            ]
+          }
+        }
+      ]
+    },
+    "180200010024": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5,
+              0.2971
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              211,
+              175
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.2971
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              211,
+              175
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "stove_0001",
+            "anchor": [
+              0.5,
+              0.2971
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              211,
+              175
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "stove_0001",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.2971
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              211,
+              175
+            ]
+          }
+        }
+      ]
+    },
+    "180300010001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "counter_0001",
+            "anchor": [
+              0.5741,
+              0.2343
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              189,
+              175
+            ]
+          }
+        }
+      ]
+    },
+    "180300010009": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "counter_0001",
+            "anchor": [
+              0.5737,
+              0.2343
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              190,
+              175
+            ]
+          }
+        }
+      ]
+    },
+    "180300010010": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "counter_0001",
+            "anchor": [
+              0.5556,
+              0.2083
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -4.6,
+              -0.6
+            ],
+            "size": [
+              189,
+              192
+            ]
+          }
+        }
+      ]
+    },
+    "180300010011": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "counter_0001",
+            "anchor": [
+              0.5741,
+              0.2343
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              189,
+              175
+            ]
+          }
+        }
+      ]
+    },
+    "180300010012": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "counter_0001",
+            "anchor": [
+              0.5718,
+              0.2069
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              1,
+              -3.1
+            ],
+            "size": [
+              188,
+              174
+            ]
+          }
+        }
+      ]
+    },
+    "180300010013": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "counter_0001",
+            "anchor": [
+              0.5741,
+              0.2343
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              189,
+              175
+            ]
+          }
+        }
+      ]
+    },
+    "180300010014": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "counter_0001",
+            "anchor": [
+              0.5741,
+              0.2273
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              1.4,
+              -0.8
+            ],
+            "size": [
+              189,
+              176
+            ]
+          }
+        }
+      ]
+    },
+    "180300010015": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "counter_0001",
+            "anchor": [
+              0.5718,
+              0.2229
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              1,
+              -1.7
+            ],
+            "size": [
+              188,
+              175
+            ]
+          }
+        }
+      ]
+    },
+    "180300010016": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "counter_0001",
+            "anchor": [
+              0.5767,
+              0.2159
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              1.4,
+              -2.9
+            ],
+            "size": [
+              189,
+              176
+            ]
+          }
+        }
+      ]
+    },
+    "180300010017": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "counter_0001",
+            "anchor": [
+              0.5688,
+              0.2209
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              0.2,
+              -0.6
+            ],
+            "size": [
+              189,
+              172
+            ]
+          }
+        }
+      ]
+    },
+    "180300010018": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "counter_0001",
+            "anchor": [
+              0.5628,
+              0.2299
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -1.4,
+              -0.6
+            ],
+            "size": [
+              191,
+              174
+            ]
+          }
+        }
+      ]
+    },
+    "180400010001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "floor_0001",
+            "anchor": [
+              0.5069,
+              0.5093
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              216,
+              108
+            ]
+          }
+        }
+      ]
+    },
+    "180400010002": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "floor_0001",
+            "anchor": [
+              0.5,
+              0.5
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              216,
+              108
+            ]
+          }
+        }
+      ]
+    },
+    "180400010003": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "floor_0001",
+            "anchor": [
+              0.5,
+              0.5
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              216,
+              108
+            ]
+          }
+        }
+      ]
+    },
+    "180400010004": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "floor_0001",
+            "anchor": [
+              0.5,
+              0.5
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              216,
+              108
+            ]
+          }
+        }
+      ]
+    },
+    "180400010005": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "floor_0001",
+            "anchor": [
+              0.5,
+              0.5
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              216,
+              108
+            ]
+          }
+        }
+      ]
+    },
+    "180400010006": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "floor_0001",
+            "anchor": [
+              0.5,
+              0.5
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              216,
+              108
+            ]
+          }
+        }
+      ]
+    },
+    "180400010009": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "floor_0001",
+            "anchor": [
+              0.5,
+              0.5
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              216,
+              108
+            ]
+          }
+        }
+      ]
+    },
+    "180400010010": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "floor_0001",
+            "anchor": [
+              0.5,
+              0.5046
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              216,
+              109
+            ]
+          }
+        }
+      ]
+    },
+    "180400010011": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "floor_0001",
+            "anchor": [
+              0.4954,
+              0.5046
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              216,
+              109
+            ]
+          }
+        }
+      ]
+    },
+    "180500010001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "wall_0101",
+            "anchor": [
+              0.7837,
+              0.1312
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -1.85,
+              -2.1
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "wall_0101",
+            "flipX": true,
+            "anchor": [
+              0.7837,
+              0.1312
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              1.85,
+              0
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        }
+      ]
+    },
+    "180500010005": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "wall_0101",
+            "anchor": [
+              0.8037,
+              0.1337
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              2.8,
+              1.2
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "wall_0101",
+            "flipX": true,
+            "anchor": [
+              0.8037,
+              0.1337
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -2.3,
+              1.2
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        }
+      ]
+    },
+    "180500010006": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "wall_0101",
+            "anchor": [
+              0.7914,
+              0.1286
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -1.5,
+              0
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "wall_0101",
+            "flipX": true,
+            "anchor": [
+              0.7914,
+              0.1286
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              1.5,
+              0
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        }
+      ]
+    },
+    "180500010007": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "wall_0101",
+            "anchor": [
+              0.7914,
+              0.1286
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -1.5,
+              0
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "wall_0101",
+            "flipX": true,
+            "anchor": [
+              0.7914,
+              0.1286
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              1.5,
+              0
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        }
+      ]
+    },
+    "180500010008": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "wall_0101",
+            "anchor": [
+              0.8037,
+              0.1337
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "wall_0101",
+            "flipX": true,
+            "anchor": [
+              0.8037,
+              0.1337
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        }
+      ]
+    },
+    "180500010009": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "wall_0101",
+            "anchor": [
+              0.8037,
+              0.1337
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "wall_0101",
+            "flipX": true,
+            "anchor": [
+              0.8037,
+              0.1337
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        }
+      ]
+    },
+    "180500010010": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "wall_0101",
+            "anchor": [
+              0.8037,
+              0.1337
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "wall_0101",
+            "flipX": true,
+            "anchor": [
+              0.8037,
+              0.1337
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        }
+      ]
+    },
+    "180500010011": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "wall_0001",
+            "anchor": [
+              0.8037,
+              0.1337
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "wall_0001",
+            "flipX": true,
+            "anchor": [
+              0.8037,
+              0.1337
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              139,
+              420
+            ]
+          }
+        }
+      ]
+    },
+    "180600010001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "door_0001",
+            "anchor": [
+              0.5362,
+              0.2764
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              207,
+              416
+            ]
+          },
+          "parts": [
+            {
+              "image": "door_frame_0001",
+              "layer": "front",
+              "anchor": [
+                0.4979,
+                0.2653
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "size": [
+                235,
+                441
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180600010002": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "door_0001",
+            "anchor": [
+              0.8955,
+              0.2024
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              54.5,
+              -27
+            ],
+            "size": [
+              201,
+              420
+            ]
+          },
+          "parts": [
+            {
+              "image": "door_frame_0001",
+              "layer": "front",
+              "anchor": [
+                0.751,
+                0.2009
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "offset": [
+                54.5,
+                -27
+              ],
+              "size": [
+                241,
+                448
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180600010003": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "door_0001",
+            "anchor": [
+              0.8404,
+              0.1976
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              54.5,
+              -27
+            ],
+            "size": [
+              213,
+              420
+            ]
+          },
+          "parts": [
+            {
+              "image": "door_frame_0001",
+              "layer": "front",
+              "anchor": [
+                0.7553,
+                0.2
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "offset": [
+                54.5,
+                -27
+              ],
+              "size": [
+                237,
+                445
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180600010004": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "door_0001",
+            "anchor": [
+              0.8776,
+              0.1899
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              54.5,
+              -27
+            ],
+            "size": [
+              196,
+              416
+            ]
+          },
+          "parts": [
+            {
+              "image": "door_frame_0001",
+              "layer": "front",
+              "anchor": [
+                0.7703,
+                0.2087
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "offset": [
+                54.5,
+                -27
+              ],
+              "size": [
+                222,
+                436
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180600010005": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "door_0001",
+            "anchor": [
+              0.8284,
+              0.2054
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              54.5,
+              -27
+            ],
+            "size": [
+              204,
+              404
+            ]
+          },
+          "parts": [
+            {
+              "image": "door_frame_0001",
+              "layer": "front",
+              "anchor": [
+                0.7437,
+                0.2083
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "offset": [
+                54.5,
+                -27
+              ],
+              "size": [
+                238,
+                432
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180600010006": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "door_0001",
+            "anchor": [
+              0.8408,
+              0.1965
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              54.5,
+              -27
+            ],
+            "size": [
+              201,
+              397
+            ]
+          },
+          "parts": [
+            {
+              "image": "door_frame_0001",
+              "layer": "front",
+              "anchor": [
+                0.7325,
+                0.1987
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "offset": [
+                54.5,
+                -27
+              ],
+              "size": [
+                243,
+                448
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180600010007": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "door_0001",
+            "anchor": [
+              0.8561,
+              0.1882
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              54.5,
+              -27
+            ],
+            "size": [
+              198,
+              425
+            ]
+          },
+          "parts": [
+            {
+              "image": "door_frame_0001",
+              "layer": "front",
+              "anchor": [
+                0.7601,
+                0.2051
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "offset": [
+                54.5,
+                -27
+              ],
+              "size": [
+                223,
+                434
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180600010008": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "door_0001",
+            "anchor": [
+              0.8424,
+              0.2019
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              54.5,
+              -27
+            ],
+            "size": [
+              203,
+              416
+            ]
+          },
+          "parts": [
+            {
+              "image": "door_frame_0001",
+              "layer": "front",
+              "anchor": [
+                0.7317,
+                0.2014
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "offset": [
+                54.5,
+                -27
+              ],
+              "size": [
+                246,
+                442
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180600010009": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "door_0001",
+            "anchor": [
+              0.787,
+              0.2029
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              54.5,
+              -27
+            ],
+            "size": [
+              216,
+              414
+            ]
+          },
+          "parts": [
+            {
+              "image": "door_frame_0001",
+              "layer": "front",
+              "anchor": [
+                0.7425,
+                0.2018
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "offset": [
+                54.5,
+                -27
+              ],
+              "size": [
+                233,
+                446
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180600010010": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "door_0001",
+            "anchor": [
+              0.8189,
+              0.223
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              54.5,
+              -27
+            ],
+            "size": [
+              243,
+              408
+            ]
+          },
+          "parts": [
+            {
+              "image": "door_frame_0001",
+              "layer": "front",
+              "anchor": [
+                0.6701,
+                0.2309
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "offset": [
+                54.5,
+                -27
+              ],
+              "size": [
+                288,
+                485
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180600010011": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "door_0001",
+            "anchor": [
+              0.8705,
+              0.1627
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              54.5,
+              -27
+            ],
+            "size": [
+              193,
+              381
+            ]
+          },
+          "parts": [
+            {
+              "image": "door_frame_0001",
+              "layer": "front",
+              "anchor": [
+                0.7615,
+                0.1698
+              ],
+              "cell": [
+                0,
+                0
+              ],
+              "offset": [
+                54.5,
+                -27
+              ],
+              "size": [
+                239,
+                430
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "180700010001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "study_0001",
+            "anchor": [
+              0.4974,
+              0.2717
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              196,
+              173
+            ]
+          }
+        }
+      ]
+    },
+    "180700010006": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "study_0001",
+            "anchor": [
+              0.5,
+              0.2515
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              196,
+              171
+            ]
+          }
+        }
+      ]
+    },
+    "180700010007": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "study_0001",
+            "anchor": [
+              0.5,
+              0.2632
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              196,
+              171
+            ]
+          }
+        }
+      ]
+    },
+    "180700010008": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "study_0001",
+            "anchor": [
+              0.5026,
+              0.2781
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              194,
+              169
+            ]
+          }
+        }
+      ]
+    },
+    "180700010009": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "study_0001",
+            "anchor": [
+              0.5051,
+              0.269
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              196,
+              171
+            ]
+          }
+        }
+      ]
+    },
+    "180700010010": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "study_0001",
+            "anchor": [
+              0.5026,
+              0.2632
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              195,
+              171
+            ]
+          }
+        }
+      ]
+    },
+    "180700010011": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "study_0001",
+            "anchor": [
+              0.5,
+              0.2616
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              195,
+              172
+            ]
+          }
+        }
+      ]
+    },
+    "180700010012": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "study_0001",
+            "anchor": [
+              0.4974,
+              0.2674
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              196,
+              172
+            ]
+          }
+        }
+      ]
+    },
+    "180700010013": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "study_0001",
+            "anchor": [
+              0.5026,
+              0.2706
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              196,
+              170
+            ]
+          }
+        }
+      ]
+    },
+    "180700010014": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "study_0001",
+            "anchor": [
+              0.5026,
+              0.2553
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              196,
+              188
+            ]
+          }
+        }
+      ]
+    },
+    "180700010015": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "study_0001",
+            "anchor": [
+              0.4948,
+              0.2781
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              193,
+              169
+            ]
+          }
+        }
+      ]
+    },
+    "180800010001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.2951,
+              0.6828
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              266,
+              145
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.7049,
+              0.3103
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              266,
+              145
+            ]
+          }
+        }
+      ]
+    },
+    "180800020001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.3047,
+              0.7021
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              7.5,
+              2.6
+            ],
+            "size": [
+              279,
+              141
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.6953,
+              0.3191
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -7.5,
+              2.6
+            ],
+            "size": [
+              279,
+              141
+            ]
+          }
+        }
+      ]
+    },
+    "180800080001": {
+      "footprint": [
+        3,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.3515,
+              0.9171
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              367,
+              193
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.9455,
+              0.3575
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              367,
+              193
+            ]
+          }
+        }
+      ]
+    },
+    "180800090001": {
+      "footprint": [
+        3,
+        3
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.5026,
+              0.8438
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              587,
+              304
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.8739,
+              0.4885
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              587,
+              304
+            ]
+          }
+        }
+      ]
+    },
+    "180800100001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.3047,
+              0.6828
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              279,
+              145
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.6953,
+              0.3103
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              279,
+              145
+            ]
+          }
+        }
+      ]
+    },
+    "180800110001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.2943,
+              0.6875
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              265,
+              144
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.7057,
+              0.3125
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              265,
+              144
+            ]
+          }
+        }
+      ]
+    },
+    "180800120001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.306,
+              0.6644
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -0.8,
+              -4.2
+            ],
+            "size": [
+              281,
+              149
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.694,
+              0.302
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              0.8,
+              -4.2
+            ],
+            "size": [
+              281,
+              149
+            ]
+          }
+        }
+      ]
+    },
+    "180800130001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.306,
+              0.6644
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              0.4,
+              -2.3
+            ],
+            "size": [
+              281,
+              149
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.694,
+              0.302
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              0.4,
+              -2.3
+            ],
+            "size": [
+              281,
+              149
+            ]
+          }
+        }
+      ]
+    },
+    "180800140001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.3081,
+              0.6
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              5.7,
+              -6.8
+            ],
+            "size": [
+              284,
+              165
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.6919,
+              0.2727
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -5.7,
+              -6.8
+            ],
+            "size": [
+              284,
+              165
+            ]
+          }
+        }
+      ]
+    },
+    "180800150001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.3032,
+              0.547
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              2,
+              -9.9
+            ],
+            "size": [
+              277,
+              181
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.6968,
+              0.2486
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -2,
+              -9.9
+            ],
+            "size": [
+              277,
+              181
+            ]
+          }
+        }
+      ]
+    },
+    "180800160001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.306,
+              0.6644
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -0.8,
+              -3
+            ],
+            "size": [
+              281,
+              149
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.694,
+              0.302
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              0.8,
+              -3
+            ],
+            "size": [
+              281,
+              149
+            ]
+          }
+        }
+      ]
+    },
+    "180800170001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.3054,
+              0.6306
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              2.3,
+              -10.2
+            ],
+            "size": [
+              280,
+              157
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.6946,
+              0.2866
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -2.3,
+              -10.2
+            ],
+            "size": [
+              280,
+              157
+            ]
+          }
+        }
+      ]
+    },
+    "180800180001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.314,
+              0.7122
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              10.2,
+              3.8
+            ],
+            "size": [
+              293,
+              139
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.686,
+              0.3237
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -10.2,
+              3.8
+            ],
+            "size": [
+              293,
+              139
+            ]
+          }
+        }
+      ]
+    },
+    "180800190001": {
+      "footprint": [
+        2,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.5,
+              0.903
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              263,
+              134
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.9144,
+              0.5
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              263,
+              134
+            ]
+          }
+        }
+      ]
+    },
+    "180800200001": {
+      "footprint": [
+        2,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.5,
+              0.8803
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              272,
+              142
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.9007,
+              0.5
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              272,
+              142
+            ]
+          }
+        }
+      ]
+    },
+    "180800210001": {
+      "footprint": [
+        2,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.5,
+              0.8803
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              272,
+              142
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.9007,
+              0.5
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              272,
+              142
+            ]
+          }
+        }
+      ]
+    },
+    "180800220001": {
+      "footprint": [
+        3,
+        3
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.5233,
+              0.975
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              387,
+              240
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "rug_0100",
+            "flipX": true,
+            "anchor": [
+              -0.0964,
+              0.4723
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              384,
+              235
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "rug_0100",
+            "anchor": [
+              0.4714,
+              0.0128
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              384,
+              235
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              1.0866,
+              0.525
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              387,
+              240
+            ]
+          }
+        }
+      ]
+    },
+    "180800230001": {
+      "footprint": [
+        3,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.3465,
+              0.899
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              381,
+              208
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "rug_0100",
+            "flipX": true,
+            "anchor": [
+              0.0709,
+              0.6274
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              381,
+              212
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "rug_0100",
+            "anchor": [
+              0.643,
+              0.1179
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              381,
+              212
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.9186,
+              0.3798
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              381,
+              208
+            ]
+          }
+        }
+      ]
+    },
+    "180800240001": {
+      "footprint": [
+        4,
+        4
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_1000",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.8918
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              809,
+              416
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_1000",
+            "anchor": [
+              0.0958,
+              0.5024
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              809,
+              416
+            ]
+          }
+        }
+      ]
+    },
+    "180800250001": {
+      "footprint": [
+        4,
+        4
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_1000",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.9091
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              775,
+              396
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_1000",
+            "anchor": [
+              0.0781,
+              0.5
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              775,
+              396
+            ]
+          }
+        }
+      ]
+    },
+    "180800260001": {
+      "footprint": [
+        3,
+        3
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.5355,
+              0.9147
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              423,
+              258
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "rug_0100",
+            "flipX": true,
+            "anchor": [
+              -0.0296,
+              0.5078
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              423,
+              258
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "rug_0100",
+            "anchor": [
+              0.4858,
+              0.0891
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              423,
+              258
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              1.0508,
+              0.4961
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              423,
+              258
+            ]
+          }
+        }
+      ]
+    },
+    "180800270001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "rug_0001",
+            "anchor": [
+              0.3054,
+              0.6429
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              280,
+              154
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "rug_0001",
+            "flipX": true,
+            "anchor": [
+              0.6946,
+              0.2922
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              280,
+              154
+            ]
+          }
+        }
+      ]
+    },
+    "180900030001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.5,
+              0.0901
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              86,
+              233
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.0901
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              86,
+              233
+            ]
+          }
+        }
+      ]
+    },
+    "180900040001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.2275,
+              0.2468
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              200,
+              312
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.7725,
+              0.0737
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              200,
+              312
+            ]
+          }
+        }
+      ]
+    },
+    "180900050001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.3926,
+              0.1535
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              163,
+              202
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.3926,
+              0.1535
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              163,
+              202
+            ]
+          }
+        }
+      ]
+    },
+    "180900060001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.2426,
+              0.3949
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              202,
+              195
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.7822,
+              0.1179
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              202,
+              195
+            ]
+          }
+        }
+      ]
+    },
+    "180900070001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.3204,
+              0.3038
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              323,
+              339
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.6579,
+              0.1445
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              323,
+              339
+            ]
+          }
+        }
+      ]
+    },
+    "180900080001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.3302,
+              0.3292
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              324,
+              325
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.6667,
+              0.1631
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              324,
+              325
+            ]
+          }
+        }
+      ]
+    },
+    "180900120001": {
+      "footprint": [
+        2,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.5328,
+              0.4346
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              259,
+              306
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.9537,
+              0.2582
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              259,
+              306
+            ]
+          }
+        }
+      ]
+    },
+    "180900130001": {
+      "footprint": [
+        1,
+        2
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.6944,
+              0.3877
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              288,
+              276
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.6944,
+              0.3877
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              288,
+              276
+            ]
+          }
+        }
+      ]
+    },
+    "180900140001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.4626,
+              0.2655
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              147,
+              177
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.4626,
+              0.2655
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              147,
+              177
+            ]
+          }
+        }
+      ]
+    },
+    "180900150001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.5027,
+              0.1146
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              183,
+              253
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.5027,
+              0.1146
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              183,
+              253
+            ]
+          }
+        }
+      ]
+    },
+    "180900160001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.4326,
+              0.2353
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              178,
+              204
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.4326,
+              0.2353
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              178,
+              204
+            ]
+          }
+        }
+      ]
+    },
+    "180900170001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.5107,
+              0.2045
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              187,
+              269
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.5107,
+              0.2045
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              187,
+              269
+            ]
+          }
+        }
+      ]
+    },
+    "180900180001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.507,
+              0.1534
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              143,
+              176
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.507,
+              0.1534
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              143,
+              176
+            ]
+          }
+        }
+      ]
+    },
+    "180900190001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.5,
+              0.1739
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              98,
+              138
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.1739
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              98,
+              138
+            ]
+          }
+        }
+      ]
+    },
+    "180900200001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.5042,
+              0.1773
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              120,
+              141
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.5042,
+              0.1773
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              120,
+              141
+            ]
+          }
+        }
+      ]
+    },
+    "180900210001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.2852,
+              0.1729
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              149,
+              133
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.2852,
+              0.1729
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              149,
+              133
+            ]
+          }
+        }
+      ]
+    },
+    "180900220001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.3576,
+              0.1294
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              144,
+              170
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.3576,
+              0.1294
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              144,
+              170
+            ]
+          }
+        }
+      ]
+    },
+    "180900230001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.3548,
+              0.1007
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              155,
+              298
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.3548,
+              0.1007
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              155,
+              298
+            ]
+          }
+        }
+      ]
+    },
+    "180900240001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "deco_0001",
+            "anchor": [
+              0.5,
+              0.1152
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              208,
+              356
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "deco_0001",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.1152
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              208,
+              356
+            ]
+          }
+        }
+      ]
+    },
+    "181000010001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0101",
+            "anchor": [
+              1.0164,
+              -0.3472
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              122,
+              193
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0101",
+            "flipX": true,
+            "anchor": [
+              1.0164,
+              -0.3472
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              122,
+              193
+            ]
+          }
+        }
+      ]
+    },
+    "181000090001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_1010",
+            "flipX": true,
+            "anchor": [
+              -0.5125,
+              -0.4012
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              80,
+              167
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_1010",
+            "anchor": [
+              -0.5125,
+              -0.4012
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              80,
+              167
+            ]
+          }
+        }
+      ]
+    },
+    "181000120001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0001",
+            "anchor": [
+              0.982,
+              -0.38
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              139,
+              200
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0001",
+            "flipX": true,
+            "anchor": [
+              0.982,
+              -0.38
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              139,
+              200
+            ]
+          }
+        }
+      ]
+    },
+    "181000130001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0001",
+            "anchor": [
+              0.9692,
+              -0.4091
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              130,
+              198
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0001",
+            "flipX": true,
+            "anchor": [
+              0.9692,
+              -0.4091
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              130,
+              198
+            ]
+          }
+        }
+      ]
+    },
+    "181000140001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0101",
+            "anchor": [
+              0.5331,
+              -0.0286
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              166,
+              245
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0101",
+            "flipX": true,
+            "anchor": [
+              0.5331,
+              -0.0286
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              166,
+              245
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "window_0101",
+            "anchor": [
+              1.1898,
+              -0.249
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              166,
+              245
+            ]
+          }
+        }
+      ]
+    },
+    "181000150001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0010",
+            "flipX": true,
+            "anchor": [
+              0.4918,
+              -0.1963
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              183,
+              214
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0010",
+            "anchor": [
+              0.4918,
+              -0.1963
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              183,
+              214
+            ]
+          }
+        }
+      ]
+    },
+    "181000160001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0010",
+            "flipX": true,
+            "anchor": [
+              0.0177,
+              -0.5758
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              141,
+              165
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0010",
+            "anchor": [
+              0.0177,
+              -0.5758
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              141,
+              165
+            ]
+          }
+        }
+      ]
+    },
+    "181000170001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0101",
+            "anchor": [
+              0.9889,
+              -0.4359
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              135,
+              195
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0101",
+            "flipX": true,
+            "anchor": [
+              0.9889,
+              -0.4359
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              135,
+              195
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "window_0101",
+            "anchor": [
+              0.9889,
+              -0.4359
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              135,
+              195
+            ]
+          }
+        }
+      ]
+    },
+    "181000180001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_1010",
+            "flipX": true,
+            "anchor": [
+              0.108,
+              -0.1765
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              199,
+              255
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_1010",
+            "anchor": [
+              0.108,
+              -0.1765
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              199,
+              255
+            ]
+          }
+        },
+        {
+          "dirs": [
+            4
+          ],
+          "body": {
+            "image": "window_1010",
+            "anchor": [
+              0.108,
+              -0.1765
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              199,
+              255
+            ]
+          }
+        }
+      ]
+    },
+    "181000190001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0101",
+            "anchor": [
+              0.9252,
+              -0.3184
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -9.2,
+              10.6
+            ],
+            "size": [
+              127,
+              201
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0101",
+            "flipX": true,
+            "anchor": [
+              0.9252,
+              -0.3184
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              9.2,
+              10.6
+            ],
+            "size": [
+              127,
+              201
+            ]
+          }
+        }
+      ]
+    },
+    "181000200001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0001",
+            "anchor": [
+              0.9615,
+              -0.3052
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              130,
+              213
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0001",
+            "flipX": true,
+            "anchor": [
+              0.9615,
+              -0.3052
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              130,
+              213
+            ]
+          }
+        }
+      ]
+    },
+    "181000210001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0001",
+            "anchor": [
+              0.964,
+              -0.4197
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -3.4,
+              0.6
+            ],
+            "size": [
+              125,
+              193
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0001",
+            "flipX": true,
+            "anchor": [
+              0.964,
+              -0.4197
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              3.4,
+              0.6
+            ],
+            "size": [
+              125,
+              193
+            ]
+          }
+        }
+      ]
+    },
+    "181000220001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0001",
+            "anchor": [
+              0.9724,
+              -0.37
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              127,
+              200
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0001",
+            "flipX": true,
+            "anchor": [
+              0.9724,
+              -0.37
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              127,
+              200
+            ]
+          }
+        }
+      ]
+    },
+    "181000230001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0001",
+            "anchor": [
+              1.0122,
+              -0.3132
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              123,
+              182
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0010",
+            "anchor": [
+              -0.0285,
+              -0.3132
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              123,
+              182
+            ]
+          }
+        }
+      ]
+    },
+    "181000240001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0001",
+            "anchor": [
+              1.0303,
+              -0.4828
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              132,
+              174
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0001",
+            "flipX": true,
+            "anchor": [
+              1.0303,
+              -0.4828
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              132,
+              174
+            ]
+          }
+        }
+      ]
+    },
+    "181000250001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0001",
+            "anchor": [
+              0.9803,
+              -0.4433
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              127,
+              194
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0001",
+            "flipX": true,
+            "anchor": [
+              0.9803,
+              -0.4433
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              127,
+              194
+            ]
+          }
+        }
+      ]
+    },
+    "181000260001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_0101",
+            "anchor": [
+              0.5682,
+              -0.191
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              198,
+              178
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_0101",
+            "flipX": true,
+            "anchor": [
+              0.5682,
+              -0.191
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              198,
+              178
+            ]
+          }
+        }
+      ]
+    },
+    "181000270001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_1010",
+            "flipX": true,
+            "anchor": [
+              -0.0505,
+              -0.6718
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              0,
+              25
+            ],
+            "size": [
+              109,
+              131
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_1010",
+            "anchor": [
+              -0.0505,
+              -0.6718
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              0,
+              25
+            ],
+            "size": [
+              109,
+              131
+            ]
+          }
+        }
+      ]
+    },
+    "181000280001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_1010",
+            "flipX": true,
+            "anchor": [
+              -0.1316,
+              -1.1863
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              95,
+              102
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_1010",
+            "anchor": [
+              -0.1316,
+              -1.1863
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              95,
+              102
+            ]
+          }
+        }
+      ]
+    },
+    "181000290001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_1010",
+            "flipX": true,
+            "anchor": [
+              -0.5658,
+              -1.4545
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              76,
+              99
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_1010",
+            "anchor": [
+              -0.5658,
+              -1.4545
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              76,
+              99
+            ]
+          }
+        }
+      ]
+    },
+    "181000300001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_1010",
+            "flipX": true,
+            "anchor": [
+              -0.6053,
+              -0.5764
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              0,
+              10
+            ],
+            "size": [
+              76,
+              144
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_1010",
+            "anchor": [
+              -0.6053,
+              -0.5764
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              0,
+              10
+            ],
+            "size": [
+              76,
+              144
+            ]
+          }
+        }
+      ]
+    },
+    "181000310001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_1010",
+            "flipX": true,
+            "anchor": [
+              0.0447,
+              -1.0265
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              123,
+              113
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_1010",
+            "anchor": [
+              0.0447,
+              -1.0265
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              123,
+              113
+            ]
+          }
+        }
+      ]
+    },
+    "181000320001": {
+      "footprint": [
+        1,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            1
+          ],
+          "body": {
+            "image": "window_1010",
+            "flipX": true,
+            "anchor": [
+              -0.1429,
+              -0.872
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              98,
+              125
+            ]
+          }
+        },
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "window_1010",
+            "anchor": [
+              -0.1429,
+              -0.872
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "size": [
+              98,
+              125
+            ]
+          }
+        }
+      ]
+    },
+    "181100010001": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "sign_0010",
+            "anchor": [
+              0.5,
+              0.5
+            ],
+            "cell": [
+              1,
+              0
+            ],
+            "offset": [
+              112,
+              252
+            ],
+            "size": [
+              230,
+              191
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "sign_0010",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.5
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -112,
+              252
+            ],
+            "size": [
+              230,
+              191
+            ]
+          }
+        }
+      ]
+    },
+    "181100010002": {
+      "footprint": [
+        2,
+        1
+      ],
+      "sortPriority": 1,
+      "variants": [
+        {
+          "dirs": [
+            2
+          ],
+          "body": {
+            "image": "sign_0010",
+            "anchor": [
+              0.5,
+              0.5
+            ],
+            "cell": [
+              1,
+              0
+            ],
+            "offset": [
+              112,
+              252
+            ],
+            "size": [
+              230,
+              191
+            ]
+          }
+        },
+        {
+          "dirs": [
+            3
+          ],
+          "body": {
+            "image": "sign_0010",
+            "flipX": true,
+            "anchor": [
+              0.5,
+              0.5
+            ],
+            "cell": [
+              0,
+              0
+            ],
+            "offset": [
+              -112,
+              252
+            ],
+            "size": [
+              230,
+              191
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
