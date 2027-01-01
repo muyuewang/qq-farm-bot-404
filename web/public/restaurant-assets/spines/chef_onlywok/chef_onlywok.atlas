@@ -1,0 +1,139 @@
+
+chef_onlywok.png
+size: 264,110
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+BG_03_3
+  rotate: false
+  xy: 2, 2
+  size: 167, 106
+  orig: 196, 128
+  offset: 24, 6
+  index: -1
+chanzi
+  rotate: false
+  xy: 171, 64
+  size: 70, 44
+  orig: 70, 44
+  offset: 0, 0
+  index: -1
+chaocai
+  rotate: true
+  xy: 171, 38
+  size: 24, 33
+  orig: 24, 33
+  offset: 0, 0
+  index: -1
+huo/huo0001
+  rotate: true
+  xy: 171, 12
+  size: 11, 14
+  orig: 16, 20
+  offset: 2, 0
+  index: -1
+huo/huo0002
+  rotate: true
+  xy: 171, 12
+  size: 11, 14
+  orig: 16, 20
+  offset: 2, 0
+  index: -1
+huo/huo0003
+  rotate: true
+  xy: 171, 25
+  size: 11, 17
+  orig: 16, 20
+  offset: 2, 0
+  index: -1
+huo/huo0004
+  rotate: true
+  xy: 171, 25
+  size: 11, 17
+  orig: 16, 20
+  offset: 2, 0
+  index: -1
+huo/huo0005
+  rotate: true
+  xy: 243, 82
+  size: 12, 18
+  orig: 16, 20
+  offset: 2, 0
+  index: -1
+huo/huo0006
+  rotate: true
+  xy: 243, 82
+  size: 12, 18
+  orig: 16, 20
+  offset: 2, 0
+  index: -1
+huo/huo0007
+  rotate: true
+  xy: 243, 69
+  size: 11, 19
+  orig: 16, 20
+  offset: 2, 0
+  index: -1
+huo/huo0008
+  rotate: true
+  xy: 243, 69
+  size: 11, 19
+  orig: 16, 20
+  offset: 2, 0
+  index: -1
+huo/huo0009
+  rotate: true
+  xy: 243, 56
+  size: 11, 19
+  orig: 16, 20
+  offset: 2, 0
+  index: -1
+huo/huo0010
+  rotate: true
+  xy: 243, 56
+  size: 11, 19
+  orig: 16, 20
+  offset: 2, 0
+  index: -1
+huo/huo0011
+  rotate: false
+  xy: 190, 18
+  size: 10, 18
+  orig: 16, 20
+  offset: 2, 0
+  index: -1
+huo/huo0012
+  rotate: false
+  xy: 190, 18
+  size: 10, 18
+  orig: 16, 20
+  offset: 2, 0
+  index: -1
+huo/huo0013
+  rotate: true
+  xy: 243, 96
+  size: 12, 19
+  orig: 16, 20
+  offset: 1, 0
+  index: -1
+huo/huo0014
+  rotate: true
+  xy: 243, 96
+  size: 12, 19
+  orig: 16, 20
+  offset: 1, 0
+  index: -1
+zm_hand_L04
+  rotate: false
+  xy: 206, 36
+  size: 27, 26
+  orig: 27, 26
+  offset: 0, 0
+  index: -1
+zm_hand_R08
+  rotate: true
+  xy: 235, 31
+  size: 23, 25
+  orig: 63, 65
+  offset: 19, 26
+  index: -1
