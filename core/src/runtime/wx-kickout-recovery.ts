@@ -906,7 +906,8 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
         // 等待期间只滚动长凭据，不提前申请 Code 或启动 Worker。
         armKeepalive(key, 'normal');
         const delayText = `${custom ? '自定义 ' : ''}${formatDelay(delayMs)}`;
-        safeAccountLog('kickout_relogin_scheduled', `被踢下线或登录态失效，${delayText}后自动连回（今日第 ${recovery.attempts + 1} 次）`, key, account.name, {
+        const triggerLabel = reason === 'heartbeat_timeout' ? '心跳超时断线' : '被踢下线或登录态失效';
+        safeAccountLog('kickout_relogin_scheduled', `${triggerLabel}，${delayText}后自动连回（今日第 ${recovery.attempts + 1} 次）`, key, account.name, {
             reason, delayMs, attempt: recovery.attempts + 1, custom,
         });
         safeLog('系统', `账号 ${account.name} ${delayText}后自动尝试连回`, {
@@ -918,8 +919,12 @@ function createWxKickoutRecoveryService(deps: RecoveryDeps) {
     function onTerminalEvent(accountId: string, kind: string, payload: any = {}): boolean {
         const key = keyOf(accountId);
         if (kind === 'kickout') return scheduleKickoutRelogin(key, 'kickout', payload);
-        // WS 400 表示旧登录态已被拒绝；普通 ws_close / heartbeat_timeout 保持既有停止策略。
+        // WS 400 表示旧登录态已被拒绝；heartbeat_timeout 表示旧连接已静默死亡且一次性 Code 已被消费，
+        // 具备可复用微信长凭据时同样走受退避/预算/熔断保护的换新 Code 自动连回；普通 ws_close 保持既有停止策略。
         if (kind === 'ws_400') return scheduleKickoutRelogin(key, 'ws_400', payload);
+        if (kind === 'disconnect' && String(payload?.source || '') === 'heartbeat_timeout') {
+            return scheduleKickoutRelogin(key, 'heartbeat_timeout', payload);
+        }
         return false;
     }
 

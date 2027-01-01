@@ -12,8 +12,10 @@ const { GatewayTokenProvider, createGatewayToken } = require('../dist/utils/gate
 const {
     HEARTBEAT_STALE_AFTER_MS,
     MAX_HEARTBEAT_MISSES,
+    resolveHeartbeatPolicy,
     shouldTerminateForHeartbeat,
 } = require('../dist/utils/keepalive-policy');
+const { HeartbeatMonitor } = require('../dist/utils/network-heartbeat');
 const {
     REQUEST_PRESSURE_LOG_INTERVAL_MS,
     countBlockingQueuedRequests,
@@ -139,6 +141,55 @@ test('heartbeat policy tolerates transient stalls but terminates a stale connect
     assert.equal(shouldTerminateForHeartbeat(5, 30000), false);
     assert.equal(shouldTerminateForHeartbeat(5, 30001), true);
     assert.equal(shouldTerminateForHeartbeat(8, 1000), false);
+
+    assert.deepEqual(resolveHeartbeatPolicy({}), { maxMisses: 5, staleAfterMs: 30000 });
+    assert.deepEqual(resolveHeartbeatPolicy({
+        FARM_HEARTBEAT_MAX_MISSES: '8',
+        FARM_HEARTBEAT_STALE_AFTER_MS: '90000',
+    }), { maxMisses: 8, staleAfterMs: 90000 });
+    // 超出安全边界时钳制，既防止过小误杀，也防止无限挂起。
+    assert.deepEqual(resolveHeartbeatPolicy({
+        FARM_HEARTBEAT_MAX_MISSES: '1',
+        FARM_HEARTBEAT_STALE_AFTER_MS: '1000',
+    }), { maxMisses: 3, staleAfterMs: 15000 });
+    assert.deepEqual(resolveHeartbeatPolicy({
+        FARM_HEARTBEAT_MAX_MISSES: '999',
+        FARM_HEARTBEAT_STALE_AFTER_MS: '9999999',
+    }), { maxMisses: 20, staleAfterMs: 600000 });
+    assert.equal(shouldTerminateForHeartbeat(5, 60000, { maxMisses: 7, staleAfterMs: 60000 }), false);
+    assert.equal(shouldTerminateForHeartbeat(7, 60001, { maxMisses: 7, staleAfterMs: 60000 }), true);
+});
+
+test('HeartbeatMonitor resets silentMisses on inbound frame without clearing backoff misses', () => {
+    let now = 0;
+    const monitor = new HeartbeatMonitor({
+        now: () => now,
+        shouldTerminate: (misses, inboundSilenceMs) => shouldTerminateForHeartbeat(misses, inboundSilenceMs),
+    });
+    // 复现 issue #196：miss 1 后在 62s 仍有服务端入站帧，连接此时未静默死亡。
+    now = 45000;
+    assert.equal(monitor.noteFailure(now).shouldTerminate, false);
+    now = 62000;
+    monitor.noteInbound(now);
+    assert.equal(monitor.getMissCount(), 1, '总失拍保留，继续维持网关健康退避');
+    assert.equal(monitor.getSilentMissCount(), 0, '入站帧重置静默后连续失拍计数');
+
+    // 后续 4 次心跳超时（总 misses 达到 5，但静默后仅 4 次）不提前判死。
+    for (const ts of [70000, 95000, 120000, 145000]) {
+        now = ts;
+        const failure = monitor.noteFailure(now);
+        assert.equal(failure.shouldTerminate, false);
+    }
+    assert.equal(monitor.getMissCount(), 5);
+    assert.equal(monitor.getSilentMissCount(), 4);
+
+    // 第 5 次静默后连续心跳超时才触发判死，避免僵尸连接无限挂起。
+    now = 170000;
+    const finalFailure = monitor.noteFailure(now);
+    assert.equal(finalFailure.misses, 6);
+    assert.equal(finalFailure.silentMisses, 5);
+    assert.equal(finalFailure.inboundSilenceMs, 108000);
+    assert.equal(finalFailure.shouldTerminate, true);
 });
 
 test('handshake comparison removes only Code and compares every other URL byte', () => {
