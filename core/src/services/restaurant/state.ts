@@ -126,6 +126,41 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const employReply = employResult.ok ? employResult.data : null;
     const employerState = employReply?.employer_state;
     const employeeState = employReply?.employee_state;
+    const dedupeEmployees = (list: any[]): any[] => {
+        const byKey = new Map<string, any>();
+        for (const emp of list) {
+            if (!emp) continue;
+            const empId = String(emp.employmentId || '').trim();
+            const instId = String(emp.instanceId || '').trim();
+            const uid = String(emp.person?.uid || '').trim();
+            const key = empId && empId !== '0'
+                ? `e:${empId}`
+                : instId && instId !== '0'
+                    ? `i:${instId}`
+                    : (Number(emp.person?.source) === 2 && uid && uid !== '0')
+                        ? `f:${uid}`
+                        : `n:${Number(emp.staffCfgId || 0)}:${Number(emp.role || 0)}:${Number(emp.expireAt || 0)}`;
+            const prev = byKey.get(key);
+            if (!prev || (prev.expired && !emp.expired)) byKey.set(key, emp);
+        }
+        return Array.from(byKey.values());
+    };
+    const employStaffs = Array.isArray(employerState?.staffs)
+        ? employerState.staffs.map(model.mapEmployee).filter(Boolean)
+        : null;
+    const employQuotas = Array.isArray(employerState?.quotas) ? employerState.quotas : [];
+    const employExplicitlyEmpty = Boolean(
+        employResult.ok
+        && employStaffs
+        && employStaffs.length === 0
+        && employQuotas.length > 0
+        && employQuotas.every((q: any) => model.num(q?.count) === 0),
+    );
+    const reconciledEmployees = employResult.ok && employStaffs && employStaffs.length > 0
+        ? dedupeEmployees(employStaffs)
+        : employExplicitlyEmpty
+            ? []
+            : dedupeEmployees(mapped.employees || []);
     const selfEmployment = (employeeState?.active || []).map(model.mapEmployment).filter(Boolean)[0] || null;
     const candidates = candidateResult.ok ? (candidateResult.data?.candidates || []).map(model.mapCandidate) : [];
     const tasks = taskResult.ok ? model.mapTasks(taskResult.data) : [];
@@ -165,10 +200,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     }
     const myEmpByGid = new Map<string, any>();
     if (view === 'friends') {
-        const employStaffs = Array.isArray(employerState?.staffs)
-            ? employerState.staffs.map(model.mapEmployee).filter(Boolean)
-            : [];
-        for (const emp of [...(mapped.employees || []), ...employStaffs]) {
+        for (const emp of reconciledEmployees) {
             if (emp?.expired) continue;
             const gid = String(emp?.person?.uid || '').trim();
             if (gid && gid !== '0') myEmpByGid.set(gid, emp);
@@ -247,11 +279,13 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
         lastOfflineSettlement,
         learners: mapped.learners,
         social: mapped.social,
-        employees: mapped.employees,
+        employees: reconciledEmployees,
         slots: mapped.slots,
         orders: mapped.orders,
         recipes,
+        recipesLoaded: needRecipes && recipeResult.ok,
         recipeError: recipeResult.ok ? '' : recipeResult.error,
+        employLoaded: needEmployOverview && employResult.ok,
         employ: {
             capacity: model.num(employerState?.max_staffs),
             slots: (employerState?.quotas || []).map((q: any) => ({
