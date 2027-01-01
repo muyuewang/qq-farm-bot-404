@@ -1,3 +1,4 @@
+import type { TrustCheckView } from '@/utils/restaurant-trust-check'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import api from '@/api'
@@ -81,7 +82,7 @@ export interface RestaurantOperationResult {
   autoDecorPlan?: any
   previewResign?: any
   previewDismissStaff?: any
-  trustCheck?: any
+  trustCheck?: TrustCheckView | null
 }
 
 export const useRestaurantStore = defineStore('restaurant', () => {

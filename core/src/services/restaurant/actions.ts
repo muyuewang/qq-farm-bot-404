@@ -314,7 +314,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const option = intValue(payload.option ?? 1, '互动选项', 1, 9);
             const reply = await rpc('trustCheckStart', { employment_id: employmentId, option }, true);
             trustCheck = model.mapTrustCheck(reply?.trust_check);
-            notice = trustCheck ? `已发起互动（选项 ${option}）` : '互动已发起';
+            const senderLabel = option === 1 ? '认真工作' : option === 2 ? '划水摸鱼' : '';
+            notice = trustCheck ? (senderLabel ? `已发起互动：${senderLabel}` : '已发起互动') : '互动已发起';
             event = 'restaurant_trust_check';
             completed = 1;
             break;
@@ -325,7 +326,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const option = intValue(payload.option ?? 1, '互动选项', 1, 9);
             const reply = await rpc('trustCheckDecide', { employment_id: employmentId, check_id: checkId, option }, true);
             trustCheck = model.mapTrustCheck(reply?.trust_check);
-            notice = `已回应互动（选项 ${option}）`;
+            const receiverLabel = option === 1 ? '信任该员工' : option === 2 ? '检查该员工' : '';
+            notice = receiverLabel ? `已回应互动：${receiverLabel}` : '已回应互动';
             event = 'restaurant_trust_check';
             completed = 1;
             break;

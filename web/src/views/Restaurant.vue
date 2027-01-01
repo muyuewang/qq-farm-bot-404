@@ -23,6 +23,12 @@ import { groupOpeningTasksByDay } from '@/utils/restaurant-opening'
 import { createRestaurantOverviewLogSync } from '@/utils/restaurant-overview-sync'
 import { resolveRestaurantCurrencyCounts } from '@/utils/restaurant-currency'
 import { filterDecorCatalogItems, isDiamondDecorItem, type DecorQuickFilter } from '@/utils/restaurant-decor-ux'
+import {
+  getEmployeeTrustOptionPreview,
+  getTrustCheckCostSummary,
+  getTrustCheckSettledSummary,
+  pickEmployeeTrustCheckView,
+} from '@/utils/restaurant-trust-check'
 import { formatRuntimeLogClock, runtimeLogRowClass } from '@/utils/runtime-log'
 
 const props = defineProps<{ page: RestaurantPage }>()
@@ -64,10 +70,13 @@ const STAFF_ROLE_OPTIONS = [
   { label: '服务员', value: 2 },
   { label: '安保', value: 3 },
 ]
-const TRUST_OPTIONS = [
-  { label: '互动方式 1', value: 1 },
-  { label: '互动方式 2', value: 2 },
-  { label: '互动方式 3', value: 3 },
+const TRUST_SENDER_OPTIONS: Array<{ label: string, value: 1 | 2 }> = [
+  { label: '认真工作', value: 1 },
+  { label: '划水摸鱼', value: 2 },
+]
+const TRUST_RECEIVER_OPTIONS: Array<{ label: string, value: 1 | 2 }> = [
+  { label: '信任该员工', value: 1 },
+  { label: '检查该员工', value: 2 },
 ]
 const ITEM_NAMES: Record<string, string> = Object.fromEntries(Object.entries(CATALOG.items || {}).map(([id, meta]: [string, any]) => [id, String(meta?.name || '')]))
 const RECIPE_STATUS_NAMES: Record<number, string> = { 0: '未掌握', 1: '待研发', 2: '已掌握', 3: '等级不足', 4: '研发中' }
@@ -541,6 +550,18 @@ function hireBlockReason(role?: number): string {
   }
   return ''
 }
+function formatWorkDuration(seconds: unknown): string {
+  const sec = Math.max(0, Math.floor(Number(seconds || 0)))
+  if (!sec)
+    return '0 秒'
+  const hours = Math.floor(sec / 3600)
+  const mins = Math.floor((sec % 3600) / 60)
+  if (hours > 0)
+    return mins > 0 ? `${hours} 时 ${mins} 分` : `${hours} 小时`
+  if (mins > 0)
+    return `${mins} 分钟`
+  return `${sec} 秒`
+}
 const recipesReady = computed(() => {
   if (state.value?.recipesLoaded === true)
     return true
@@ -981,13 +1002,13 @@ function reload() {
   if (id)
     void restaurant.load(id, section.value)
 }
-async function act(action: string, payload: Record<string, unknown> = {}) {
+async function act(action: string, payload: Record<string, unknown> = {}, options: { suppressNotice?: boolean } = {}) {
   const id = String(currentAccountId.value || '')
   if (!id)
     return null
   const result = await restaurant.operate(id, action, payload)
   if (result) {
-    if (result.notice)
+    if (result.notice && !options.suppressNotice)
       toast.success(result.notice)
     if (result.refreshRequired && !result.snapshot && !busy.value)
       await restaurant.load(id, section.value)
@@ -1064,7 +1085,7 @@ const dismissPreview = ref<any>(null)
 const trustCheck = ref<any>(null)
 const trustOption = ref(1)
 async function previewResign(job: any) {
-  const result = await act('previewResign', { employmentId: job.employmentId })
+  const result = await act('previewResign', { employmentId: job.employmentId }, { suppressNotice: true })
   if (result?.previewResign)
     resignPreview.value = { ...result.previewResign, shopName: job.shopName }
 }
@@ -1081,7 +1102,7 @@ async function confirmResign() {
 async function previewDismissStaff(employee: any) {
   if (!hasStaffEmploymentId(employee) || employee?.expired)
     return
-  const result = await act('previewDismissStaff', { employmentId: employee.employmentId })
+  const result = await act('previewDismissStaff', { employmentId: employee.employmentId }, { suppressNotice: true })
   if (result?.previewDismissStaff) {
     dismissPreview.value = {
       ...result.previewDismissStaff,
@@ -1294,8 +1315,47 @@ const filteredSortedCandidates = computed(() => {
     return minWage(a) - minWage(b)
   })
 })
+function trustSenderOptionLabel(value: unknown): string {
+  const code = Number(value || 0)
+  if (code === 1)
+    return '认真工作'
+  if (code === 2)
+    return '划水摸鱼'
+  return '未选择'
+}
+function trustReceiverOptionLabel(value: unknown): string {
+  const code = Number(value || 0)
+  if (code === 1)
+    return '信任该员工'
+  if (code === 2)
+    return '检查该员工'
+  return '待回应'
+}
+function trustNextActionLabel(value: unknown): string {
+  const code = Number(value || 0)
+  if (code === 1)
+    return '发起互动'
+  if (code === 2)
+    return '回应互动'
+  if (code === 3)
+    return '查看结果'
+  return '未知'
+}
+const selfJobTrustView = computed(() => pickEmployeeTrustCheckView(state.value?.employ?.selfJob?.trustChecks))
+const selfJobTrustPreview = computed(() => getEmployeeTrustOptionPreview(selfJobTrustView.value, trustOption.value))
+const selfJobTrustCost = computed(() => getTrustCheckCostSummary(selfJobTrustView.value, state.value?.bag))
+const activeTrustSettled = computed(() => getTrustCheckSettledSummary(trustCheck.value))
+const activeTrustExpected = computed(() => {
+  const current = trustCheck.value
+  if (!current)
+    return null
+  const source = Array.isArray(current.outcomes) && current.outcomes.length > 0 ? current : selfJobTrustView.value
+  return getEmployeeTrustOptionPreview(source, current.senderOption)
+})
+const activeTrustCost = computed(() => getTrustCheckCostSummary(trustCheck.value, state.value?.bag))
 async function startTrustCheck(job: any) {
-  const result = await act('trustCheckStart', { employmentId: job.employmentId, option: Number(trustOption.value) || 1 })
+  const option = Number(trustOption.value) === 2 ? 2 : 1
+  const result = await act('trustCheckStart', { employmentId: job.employmentId, option })
   if (result?.trustCheck)
     trustCheck.value = { ...result.trustCheck, employmentId: job.employmentId, shopName: job.shopName }
   else if (result)
@@ -1303,7 +1363,7 @@ async function startTrustCheck(job: any) {
 }
 async function decideTrustCheck(option: number) {
   const current = trustCheck.value
-  if (!current)
+  if (!current || (option !== 1 && option !== 2))
     return
   const result = await act('trustCheckDecide', { employmentId: current.employmentId, checkId: current.checkId, option })
   if (result) {
@@ -3306,31 +3366,85 @@ function markImageFailed(key: string) {
           </section>
         </template>
 
-        <!-- 工作 -->
+        <!-- 工作：后厨排班台 -->
         <template v-else-if="section === 'work'">
-          <section class="rest-grid">
-            <div class="rest-card rest-card--staff">
-              <div class="rest-card__head">
-                <h3 class="rest-card__title">店铺员工 <small>{{ employeeOverviewStats.active }}/{{ employeeOverviewStats.capacity || '—' }}<template v-if="employeeOverviewStats.expired > 0">（已到期 {{ employeeOverviewStats.expired }}）</template></small></h3>
-                <BaseButton variant="secondary" size="sm" :loading="busy" :disabled="!state.employees.length" @click="rebalanceStaffJobs">按配比调整岗位</BaseButton>
+          <!-- 1. 排班总览台 -->
+          <section class="rest-card work-workbench">
+            <div class="work-workbench__head">
+              <div class="work-workbench__title-wrap">
+                <h3 class="rest-card__title">后厨排班台</h3>
+                <span class="work-capacity-pill" :class="{ 'work-capacity-pill--full': isStaffCapacityFull }">
+                  在岗 {{ employeeOverviewStats.active }} / {{ employeeOverviewStats.capacity || '—' }}
+                </span>
+                <span v-if="employeeOverviewStats.expired > 0" class="rest-tag rest-tag--warn">已到期 {{ employeeOverviewStats.expired }}</span>
               </div>
-              <div v-if="state.employ.slots?.length" class="rest-muted-text">岗位配额：{{ state.employ.slots.map((q: any) => `${q.roleName} ${q.count}/${q.max > 0 ? q.max : '不限'}`).join(' · ') }}</div>
-              <div v-if="stoveRecommendedRatio" class="rest-muted-text">推荐配比（{{ stoveRecommendedRatio.stoves }} 灶台）：厨师 {{ stoveRecommendedRatio.chef }} · 服务员 {{ stoveRecommendedRatio.waiter }} · 安保 {{ stoveRecommendedRatio.guard }}</div>
-              <div v-if="activeStaffBuffSummary.length" class="staff-summary-bar">
-                <span class="rest-muted-text">团队生效特长：</span>
+              <BaseButton variant="secondary" size="sm" :loading="busy" :disabled="!state.employees.length" @click="rebalanceStaffJobs">按配比调整岗位</BaseButton>
+            </div>
+
+            <div v-if="state.employ.slots?.length || stoveRecommendedRatio" class="work-quota-bar">
+              <div v-if="state.employ.slots?.length" class="work-quota-group">
+                <span class="work-strip-label">岗位配额</span>
+                <span
+                  v-for="q in state.employ.slots"
+                  :key="`quota-${q.role || q.roleName}`"
+                  class="work-quota-chip"
+                  :class="{ 'work-quota-chip--full': q.max > 0 && q.count >= q.max }"
+                >
+                  <span>{{ q.roleName }}</span>
+                  <strong>{{ q.count }}/{{ q.max > 0 ? q.max : '不限' }}</strong>
+                </span>
+              </div>
+              <div v-if="stoveRecommendedRatio" class="work-ratio-pill">
+                推荐配比（{{ stoveRecommendedRatio.stoves }} 灶台）：厨师 {{ stoveRecommendedRatio.chef }} · 服务员 {{ stoveRecommendedRatio.waiter }} · 安保 {{ stoveRecommendedRatio.guard }}
+              </div>
+            </div>
+
+            <div class="work-buff-strip">
+              <span class="work-strip-label">团队生效特长</span>
+              <template v-if="activeStaffBuffSummary.length">
                 <span v-for="b in activeStaffBuffSummary" :key="`team-buff-${b.type}`" class="rest-tag" :class="buffGradeClass(b.grade)">{{ buffGradeLabel(b) }}</span>
+              </template>
+              <span v-else class="rest-muted-text">暂无生效特长</span>
+            </div>
+          </section>
+
+          <!-- 2. 店铺员工 + 我的兼职 -->
+          <section class="work-primary-grid">
+            <div class="rest-card work-roster-card">
+              <div class="rest-card__head">
+                <h3 class="rest-card__title">店铺员工 <small>{{ state.employees.length }} 名</small></h3>
+                <span v-if="isStaffCapacityFull" class="rest-tag rest-tag--warn">编制定员已满</span>
               </div>
               <div v-if="!state.employees.length" class="rest-empty">暂无员工，可在下方人才市场雇佣</div>
-              <div v-for="employee in state.employees" :key="employee.id || employee.instanceId" class="employee-row">
-                <img v-if="employee.avatar && !avatarFailed(`employee-${employee.id || employee.instanceId}`)" class="employee-avatar employee-avatar--img" :src="employee.avatar" :alt="employee.name" @error="markAvatarFailed(`employee-${employee.id || employee.instanceId}`)">
-                <div v-else class="employee-avatar">{{ avatarInitial(employee.name) }}</div>
-                <div class="employee-row__body">
-                  <div class="employee-row__head">
-                    <b>{{ employee.name }}</b>
+              <div v-else class="work-roster-list">
+                <article
+                  v-for="employee in state.employees"
+                  :key="employee.id || employee.instanceId"
+                  class="work-staff-row"
+                  :class="{ 'work-staff-row--expired': employee.expired }"
+                >
+                  <img v-if="employee.avatar && !avatarFailed(`employee-${employee.id || employee.instanceId}`)" class="employee-avatar employee-avatar--img" :src="employee.avatar" :alt="employee.name" @error="markAvatarFailed(`employee-${employee.id || employee.instanceId}`)">
+                  <div v-else class="employee-avatar">{{ avatarInitial(employee.name) }}</div>
+                  <div class="work-staff-row__main">
+                    <div class="work-staff-row__title">
+                      <b class="work-staff-row__name">{{ employee.name }}</b>
+                      <span class="rest-tag" :class="employee.expired ? 'rest-tag--warn' : 'work-status-pill--active'">{{ employee.expired ? '已到期' : '在岗' }}</span>
+                      <span v-if="employee.sourceName" class="rest-tag rest-tag--muted">{{ employee.sourceName }}</span>
+                      <span class="rest-tag" :class="`staff-status--${employeeBuffStatus(employee).key}`">{{ employeeBuffStatus(employee).label }}</span>
+                    </div>
+                    <div v-if="employee.buffs?.length" class="work-staff-row__buffs">
+                      <span v-for="b in employee.buffs" :key="`${employee.id}:${b.cfgId}:${b.type}`" class="rest-tag" :class="buffGradeClass(b.grade) || 'rest-tag--muted'">{{ buffGradeLabel(b) }}</span>
+                    </div>
+                    <div class="work-staff-row__meta">
+                      <span>{{ staffRemainingText(employee) }}</span>
+                      <span v-if="employee.expireAt">到期 {{ fmtSec(employee.expireAt) }}</span>
+                    </div>
+                  </div>
+                  <div class="work-staff-row__controls">
                     <BaseSelect
                       v-if="hasStaffEmploymentId(employee)"
                       size="sm"
-                      class="inline-flex w-24 align-middle"
+                      class="work-role-select"
                       :model-value="employee.role"
                       :options="STAFF_ROLE_OPTIONS"
                       :disabled="busy || employee.expired || employee.canChangeJob === false"
@@ -3338,146 +3452,230 @@ function markImageFailed(key: string) {
                       @change="changeStaffJob(employee, $event)"
                     />
                     <span v-else class="rest-tag">{{ employee.roleName }}</span>
-                    <span v-if="employee.sourceName" class="rest-tag rest-tag--muted">{{ employee.sourceName }}</span>
-                    <span class="rest-tag" :class="`staff-status--${employeeBuffStatus(employee).key}`">{{ employeeBuffStatus(employee).label }}</span>
+                    <BaseButton
+                      v-if="hasStaffEmploymentId(employee) && !employee.expired"
+                      size="sm"
+                      variant="ghost"
+                      class="work-dismiss-btn"
+                      :loading="busy"
+                      @click="previewDismissStaff(employee)"
+                    >
+                      解雇
+                    </BaseButton>
                   </div>
-                  <div v-if="employee.buffs?.length" class="employee-row__buffs">
-                    <span v-for="b in employee.buffs" :key="`${employee.id}:${b.cfgId}:${b.type}`" class="rest-tag" :class="buffGradeClass(b.grade) || 'rest-tag--muted'">{{ buffGradeLabel(b) }}</span>
-                  </div>
-                  <div class="rest-muted-text">{{ staffRemainingText(employee) }}<template v-if="employee.expireAt"> · 到期 {{ fmtSec(employee.expireAt) }}</template></div>
-                </div>
-                <div class="employee-row__actions">
-                  <span class="rest-tag" :class="{ 'rest-tag--warn': employee.expired }">{{ employee.expired ? '已到期' : '在岗' }}</span>
-                  <BaseButton
-                    v-if="hasStaffEmploymentId(employee) && !employee.expired"
-                    size="sm"
-                    variant="ghost"
-                    class="!h-7 !px-2 text-xs text-red-600 dark:text-red-400"
-                    :loading="busy"
-                    @click="previewDismissStaff(employee)"
-                  >
-                    解雇
-                  </BaseButton>
-                </div>
+                </article>
               </div>
             </div>
-            <div class="rest-card">
-              <h3 class="rest-card__title">我的兼职 <small>好友也可来店打工</small></h3>
-              <div v-if="state.employ.selfJob" class="self-job">
-                <div class="self-job__head">
+
+            <div class="rest-card work-parttime-card">
+              <div class="rest-card__head">
+                <h3 class="rest-card__title">我的兼职 <small>好友也可来店打工</small></h3>
+                <span class="rest-tag" :class="state.employ.selfJob ? 'work-status-pill--active' : 'rest-tag--muted'">{{ state.employ.selfJob ? '在岗兼职' : '空闲' }}</span>
+              </div>
+              <div v-if="state.employ.selfJob" class="work-slip">
+                <div class="work-slip__head">
                   <img v-if="state.employ.selfJob.avatar && !avatarFailed('self-job')" class="employee-avatar employee-avatar--img" :src="state.employ.selfJob.avatar" :alt="state.employ.selfJob.name" @error="markAvatarFailed('self-job')">
                   <div v-else class="employee-avatar">{{ avatarInitial(state.employ.selfJob.name) }}</div>
-                  <div class="min-w-0">
-                    <b>雇主：{{ state.employ.selfJob.name || '—' }}</b>
+                  <div class="min-w-0 flex-1">
+                    <b class="work-slip__employer">雇主：{{ state.employ.selfJob.name || '—' }}</b>
                     <div class="rest-muted-text">{{ state.employ.selfJob.shopName || '—' }} · {{ state.employ.selfJob.roleName }}</div>
                   </div>
                 </div>
-                <div class="info-list">
-                  <div><span>工作餐厅</span><b>{{ state.employ.selfJob.shopName || '—' }}</b></div>
-                  <div><span>职位</span><b>{{ state.employ.selfJob.roleName }}</b></div>
-                  <div><span>今日特长</span><b>{{ state.employ.selfJob.specialty || '—' }}</b></div>
-                  <div><span>开始时间</span><b>{{ fmtSec(state.employ.selfJob.dayStart) }}</b></div>
-                  <div><span>结束时间</span><b>{{ fmtSec(state.employ.selfJob.dayEnd) }}</b></div>
-                  <div><span>预计 / 实际工资</span><b>{{ fmt(state.employ.selfJob.expectWage) }} / {{ fmt(state.employ.selfJob.actualWage) }}</b></div>
+                <dl class="work-slip-grid">
+                  <div class="work-slip-grid__item">
+                    <dt>工作餐厅</dt>
+                    <dd>{{ state.employ.selfJob.shopName || '—' }}</dd>
+                  </div>
+                  <div class="work-slip-grid__item">
+                    <dt>担任职位</dt>
+                    <dd>{{ state.employ.selfJob.roleName }}</dd>
+                  </div>
+                  <div class="work-slip-grid__item">
+                    <dt>今日特长</dt>
+                    <dd>{{ state.employ.selfJob.specialty || '—' }}</dd>
+                  </div>
+                  <div class="work-slip-grid__item">
+                    <dt>预计 / 实际工资</dt>
+                    <dd>{{ fmt(state.employ.selfJob.expectWage) }} / {{ fmt(state.employ.selfJob.actualWage) }}</dd>
+                  </div>
+                  <div class="work-slip-grid__item">
+                    <dt>开始时间</dt>
+                    <dd>{{ fmtSec(state.employ.selfJob.dayStart) }}</dd>
+                  </div>
+                  <div class="work-slip-grid__item">
+                    <dt>结束时间</dt>
+                    <dd>{{ fmtSec(state.employ.selfJob.dayEnd) }}</dd>
+                  </div>
+                </dl>
+                <div class="work-slip__actions">
+                  <div class="work-slip__interact">
+                    <SegmentedTabs
+                      v-model="trustOption"
+                      :options="TRUST_SENDER_OPTIONS"
+                      aria-label="互动选择"
+                    />
+                    <BaseButton size="sm" variant="primary" :loading="busy" @click="startTrustCheck(state.employ.selfJob)">发起互动</BaseButton>
+                  </div>
+                  <BaseButton size="sm" variant="ghost" class="work-resign-btn" :loading="busy" @click="previewResign(state.employ.selfJob)">辞职</BaseButton>
                 </div>
-                <div class="rest-actions">
-                  <BaseButton size="sm" variant="secondary" :loading="busy" @click="previewResign(state.employ.selfJob)">辞职</BaseButton>
-                  <BaseButton size="sm" variant="primary" :loading="busy" @click="startTrustCheck(state.employ.selfJob)">互动</BaseButton>
-                  <BaseSelect
-                    v-model="trustOption"
-                    size="sm"
-                    class="w-32"
-                    :options="TRUST_OPTIONS"
-                  />
+                <div class="work-trust-rewards work-trust-rewards--preview">
+                  <div class="work-trust-rewards__head">
+                    <span class="work-strip-label">互动收益 · {{ selfJobTrustPreview.label }}</span>
+                    <div v-if="selfJobTrustCost" class="work-trust-cost">
+                      <img
+                        v-if="(selfJobTrustCost.icon || itemIcon(selfJobTrustCost.itemId)) && !avatarFailed(`self-trust-cost-${selfJobTrustCost.itemId}`)"
+                        class="work-trust-cost__icon"
+                        :src="selfJobTrustCost.icon || itemIcon(selfJobTrustCost.itemId)"
+                        :alt="selfJobTrustCost.name"
+                        @error="markAvatarFailed(`self-trust-cost-${selfJobTrustCost.itemId}`)"
+                      >
+                      <span>{{ selfJobTrustCost.text }}</span>
+                    </div>
+                  </div>
+                  <div v-if="selfJobTrustPreview.hasData" class="work-trust-rewards__list">
+                    <div
+                      v-for="branch in selfJobTrustPreview.branches"
+                      :key="`preview-${selfJobTrustPreview.senderOption}-${branch.receiverOption}`"
+                      class="work-trust-reward-row"
+                    >
+                      <span class="work-trust-reward-row__title">{{ branch.label }}</span>
+                      <div class="work-trust-reward-row__values">
+                        <span v-if="branch.missing" class="work-trust-reward__zero">收益数据暂未下发</span>
+                        <template v-else>
+                          <span v-if="branch.win > 0" class="work-trust-reward__win">你收获 {{ fmt(branch.win) }} 金币</span>
+                          <span v-if="branch.lose > 0" class="work-trust-reward__lose">你损失 {{ fmt(branch.lose) }} 金币</span>
+                          <span v-if="branch.win <= 0 && branch.lose <= 0" class="work-trust-reward__zero">你收获 0 金币</span>
+                        </template>
+                      </div>
+                    </div>
+                  </div>
+                  <p v-else class="rest-muted-text work-trust-rewards__empty">{{ selfJobTrustPreview.missingText }}</p>
                 </div>
               </div>
               <div v-else class="rest-empty">暂无兼职信息，可在好友的餐厅求职</div>
-              <div v-if="state.employ.todayBuffs?.length" class="rest-muted-text">今日求职特长：{{ state.employ.todayBuffs.map((b: any) => b.name).join('、') }}</div>
-              <div v-if="state.employ.activeBuffs?.length" class="rest-muted-text">当前生效增益：{{ state.employ.activeBuffs.map((b: any) => b.name).join('、') }}</div>
-              <div class="rest-muted-text">员工职位：厨师 / 服务员 / 安保；到期前记得续聘。</div>
+              <div class="work-parttime__notes">
+                <div v-if="state.employ.todayBuffs?.length" class="rest-muted-text">今日求职特长：{{ state.employ.todayBuffs.map((b: any) => b.name).join('、') }}</div>
+                <div v-if="state.employ.activeBuffs?.length" class="rest-muted-text">当前生效增益：{{ state.employ.activeBuffs.map((b: any) => b.name).join('、') }}</div>
+                <div class="rest-muted-text">员工职位：厨师 / 服务员 / 安保；到期前记得续聘。</div>
+              </div>
             </div>
           </section>
 
-          <section class="rest-card">
+          <!-- 3. 人才市场 -->
+          <section class="rest-card work-market-card">
             <div class="rest-card__head">
-              <h3 class="rest-card__title">人才市场 <small>{{ filteredSortedCandidates.length }}/{{ state.candidates.length }} 位候选</small></h3>
-              <span class="rest-tag">官方 GetStaffCandidates · 支持系统员工与好友直接雇佣</span>
-            </div>
-            <div v-if="state.candidates.length" class="filter-bar">
-              <button
-                v-for="opt in candidateFilterOptions"
-                :key="opt.key"
-                type="button"
-                class="filter-chip"
-                :class="{ 'filter-chip--active': candidateFilter === opt.key }"
-                @click="candidateFilter = opt.key"
-              >
-                {{ opt.label }}
-                <small>{{ opt.count }}</small>
-              </button>
+              <div class="work-market__title-wrap">
+                <h3 class="rest-card__title">人才市场 <small>{{ filteredSortedCandidates.length }}/{{ state.candidates.length }} 位候选</small></h3>
+              </div>
+              <div v-if="state.candidates.length" class="filter-bar">
+                <button
+                  v-for="opt in candidateFilterOptions"
+                  :key="opt.key"
+                  type="button"
+                  class="filter-chip"
+                  :class="{ 'filter-chip--active': candidateFilter === opt.key }"
+                  @click="candidateFilter = opt.key"
+                >
+                  {{ opt.label }}
+                  <small>{{ opt.count }}</small>
+                </button>
+              </div>
             </div>
             <div v-if="state.candidateError" class="rest-inline-error">人才市场读取失败：{{ state.candidateError }}</div>
             <div v-else-if="!filteredSortedCandidates.length" class="rest-empty">暂无符合条件的候选人</div>
-            <div class="candidate-grid">
-              <div v-for="candidate in filteredSortedCandidates" :key="`${candidate.type}:${candidate.staffCfgId}:${candidate.person?.uid || candidate.name}`" class="candidate-card">
-                <div class="candidate-card__info">
-                  <img v-if="candidate.avatar && !avatarFailed(`candidate-${candidate.type}:${candidate.staffCfgId}:${candidate.person?.uid || candidate.name}`)" class="employee-avatar employee-avatar--img employee-avatar--candidate" :src="candidate.avatar" :alt="candidate.name" @error="markAvatarFailed(`candidate-${candidate.type}:${candidate.staffCfgId}:${candidate.person?.uid || candidate.name}`)">
-                  <div v-else class="employee-avatar employee-avatar--candidate">{{ avatarInitial(candidate.name) }}</div>
-                  <div class="min-w-0 flex-1">
-                    <div class="candidate-card__head">
-                      <b>{{ candidate.name }}</b>
-                      <span class="rest-tag">{{ candidate.typeName }}</span>
-                      <span class="rest-tag" :class="`cand-eval--${candidateEval(candidate).key}`">{{ candidateEval(candidate).label }}</span>
-                    </div>
-                    <div v-if="candidate.restaurant" class="rest-muted-text">所属餐厅：{{ candidate.restaurant.name }} · Lv.{{ candidate.restaurant.level }} · 装修评分 {{ candidate.restaurant.decorScore }}</div>
-                    <div v-if="candidate.employerShop && candidate.type === 2" class="rest-muted-text">当前在职：{{ candidate.employerShop.name }}</div>
-                    <div v-if="candidate.job?.roleName" class="rest-muted-text">擅长职位：{{ candidate.job.roleName }}{{ candidate.job.specialty ? ` · 今日特长：${candidate.job.specialty}` : '' }}</div>
-                    <div v-if="candidate.buffs?.length" class="candidate-card__buffs">
-                      <span v-for="b in candidate.buffs" :key="`${candidate.staffCfgId}:${b.cfgId}:${b.type}`" class="rest-tag" :class="buffGradeClass(b.grade) || 'rest-tag--muted'">{{ buffGradeLabel(b) }}</span>
+            <div v-else class="work-candidate-grid">
+              <article
+                v-for="candidate in filteredSortedCandidates"
+                :key="`${candidate.type}:${candidate.staffCfgId}:${candidate.person?.uid || candidate.name}`"
+                class="work-candidate-card"
+                :class="{ 'work-candidate-card--unavailable': !candidate.hireable }"
+              >
+                <div class="work-candidate-card__body">
+                  <div class="work-candidate-card__top">
+                    <img v-if="candidate.avatar && !avatarFailed(`candidate-${candidate.type}:${candidate.staffCfgId}:${candidate.person?.uid || candidate.name}`)" class="employee-avatar employee-avatar--img employee-avatar--candidate" :src="candidate.avatar" :alt="candidate.name" @error="markAvatarFailed(`candidate-${candidate.type}:${candidate.staffCfgId}:${candidate.person?.uid || candidate.name}`)">
+                    <div v-else class="employee-avatar employee-avatar--candidate">{{ avatarInitial(candidate.name) }}</div>
+                    <div class="min-w-0 flex-1">
+                      <div class="work-candidate-card__head">
+                        <b class="work-candidate-card__name">{{ candidate.name }}</b>
+                        <span class="rest-tag">{{ candidate.typeName }}</span>
+                        <span class="rest-tag" :class="`cand-eval--${candidateEval(candidate).key}`">{{ candidateEval(candidate).label }}</span>
+                      </div>
+                      <div v-if="candidate.buffs?.length" class="work-candidate-card__buffs">
+                        <span v-for="b in candidate.buffs" :key="`${candidate.staffCfgId}:${b.cfgId}:${b.type}`" class="rest-tag" :class="buffGradeClass(b.grade) || 'rest-tag--muted'">{{ buffGradeLabel(b) }}</span>
+                      </div>
                     </div>
                   </div>
+                  <div v-if="candidate.restaurant || (candidate.employerShop && candidate.type === 2) || candidate.job?.roleName" class="work-candidate-card__meta">
+                    <div v-if="candidate.restaurant">所属餐厅：{{ candidate.restaurant.name }} · Lv.{{ candidate.restaurant.level }} · 装修评分 {{ candidate.restaurant.decorScore }}</div>
+                    <div v-if="candidate.employerShop && candidate.type === 2">当前在职：{{ candidate.employerShop.name }}</div>
+                    <div v-if="candidate.job?.roleName">擅长职位：{{ candidate.job.roleName }}{{ candidate.job.specialty ? ` · 今日特长：${candidate.job.specialty}` : '' }}</div>
+                  </div>
                 </div>
-                <div v-if="candidate.hireable" class="candidate-card__hire">
-                  <BaseSelect
-                    size="sm"
-                    class="w-24"
-                    :model-value="hireRoles[candidateRoleKey(candidate)] ?? defaultCandidateRole(candidate)"
-                    :options="STAFF_ROLE_OPTIONS"
-                    @update:model-value="hireRoles[candidateRoleKey(candidate)] = Number($event)"
-                  />
-                  <BaseButton
-                    v-for="option in candidate.options"
-                    :key="option.optionId"
-                    size="sm"
-                    variant="secondary"
-                    :loading="busy"
-                    :disabled="busy || Boolean(hireBlockReason(hireRoles[candidateRoleKey(candidate)] ?? defaultCandidateRole(candidate)))"
-                    :title="hireBlockReason(hireRoles[candidateRoleKey(candidate)] ?? defaultCandidateRole(candidate)) || undefined"
-                    @click="hire(candidate, option)"
-                  >
-                    {{ option.durationName }} · {{ fmt(option.wage) }} 金币
-                  </BaseButton>
+
+                <div class="work-candidate-card__footer">
+                  <template v-if="candidate.hireable">
+                    <div class="work-candidate-card__controls">
+                      <BaseSelect
+                        size="sm"
+                        class="work-role-select"
+                        :model-value="hireRoles[candidateRoleKey(candidate)] ?? defaultCandidateRole(candidate)"
+                        :options="STAFF_ROLE_OPTIONS"
+                        @update:model-value="hireRoles[candidateRoleKey(candidate)] = Number($event)"
+                      />
+                      <div class="work-candidate-card__options">
+                        <BaseButton
+                          v-for="option in candidate.options"
+                          :key="option.optionId"
+                          size="sm"
+                          variant="secondary"
+                          :loading="busy"
+                          :disabled="busy || Boolean(hireBlockReason(hireRoles[candidateRoleKey(candidate)] ?? defaultCandidateRole(candidate)))"
+                          :title="hireBlockReason(hireRoles[candidateRoleKey(candidate)] ?? defaultCandidateRole(candidate)) || undefined"
+                          @click="hire(candidate, option)"
+                        >
+                          {{ option.durationName }} · {{ fmt(option.wage) }} 金币
+                        </BaseButton>
+                      </div>
+                    </div>
+                    <div
+                      v-if="hireBlockReason(hireRoles[candidateRoleKey(candidate)] ?? defaultCandidateRole(candidate))"
+                      class="work-candidate-card__block"
+                      role="status"
+                    >
+                      {{ hireBlockReason(hireRoles[candidateRoleKey(candidate)] ?? defaultCandidateRole(candidate)) }}
+                    </div>
+                  </template>
+                  <div v-else class="work-candidate-card__unavailable">
+                    {{ candidate.stateName }} · 暂不可雇佣
+                  </div>
                 </div>
-                <span v-else class="rest-tag rest-tag--muted">{{ candidate.stateName }} · 暂不可雇佣</span>
-              </div>
+              </article>
             </div>
           </section>
 
-          <section class="rest-card">
-            <h3 class="rest-card__title">雇佣记录 <small>{{ state.employ.records?.length || 0 }} 条</small></h3>
-            <div v-if="!state.employ.records?.length" class="rest-empty">暂无雇佣记录</div>
-            <div v-for="record in state.employ.records || []" :key="record.employmentId" class="rest-row">
-              <div class="rest-row__dish">
-                <img v-if="record.avatar && !avatarFailed(`record-${record.employmentId}`)" class="employee-avatar employee-avatar--img" :src="record.avatar" :alt="record.name" @error="markAvatarFailed(`record-${record.employmentId}`)">
-                <div v-else class="employee-avatar">{{ avatarInitial(record.name) }}</div>
-                <div>
-                  <b>{{ record.name }} · {{ record.roleName }}</b>
-                  <div class="rest-muted-text">{{ fmtSec(record.startAt) }} ~ {{ fmtSec(record.endAt) }} · 工作 {{ fmt(record.workSec) }} 秒</div>
+          <!-- 4. 雇佣记录（默认折叠） -->
+          <details class="rest-card work-history">
+            <summary class="work-history__summary">
+              <h3 class="rest-card__title work-history__title">
+                <span class="work-history__chevron" aria-hidden="true">▸</span>
+                <span>雇佣记录 <small>{{ state.employ.records?.length || 0 }} 条</small></span>
+              </h3>
+            </summary>
+            <div class="work-history__body">
+              <div v-if="!state.employ.records?.length" class="rest-empty">暂无雇佣记录</div>
+              <div v-for="record in state.employ.records || []" :key="record.employmentId" class="work-record-row">
+                <div class="work-record-row__info">
+                  <img v-if="record.avatar && !avatarFailed(`record-${record.employmentId}`)" class="employee-avatar employee-avatar--img" :src="record.avatar" :alt="record.name" @error="markAvatarFailed(`record-${record.employmentId}`)">
+                  <div v-else class="employee-avatar">{{ avatarInitial(record.name) }}</div>
+                  <div class="min-w-0">
+                    <b>{{ record.name }} · {{ record.roleName }}</b>
+                    <div class="rest-muted-text">{{ fmtSec(record.startAt) }} ~ {{ fmtSec(record.endAt) }} · 工作 {{ formatWorkDuration(record.workSec) }}</div>
+                  </div>
                 </div>
+                <span class="rest-tag work-record-row__pay">员工所得 {{ fmt(record.employeeFinal) }} · 雇主返还 {{ fmt(record.employerRefund) }}</span>
               </div>
-              <span class="rest-tag">员工所得 {{ fmt(record.employeeFinal) }} · 雇主返还 {{ fmt(record.employerRefund) }}</span>
             </div>
-          </section>
+          </details>
         </template>
 
         <!-- 我的任务 -->
@@ -3871,12 +4069,12 @@ function markImageFailed(key: string) {
       <ConfirmModal
         :show="!!dismissPreview"
         :loading="busy"
-        eyebrow="店铺员工 · 解雇确认"
+        eyebrow="解雇预览 · 尚未执行"
         icon="i-carbon-warning-alt"
         tone="danger"
         type="danger"
         title="确认解雇员工"
-        :message="dismissPreview ? `解雇「${dismissPreview.name || '当前员工'}」（${dismissPreview.roleName || '员工'}），预计返还 ${fmt(dismissPreview.refund)} 美食金币并立即释放该岗位空位。` : ''"
+        :message="dismissPreview ? `当前尚未解雇「${dismissPreview.name || '当前员工'}」（${dismissPreview.roleName || '员工'}）。只有点击「确认解雇」后才会执行，预计返还 ${fmt(dismissPreview.refund)} 美食金币并释放该岗位空位。` : ''"
         confirm-text="确认解雇"
         @confirm="confirmDismissStaff"
         @close="!busy && (dismissPreview = null)"
@@ -3892,15 +4090,58 @@ function markImageFailed(key: string) {
           </div>
           <p class="rest-muted-text">「{{ trustCheck.shopName || '当前兼职' }}」· 互动 #{{ trustCheck.checkId }} · 截止 {{ fmtSec(trustCheck.deadlineAt) }}</p>
           <div class="info-list info-list--compact">
-            <div><span>发起方选项</span><b>{{ trustCheck.senderOption || '—' }}</b></div>
-            <div><span>接收方选项</span><b>{{ trustCheck.receiverOption || '待回应' }}</b></div>
-            <div><span>下一步</span><b>{{ trustCheck.nextAction || '已完成' }}</b></div>
+            <div><span>发起方</span><b>{{ trustSenderOptionLabel(trustCheck.senderOption) }}</b></div>
+            <div><span>回应方</span><b>{{ trustReceiverOptionLabel(trustCheck.receiverOption) }}</b></div>
+            <div><span>下一步操作</span><b>{{ trustNextActionLabel(trustCheck.nextAction) }}</b></div>
+          </div>
+          <div class="work-trust-rewards">
+            <div class="work-trust-rewards__head">
+              <span class="work-strip-label">{{ activeTrustSettled ? '互动收益 · 已结算' : (activeTrustExpected?.label ? `互动收益 · 预期（${activeTrustExpected.label}）` : '互动收益 · 预期') }}</span>
+              <div v-if="activeTrustCost" class="work-trust-cost">
+                <img
+                  v-if="(activeTrustCost.icon || itemIcon(activeTrustCost.itemId)) && !avatarFailed(`trust-cost-${trustCheck.checkId}-${activeTrustCost.itemId}`)"
+                  class="work-trust-cost__icon"
+                  :src="activeTrustCost.icon || itemIcon(activeTrustCost.itemId)"
+                  :alt="activeTrustCost.name"
+                  @error="markAvatarFailed(`trust-cost-${trustCheck.checkId}-${activeTrustCost.itemId}`)"
+                >
+                <span>{{ activeTrustCost.text }}</span>
+              </div>
+            </div>
+            <div v-if="activeTrustSettled" class="work-trust-rewards__list">
+              <div class="work-trust-reward-row work-trust-reward-row--current">
+                <span class="work-trust-reward-row__title">{{ activeTrustSettled.title ? `结算结果 · ${activeTrustSettled.title}` : '结算结果' }}</span>
+                <div class="work-trust-reward-row__values">
+                  <span v-if="activeTrustSettled.win > 0" class="work-trust-reward__win">你收获 +{{ fmt(activeTrustSettled.win) }} 金币</span>
+                  <span v-if="activeTrustSettled.lose > 0" class="work-trust-reward__lose">你损失 -{{ fmt(activeTrustSettled.lose) }} 金币</span>
+                  <span v-if="activeTrustSettled.win <= 0 && activeTrustSettled.lose <= 0" class="work-trust-reward__zero">你收获 0 金币</span>
+                </div>
+              </div>
+            </div>
+            <div v-else-if="activeTrustExpected?.hasData" class="work-trust-rewards__list">
+              <div
+                v-for="branch in activeTrustExpected.branches"
+                :key="`modal-${activeTrustExpected.senderOption}-${branch.receiverOption}`"
+                class="work-trust-reward-row"
+              >
+                <span class="work-trust-reward-row__title">{{ branch.label }}</span>
+                <div class="work-trust-reward-row__values">
+                  <span v-if="branch.missing" class="work-trust-reward__zero">收益数据暂未下发</span>
+                  <template v-else>
+                    <span v-if="branch.win > 0" class="work-trust-reward__win">你收获 {{ fmt(branch.win) }} 金币</span>
+                    <span v-if="branch.lose > 0" class="work-trust-reward__lose">你损失 {{ fmt(branch.lose) }} 金币</span>
+                    <span v-if="branch.win <= 0 && branch.lose <= 0" class="work-trust-reward__zero">你收获 0 金币</span>
+                  </template>
+                </div>
+              </div>
+            </div>
+            <p v-else class="rest-muted-text work-trust-rewards__empty">收益数据暂未下发</p>
           </div>
           <div v-if="trustCheck.hasUnreadResult" class="rest-actions">
             <BaseButton size="sm" variant="secondary" :loading="busy" @click="markTrustCheckViewed">标记结果已读</BaseButton>
           </div>
           <div v-else class="rest-actions">
-            <BaseButton v-for="opt in [1, 2, 3]" :key="`decide-${opt}`" size="sm" variant="primary" :loading="busy" @click="decideTrustCheck(opt)">选择 {{ opt }}</BaseButton>
+            <BaseButton v-for="opt in TRUST_RECEIVER_OPTIONS" :key="`decide-${opt.value}`" size="sm" variant="primary" :loading="busy" @click="decideTrustCheck(opt.value)">{{ opt.label }}</BaseButton>
           </div>
         </div>
       </div>
@@ -4998,6 +5239,186 @@ function markImageFailed(key: string) {
 .bp-tier__label--paid { background: var(--rest-orange-soft); color: var(--rest-accent-ink); }
 .slot-card--locked { opacity: 0.78; background: var(--rest-card-soft); }
 .recipe-card__unlock--locked { color: var(--rest-accent-ink); font-weight: 600; }
+
+/* 工作：后厨排班台 */
+.work-workbench { gap: 12px; }
+.work-workbench__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.work-workbench__title-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.work-capacity-pill {
+  display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--rest-line-accent); background: var(--rest-orange-soft); color: var(--rest-accent-ink);
+  font-size: 12px; font-weight: 600; line-height: 1.4;
+}
+.work-capacity-pill--full {
+  border-color: color-mix(in srgb, var(--rest-danger) 42%, var(--rest-line-strong));
+  background: var(--rest-warn-bg); color: var(--rest-danger-ink);
+}
+.work-quota-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 12px; border: 1px solid var(--rest-line); border-radius: var(--r-lg, 12px); background: var(--rest-card-soft);
+}
+.work-quota-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.work-strip-label { color: var(--rest-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.work-quota-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 8px;
+  border: 1px solid var(--rest-line-strong); background: var(--rest-card); color: var(--rest-ink); font-size: 12px;
+}
+.work-quota-chip strong { font-weight: 700; font-variant-numeric: tabular-nums; }
+.work-quota-chip--full {
+  border-color: color-mix(in srgb, var(--rest-danger) 40%, var(--rest-line-strong));
+  background: var(--rest-warn-bg); color: var(--rest-danger-ink);
+}
+.work-ratio-pill {
+  padding: 4px 10px; border-radius: 8px; background: var(--rest-soft); color: var(--rest-muted); font-size: 12px;
+}
+.work-buff-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.work-primary-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr); gap: 14px; align-items: start; }
+.work-roster-list { display: flex; flex-direction: column; gap: 8px; }
+.work-staff-row {
+  display: flex; align-items: center; gap: 12px; padding: 11px 12px;
+  border: 1px solid var(--rest-line); border-radius: var(--r-lg, 12px); background: var(--rest-card-soft);
+  transition: border-color 0.16s ease;
+}
+.work-staff-row:hover { border-color: var(--rest-line-strong); }
+.work-staff-row--expired { opacity: 0.78; background: var(--rest-card-muted); }
+.work-staff-row__main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.work-staff-row__title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.work-staff-row__name { min-width: 0; color: var(--rest-ink); font-size: 14px; overflow-wrap: anywhere; }
+.work-staff-row__buffs { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.work-staff-row__meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--rest-muted); font-size: 12px; }
+.work-staff-row__controls { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.work-role-select { width: 96px; flex: 0 0 auto; }
+.work-trust-select { width: 122px; flex: 0 0 auto; }
+.work-status-pill--active { background: var(--rest-ok-bg); color: var(--rest-green-text); }
+.work-dismiss-btn, .work-resign-btn {
+  color: var(--rest-danger-ink);
+}
+.work-dismiss-btn:hover, .work-resign-btn:hover {
+  background: var(--rest-warn-bg);
+}
+
+.work-slip { display: flex; flex-direction: column; gap: 12px; }
+.work-slip__head {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  border: 1px solid var(--rest-line); border-radius: var(--r-lg, 12px); background: var(--rest-card-soft);
+}
+.work-slip__employer { display: block; color: var(--rest-ink); font-size: 14px; overflow-wrap: anywhere; }
+.work-slip-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0;
+}
+.work-slip-grid__item {
+  padding: 8px 10px; border: 1px solid var(--rest-line); border-radius: 10px; background: var(--rest-card-soft);
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+}
+.work-slip-grid__item dt { color: var(--rest-muted); font-size: 11px; }
+.work-slip-grid__item dd { margin: 0; color: var(--rest-ink); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.work-slip__actions {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding-top: 8px; border-top: 1px solid var(--rest-line);
+}
+.work-slip__interact { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.work-parttime__notes { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--rest-line); }
+
+.work-market__title-wrap { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.work-candidate-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; align-items: stretch;
+}
+.work-candidate-card {
+  display: flex; flex-direction: column; gap: 12px; padding: 13px;
+  border: 1px solid var(--rest-line-strong); border-radius: var(--r-lg, 12px); background: var(--rest-card-soft);
+  transition: border-color 0.16s ease;
+}
+.work-candidate-card:hover { border-color: var(--rest-line-accent); }
+.work-candidate-card--unavailable { opacity: 0.72; background: var(--rest-card-muted); }
+.work-candidate-card__body { display: flex; flex-direction: column; gap: 9px; flex: 1 1 auto; }
+.work-candidate-card__top { display: flex; align-items: flex-start; gap: 10px; }
+.work-candidate-card__head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.work-candidate-card__name { min-width: 0; color: var(--rest-ink); font-size: 14px; overflow-wrap: anywhere; }
+.work-candidate-card__buffs { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 5px; }
+.work-candidate-card__meta {
+  display: flex; flex-direction: column; gap: 3px; padding: 8px 10px;
+  border-radius: 10px; background: var(--rest-soft); color: var(--rest-muted); font-size: 12px; line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.work-candidate-card__footer {
+  margin-top: auto; padding-top: 10px; border-top: 1px solid var(--rest-line);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.work-candidate-card__controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.work-candidate-card__options { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1 1 auto; }
+.work-candidate-card__block {
+  padding: 6px 9px; border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--rest-danger) 36%, var(--rest-line));
+  background: var(--rest-warn-bg); color: var(--rest-danger-ink); font-size: 12px; line-height: 1.4;
+}
+.work-candidate-card__unavailable {
+  padding: 6px 10px; border-radius: 8px; background: var(--rest-soft); color: var(--rest-muted);
+  font-size: 12px; text-align: center;
+}
+
+.work-history { padding: 0; overflow: hidden; }
+.work-history__summary {
+  display: flex; align-items: center; gap: 10px; padding: 14px 16px;
+  cursor: pointer; list-style: none; user-select: none;
+}
+.work-history__summary::-webkit-details-marker { display: none; }
+.work-history__summary:hover { background: var(--rest-soft); }
+.work-history__summary:focus-visible { outline: 2px solid var(--theme-primary); outline-offset: -2px; }
+.work-history__title { display: flex; align-items: center; gap: 8px; }
+.work-history__chevron { display: inline-flex; color: var(--rest-muted); font-size: 13px; transition: transform 0.16s ease; }
+.work-history[open] .work-history__chevron { transform: rotate(90deg); }
+.work-history__body {
+  display: flex; flex-direction: column; gap: 8px; padding: 0 16px 14px;
+  border-top: 1px solid var(--rest-line);
+}
+.work-record-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding-top: 10px;
+}
+.work-record-row + .work-record-row { border-top: 1px solid var(--rest-line); }
+.work-record-row__info { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 220px; }
+.work-record-row__pay { white-space: nowrap; }
+
+.work-trust-rewards {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+  border: 1px solid var(--rest-line); border-radius: var(--r-lg, 12px); background: var(--rest-card-soft);
+}
+.work-trust-rewards--preview { gap: 6px; padding: 8px 10px; }
+.work-trust-rewards__empty { margin: 0; font-size: 12px; }
+.work-trust-rewards__head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+}
+.work-trust-cost {
+  display: inline-flex; align-items: center; gap: 4px; color: var(--rest-muted); font-size: 12px;
+}
+.work-trust-cost b { color: var(--rest-ink); font-weight: 600; }
+.work-trust-cost__icon { width: 16px; height: 16px; object-fit: contain; flex: none; }
+.work-trust-cost__fallback { font-size: 13px; line-height: 1; }
+.work-trust-rewards__list { display: flex; flex-direction: column; gap: 6px; }
+.work-trust-reward-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 7px 10px; border: 1px solid var(--rest-line); border-radius: 10px; background: var(--rest-card);
+}
+.work-trust-reward-row--current {
+  border-color: var(--rest-line-accent); background: var(--rest-orange-soft);
+}
+.work-trust-reward-row__title { color: var(--rest-ink); font-size: 12px; font-weight: 600; }
+.work-trust-reward-row__values { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; font-weight: 600; }
+.work-trust-reward__win { color: var(--rest-green-text); }
+.work-trust-reward__lose { color: var(--rest-danger-ink); }
+.work-trust-reward__zero { color: var(--rest-muted); }
+
+@media (max-width: 900px) {
+  .work-primary-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .work-staff-row { flex-wrap: wrap; align-items: flex-start; }
+  .work-staff-row__controls { width: 100%; justify-content: flex-end; padding-top: 6px; border-top: 1px dashed var(--rest-line); }
+  .work-slip-grid { grid-template-columns: 1fr; }
+  .work-candidate-grid { grid-template-columns: 1fr; }
+  .work-record-row__pay { white-space: normal; }
+}
 
 /* 暗色模式：餐厅页所有 --rest-* 语义变量改用全局暗色表面与高对比文字。 */
 .dark .restaurant-page {

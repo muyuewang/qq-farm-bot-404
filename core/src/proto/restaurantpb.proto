@@ -245,7 +245,7 @@ message Staff {
     int64 end_at = 5;
     bool can_change_job = 6;
     int64 cfg_id = 7;
-    repeated int64 trust_checks = 8;
+    repeated TrustCheck trust_checks = 8;
     int64 employment_id = 9;
 }
 
@@ -261,7 +261,7 @@ message Employment {
     int32 status = 9;
     int64 work_sec = 10;
     int32 reason = 11;
-    repeated int64 trust_checks = 12;
+    repeated TrustCheck trust_checks = 12;
     int32 job = 13;
     int64 settled_wage = 14;
 }
@@ -308,7 +308,7 @@ message EmploymentRecord {
     int64 employee_penalty = 10;
     int64 employee_final = 11;
     int64 employer_refund = 12;
-    repeated int64 trust_checks = 13;
+    repeated TrustCheck trust_checks = 13;
     repeated corepb.Item claimable_rewards = 14;
     int64 claimed_at = 15;
 }
