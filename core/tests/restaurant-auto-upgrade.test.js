@@ -10,11 +10,13 @@ const currencyLedger = require('../dist/services/currency-ledger');
 const {
     autoUpgradeFacilities,
     resetUpgradeGate,
+    buildFacilitySignature,
     parseUpgradeCondition,
     parseItemsNeed,
     getFurnitureMaxLevel,
     getFurnitureUpgradeNeed,
     findNextFurnitureUpgrade,
+    DEFAULT_COOLDOWN_MS,
 } = require('../dist/services/restaurant/auto-upgrade');
 const { makeGuard } = require('../dist/services/restaurant/auto-budget');
 const { withRound } = require('../dist/services/restaurant/round');
@@ -541,4 +543,228 @@ test('6. 端到端集成：真实 makeGuard + 真实 actions.operate(upgradeFurn
         network.loginGameScene = prevLoginScene;
         cleanup();
     }
+});
+
+test('7. 当前等级已达可升上限：首轮 notify=true 提示解锁等级，24h 跨冷却仍暂停（notify=false/0 RPC），升至解锁等级立刻唤醒', async () => {
+    resetUpgradeGate('cap-pause');
+    let rpcCount = 0;
+    const placements = [makeTable(701, 2), makeTable(702, 2), makeTable(703, 2), makeTable(704, 1)];
+    const auto = { restaurant_coin_limit: 0, restaurant_max_actions: 30 };
+    const t0 = 1_700_000_000_000;
+
+    // 1) restLevel=16：第 4 张桌椅升 Lv.2 需 Lv.18 → changed=false, notify=true, 0 RPC
+    const res1 = await autoUpgradeFacilities(
+        makeSnapshot({ restLevel: 16, coins: 2_000_000, placements }),
+        auto,
+        makeMockGuard(2_000_000),
+        {
+            accountKey: 'cap-pause',
+            now: () => t0,
+            operateRestaurant: async () => {
+                rpcCount += 1;
+                return { status: 'confirmed' };
+            },
+        },
+    );
+    assert.equal(res1.changed, false);
+    assert.equal(res1.notify, true);
+    assert.equal(rpcCount, 0);
+    assert.match(res1.detail, /Lv\.16/);
+    assert.match(res1.detail, /Lv\.18/);
+
+    // 2) restLevel=16 与 restLevel=17 即使推进 24 小时（远超 DEFAULT_COOLDOWN_MS），仍跳过且 notify=false, 0 RPC
+    const t24h = t0 + 24 * 60 * 60_000;
+    assert.ok(t24h - t0 > DEFAULT_COOLDOWN_MS);
+    for (const lv of [16, 17]) {
+        const resSkip = await autoUpgradeFacilities(
+            makeSnapshot({ restLevel: lv, coins: 2_000_000, placements }),
+            auto,
+            makeMockGuard(2_000_000),
+            {
+                accountKey: 'cap-pause',
+                now: () => t24h + lv * 1000,
+                operateRestaurant: async () => {
+                    rpcCount += 1;
+                    return { status: 'confirmed' };
+                },
+            },
+        );
+        assert.equal(resSkip.changed, false);
+        assert.equal(resSkip.notify, false);
+        assert.equal(rpcCount, 0);
+        assert.match(resSkip.detail, /Lv\.18/);
+    }
+
+    // 3) 餐厅升至 Lv.18 后立刻唤醒，成功升级第 4 张桌椅，并在门控中记录下一次解锁等级
+    const upgradedIds = [];
+    const resWake = await autoUpgradeFacilities(
+        makeSnapshot({ restLevel: 18, coins: 2_000_000, placements }),
+        auto,
+        makeMockGuard(2_000_000),
+        {
+            accountKey: 'cap-pause',
+            now: () => t24h + 60_000,
+            operateRestaurant: async (action, payload) => {
+                rpcCount += 1;
+                assert.equal(action, 'upgradeFurniture');
+                upgradedIds.push(payload.instanceId);
+                return {
+                    status: 'confirmed',
+                    furniture: { instanceId: payload.instanceId, itemId: 18010001, level: 2 },
+                    costs: [{ itemId: 1034, name: '美食金币', amount: 241000 }],
+                };
+            },
+        },
+    );
+    assert.equal(resWake.changed, true);
+    assert.deepEqual(upgradedIds, [704]);
+    assert.equal(rpcCount, 1);
+    assert.match(resWake.detail, /Lv\.27/);
+
+    // 升级后快照中 4 张均为 Lv.2，继续停在 Lv.18 应立即跳过（0 RPC）
+    const placementsAfter = [makeTable(701, 2), makeTable(702, 2), makeTable(703, 2), makeTable(704, 2)];
+    const resAfter = await autoUpgradeFacilities(
+        makeSnapshot({ restLevel: 18, coins: 2_000_000, placements: placementsAfter }),
+        auto,
+        makeMockGuard(2_000_000),
+        {
+            accountKey: 'cap-pause',
+            now: () => t24h + 120_000,
+            operateRestaurant: async () => {
+                rpcCount += 1;
+                return { status: 'confirmed' };
+            },
+        },
+    );
+    assert.equal(resAfter.changed, false);
+    assert.equal(resAfter.notify, false);
+    assert.equal(rpcCount, 1);
+    assert.match(resAfter.detail, /Lv\.27/);
+});
+
+test('8. 单轮升满当前等级上限后记录升级后 facilitySignature，下一轮同等级快照立刻跳过（0 RPC）', async () => {
+    resetUpgradeGate('after-sig');
+    let rpcCount = 0;
+    const auto = { restaurant_coin_limit: 0, restaurant_max_actions: 30 };
+    const t0 = 1_700_100_000_000;
+
+    const snapBefore = makeSnapshot({
+        restLevel: 16,
+        coins: 2_000_000,
+        placements: [makeTable(801, 1), makeTable(802, 1), makeTable(803, 1), makeTable(804, 1)],
+    });
+    const res1 = await autoUpgradeFacilities(snapBefore, auto, makeMockGuard(2_000_000), {
+        accountKey: 'after-sig',
+        now: () => t0,
+        operateRestaurant: async (_action, payload) => {
+            rpcCount += 1;
+            const costs = [100000, 100000, 201000];
+            return {
+                status: 'confirmed',
+                furniture: { instanceId: payload.instanceId, itemId: 18010001, level: 2 },
+                costs: [{ itemId: 1034, name: '美食金币', amount: costs[rpcCount - 1] || 100000 }],
+            };
+        },
+    });
+    assert.equal(res1.changed, true);
+    assert.equal(rpcCount, 3);
+    assert.match(res1.detail, /待餐厅升至 Lv\.18 后自动继续/);
+
+    // 下一轮传入升级后的快照（801~803 为 Lv.2，804 仍为 Lv.1）且仍为 Lv.16，应直接命中门控跳过
+    const snapAfter = makeSnapshot({
+        restLevel: 16,
+        coins: 1_599_000,
+        placements: [makeTable(801, 2), makeTable(802, 2), makeTable(803, 2), makeTable(804, 1)],
+    });
+    assert.equal(
+        buildFacilitySignature([
+            { instanceId: 801, itemId: 18010001, furnitureType: '桌椅', typeCode: 1, level: 2, placed: true },
+            { instanceId: 804, itemId: 18010001, furnitureType: '桌椅', typeCode: 1, level: 1, placed: true },
+            { instanceId: 899, itemId: 18010001, furnitureType: '桌椅', typeCode: 1, level: 1, placed: false },
+        ]),
+        '801:1:2,804:1:1',
+    );
+    const res2 = await autoUpgradeFacilities(snapAfter, auto, makeMockGuard(1_599_000), {
+        accountKey: 'after-sig',
+        now: () => t0 + 48 * 60 * 60_000,
+        operateRestaurant: async () => {
+            rpcCount += 1;
+            return { status: 'confirmed' };
+        },
+    });
+    assert.equal(res2.changed, false);
+    assert.equal(res2.notify, false);
+    assert.equal(rpcCount, 3);
+});
+
+test('9. 在店桌椅与灶台均已 Lv.5 满级时单次提示并跨冷却保持暂停，新增摆放 Lv.1 设施后立刻唤醒', async () => {
+    resetUpgradeGate('full-lv5');
+    let rpcCount = 0;
+    const auto = { restaurant_coin_limit: 0, restaurant_max_actions: 30 };
+    const t0 = 1_700_200_000_000;
+    const maxedPlacements = [makeTable(901, 5), makeStove(902, 5)];
+
+    const res1 = await autoUpgradeFacilities(
+        makeSnapshot({ restLevel: 50, coins: 5_000_000, placements: maxedPlacements }),
+        auto,
+        makeMockGuard(5_000_000),
+        {
+            accountKey: 'full-lv5',
+            now: () => t0,
+            operateRestaurant: async () => {
+                rpcCount += 1;
+                return { status: 'confirmed' };
+            },
+        },
+    );
+    assert.equal(res1.changed, false);
+    assert.equal(res1.notify, true);
+    assert.equal(rpcCount, 0);
+    assert.match(res1.detail, /Lv\.5/);
+
+    // 超过冷却期（+24h）仍保持暂停
+    const resPaused = await autoUpgradeFacilities(
+        makeSnapshot({ restLevel: 50, coins: 5_000_000, placements: maxedPlacements }),
+        auto,
+        makeMockGuard(5_000_000),
+        {
+            accountKey: 'full-lv5',
+            now: () => t0 + 24 * 60 * 60_000,
+            operateRestaurant: async () => {
+                rpcCount += 1;
+                return { status: 'confirmed' };
+            },
+        },
+    );
+    assert.equal(resPaused.changed, false);
+    assert.equal(resPaused.notify, false);
+    assert.equal(rpcCount, 0);
+
+    // 新增摆放 1 张 Lv.1 桌椅后立刻唤醒并执行升级
+    const withNewTable = [...maxedPlacements, makeTable(903, 1)];
+    const levels = new Map([[903, 1]]);
+    const resWake = await autoUpgradeFacilities(
+        makeSnapshot({ restLevel: 50, coins: 5_000_000, placements: withNewTable }),
+        auto,
+        makeMockGuard(5_000_000),
+        {
+            accountKey: 'full-lv5',
+            now: () => t0 + 24 * 60 * 60_000 + 5_000,
+            operateRestaurant: async (action, payload) => {
+                rpcCount += 1;
+                assert.equal(action, 'upgradeFurniture');
+                assert.equal(payload.instanceId, 903);
+                const nextLv = (levels.get(903) || 1) + 1;
+                levels.set(903, nextLv);
+                return {
+                    status: 'confirmed',
+                    furniture: { instanceId: 903, itemId: 18010001, level: nextLv },
+                    costs: [{ itemId: 1034, name: '美食金币', amount: 100000 }],
+                };
+            },
+        },
+    );
+    assert.equal(resWake.changed, true);
+    assert.ok(rpcCount >= 1);
+    assert.ok((levels.get(903) || 1) > 1);
 });

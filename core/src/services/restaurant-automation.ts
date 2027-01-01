@@ -31,6 +31,7 @@ function resetSchedule() {
     lastClaimPassAt = null;
     lastRecallBlockMsg = '';
     lastHireSkipMsg = '';
+    lastUpgradeSkipMsg = '';
     try { require('./restaurant/auto-social').clearStudyTuitionBlock?.(); } catch { /* ignore */ }
     try { require('./restaurant/auto-staff').clearStaffCountdownWatches?.(); } catch { /* ignore */ }
     try { require('./restaurant/auto-upgrade').resetUpgradeGate?.(); } catch { /* ignore */ }
@@ -48,12 +49,13 @@ let lastSkipDay = '';
 let lastSkipReason = '';
 let lastStudySkipMsg = '';
 let lastHireSkipMsg = '';
+let lastUpgradeSkipMsg = '';
 let lastRecallBlockMsg = '';
 let notifyHooksInstalled = false;
 let lastClaimPassAt: number | null = null;
 const errorLogDays = new Map<string, string>();
 
-interface StepOutcome { detail: string, changed: boolean, studyEndAtMs?: number, retryAfterMs?: number, nextStaffWakeAtMs?: number, incomplete?: boolean, blocked?: boolean }
+interface StepOutcome { detail: string, changed: boolean, notify?: boolean, studyEndAtMs?: number, retryAfterMs?: number, nextStaffWakeAtMs?: number, incomplete?: boolean, blocked?: boolean }
 const keep = (detail: string): StepOutcome => ({ detail, changed: true });
 const quiet = (detail: string): StepOutcome => ({ detail, changed: false });
 
@@ -764,6 +766,7 @@ async function runRestaurantAutomationInner(automation: any, options: RunOptions
                     changedSteps += 1;
                     if (event === 'restaurant_auto_study') lastStudySkipMsg = '';
                     if (event === 'restaurant_auto_hire') lastHireSkipMsg = '';
+                    if (event === 'restaurant_auto_upgrade_facilities') lastUpgradeSkipMsg = '';
                     if (event === 'restaurant_auto_recall_study' && !outcome.blocked) lastRecallBlockMsg = '';
                     logEvent(event, `餐厅自动化「${label}」完成：${outcome.detail}`, 'ok');
                 } else {
@@ -786,6 +789,12 @@ async function runRestaurantAutomationInner(automation: any, options: RunOptions
                         && outcome.detail !== lastHireSkipMsg) {
                         lastHireSkipMsg = outcome.detail;
                         logEvent(event, `餐厅自动化「${label}」暂未雇佣：${outcome.detail}`, 'skipped');
+                    }
+                    if (event === 'restaurant_auto_upgrade_facilities'
+                        && outcome.notify === true
+                        && outcome.detail !== lastUpgradeSkipMsg) {
+                        lastUpgradeSkipMsg = outcome.detail;
+                        logEvent(event, `餐厅自动化「${label}」：${outcome.detail}`, 'skipped');
                     }
                 }
             } catch (cause: any) {

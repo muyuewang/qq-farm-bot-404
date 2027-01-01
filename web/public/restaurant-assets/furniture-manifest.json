@@ -1,0 +1,3608 @@
+{
+  "sourceBundle": "furniture",
+  "bundleVersion": "ba5b2",
+  "configUrl": "https://cdn-resource.nqf.qq.com/release/remote/furniture/config.ba5b2.json",
+  "count": 360,
+  "entries": [
+    {
+      "kind": "skin",
+      "key": "180100010001/chair_0010",
+      "path": "furniture-skins/180100010001/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/32/328fb52e-9f47-4912-982a-19fe6f92c3e9.a3983.png",
+      "sha256": "51f91c42af01a8ed97bbff988cd5506522db07af500c2db288e3ce2066b1caaa",
+      "bytes": 19943,
+      "width": 110,
+      "height": 97
+    },
+    {
+      "kind": "skin",
+      "key": "180100010001/table_1111",
+      "path": "furniture-skins/180100010001/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/79/7902b451-c016-4af5-92d0-9831106a6422.a581e.png",
+      "sha256": "a1a57d90bf9a9adddca7354ed92a9352e40536a4ea97158b1f1f6fe14c5d2e63",
+      "bytes": 49047,
+      "width": 212,
+      "height": 183
+    },
+    {
+      "kind": "skin",
+      "key": "180100010002/backrest_1000",
+      "path": "furniture-skins/180100010002/backrest_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/65/65af623c-1b08-4b57-8619-f137047fca19.f9443.png",
+      "sha256": "15cbf8fd76b258a467ac8ef452d440bd53b8ac436fc4cf8dbaf61f0d7569fd27",
+      "bytes": 17628,
+      "width": 75,
+      "height": 135
+    },
+    {
+      "kind": "skin",
+      "key": "180100010002/chair_0010",
+      "path": "furniture-skins/180100010002/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/90/9061565c-eacc-4172-bbf9-aa97f834cdb1.d2733.png",
+      "sha256": "79b9a9c7c34e8eb1ef8ef1de70101990106cb90427d4da73ef1bfb7092fcffe1",
+      "bytes": 32617,
+      "width": 128,
+      "height": 160
+    },
+    {
+      "kind": "skin",
+      "key": "180100010002/seat_1000",
+      "path": "furniture-skins/180100010002/seat_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d4/d4be9851-5b0d-42b3-8657-d8e124090ff3.4ede3.png",
+      "sha256": "312012e53a3c2b5a8d3bfcc43b1e8f03e2156744d915948a0c60ef883412fc4b",
+      "bytes": 18632,
+      "width": 113,
+      "height": 87
+    },
+    {
+      "kind": "skin",
+      "key": "180100010002/table_1111",
+      "path": "furniture-skins/180100010002/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/66/666e7789-13ad-4dd4-86af-72c45b5db4a7.87903.png",
+      "sha256": "a5e9867f3e20e76ed23bd75c5600cae27c60a36479c93d300d5acb84a793d195",
+      "bytes": 50807,
+      "width": 212,
+      "height": 184
+    },
+    {
+      "kind": "skin",
+      "key": "180100010003/backrest_1000",
+      "path": "furniture-skins/180100010003/backrest_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/06/06c62896-021f-4693-be69-702c6b9d99d6.b214c.png",
+      "sha256": "50a9346a365646486eb25b31d2b538e606fac22bcac164fbc8c8227d625e05e2",
+      "bytes": 25432,
+      "width": 88,
+      "height": 152
+    },
+    {
+      "kind": "skin",
+      "key": "180100010003/chair_0010",
+      "path": "furniture-skins/180100010003/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/da/daa713c9-1d49-4f37-be22-a5c1e3c7e2cf.79a0b.png",
+      "sha256": "87b97d6cd87309cd2e826c95ee27afabde6a601da009d36a5fd68bd9915906fb",
+      "bytes": 37649,
+      "width": 132,
+      "height": 178
+    },
+    {
+      "kind": "skin",
+      "key": "180100010003/seat_1000",
+      "path": "furniture-skins/180100010003/seat_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ed/ed217331-d5c4-45ea-aa58-238be079b8e3.f39e4.png",
+      "sha256": "30fb57877ac3e729e548050fa8b5e4d0792854728ff74b2665eec5873afec92f",
+      "bytes": 16514,
+      "width": 110,
+      "height": 90
+    },
+    {
+      "kind": "skin",
+      "key": "180100010003/table_1111",
+      "path": "furniture-skins/180100010003/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/39/39ab3d7c-8827-4517-a419-22c23ae25679.d3f15.png",
+      "sha256": "21bd4e8a991216e9996be0d4ca2b54e675d5fa77ef3065285d7fee8f4e27de87",
+      "bytes": 52710,
+      "width": 212,
+      "height": 182
+    },
+    {
+      "kind": "skin",
+      "key": "180100010004/backrest_1000",
+      "path": "furniture-skins/180100010004/backrest_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/43/43cc0959-ab77-4294-acf0-ea78c022f31c.81d8e.png",
+      "sha256": "33450e6a9bb78fc2a77d99b21ff65b320c3e9920b9b96a0a9b8b46657d4104b6",
+      "bytes": 22635,
+      "width": 86,
+      "height": 152
+    },
+    {
+      "kind": "skin",
+      "key": "180100010004/chair_0010",
+      "path": "furniture-skins/180100010004/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e0/e0a7d0cd-e6c2-4f9b-9e35-888b289682aa.08aa5.png",
+      "sha256": "542234927830acd4274f11eb9194edb484a274ce6bc15a043dbd03f9dd88efdb",
+      "bytes": 35482,
+      "width": 136,
+      "height": 178
+    },
+    {
+      "kind": "skin",
+      "key": "180100010004/seat_1000",
+      "path": "furniture-skins/180100010004/seat_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b4/b42c23c7-15c5-4b5e-a358-df0295a2c138.1f595.png",
+      "sha256": "f36a7ce0837217fbb6396eb31015a5a38db4ec0c5af823b36f3db735a82946f3",
+      "bytes": 18822,
+      "width": 117,
+      "height": 110
+    },
+    {
+      "kind": "skin",
+      "key": "180100010004/table_1111",
+      "path": "furniture-skins/180100010004/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/fc/fc3b22d3-badc-4f9b-872a-4cb5d1adc04c.7dede.png",
+      "sha256": "e73040c17404bbd31e513615b57df6542d5cc1d36d5ec71eac316b38cccc5f88",
+      "bytes": 57179,
+      "width": 212,
+      "height": 182
+    },
+    {
+      "kind": "skin",
+      "key": "180100010005/backrest_1000",
+      "path": "furniture-skins/180100010005/backrest_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/70/70341142-5be7-461d-ba89-8e04a5738c0a.4c2b3.png",
+      "sha256": "96ce7d2329ac6ac952c0b7664793346f5f3802a79e2db0b6af02ae1f2a1d815a",
+      "bytes": 23336,
+      "width": 82,
+      "height": 151
+    },
+    {
+      "kind": "skin",
+      "key": "180100010005/chair_0010",
+      "path": "furniture-skins/180100010005/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/74/74d5246d-07c3-4fe7-b419-04229dca6d2a.b75d0.png",
+      "sha256": "e952044887eb9856dc3757bc8956e13be761f2d994f4a2da2ef9bbc075aef5f1",
+      "bytes": 37090,
+      "width": 130,
+      "height": 178
+    },
+    {
+      "kind": "skin",
+      "key": "180100010005/seat_1000",
+      "path": "furniture-skins/180100010005/seat_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/82/82ead3b5-b1b2-4b41-af89-3a85bd2538b7.c8c6b.png",
+      "sha256": "e05363e0d2b6d1aef47a6a27a6cafbed28ca9e5ba8f2aa85e319aa49149f0dc6",
+      "bytes": 15927,
+      "width": 110,
+      "height": 92
+    },
+    {
+      "kind": "skin",
+      "key": "180100010005/table_1111",
+      "path": "furniture-skins/180100010005/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/c6/c659ec68-b703-4214-be47-2f406d34b260.fbdc7.png",
+      "sha256": "b1f29ac660869faacfb783fbc928155f59fb2c6f6ad19616cba2f997086e4f16",
+      "bytes": 56767,
+      "width": 212,
+      "height": 182
+    },
+    {
+      "kind": "skin",
+      "key": "180100010009/backrest_1000",
+      "path": "furniture-skins/180100010009/backrest_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b5/b55bace6-8e71-46d4-90a7-e65b5fa41737.b0cb3.png",
+      "sha256": "faaf5a35ef102ee1e7ba1f91c9972a9feefb8f58850f85261ff29e950e5e010a",
+      "bytes": 19795,
+      "width": 78,
+      "height": 165
+    },
+    {
+      "kind": "skin",
+      "key": "180100010009/chair_0010",
+      "path": "furniture-skins/180100010009/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/08/083881df-b96d-4a15-bbce-04245e578391.31821.png",
+      "sha256": "a5172e580b31e69e136bde430eafa113bdb52fb53b39f014ede2a8a52d23d090",
+      "bytes": 39900,
+      "width": 127,
+      "height": 175
+    },
+    {
+      "kind": "skin",
+      "key": "180100010009/seat_1000",
+      "path": "furniture-skins/180100010009/seat_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/bf/bf2c72e2-e2af-46ee-8a5e-414d0537b7d0.dde52.png",
+      "sha256": "aa4622394657991c3204cb4a0223f149580b352b5d2cb0655ba4ed56a661fc9e",
+      "bytes": 17634,
+      "width": 116,
+      "height": 95
+    },
+    {
+      "kind": "skin",
+      "key": "180100010009/table_1111",
+      "path": "furniture-skins/180100010009/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e8/e8e568dc-bec3-480e-8968-14da8ac5cfe8.aae2c.png",
+      "sha256": "d328be5268c9acf2c2edbd2f245a550e74ba7018f2fc90f6764b57361b17cb61",
+      "bytes": 45877,
+      "width": 209,
+      "height": 180
+    },
+    {
+      "kind": "skin",
+      "key": "180100010010/backrest_1000",
+      "path": "furniture-skins/180100010010/backrest_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/bc/bc1387c5-8177-4feb-b21a-12a77a71e8ba.08c9f.png",
+      "sha256": "8ffa7f427a4d0c945630ff03f3acb0d88b0a72c2314eb724fcdcee0fedbe75b2",
+      "bytes": 25638,
+      "width": 81,
+      "height": 154
+    },
+    {
+      "kind": "skin",
+      "key": "180100010010/chair_0010",
+      "path": "furniture-skins/180100010010/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/5d/5da4a88c-92ab-4d95-b35d-7afb353aecc0.c0abe.png",
+      "sha256": "7562677900ae46ccc204a038099457366ae5f525eb88f1485ae0eb8163da176f",
+      "bytes": 35437,
+      "width": 125,
+      "height": 174
+    },
+    {
+      "kind": "skin",
+      "key": "180100010010/seat_1000",
+      "path": "furniture-skins/180100010010/seat_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/aa/aabfbb5e-fcdb-478d-9da9-2d362109d2a4.d86be.png",
+      "sha256": "cc8490d29a35abb6501adf6b87640f6e7d954d69ee6e9e128d96332f5c771d5e",
+      "bytes": 17826,
+      "width": 113,
+      "height": 88
+    },
+    {
+      "kind": "skin",
+      "key": "180100010010/table_1111",
+      "path": "furniture-skins/180100010010/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/7a/7a95f814-49ba-459d-acde-4c1bc3333653.31eaf.png",
+      "sha256": "4c64c9ceac174ce946c5b23e575382f1622dbda74effc2e763334a61980329e7",
+      "bytes": 43832,
+      "width": 211,
+      "height": 182
+    },
+    {
+      "kind": "skin",
+      "key": "180100010011/backrest_1000",
+      "path": "furniture-skins/180100010011/backrest_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/43/4302c13e-21a9-4bf9-987a-0b558eb09158.a2b9b.png",
+      "sha256": "ced5b0ee8e68ee9f47ef4fb443712af93ba1d3a759b1270a94f58f5359acc38d",
+      "bytes": 18863,
+      "width": 78,
+      "height": 137
+    },
+    {
+      "kind": "skin",
+      "key": "180100010011/chair_0010",
+      "path": "furniture-skins/180100010011/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/3f/3f8cc8e8-1260-4e9f-b7e1-37fd1ca4b688.cfc6a.png",
+      "sha256": "d73f5cb84151feb238578d5afe718ce386d3a861e9e8bd3228017603e24b06c2",
+      "bytes": 36226,
+      "width": 128,
+      "height": 170
+    },
+    {
+      "kind": "skin",
+      "key": "180100010011/seat_1000",
+      "path": "furniture-skins/180100010011/seat_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/2d/2d4aba59-3500-42b2-8d67-fd7c41b7151b.c4fc9.png",
+      "sha256": "ef89bf84cfb75704cb71361b4d25238e429644dead7093ec33a0cbdd6bc738ac",
+      "bytes": 14197,
+      "width": 108,
+      "height": 79
+    },
+    {
+      "kind": "skin",
+      "key": "180100010011/table_1111",
+      "path": "furniture-skins/180100010011/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/6e/6e186a45-c81f-4707-93a3-e303a80d4020.2ce8a.png",
+      "sha256": "0f2b2cb2f9109b0b32c1515f917c882300455c8d51f66ef05fed96a55f8f33af",
+      "bytes": 49578,
+      "width": 202,
+      "height": 179
+    },
+    {
+      "kind": "skin",
+      "key": "180100010012/backrest_1000",
+      "path": "furniture-skins/180100010012/backrest_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/30/30f7429e-f2e8-41dd-8422-038f811356a4.e7a1d.png",
+      "sha256": "2b4696dc5cc303692b4ab4493dd8adb3cbfa656cb5f35a8e4e6a2b42fe4d6839",
+      "bytes": 20735,
+      "width": 113,
+      "height": 139
+    },
+    {
+      "kind": "skin",
+      "key": "180100010012/chair_0010",
+      "path": "furniture-skins/180100010012/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/33/3349c4d1-b37e-443d-8f8d-a8d69afa5cc8.ee4d2.png",
+      "sha256": "915dfbced1d788aa8d9b5bb371e9d24e12b19ff42ffa06b6680ecc8ad66120b3",
+      "bytes": 34571,
+      "width": 130,
+      "height": 165
+    },
+    {
+      "kind": "skin",
+      "key": "180100010012/seat_1000",
+      "path": "furniture-skins/180100010012/seat_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b9/b9235377-b675-4174-9baf-383eaa709400.dd90d.png",
+      "sha256": "f3246189973b768f8d58cc212dec69454f867ae391d498264eedda3eb2174a97",
+      "bytes": 12673,
+      "width": 115,
+      "height": 90
+    },
+    {
+      "kind": "skin",
+      "key": "180100010012/table_1111",
+      "path": "furniture-skins/180100010012/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/10/101597f8-df55-4d7c-9378-30e6c3c00ee9.fb7b3.png",
+      "sha256": "92f4e9b93fa1049b7fdb8ccbbbd0689a98ca8f238d1156b7be062fa6d0790012",
+      "bytes": 51652,
+      "width": 211,
+      "height": 182
+    },
+    {
+      "kind": "skin",
+      "key": "180100010013/chair_0010",
+      "path": "furniture-skins/180100010013/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/9e/9e7ddc98-a205-43e4-be4c-c163ed2ca098.4f6cb.png",
+      "sha256": "269e9104047cd356a70910285cba03ea7ce35bb621dc6cc4a3fcd7f459714053",
+      "bytes": 20768,
+      "width": 115,
+      "height": 103
+    },
+    {
+      "kind": "skin",
+      "key": "180100010013/table_1111",
+      "path": "furniture-skins/180100010013/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/52/5265182a-bb93-405f-b600-6e425e4dc21a.65501.png",
+      "sha256": "8b3c1ea24dbbfe505447809d53cea48fc94eee76c5d7ea317211158f0062fd02",
+      "bytes": 46461,
+      "width": 208,
+      "height": 180
+    },
+    {
+      "kind": "skin",
+      "key": "180100010014/backrest_1000",
+      "path": "furniture-skins/180100010014/backrest_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/f6/f6372538-ba52-420c-91ac-798b4b4f28d6.56c93.png",
+      "sha256": "79437e54197c5f4984361d6d14027d9d9045215babf0242ce3a23085662f01c2",
+      "bytes": 23104,
+      "width": 79,
+      "height": 144
+    },
+    {
+      "kind": "skin",
+      "key": "180100010014/chair_0010",
+      "path": "furniture-skins/180100010014/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/f7/f726ff0d-926b-464d-b3a9-af8dd3923d00.a6cf9.png",
+      "sha256": "2baac66517d5b9dc9c2bf235f4dc7ce04a374a46e63ad122fbf3e6abfe673f3c",
+      "bytes": 40633,
+      "width": 124,
+      "height": 177
+    },
+    {
+      "kind": "skin",
+      "key": "180100010014/seat_1000",
+      "path": "furniture-skins/180100010014/seat_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/7e/7e214681-1102-41f7-875b-92bccbf00a2f.987a7.png",
+      "sha256": "2c001df39cf1a24c0cb4e82e1fe7a204dcaf8fdbee3c09b42d50b3ec84a418f2",
+      "bytes": 13242,
+      "width": 99,
+      "height": 92
+    },
+    {
+      "kind": "skin",
+      "key": "180100010014/table_1111",
+      "path": "furniture-skins/180100010014/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/3e/3e0f3ecd-8d2f-44e8-9a45-39af00dab272.6b68d.png",
+      "sha256": "61d65da037872820a65d96149aa3fece80b766aa2ebe336ac627f2fd0c488afe",
+      "bytes": 56717,
+      "width": 211,
+      "height": 185
+    },
+    {
+      "kind": "skin",
+      "key": "180100010015/backrest_1000",
+      "path": "furniture-skins/180100010015/backrest_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/43/438e9476-dbb3-4223-b0c9-b9a12300f0e2.07658.png",
+      "sha256": "760679118043cbb16d3e5585e16e4bcb585d13c2e1986ba6d80a22ed2a240e9d",
+      "bytes": 21074,
+      "width": 86,
+      "height": 145
+    },
+    {
+      "kind": "skin",
+      "key": "180100010015/chair_0010",
+      "path": "furniture-skins/180100010015/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/53/53073bda-4934-445b-9439-fae10357f4cb.8f63f.png",
+      "sha256": "42de23070d2896cecfec301d1d5f2d1130eb3b7d1b46b3296269f5a5e1b70b0f",
+      "bytes": 38919,
+      "width": 129,
+      "height": 169
+    },
+    {
+      "kind": "skin",
+      "key": "180100010015/seat_1000",
+      "path": "furniture-skins/180100010015/seat_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/10/10dbd3d8-59e5-4ebb-8129-2f5c15af37ee.58f6c.png",
+      "sha256": "b386bf942beb9df32385bf04ceff0fefb375cd8918b3824530b714b101c7f7b7",
+      "bytes": 20629,
+      "width": 113,
+      "height": 88
+    },
+    {
+      "kind": "skin",
+      "key": "180100010015/table_1111",
+      "path": "furniture-skins/180100010015/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/9d/9df38787-bb3d-4f41-94b9-0e11ca7fec6c.5c9c6.png",
+      "sha256": "7d58cc5bbdc766fc1cc778853ab4460f8e80db7ae9b1f7106f425c0a2de72e4f",
+      "bytes": 42693,
+      "width": 208,
+      "height": 160
+    },
+    {
+      "kind": "skin",
+      "key": "180100010016/backrest_1000",
+      "path": "furniture-skins/180100010016/backrest_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/24/249ccee0-b120-4192-84f5-45179107396c.582ad.png",
+      "sha256": "7fdb74e72e974f6b391e5112396525160223a8fae77a88eea7dbc49a4f2a66ff",
+      "bytes": 22095,
+      "width": 89,
+      "height": 167
+    },
+    {
+      "kind": "skin",
+      "key": "180100010016/chair_0010",
+      "path": "furniture-skins/180100010016/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/78/78a39abe-9622-4d49-8a95-66da8feaaaa2.c307b.png",
+      "sha256": "acfdb687e9fb4e57f8723b5087acb23890f4093bc408ccf7839bd39964af9d87",
+      "bytes": 33390,
+      "width": 127,
+      "height": 176
+    },
+    {
+      "kind": "skin",
+      "key": "180100010016/seat_1000",
+      "path": "furniture-skins/180100010016/seat_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/9e/9e1d7c04-c4fc-467e-b795-0b32934ed666.dc8bd.png",
+      "sha256": "b4f230e518d55035b307139a165d4de99d2c358430334f8c8cdb1854be0020f3",
+      "bytes": 12576,
+      "width": 102,
+      "height": 87
+    },
+    {
+      "kind": "skin",
+      "key": "180100010016/table_1111",
+      "path": "furniture-skins/180100010016/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/86/86132256-3441-4346-b18c-d6f82f7a11b5.7564a.png",
+      "sha256": "93c9f6bc835454c6a7d812ff71dc452d409875c131ffd672e0433c37fe4ce243",
+      "bytes": 42409,
+      "width": 200,
+      "height": 160
+    },
+    {
+      "kind": "skin",
+      "key": "180100010017/backrest_1000",
+      "path": "furniture-skins/180100010017/backrest_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/8c/8c96c35b-c957-4897-831c-d42cc4980c0d.ea858.png",
+      "sha256": "945f7412dac0ca417038288edb6814326e1592d1eb161748ade245c7abb02fad",
+      "bytes": 18161,
+      "width": 77,
+      "height": 150
+    },
+    {
+      "kind": "skin",
+      "key": "180100010017/chair_0010",
+      "path": "furniture-skins/180100010017/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/a4/a47e9239-559a-4fe6-9ec8-da95d80bc332.57add.png",
+      "sha256": "120908db467330744d13f6bcc39b82ad8f9c13b96fac560806831a7679589310",
+      "bytes": 32549,
+      "width": 123,
+      "height": 170
+    },
+    {
+      "kind": "skin",
+      "key": "180100010017/seat_1000",
+      "path": "furniture-skins/180100010017/seat_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/34/34e0a8f0-f70e-48be-b9b5-73070d67e2af.0f55f.png",
+      "sha256": "eb0d76e8bdb1c6187d8e6356691b3e6ce994f616176d661fb594e689fbac7f28",
+      "bytes": 15365,
+      "width": 125,
+      "height": 102
+    },
+    {
+      "kind": "skin",
+      "key": "180100010017/table_1111",
+      "path": "furniture-skins/180100010017/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/2b/2baf1e8a-561f-4f16-97a7-805652309bd5.dbbde.png",
+      "sha256": "a3b7017a4441be8b3a1ed0deecef009a225c80717a1d090bddf16b66bb8f4219",
+      "bytes": 39220,
+      "width": 213,
+      "height": 181
+    },
+    {
+      "kind": "skin",
+      "key": "180100010018/backrest_1000",
+      "path": "furniture-skins/180100010018/backrest_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ac/ac7afec2-5c54-48f1-9ba1-b0dba6f00d6d.94fbf.png",
+      "sha256": "265af84158e1ddeabd0900d3a06d59db8341158dbcba3868076da653a4ce55d6",
+      "bytes": 27110,
+      "width": 92,
+      "height": 161
+    },
+    {
+      "kind": "skin",
+      "key": "180100010018/chair_0010",
+      "path": "furniture-skins/180100010018/chair_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/4d/4de3739f-93dc-4319-b9c9-180fdf8c5946.d2ff8.png",
+      "sha256": "502cf185b559b84187f77bfeb5f5db523f5ea34ba457c87376d739f3f4c1e7bd",
+      "bytes": 43514,
+      "width": 135,
+      "height": 179
+    },
+    {
+      "kind": "skin",
+      "key": "180100010018/seat_1000",
+      "path": "furniture-skins/180100010018/seat_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/a7/a7045a7b-b589-44e6-8c60-73c03005e202.09c20.png",
+      "sha256": "a7715726cfc4400a46a7d20334eab2aeb45172354eb97139e08a27da528a8a6c",
+      "bytes": 20910,
+      "width": 115,
+      "height": 84
+    },
+    {
+      "kind": "skin",
+      "key": "180100010018/table_1111",
+      "path": "furniture-skins/180100010018/table_1111.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/72/728e38f9-4271-476a-9e1f-73c05de03279.5c2ae.png",
+      "sha256": "9014a46b88f35f63dc60d2d64f7361b850d43f2ec31b2050049db90efa16b9dc",
+      "bytes": 35870,
+      "width": 189,
+      "height": 151
+    },
+    {
+      "kind": "skin",
+      "key": "180200010001/stove_0001",
+      "path": "furniture-skins/180200010001/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/55/55143188-6d2c-412c-9562-c8523c086497.9e3f8.png",
+      "sha256": "8f812fe9183fab4a272cad2dc667a1ad34f6fcb7dc044955600c3a1b04d140e3",
+      "bytes": 55935,
+      "width": 206,
+      "height": 178
+    },
+    {
+      "kind": "skin",
+      "key": "180200010002/stove_0001",
+      "path": "furniture-skins/180200010002/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/14/14f38673-657c-44fe-b8c3-4eea4f33abb2.9369c.png",
+      "sha256": "defebe59a669ec06458a59763e4ddfd7e1bfc0eca6dcd46e178e9f84324aeef0",
+      "bytes": 60388,
+      "width": 206,
+      "height": 178
+    },
+    {
+      "kind": "skin",
+      "key": "180200010003/stove_0001",
+      "path": "furniture-skins/180200010003/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/52/52a60c65-99b1-4e9e-aa11-49e8c9963321.9489b.png",
+      "sha256": "77f0a14ae92d622f60b5eaecf5c0a92a539e35eb955bf3f417e38af3345d03cd",
+      "bytes": 62434,
+      "width": 206,
+      "height": 178
+    },
+    {
+      "kind": "skin",
+      "key": "180200010004/stove_0001",
+      "path": "furniture-skins/180200010004/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/29/29cb1b42-c510-480f-817d-699461004745.c53e1.png",
+      "sha256": "6f8d9bbf55eaa49cb005436777d295ffdd413c91d953e0f6a5210ea95d7e9bb8",
+      "bytes": 66289,
+      "width": 206,
+      "height": 178
+    },
+    {
+      "kind": "skin",
+      "key": "180200010005/stove_0001",
+      "path": "furniture-skins/180200010005/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/66/66d857f4-c451-4619-bf5d-314ac5126359.e0da7.png",
+      "sha256": "70c25bb0021df214df6962f1ea2d1a1dc111a2585cc8b02cc1cc1b6747169cbb",
+      "bytes": 65425,
+      "width": 206,
+      "height": 177
+    },
+    {
+      "kind": "skin",
+      "key": "180200010011/stove_0001",
+      "path": "furniture-skins/180200010011/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/c0/c069f16d-3fea-40a4-ab20-60b146d3985e.5fe25.png",
+      "sha256": "b0c6f3de481491c1d7fad57275066a2fe28fcd7d474453deedffde3d85b7a2f3",
+      "bytes": 58375,
+      "width": 204,
+      "height": 174
+    },
+    {
+      "kind": "skin",
+      "key": "180200010016/stove_0001",
+      "path": "furniture-skins/180200010016/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/bb/bb94c761-ad81-4be9-b482-ffb12eef299d.e6e9a.png",
+      "sha256": "7830766c525d37a1664c527653d6c6bb64390d87cb7691cdc0ebbbc1c512134b",
+      "bytes": 58537,
+      "width": 205,
+      "height": 177
+    },
+    {
+      "kind": "skin",
+      "key": "180200010017/stove_0001",
+      "path": "furniture-skins/180200010017/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/48/48e7c9a4-6b02-4b93-8c5e-0744026492ed.c8f87.png",
+      "sha256": "fe18624d8b4611bf91a01b4ca443da1f8a90d782400c749ffd3c341d9afbea85",
+      "bytes": 69931,
+      "width": 205,
+      "height": 177
+    },
+    {
+      "kind": "skin",
+      "key": "180200010018/stove_0001",
+      "path": "furniture-skins/180200010018/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/14/14d58c36-1776-4282-ac5a-00287a5213dd.240fb.png",
+      "sha256": "13bb3c2de2faae8d85ba3984fb367331a9d2c00ebbeede24e17047183deb418f",
+      "bytes": 63740,
+      "width": 205,
+      "height": 173
+    },
+    {
+      "kind": "skin",
+      "key": "180200010019/stove_0001",
+      "path": "furniture-skins/180200010019/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/08/08e6252c-ba85-4973-834e-76cac0d18052.9027c.png",
+      "sha256": "2e221c2c45e1c7cdfaa078b1379b77599075cae8c0afb778b12be57910586877",
+      "bytes": 59085,
+      "width": 206,
+      "height": 176
+    },
+    {
+      "kind": "skin",
+      "key": "180200010020/stove_0001",
+      "path": "furniture-skins/180200010020/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/df/dff4a324-b616-430d-ac93-5380696c75ff.df3f2.png",
+      "sha256": "73af55b585f99482350b7063fd92a2d9dfd73ee3fc829e1f0de80c9d51317a79",
+      "bytes": 67459,
+      "width": 205,
+      "height": 176
+    },
+    {
+      "kind": "skin",
+      "key": "180200010021/stove_0001",
+      "path": "furniture-skins/180200010021/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/58/580625c1-4868-4cd7-a51a-a6d526f440cb.1eb7b.png",
+      "sha256": "6aa9b61b499c42f43f251d5357e40707dee05eb14cb7e4244ef7dd960ee934d8",
+      "bytes": 64012,
+      "width": 205,
+      "height": 178
+    },
+    {
+      "kind": "skin",
+      "key": "180200010022/stove_0001",
+      "path": "furniture-skins/180200010022/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/9b/9b5b9b96-fb07-409e-8127-ef4bfa7032d1.6d569.png",
+      "sha256": "e94243e2b2b7e48ef18bca3d5437c4c84fbe76c566c514965127e70596678a44",
+      "bytes": 69441,
+      "width": 236,
+      "height": 183
+    },
+    {
+      "kind": "skin",
+      "key": "180200010023/stove_0001",
+      "path": "furniture-skins/180200010023/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ca/ca90be3c-3833-4ce8-b6fc-d09a1f3ce826.5ea53.png",
+      "sha256": "0fb2c87f3a440490796afcb0bd81a2a16070cc10f9a21457dc514a4c5c4d05ad",
+      "bytes": 69611,
+      "width": 207,
+      "height": 179
+    },
+    {
+      "kind": "skin",
+      "key": "180200010024/stove_0001",
+      "path": "furniture-skins/180200010024/stove_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/1d/1d2362dd-2544-4f50-882e-232734dcc12b.aa299.png",
+      "sha256": "7104097fb752ddb6b711c2fdadd5fb8ad328b0589b6ba9925228680f362a0363",
+      "bytes": 60792,
+      "width": 211,
+      "height": 175
+    },
+    {
+      "kind": "skin",
+      "key": "180300010001/counter_0001",
+      "path": "furniture-skins/180300010001/counter_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/81/814bd8b7-4733-464d-adcc-30d4b6f876ca.a0548.png",
+      "sha256": "52572a8cdbab0fea4552dd46fac0eb54255080a9e7237617cbc94ab86759e1bb",
+      "bytes": 43402,
+      "width": 189,
+      "height": 175
+    },
+    {
+      "kind": "skin",
+      "key": "180300010009/counter_0001",
+      "path": "furniture-skins/180300010009/counter_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/5f/5f795630-6917-4607-a544-9449d989bb32.4114f.png",
+      "sha256": "e0257423332208842af43103bc6e77cf45590160214456e28967ff2eb298888a",
+      "bytes": 51813,
+      "width": 190,
+      "height": 175
+    },
+    {
+      "kind": "skin",
+      "key": "180300010010/counter_0001",
+      "path": "furniture-skins/180300010010/counter_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/06/065854ae-edb2-4463-b96a-7d11decaa852.d065d.png",
+      "sha256": "2970d065686b80f648a942889743d38784b8381a795220bbb9e4f4dd1b91d850",
+      "bytes": 52614,
+      "width": 189,
+      "height": 192
+    },
+    {
+      "kind": "skin",
+      "key": "180300010011/counter_0001",
+      "path": "furniture-skins/180300010011/counter_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/37/37fe93b7-cd28-4f9f-9049-a7cdfaac2a8c.5b0e7.png",
+      "sha256": "aa5d1dcf6e75572ee5d00996139722494d494fb67a0f6eae970f97d2ac493129",
+      "bytes": 49462,
+      "width": 189,
+      "height": 175
+    },
+    {
+      "kind": "skin",
+      "key": "180300010012/counter_0001",
+      "path": "furniture-skins/180300010012/counter_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d3/d32c9e89-5d6e-49f4-a149-ef1b48901ffe.a55bb.png",
+      "sha256": "509a9f022b2040911c87e1b2cdf59b10d7c81388d3ff01eb017d194478a643ca",
+      "bytes": 52887,
+      "width": 188,
+      "height": 174
+    },
+    {
+      "kind": "skin",
+      "key": "180300010013/counter_0001",
+      "path": "furniture-skins/180300010013/counter_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e7/e7fec274-0dd3-49af-ae9f-70c5ad2eba58.f7577.png",
+      "sha256": "eea8ea04da4bf3ddc31b9ee30df101ad3b095ac1915b4071bbdd5ca12ebd9ff1",
+      "bytes": 47836,
+      "width": 189,
+      "height": 175
+    },
+    {
+      "kind": "skin",
+      "key": "180300010014/counter_0001",
+      "path": "furniture-skins/180300010014/counter_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/2d/2d6dc5a5-3340-44d4-8086-aab970495bb4.09cb5.png",
+      "sha256": "d6c8f0909e66997378ec229e7a678f7bd3174cd4a5574e451eb40f9058a499c9",
+      "bytes": 51820,
+      "width": 189,
+      "height": 176
+    },
+    {
+      "kind": "skin",
+      "key": "180300010015/counter_0001",
+      "path": "furniture-skins/180300010015/counter_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ba/ba6bf183-6fbf-4d85-ae3d-8000d112d6b9.0d03a.png",
+      "sha256": "3078925fcbd09cfd105dc37ef8424be6e28163a6e2e55b32d96c165c61ae1b60",
+      "bytes": 47445,
+      "width": 188,
+      "height": 175
+    },
+    {
+      "kind": "skin",
+      "key": "180300010016/counter_0001",
+      "path": "furniture-skins/180300010016/counter_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/aa/aaf7c269-374e-43d6-abd2-60a3d3101aa7.7cecd.png",
+      "sha256": "6bdfbc843f5879006e2ee3521e6cc21edbf764b9f1b43ff0cc60fb61a4caad06",
+      "bytes": 40924,
+      "width": 189,
+      "height": 176
+    },
+    {
+      "kind": "skin",
+      "key": "180300010017/counter_0001",
+      "path": "furniture-skins/180300010017/counter_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/a8/a8ea637b-b263-4ee5-8131-eed3556633c6.3f0a4.png",
+      "sha256": "108022386fbca5d4fb932c01bdb92d6b1b0880e8b611b6e260d7bdeff4b8a4f4",
+      "bytes": 35894,
+      "width": 189,
+      "height": 172
+    },
+    {
+      "kind": "skin",
+      "key": "180300010018/counter_0001",
+      "path": "furniture-skins/180300010018/counter_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/a1/a1197257-de99-4c21-8c47-23179548877d.85269.png",
+      "sha256": "3fbacb7630f782ddf06beede601563531731afb0cdef3dba7e64d83a690dbde3",
+      "bytes": 48686,
+      "width": 191,
+      "height": 174
+    },
+    {
+      "kind": "skin",
+      "key": "180400010001/floor_0001",
+      "path": "furniture-skins/180400010001/floor_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/14/14165e7b-2fa2-44c6-9589-da871c4b8220.cbcfe.png",
+      "sha256": "78484d4f806c78602f90861788948e26aa05e623311b2e1d3f618cfb131f948e",
+      "bytes": 6677,
+      "width": 216,
+      "height": 108
+    },
+    {
+      "kind": "skin",
+      "key": "180400010002/floor_0001",
+      "path": "furniture-skins/180400010002/floor_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/4e/4e0852a4-b5e7-4ba1-8e34-a096cd2e1a8a.7884b.png",
+      "sha256": "ed94e390f04f8647eac1a90e6fbc4a2d91f76a23e9aeb6231af405daf7772be2",
+      "bytes": 20363,
+      "width": 216,
+      "height": 108
+    },
+    {
+      "kind": "skin",
+      "key": "180400010003/floor_0001",
+      "path": "furniture-skins/180400010003/floor_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/6f/6f59af90-429d-42dc-895b-fada02decc57.b8bf8.png",
+      "sha256": "57cd7236cc129c17b6a239f373a430331a76993129b66a97daaf5f2b07e436d9",
+      "bytes": 13102,
+      "width": 216,
+      "height": 108
+    },
+    {
+      "kind": "skin",
+      "key": "180400010004/floor_0001",
+      "path": "furniture-skins/180400010004/floor_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/01/01d8d9cb-a24d-40c6-9064-658391f0973b.534cd.png",
+      "sha256": "b4a842d0669047cc3cfda8daac229bbd26d344a0da6c04f68d2011ca50b3f7db",
+      "bytes": 6068,
+      "width": 216,
+      "height": 108
+    },
+    {
+      "kind": "skin",
+      "key": "180400010005/floor_0001",
+      "path": "furniture-skins/180400010005/floor_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/27/27192d9e-f7e4-407f-ad7a-fc71a0f05b8d.b6098.png",
+      "sha256": "62eedd12e94323c4e99474238fae3ee4ed6e206008a666c7d27cd7b96244ccc5",
+      "bytes": 3386,
+      "width": 216,
+      "height": 108
+    },
+    {
+      "kind": "skin",
+      "key": "180400010006/floor_0001",
+      "path": "furniture-skins/180400010006/floor_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/64/64c3f84b-e514-447f-b467-8bfc6634519c.b6947.png",
+      "sha256": "0efc7f69cb78e44c6b7522b38d55ee0cf0ff7521cbfb22b120550a49aeec14e4",
+      "bytes": 4116,
+      "width": 216,
+      "height": 108
+    },
+    {
+      "kind": "skin",
+      "key": "180400010009/floor_0001",
+      "path": "furniture-skins/180400010009/floor_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/63/638dd923-b33c-4c70-9297-57d52d062d5e.ef3e2.png",
+      "sha256": "7a224914f6da18ddf6377bb8a32a3abfa565cb773d8817ed63326f2a282763b6",
+      "bytes": 10307,
+      "width": 216,
+      "height": 108
+    },
+    {
+      "kind": "skin",
+      "key": "180400010010/floor_0001",
+      "path": "furniture-skins/180400010010/floor_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/86/86b302a5-5e1c-4a0e-a046-2f74ff508e86.02252.png",
+      "sha256": "cad195a4cc8545292a9b318d900795ffa78cfdab23db501379a794497f82be6b",
+      "bytes": 8426,
+      "width": 216,
+      "height": 109
+    },
+    {
+      "kind": "skin",
+      "key": "180400010011/floor_0001",
+      "path": "furniture-skins/180400010011/floor_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/80/8022bba4-eb57-4424-a516-3bacf820b68e.2545c.png",
+      "sha256": "018a74460dbea64379868610cf8914490e02b72c745d62ecb95f55b1b6348a54",
+      "bytes": 10470,
+      "width": 216,
+      "height": 109
+    },
+    {
+      "kind": "skin",
+      "key": "180500010001/wall_0101",
+      "path": "furniture-skins/180500010001/wall_0101.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e3/e319af0a-dd70-4cdd-8a3f-c936eee47912.47751.png",
+      "sha256": "d843e2ba2fc46bdef9caeb2d1efb7f2e07cae170e4c73375114b4105c8f46696",
+      "bytes": 7288,
+      "width": 139,
+      "height": 420
+    },
+    {
+      "kind": "skin",
+      "key": "180500010005/wall_0101",
+      "path": "furniture-skins/180500010005/wall_0101.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/0d/0dff6441-2d7a-41c8-b6a5-97701516e730.789d7.png",
+      "sha256": "a64d93e0d79a44a890a34dfc3060559b9af0d51d338896f0ff27acf94877c9a0",
+      "bytes": 7857,
+      "width": 139,
+      "height": 420
+    },
+    {
+      "kind": "skin",
+      "key": "180500010006/wall_0101",
+      "path": "furniture-skins/180500010006/wall_0101.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/c2/c2bc1962-1808-451e-b507-fda07070244c.a0f2e.png",
+      "sha256": "ddd75793d43f16560fc0087d8e58c28947afaf21c8c24c5762f8e7876e3476f8",
+      "bytes": 7153,
+      "width": 139,
+      "height": 420
+    },
+    {
+      "kind": "skin",
+      "key": "180500010007/wall_0101",
+      "path": "furniture-skins/180500010007/wall_0101.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/6c/6ca1e08a-44fc-43d7-a69e-ab20345ab1a5.a4295.png",
+      "sha256": "ff3f99a32ec491736f3a9833c7046ae2c414d8a685b47e37d960bb0801accae1",
+      "bytes": 10863,
+      "width": 139,
+      "height": 420
+    },
+    {
+      "kind": "skin",
+      "key": "180500010008/wall_0101",
+      "path": "furniture-skins/180500010008/wall_0101.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/4f/4f1dc35c-164a-4cac-947c-1d5fea53a08f.cc99b.png",
+      "sha256": "875dafc78d81358c0ba312fd231a7e30375411ee1ddfbcf6a8d825031528888d",
+      "bytes": 9622,
+      "width": 139,
+      "height": 420
+    },
+    {
+      "kind": "skin",
+      "key": "180500010009/wall_0101",
+      "path": "furniture-skins/180500010009/wall_0101.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/c5/c52754b1-a811-49b1-8637-e50a0551702b.e6b39.png",
+      "sha256": "5bfc663fd0eaee59f436a3a698edec40eb3c155cbe13336cf09122901eade8c3",
+      "bytes": 9304,
+      "width": 139,
+      "height": 420
+    },
+    {
+      "kind": "skin",
+      "key": "180500010010/wall_0101",
+      "path": "furniture-skins/180500010010/wall_0101.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/be/bea4507d-3733-42f9-97b0-2c4a080846f6.fe465.png",
+      "sha256": "e2d26bcc4b44a18272fd295ee02bb3dae019e7b28edd29c1147fc8aceb5d12ab",
+      "bytes": 7049,
+      "width": 139,
+      "height": 420
+    },
+    {
+      "kind": "skin",
+      "key": "180500010011/wall_0001",
+      "path": "furniture-skins/180500010011/wall_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/8e/8e227fd3-446c-4dbf-9830-b3131f688bd0.d0643.png",
+      "sha256": "ee01b53c0eae4672c83c0808fefb05f39bed935b2ebded3037c106f050660b84",
+      "bytes": 10457,
+      "width": 139,
+      "height": 420
+    },
+    {
+      "kind": "skin",
+      "key": "180600010001/closed_0001",
+      "path": "furniture-skins/180600010001/closed_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/24/24d9f877-301f-4b73-b46f-88edc5dee93d.ece53.png",
+      "sha256": "032cf92c681b40364b5cd82c2d50f4a92592d9f7a4a458f9af0a8dd0375515fe",
+      "bytes": 122119,
+      "width": 235,
+      "height": 441
+    },
+    {
+      "kind": "skin",
+      "key": "180600010001/door_0001",
+      "path": "furniture-skins/180600010001/door_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d6/d6a48aba-2d2e-4904-9344-16653b882e5f.2e56a.png",
+      "sha256": "44c3c08ba29d051fbc70d7f1f253fef52a9b39932512445ed69f67f37371649b",
+      "bytes": 55860,
+      "width": 207,
+      "height": 416
+    },
+    {
+      "kind": "skin",
+      "key": "180600010001/door_frame_0001",
+      "path": "furniture-skins/180600010001/door_frame_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/7c/7cdabbe8-ad2b-4e94-83a0-1a8848cdfff6.893ae.png",
+      "sha256": "27ad7fe88a78a3b6d8615c14ff5141977e88a42616669ce3d3a3099ade0e9534",
+      "bytes": 45356,
+      "width": 235,
+      "height": 441
+    },
+    {
+      "kind": "skin",
+      "key": "180600010002/closed_0001",
+      "path": "furniture-skins/180600010002/closed_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/50/50d106f4-db1c-48d8-a77e-11151389732d.7e2a4.png",
+      "sha256": "262e7db9b58149803c3a691d608c328496b2044cec4af4128e49d14be2215f12",
+      "bytes": 145929,
+      "width": 241,
+      "height": 448
+    },
+    {
+      "kind": "skin",
+      "key": "180600010002/door_0001",
+      "path": "furniture-skins/180600010002/door_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/6e/6efaee55-601a-4501-969f-45122c7fd1e6.59b4b.png",
+      "sha256": "0246d7dfca1ed150321559247a537fa90d56c589ec89fa0cc44da63d14c6affc",
+      "bytes": 67613,
+      "width": 201,
+      "height": 420
+    },
+    {
+      "kind": "skin",
+      "key": "180600010002/door_frame_0001",
+      "path": "furniture-skins/180600010002/door_frame_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/eb/eba26274-3c11-4e43-aec3-e3fc584cc392.2715e.png",
+      "sha256": "0f286820f46fb673620918b65c5b7063084fadc083344814b0c37ec2ecc5bb0e",
+      "bytes": 57723,
+      "width": 241,
+      "height": 448
+    },
+    {
+      "kind": "skin",
+      "key": "180600010003/closed_0001",
+      "path": "furniture-skins/180600010003/closed_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b5/b580ad10-1ed0-4c6a-b82c-138d6ce82d74.30bee.png",
+      "sha256": "35182fbd90b83e96d8815330f0d002d087f8879fe33917cfc508adb726c9c92b",
+      "bytes": 117147,
+      "width": 237,
+      "height": 445
+    },
+    {
+      "kind": "skin",
+      "key": "180600010003/door_0001",
+      "path": "furniture-skins/180600010003/door_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/a7/a7844695-559b-44c4-8757-18ad86457aba.a7983.png",
+      "sha256": "319507329d88bdfa5ec7d237d413a3a6e614baaa24e6f5ba8f5fe36603cb3cd3",
+      "bytes": 81681,
+      "width": 213,
+      "height": 420
+    },
+    {
+      "kind": "skin",
+      "key": "180600010003/door_frame_0001",
+      "path": "furniture-skins/180600010003/door_frame_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/61/618071b3-8cb9-470d-a2c1-d282743f8f42.06b64.png",
+      "sha256": "1b97037ec2ba63251a2edd5c101e2755f0f965ae4be6fc407f907f9fde722710",
+      "bytes": 82606,
+      "width": 237,
+      "height": 445
+    },
+    {
+      "kind": "skin",
+      "key": "180600010004/closed_0001",
+      "path": "furniture-skins/180600010004/closed_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/32/32998bb4-7b94-49f4-ae59-51fc9e384be7.87242.png",
+      "sha256": "32fa7c72c61b000f2396bda8a7cc3401fea3d541006c4ed20af989c4cc58966f",
+      "bytes": 157058,
+      "width": 223,
+      "height": 436
+    },
+    {
+      "kind": "skin",
+      "key": "180600010004/door_0001",
+      "path": "furniture-skins/180600010004/door_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/5a/5a8e416d-9cd7-4de0-82e6-f4141b5f97d2.cb4fe.png",
+      "sha256": "b7d6a26edf4773acba964ac5cc45118d7761a1e0e78ee38e11e93bd29330990e",
+      "bytes": 62320,
+      "width": 196,
+      "height": 416
+    },
+    {
+      "kind": "skin",
+      "key": "180600010004/door_frame_0001",
+      "path": "furniture-skins/180600010004/door_frame_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/c0/c0d9fc23-f4d8-4d0a-8121-8bf8c25be6f4.65a86.png",
+      "sha256": "040bd182d0a3f1c62d7acc356d2383854cea8f154531148848a8e4d6b7a7fd29",
+      "bytes": 45972,
+      "width": 222,
+      "height": 436
+    },
+    {
+      "kind": "skin",
+      "key": "180600010005/closed_0001",
+      "path": "furniture-skins/180600010005/closed_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/af/af867db6-9ad4-479f-8ab1-cd74cf18933c.710d7.png",
+      "sha256": "d948b46500fa1462e571adb9e90dba3ff61113db45e2e8151a1d0df9d663df51",
+      "bytes": 121769,
+      "width": 238,
+      "height": 432
+    },
+    {
+      "kind": "skin",
+      "key": "180600010005/door_0001",
+      "path": "furniture-skins/180600010005/door_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/af/afa73769-6eba-4885-b2fb-222a8ac79aeb.4ae95.png",
+      "sha256": "f8630ee2e45bb77cc83046df5c75bcf544fe6f36ef153a97fec3a040fa5b7651",
+      "bytes": 50157,
+      "width": 204,
+      "height": 404
+    },
+    {
+      "kind": "skin",
+      "key": "180600010005/door_frame_0001",
+      "path": "furniture-skins/180600010005/door_frame_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/cf/cfb53011-aa39-4ced-9bfa-37385ed14d9a.b0982.png",
+      "sha256": "0b7305a1fe3c2073bbcab9d1ab6e836f1fb91005d7db90c0b026600b7a141771",
+      "bytes": 49680,
+      "width": 238,
+      "height": 432
+    },
+    {
+      "kind": "skin",
+      "key": "180600010006/closed_0001",
+      "path": "furniture-skins/180600010006/closed_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/40/40138f37-a279-42b2-a73a-946f0ea744e3.2ada8.png",
+      "sha256": "52c1c8ebea095dffc59668d30d4aa37b0a9df49e00691ab80ceb9b00cbb1a06b",
+      "bytes": 128532,
+      "width": 243,
+      "height": 448
+    },
+    {
+      "kind": "skin",
+      "key": "180600010006/door_0001",
+      "path": "furniture-skins/180600010006/door_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/74/74fcfe36-f6b9-4e6a-aac9-abd732e236ce.c6ae2.png",
+      "sha256": "b212cc928e9cfc9348c2aeb4f238ff17343c490df0673a955d042af77742b30c",
+      "bytes": 55171,
+      "width": 201,
+      "height": 397
+    },
+    {
+      "kind": "skin",
+      "key": "180600010006/door_frame_0001",
+      "path": "furniture-skins/180600010006/door_frame_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/a3/a301dd2a-5b94-47db-b2e3-e8275a4cebdf.44b25.png",
+      "sha256": "f13098333943de794ee64f988735206064060798dbb8f9bf601a7be4096494cd",
+      "bytes": 55636,
+      "width": 243,
+      "height": 448
+    },
+    {
+      "kind": "skin",
+      "key": "180600010007/closed_0001",
+      "path": "furniture-skins/180600010007/closed_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/fd/fd7736ab-43c7-4b27-a8de-516f59cc9719.7ca3e.png",
+      "sha256": "9e75fae399dcb99b8a2d6305913d8bd965864892bbaca4d1b8259b351ec60269",
+      "bytes": 126232,
+      "width": 223,
+      "height": 434
+    },
+    {
+      "kind": "skin",
+      "key": "180600010007/door_0001",
+      "path": "furniture-skins/180600010007/door_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/3f/3fbfcfb5-7013-4783-8322-bf8f152eccfd.35d24.png",
+      "sha256": "2067edb37a63c020ea7565c3d8a4a1bb20cf6ac032011e6dc131c63bc4df4e33",
+      "bytes": 52796,
+      "width": 198,
+      "height": 425
+    },
+    {
+      "kind": "skin",
+      "key": "180600010007/door_frame_0001",
+      "path": "furniture-skins/180600010007/door_frame_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/5f/5f533c93-d660-4044-9da7-b152ede23b69.38449.png",
+      "sha256": "beacb902cc00d22deade71d3c40656d587dbc119bb4f8dec468357b66eae7312",
+      "bytes": 79188,
+      "width": 223,
+      "height": 434
+    },
+    {
+      "kind": "skin",
+      "key": "180600010008/closed_0001",
+      "path": "furniture-skins/180600010008/closed_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/05/05d56c86-606d-4003-91b3-7966d20c82a7.1be4b.png",
+      "sha256": "53784308cd8a7fcb9ba7d1ee91545e6f5e87e47fc1584c40109a0f8ff5cef856",
+      "bytes": 118321,
+      "width": 246,
+      "height": 442
+    },
+    {
+      "kind": "skin",
+      "key": "180600010008/door_0001",
+      "path": "furniture-skins/180600010008/door_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/1a/1a027e89-7ff5-4756-b594-eab8aa9b7498.17aab.png",
+      "sha256": "23932ed4dbd6905c05ee4608f8ca48277b872d5ccadad8ca72d139378448cfb6",
+      "bytes": 40214,
+      "width": 203,
+      "height": 416
+    },
+    {
+      "kind": "skin",
+      "key": "180600010008/door_frame_0001",
+      "path": "furniture-skins/180600010008/door_frame_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/8c/8cf716e1-420e-4568-81fc-ce3a2fbf9de9.48de9.png",
+      "sha256": "5f1cc1fdfb19a1cc18f633bd243ab34ae02cdf902c66b2e40902c3d0bf5c8c56",
+      "bytes": 62035,
+      "width": 246,
+      "height": 442
+    },
+    {
+      "kind": "skin",
+      "key": "180600010009/closed_0001",
+      "path": "furniture-skins/180600010009/closed_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e2/e2774230-1f82-4e91-bc01-6c1f9817072d.1dfae.png",
+      "sha256": "fa4992267be2cc925203ef0fb592cff5ef5bfc442a6ab934d8979a17293e90b3",
+      "bytes": 113669,
+      "width": 233,
+      "height": 446
+    },
+    {
+      "kind": "skin",
+      "key": "180600010009/door_0001",
+      "path": "furniture-skins/180600010009/door_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/3e/3e1cb8d4-5f97-4f62-acfd-31780dc67bea.6c6ee.png",
+      "sha256": "3b2e6de5483bc5c5400e9c5e760ffd7f367e79ae47b9224ccfc2cfc59d12f478",
+      "bytes": 44244,
+      "width": 216,
+      "height": 414
+    },
+    {
+      "kind": "skin",
+      "key": "180600010009/door_frame_0001",
+      "path": "furniture-skins/180600010009/door_frame_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/2b/2bdf817e-6c49-4953-bbf5-92654ab0590f.34ba8.png",
+      "sha256": "2676c71958217447186d7aa6b4339a43442ddd3715b3fb0fa3e3a14922239bfa",
+      "bytes": 42831,
+      "width": 233,
+      "height": 446
+    },
+    {
+      "kind": "skin",
+      "key": "180600010010/closed_0001",
+      "path": "furniture-skins/180600010010/closed_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/58/58975d45-8f5e-4282-817d-fa9f8870a9ff.5232f.png",
+      "sha256": "7d2ab8e691bfc6e0ead1bbe692d02af5347401787ae054ec6c1135e246701db0",
+      "bytes": 178562,
+      "width": 336,
+      "height": 485
+    },
+    {
+      "kind": "skin",
+      "key": "180600010010/door_0001",
+      "path": "furniture-skins/180600010010/door_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b3/b349c0a2-8a1e-41b1-8e64-cb92bd2a2e47.59360.png",
+      "sha256": "e4d79d8e515d7a243d2e2bce1f07d9ffd8cda8c82a4088af5fd8da969d20560b",
+      "bytes": 74354,
+      "width": 243,
+      "height": 408
+    },
+    {
+      "kind": "skin",
+      "key": "180600010010/door_frame_0001",
+      "path": "furniture-skins/180600010010/door_frame_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/29/29bfc38e-54a8-48f1-b67b-22f530113936.17859.png",
+      "sha256": "fd8b2c9824f2b0b148d5d34fb3d34add41069cf43048ffd3df0add134b0ec61e",
+      "bytes": 98732,
+      "width": 288,
+      "height": 485
+    },
+    {
+      "kind": "skin",
+      "key": "180600010011/closed_0001",
+      "path": "furniture-skins/180600010011/closed_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/34/349da46a-aedf-41b9-b4e8-2044684adcc5.961f2.png",
+      "sha256": "738ab58fbdcb54c567dcd3b7ef36fcd7abad656a414e1b7a1199379439249622",
+      "bytes": 139073,
+      "width": 239,
+      "height": 430
+    },
+    {
+      "kind": "skin",
+      "key": "180600010011/door_0001",
+      "path": "furniture-skins/180600010011/door_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/29/29371ab7-72a1-4677-8812-caeb4c55ea2c.6a027.png",
+      "sha256": "48ca27cf143b9d317d5d453538a4b9ebf8bfee364fb04bd014f62c58fa4dfa26",
+      "bytes": 52207,
+      "width": 193,
+      "height": 381
+    },
+    {
+      "kind": "skin",
+      "key": "180600010011/door_frame_0001",
+      "path": "furniture-skins/180600010011/door_frame_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/66/662722e5-38c8-4d6f-adb0-95d6e84e140d.f4d1d.png",
+      "sha256": "44c8d26adf1fc8130395f8652bfc098ec77bc246eb7fcd736d2d506361cdc692",
+      "bytes": 88184,
+      "width": 239,
+      "height": 430
+    },
+    {
+      "kind": "skin",
+      "key": "180700010001/study_0001",
+      "path": "furniture-skins/180700010001/study_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ad/adfe5b06-9377-48c1-94d9-9b995598a75c.4e44a.png",
+      "sha256": "26e19030851e79ff8ae3b23ec96c9cab0b5f665748ba4354d09a94e3a1e8f24a",
+      "bytes": 48459,
+      "width": 196,
+      "height": 173
+    },
+    {
+      "kind": "skin",
+      "key": "180700010006/study_0001",
+      "path": "furniture-skins/180700010006/study_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/0a/0ae6ec56-def2-4e19-aee8-ee2e3af03f94.55677.png",
+      "sha256": "d4dd12c7a55f90bec72b707ffea2686350a97f9b879da2de9e7e29eb12ae4fa6",
+      "bytes": 51476,
+      "width": 196,
+      "height": 171
+    },
+    {
+      "kind": "skin",
+      "key": "180700010007/study_0001",
+      "path": "furniture-skins/180700010007/study_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/65/65dfd31f-6db9-4601-a83e-ab7042dfc65d.f78a7.png",
+      "sha256": "077648660edb8d4c7e5d17c1d79926652225a2d54fa4639e9d728c3742472bc9",
+      "bytes": 54095,
+      "width": 196,
+      "height": 171
+    },
+    {
+      "kind": "skin",
+      "key": "180700010008/study_0001",
+      "path": "furniture-skins/180700010008/study_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/df/df009dc5-97a0-4f8d-b3da-d11cc911c23d.e9e28.png",
+      "sha256": "b531b71e5d89fb5e58fd2b24329c33eb3ccd0006e47c32d0c5297a486eeb44bb",
+      "bytes": 54561,
+      "width": 194,
+      "height": 169
+    },
+    {
+      "kind": "skin",
+      "key": "180700010009/study_0001",
+      "path": "furniture-skins/180700010009/study_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/34/3431f2a7-dc71-447d-be6c-e922655e8b1e.e732c.png",
+      "sha256": "68418eeedd1ad014e87a2bd30c5d2c8b3210ab2245f733a64ca4fc3784478d79",
+      "bytes": 50810,
+      "width": 196,
+      "height": 171
+    },
+    {
+      "kind": "skin",
+      "key": "180700010010/study_0001",
+      "path": "furniture-skins/180700010010/study_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/a4/a40c19c3-098a-4fd1-b203-f15fc6c7bc4d.326e8.png",
+      "sha256": "79b52f29c8c3dcd7420ca49e595941528f6f61d09ab4b7d2052d34803cb4c816",
+      "bytes": 49782,
+      "width": 195,
+      "height": 171
+    },
+    {
+      "kind": "skin",
+      "key": "180700010011/study_0001",
+      "path": "furniture-skins/180700010011/study_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/27/271040d3-9822-4613-8916-794a8bedafcd.5ccb2.png",
+      "sha256": "a6119b6712b68aa85ed1e1f7bbe9c61cc2e363fb25d3ff838bcec59fac741b14",
+      "bytes": 54911,
+      "width": 195,
+      "height": 172
+    },
+    {
+      "kind": "skin",
+      "key": "180700010012/study_0001",
+      "path": "furniture-skins/180700010012/study_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e4/e4085b3e-88b3-41fc-a7d7-6c3a15a4fcc0.0cc41.png",
+      "sha256": "8f06a470e4f2d3a78ed3c2e42cfdd2cf2d528d350f5ed2db442ecc17e2992efa",
+      "bytes": 56701,
+      "width": 196,
+      "height": 172
+    },
+    {
+      "kind": "skin",
+      "key": "180700010013/study_0001",
+      "path": "furniture-skins/180700010013/study_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e7/e753abfc-311e-4b41-9e62-bda3895567ea.31f6d.png",
+      "sha256": "4bc9599015f552ed232ff089edae6150ddee44ff61a635f96ed47c16ed5fcfa9",
+      "bytes": 48773,
+      "width": 196,
+      "height": 170
+    },
+    {
+      "kind": "skin",
+      "key": "180700010014/study_0001",
+      "path": "furniture-skins/180700010014/study_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ad/ad3caa64-6f6d-4a98-819a-f41f8251e8e7.fc91a.png",
+      "sha256": "29951645418bc4ffb7c473aa9d2dec93249527c80307d4b2239d14498643fde5",
+      "bytes": 53247,
+      "width": 196,
+      "height": 188
+    },
+    {
+      "kind": "skin",
+      "key": "180700010015/study_0001",
+      "path": "furniture-skins/180700010015/study_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/cc/ccac2e23-c509-4f43-9588-ff0a654b2cd8.1970d.png",
+      "sha256": "61cbdf18b950c570d1880f7b092eb6b0c4915057888cbc0b965d201ca3d71024",
+      "bytes": 48476,
+      "width": 193,
+      "height": 169
+    },
+    {
+      "kind": "skin",
+      "key": "180800010001/rug_0001",
+      "path": "furniture-skins/180800010001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/4c/4c340f72-2653-4b35-9bb2-bae04807250d.f056e.png",
+      "sha256": "b3a719d5067701f48e2d681bb5d129f60b83753ac8bc4bc0c052093c21ba5b5f",
+      "bytes": 41302,
+      "width": 266,
+      "height": 145
+    },
+    {
+      "kind": "skin",
+      "key": "180800020001/rug_0001",
+      "path": "furniture-skins/180800020001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b6/b6adfe5f-15fd-4117-800d-3f971d78cd5a.db94e.png",
+      "sha256": "13b92242844efd1cd1254ffd372b7fa22626de0f4702200731c38236ba60bf33",
+      "bytes": 44565,
+      "width": 279,
+      "height": 141
+    },
+    {
+      "kind": "skin",
+      "key": "180800080001/rug_0001",
+      "path": "furniture-skins/180800080001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/8b/8b23b0bc-c2ec-424a-9ea1-517cc7343433.e1dfc.png",
+      "sha256": "6f79c4b1bfba3f776646fc71410399bff83726847e1f8c423dbb0a00447ec4d1",
+      "bytes": 90522,
+      "width": 367,
+      "height": 193
+    },
+    {
+      "kind": "skin",
+      "key": "180800090001/rug_0001",
+      "path": "furniture-skins/180800090001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/db/dbe827ac-3cb7-4636-acf5-81fdbf8cd171.28ee7.png",
+      "sha256": "f8ca160430b71ac0070176e8d2be7259e40c913ae0fbcd53041f054762cbdeaa",
+      "bytes": 261912,
+      "width": 587,
+      "height": 304
+    },
+    {
+      "kind": "skin",
+      "key": "180800100001/rug_0001",
+      "path": "furniture-skins/180800100001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/a2/a2b0f298-0ce3-4160-801e-eaa43c57c82e.13e0d.png",
+      "sha256": "67caed30b80421e337e7aaef983303a6d88107c6a276f143ffcef6fabdebf1e5",
+      "bytes": 48691,
+      "width": 279,
+      "height": 145
+    },
+    {
+      "kind": "skin",
+      "key": "180800110001/rug_0001",
+      "path": "furniture-skins/180800110001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/dd/ddf5314e-b1c9-44b7-9207-3d4574810053.9ee14.png",
+      "sha256": "9d84d6c79142b20f0d8bb458806a49e65a76294864bc2e070e7e5233b5111383",
+      "bytes": 50468,
+      "width": 265,
+      "height": 144
+    },
+    {
+      "kind": "skin",
+      "key": "180800120001/rug_0001",
+      "path": "furniture-skins/180800120001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b8/b8127d6f-b9e6-4530-974c-070a943b7b68.ead73.png",
+      "sha256": "63aac9072d1e128a32ed2a89b2bc274e1ad6bf5df591af7df33f8c65cfacc176",
+      "bytes": 51682,
+      "width": 281,
+      "height": 149
+    },
+    {
+      "kind": "skin",
+      "key": "180800130001/rug_0001",
+      "path": "furniture-skins/180800130001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e6/e675aec7-2a30-4959-9128-4b4f4270507e.1f9c2.png",
+      "sha256": "9d8fdbd190cd00e54d6ff430fc913a0fa97d5d6db1369e31f35c890527260e88",
+      "bytes": 53526,
+      "width": 281,
+      "height": 149
+    },
+    {
+      "kind": "skin",
+      "key": "180800140001/rug_0001",
+      "path": "furniture-skins/180800140001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/37/3787fa14-4e2d-4ab6-81bb-2b85cff5c0ee.41a9c.png",
+      "sha256": "d7281f3e40fbd8db6978de264867b371ac04c138720c74de10e806fdf1234110",
+      "bytes": 69286,
+      "width": 284,
+      "height": 165
+    },
+    {
+      "kind": "skin",
+      "key": "180800150001/rug_0001",
+      "path": "furniture-skins/180800150001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b8/b81e766c-c828-4d26-af82-198bfee21214.5bd44.png",
+      "sha256": "03fc606a1fcc964c9ab266965611110a228cd09775ea53204fa651c8636ff03c",
+      "bytes": 65887,
+      "width": 277,
+      "height": 181
+    },
+    {
+      "kind": "skin",
+      "key": "180800160001/rug_0001",
+      "path": "furniture-skins/180800160001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/03/0326d528-adb3-4334-9a79-7334f9ab0611.4b7ab.png",
+      "sha256": "5a793fab0fe6b0a8ac70865c8e4a18d17818d5ff671c1af515d4f03e275143cf",
+      "bytes": 51029,
+      "width": 281,
+      "height": 149
+    },
+    {
+      "kind": "skin",
+      "key": "180800170001/rug_0001",
+      "path": "furniture-skins/180800170001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/64/640dd1a5-fb17-4125-8e3e-255ddaca5114.6e1c8.png",
+      "sha256": "5f1fd8771e20c7b8fc9e7144b08c8f2e163d093fe76a589267ee4b538946f63e",
+      "bytes": 58468,
+      "width": 280,
+      "height": 157
+    },
+    {
+      "kind": "skin",
+      "key": "180800180001/rug_0001",
+      "path": "furniture-skins/180800180001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/9f/9f5e5446-1284-4c40-bc98-0e9825875468.d0bd4.png",
+      "sha256": "da869f5d7182d45a858baa391fc1cab9e3e8c00f8a89dc67b18aaea3ea68a24e",
+      "bytes": 51477,
+      "width": 293,
+      "height": 139
+    },
+    {
+      "kind": "skin",
+      "key": "180800190001/rug_0001",
+      "path": "furniture-skins/180800190001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d2/d269d3fd-9410-4245-ad7d-ae3f50b7b036.1890a.png",
+      "sha256": "08b6653209e973d9b181ba2ae71ef65ec52f5955f6942cdc36b92827c019ef28",
+      "bytes": 47522,
+      "width": 263,
+      "height": 134
+    },
+    {
+      "kind": "skin",
+      "key": "180800200001/rug_0001",
+      "path": "furniture-skins/180800200001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/db/dbf7aa5d-3fa9-49ae-a78f-98fb36bfb29b.3277b.png",
+      "sha256": "8b3d68f7c13a2a793afda6001abe0e669dc3906d91f443dc4c671126b7532b40",
+      "bytes": 57866,
+      "width": 272,
+      "height": 142
+    },
+    {
+      "kind": "skin",
+      "key": "180800210001/rug_0001",
+      "path": "furniture-skins/180800210001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/db/dbbc4612-1332-4edb-86e8-0e433c7e50b2.d6299.png",
+      "sha256": "2ed50ec771dd48288e535a47294036106b692673f0bc69dd34e4b69315816314",
+      "bytes": 58458,
+      "width": 272,
+      "height": 142
+    },
+    {
+      "kind": "skin",
+      "key": "180800220001/rug_0001",
+      "path": "furniture-skins/180800220001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/35/3581ae62-9142-4b79-afd7-4c57d65b7fe7.b3192.png",
+      "sha256": "15aa8985c4a1ed7ba6de20a8fafa12f9c5288c0423ebb757c26a8faac290d647",
+      "bytes": 123479,
+      "width": 387,
+      "height": 240
+    },
+    {
+      "kind": "skin",
+      "key": "180800220001/rug_0100",
+      "path": "furniture-skins/180800220001/rug_0100.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/f0/f0461603-9c74-467e-8ba9-3368426491e0.fcab7.png",
+      "sha256": "0d1f6e8fd46556d119907c31ec278f42b3d6eaafeefde035bdbc3d87e9cfc1de",
+      "bytes": 120589,
+      "width": 384,
+      "height": 235
+    },
+    {
+      "kind": "skin",
+      "key": "180800230001/rug_0001",
+      "path": "furniture-skins/180800230001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/03/03b5873a-5b15-4844-9261-75b33c506db8.bbd9f.png",
+      "sha256": "89dc38776135492823abf7c867ea4a399a2e2c28b772ee71c88b9de76993a3ac",
+      "bytes": 81318,
+      "width": 381,
+      "height": 208
+    },
+    {
+      "kind": "skin",
+      "key": "180800230001/rug_0100",
+      "path": "furniture-skins/180800230001/rug_0100.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/5d/5de5f40a-e4ea-4787-aca9-63771ddabebb.7240b.png",
+      "sha256": "99a7eec7f104403360f15d2d2209af90741c93387fa39ba6352fd342878fd133",
+      "bytes": 89702,
+      "width": 381,
+      "height": 212
+    },
+    {
+      "kind": "skin",
+      "key": "180800240001/rug_1000",
+      "path": "furniture-skins/180800240001/rug_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/99/99fcfd65-11df-462f-974e-2697ef812e41.a7a54.png",
+      "sha256": "2494dd35ecae884554ab425e1e56e0c92042c8a9455d5c9c01339666a1d1e6b1",
+      "bytes": 325832,
+      "width": 809,
+      "height": 416
+    },
+    {
+      "kind": "skin",
+      "key": "180800250001/rug_1000",
+      "path": "furniture-skins/180800250001/rug_1000.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/97/972a5104-20eb-4e98-b082-296acde3bf34.83f3d.png",
+      "sha256": "58bc5ddc78acbfed716c572782d5767206088e7239745c35863f8dc278bdd3c2",
+      "bytes": 334273,
+      "width": 775,
+      "height": 396
+    },
+    {
+      "kind": "skin",
+      "key": "180800260001/rug_0001",
+      "path": "furniture-skins/180800260001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d2/d200d648-b2a8-409a-a31b-c7eeb6351871.46cb7.png",
+      "sha256": "6c216de624b0ee8f9faff667968427a2e92c990ff415dbb895aae0bbecd396f5",
+      "bytes": 148621,
+      "width": 423,
+      "height": 258
+    },
+    {
+      "kind": "skin",
+      "key": "180800260001/rug_0100",
+      "path": "furniture-skins/180800260001/rug_0100.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/25/25632bf5-e803-4ba4-a2c8-9524696475b2.48bcc.png",
+      "sha256": "f3e0f83e3bb4dcbae29dfa226b83f8f8f259df4521814be5ced74ced7ff9f7ed",
+      "bytes": 150547,
+      "width": 423,
+      "height": 258
+    },
+    {
+      "kind": "skin",
+      "key": "180800270001/rug_0001",
+      "path": "furniture-skins/180800270001/rug_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/bf/bfb484c1-9378-428f-9ec3-0c8db817e8db.b897b.png",
+      "sha256": "a6fb1e1e33911e6c595cb0fdc578a73cefad5f75dddfdbce828c2ac17581ecdd",
+      "bytes": 46351,
+      "width": 280,
+      "height": 154
+    },
+    {
+      "kind": "skin",
+      "key": "180900030001/deco_0001",
+      "path": "furniture-skins/180900030001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/1d/1dfcb45d-d477-4b89-9294-01691220bf65.2ae3c.png",
+      "sha256": "706534be317e990db5cb84a2137f9dbc8f62f541adf8691951b76ab44c20edc2",
+      "bytes": 26420,
+      "width": 86,
+      "height": 233
+    },
+    {
+      "kind": "skin",
+      "key": "180900040001/deco_0001",
+      "path": "furniture-skins/180900040001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/9c/9cbe4eff-6103-4e1c-9755-f85bbffb2ea6.2c0ad.png",
+      "sha256": "e1f5f42b9f2a48bed93c10ce9237e992945b3ee79815b5ff3cb8d28c33afc3b4",
+      "bytes": 98618,
+      "width": 200,
+      "height": 312
+    },
+    {
+      "kind": "skin",
+      "key": "180900050001/deco_0001",
+      "path": "furniture-skins/180900050001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/46/467a9e92-f034-40b2-a03c-0081285feab8.bc7ba.png",
+      "sha256": "ff8a3247ae577bd08c34c2d6087237a4c5539f5451572d3e241f5f68460dbbd4",
+      "bytes": 53903,
+      "width": 163,
+      "height": 202
+    },
+    {
+      "kind": "skin",
+      "key": "180900060001/deco_0001",
+      "path": "furniture-skins/180900060001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/91/9102ebbe-3a4e-4418-8034-abfdc8b6392e.2f616.png",
+      "sha256": "53a13212a54d516c16df7fdd203c0d8a2b95d62058774a26e364328bd7d5935b",
+      "bytes": 70706,
+      "width": 202,
+      "height": 195
+    },
+    {
+      "kind": "skin",
+      "key": "180900070001/deco_0001",
+      "path": "furniture-skins/180900070001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/f5/f55ac1dc-4dcf-4fb8-ab61-9e468df3e4df.460cb.png",
+      "sha256": "92246338dd8dc6a9548919b60adc5fe03fedc839be193d31c64f19f45056d9f9",
+      "bytes": 136143,
+      "width": 323,
+      "height": 339
+    },
+    {
+      "kind": "skin",
+      "key": "180900080001/deco_0001",
+      "path": "furniture-skins/180900080001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b8/b840fb4d-26be-4ced-83ec-d5f5f48bf475.69790.png",
+      "sha256": "910f557dbc2053fe310573ef3edda145e11cd3dce514423651c20402bdbe4ce7",
+      "bytes": 167355,
+      "width": 324,
+      "height": 325
+    },
+    {
+      "kind": "skin",
+      "key": "180900120001/deco_0001",
+      "path": "furniture-skins/180900120001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/73/7387bbfd-afd8-4f69-a897-a314050b8a84.e999f.png",
+      "sha256": "675e12724b2b5e9b011b803ffe258cede3a479b23416af55b0e9b888d28cc612",
+      "bytes": 130007,
+      "width": 259,
+      "height": 306
+    },
+    {
+      "kind": "skin",
+      "key": "180900130001/deco_0001",
+      "path": "furniture-skins/180900130001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ec/ec8c30d2-7c32-44ac-9d69-647409bffff2.de1a9.png",
+      "sha256": "9dc81f7296d16a774eea643b0c540bd3234562fcf70908d7a91d814e036b1db7",
+      "bytes": 121812,
+      "width": 288,
+      "height": 276
+    },
+    {
+      "kind": "skin",
+      "key": "180900140001/deco_0001",
+      "path": "furniture-skins/180900140001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/9d/9dff60df-2ba0-4b9c-b813-0750e4d41a9c.e85f0.png",
+      "sha256": "df3d30eb5f5519c70e55dfe2ddca2e8f145bd908081202f0d233c43b950131c4",
+      "bytes": 42541,
+      "width": 147,
+      "height": 177
+    },
+    {
+      "kind": "skin",
+      "key": "180900150001/deco_0001",
+      "path": "furniture-skins/180900150001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b0/b0ef2737-a3e1-4930-bad8-640313062449.56c99.png",
+      "sha256": "85be898d0b73348b5222ace0b31af1eaaec85c5cf1f1106661313077e5e81fad",
+      "bytes": 70800,
+      "width": 183,
+      "height": 253
+    },
+    {
+      "kind": "skin",
+      "key": "180900160001/deco_0001",
+      "path": "furniture-skins/180900160001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/cb/cb4f814e-6f87-4047-a420-7f2212810659.30a14.png",
+      "sha256": "ccf7037ac91b1d3ca15b21a7f4dd0b1a13e65a1dfd2e88716e54b70d5ed58af9",
+      "bytes": 66839,
+      "width": 178,
+      "height": 204
+    },
+    {
+      "kind": "skin",
+      "key": "180900170001/deco_0001",
+      "path": "furniture-skins/180900170001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/08/089ad9d3-32a3-43d8-b312-aa858ee6d2b6.0d3aa.png",
+      "sha256": "d460e9fbc07be0735379d7cb203c4ffce906f08a282d28d6c9319386be79324b",
+      "bytes": 70585,
+      "width": 187,
+      "height": 269
+    },
+    {
+      "kind": "skin",
+      "key": "180900180001/deco_0001",
+      "path": "furniture-skins/180900180001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ac/acbafa69-a85e-4bc8-bdcb-a7ef1b1cb575.2c92d.png",
+      "sha256": "4c86132223b89d1c8bd9e2c34e4c24874d791716f0ff5924426271ec86f2eb09",
+      "bytes": 40123,
+      "width": 143,
+      "height": 176
+    },
+    {
+      "kind": "skin",
+      "key": "180900190001/deco_0001",
+      "path": "furniture-skins/180900190001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d8/d83f3187-504f-4a32-8746-196a20e11b36.fb7ec.png",
+      "sha256": "1980a644500d331231358b7d10753b8a967d356ed927123b34608dc236958e11",
+      "bytes": 27560,
+      "width": 98,
+      "height": 138
+    },
+    {
+      "kind": "skin",
+      "key": "180900200001/deco_0001",
+      "path": "furniture-skins/180900200001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/df/df3d4e13-7a75-4570-b640-297bd7e6a3cc.15891.png",
+      "sha256": "9d07c24cbf2207bc4a0ce0a172be40047eafacc0837f401967b07a39d0e852c4",
+      "bytes": 33646,
+      "width": 120,
+      "height": 141
+    },
+    {
+      "kind": "skin",
+      "key": "180900210001/deco_0001",
+      "path": "furniture-skins/180900210001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b5/b502761c-e292-49ac-b302-c8732fb64b6c.a2706.png",
+      "sha256": "5627cad84b78a201ae3173d0e8320d917c9028121b2ee72e18276c3d758453f8",
+      "bytes": 38545,
+      "width": 149,
+      "height": 133
+    },
+    {
+      "kind": "skin",
+      "key": "180900220001/deco_0001",
+      "path": "furniture-skins/180900220001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d2/d2b8b8f0-402e-4c9d-be1b-849a7dce409d.87cd6.png",
+      "sha256": "9d1f093716cba69bd553e0e396575451aae3b6b9be54961ff1d6599b2083dab1",
+      "bytes": 42350,
+      "width": 144,
+      "height": 170
+    },
+    {
+      "kind": "skin",
+      "key": "180900230001/deco_0001",
+      "path": "furniture-skins/180900230001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d8/d8d347f1-72c5-4f43-b2a1-36f40c4ad854.aa5c3.png",
+      "sha256": "2bbfa41d5e8ea40d5032a8cb5c6110909a7b3aa3eb15bb043700acb265e317fa",
+      "bytes": 71851,
+      "width": 155,
+      "height": 298
+    },
+    {
+      "kind": "skin",
+      "key": "180900240001/deco_0001",
+      "path": "furniture-skins/180900240001/deco_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/2a/2a86989a-ff3c-4193-8205-930c52382da3.96ab6.png",
+      "sha256": "a531bb1025a86fb7246b6e794d29c4e3206f97ea079f8b8e706c7f0ab2faff74",
+      "bytes": 136821,
+      "width": 208,
+      "height": 356
+    },
+    {
+      "kind": "skin",
+      "key": "181000010001/window_0101",
+      "path": "furniture-skins/181000010001/window_0101.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/96/9620c52e-d4fc-4f4f-8bad-5014f559490b.92127.png",
+      "sha256": "dee06701d2c4c38c6439fbdd81aba6695863e303c62707dcabe9d20a4e6eea91",
+      "bytes": 41637,
+      "width": 122,
+      "height": 193
+    },
+    {
+      "kind": "skin",
+      "key": "181000090001/window_1010",
+      "path": "furniture-skins/181000090001/window_1010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/0e/0e56dd63-ea05-44bb-8de6-a89ce53cbcbc.08c03.png",
+      "sha256": "c7632b080934baa8cf9ecba4903e93c415a68c7f42307a45f427321485448dc1",
+      "bytes": 22443,
+      "width": 80,
+      "height": 167
+    },
+    {
+      "kind": "skin",
+      "key": "181000120001/window_0001",
+      "path": "furniture-skins/181000120001/window_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/19/1912137c-80f0-4447-a05a-abc6d2d5a5c0.986bd.png",
+      "sha256": "58019f4a99e23053916980b9e865b39572461de070cdd4b7a61730771dc9a231",
+      "bytes": 50615,
+      "width": 139,
+      "height": 200
+    },
+    {
+      "kind": "skin",
+      "key": "181000130001/window_0001",
+      "path": "furniture-skins/181000130001/window_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/03/03df4d24-0ce5-46bb-bdf0-aef50d6a5b93.0c0ed.png",
+      "sha256": "58e0f3ba458eef8824b8426dece91dcb4800c3ed5ca30bccd769875d0d93ac83",
+      "bytes": 41469,
+      "width": 130,
+      "height": 198
+    },
+    {
+      "kind": "skin",
+      "key": "181000140001/window_0101",
+      "path": "furniture-skins/181000140001/window_0101.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/9c/9ce6916d-7d87-4aef-bae9-a7a786bee2a1.fc528.png",
+      "sha256": "524a8af0d312ec037dd73a9f2bcd0be6d3e9fadc1d641c5673d41ed67984cf3e",
+      "bytes": 76639,
+      "width": 166,
+      "height": 245
+    },
+    {
+      "kind": "skin",
+      "key": "181000150001/window_0010",
+      "path": "furniture-skins/181000150001/window_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/8e/8eef0054-9351-40ea-bd5c-14bcf7e7dee2.44be9.png",
+      "sha256": "83397efeca820c41de0fdbea586907bfff565d2d5dd2e7731530813d7b81d0d3",
+      "bytes": 60832,
+      "width": 183,
+      "height": 214
+    },
+    {
+      "kind": "skin",
+      "key": "181000160001/window_0010",
+      "path": "furniture-skins/181000160001/window_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e9/e95a9f10-dab2-4da7-be3a-2c07b288f316.85c05.png",
+      "sha256": "ae929828de3e9f6fbfc47c804beb0fa97e7f76b91635516e887650112e319d6d",
+      "bytes": 41659,
+      "width": 141,
+      "height": 165
+    },
+    {
+      "kind": "skin",
+      "key": "181000170001/window_0101",
+      "path": "furniture-skins/181000170001/window_0101.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/9f/9f73ee5f-35b1-4005-8920-f8f2d3c26cb2.cde54.png",
+      "sha256": "7324ebbb2fdfc3cdd462dcb8ae334da8b05fcb465b326bd1576ac116545aae88",
+      "bytes": 48026,
+      "width": 135,
+      "height": 195
+    },
+    {
+      "kind": "skin",
+      "key": "181000180001/window_1010",
+      "path": "furniture-skins/181000180001/window_1010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/1b/1b3e9f85-3ba1-4018-803c-728f60dfcd23.fd737.png",
+      "sha256": "0c47b04a864eb383d2156c2f1eeef7e1e73240a8376f0e463b008c099fd38c3b",
+      "bytes": 92779,
+      "width": 199,
+      "height": 255
+    },
+    {
+      "kind": "skin",
+      "key": "181000190001/window_0101",
+      "path": "furniture-skins/181000190001/window_0101.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ad/addb4407-6038-4b96-bb58-bdbcdb788270.7f534.png",
+      "sha256": "f834af2eca8bb310dca2e181540e18a4fc049977b8c6a3eb21ab32461fcf0959",
+      "bytes": 42670,
+      "width": 127,
+      "height": 201
+    },
+    {
+      "kind": "skin",
+      "key": "181000200001/window_0001",
+      "path": "furniture-skins/181000200001/window_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/9c/9cc2f2fd-987c-4f95-bd6f-f745fc69610b.0a6d2.png",
+      "sha256": "d5531d05adaee525f99720b2acc0c10d6dafc3776b1467230ba46f61ee357f98",
+      "bytes": 48599,
+      "width": 130,
+      "height": 213
+    },
+    {
+      "kind": "skin",
+      "key": "181000210001/window_0001",
+      "path": "furniture-skins/181000210001/window_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ef/ef0faa09-ad1e-4098-a6f5-8e88ca689a2a.c13b3.png",
+      "sha256": "a743772a15ec96bd93a40c6aedec83de17ba293f0c8d35cabb7b06d2861b89eb",
+      "bytes": 44348,
+      "width": 125,
+      "height": 193
+    },
+    {
+      "kind": "skin",
+      "key": "181000220001/window_0001",
+      "path": "furniture-skins/181000220001/window_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/79/79569eb0-8342-4867-88a4-5c6f2d5a4660.41e71.png",
+      "sha256": "65ea5bf711bf6d82044533dbce92b997ce33d4173d2d10e80cc61355427dc737",
+      "bytes": 42089,
+      "width": 127,
+      "height": 200
+    },
+    {
+      "kind": "skin",
+      "key": "181000230001/window_0001",
+      "path": "furniture-skins/181000230001/window_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/fd/fde15ba8-efb9-44b7-94ee-49cfedf5f04a.b2e31.png",
+      "sha256": "7ad73559dace7237a079fc9dd5b23f2714386546ee49f0882e7d70d537fc3a81",
+      "bytes": 44988,
+      "width": 123,
+      "height": 182
+    },
+    {
+      "kind": "skin",
+      "key": "181000230001/window_0010",
+      "path": "furniture-skins/181000230001/window_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/1d/1df9e542-1f26-4f03-9f00-1b9cbe5cf2ea.0db7a.png",
+      "sha256": "332dc4b9238483d5661ed629a81fb3d263daf3cee477f2c85feb91178f0839c3",
+      "bytes": 44780,
+      "width": 123,
+      "height": 182
+    },
+    {
+      "kind": "skin",
+      "key": "181000240001/window_0001",
+      "path": "furniture-skins/181000240001/window_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/dc/dc83542f-d688-469e-abd0-18e437f7ab7c.b2692.png",
+      "sha256": "bed5f197be24dac2acbfdab6513ec0c5fb3cce5047c38ceab5ca1737f5a71adb",
+      "bytes": 44108,
+      "width": 132,
+      "height": 174
+    },
+    {
+      "kind": "skin",
+      "key": "181000250001/window_0001",
+      "path": "furniture-skins/181000250001/window_0001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/47/47a3114d-af6f-4b82-ac71-9e7ade29738b.1ed15.png",
+      "sha256": "5d79b10121c6bcdc2241adf9928aee8a9ba945dbfb1bda5603db7e148f1d8fc7",
+      "bytes": 39418,
+      "width": 127,
+      "height": 194
+    },
+    {
+      "kind": "skin",
+      "key": "181000260001/window_0101",
+      "path": "furniture-skins/181000260001/window_0101.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/27/27a4fbc4-a6ff-4a3b-b475-742db4d4dcd2.414f7.png",
+      "sha256": "e05d8a9e93bd15ca6b702845a414076954c891d771d971a46991019a4af5b8c8",
+      "bytes": 57248,
+      "width": 198,
+      "height": 178
+    },
+    {
+      "kind": "skin",
+      "key": "181000270001/window_1010",
+      "path": "furniture-skins/181000270001/window_1010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e4/e4e7c822-43b9-4e2c-b63f-f72d53eeb463.8e62c.png",
+      "sha256": "db57539d9e8a6145e878fd5b8eae1aa0056bd5294f852d131dd803516e73455b",
+      "bytes": 26596,
+      "width": 109,
+      "height": 131
+    },
+    {
+      "kind": "skin",
+      "key": "181000280001/window_1010",
+      "path": "furniture-skins/181000280001/window_1010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/67/67afe30e-af38-47fa-9ecd-65b6ae5afcad.4adba.png",
+      "sha256": "7adb48592fd10997f66c1c882db2ab495c0c8fcbc5f4aa48a62d6fd748214ebd",
+      "bytes": 19824,
+      "width": 95,
+      "height": 102
+    },
+    {
+      "kind": "skin",
+      "key": "181000290001/window_1010",
+      "path": "furniture-skins/181000290001/window_1010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d9/d9c20c99-5da7-4257-8d4b-c8e3b3311b72.bcff9.png",
+      "sha256": "4665de23508d14992c992b5c37a677fb758a988a9104107254fecbfe5d79e9e7",
+      "bytes": 14741,
+      "width": 76,
+      "height": 99
+    },
+    {
+      "kind": "skin",
+      "key": "181000300001/window_1010",
+      "path": "furniture-skins/181000300001/window_1010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/a3/a3f83017-3300-45a3-bc3f-e718f02a2aea.9f4d7.png",
+      "sha256": "b67d4aed8218f298fa69bec573ec07dadb4010bb500e8a92ae2083dcdb16e445",
+      "bytes": 24552,
+      "width": 76,
+      "height": 144
+    },
+    {
+      "kind": "skin",
+      "key": "181000310001/window_1010",
+      "path": "furniture-skins/181000310001/window_1010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/14/147e4f21-3f2f-4b78-b054-e43e3463c34b.d4386.png",
+      "sha256": "a5ca62dc9c94dbee732a327aa1ca9614a442dc80aea468d4132dcc5cfcbd4be1",
+      "bytes": 29272,
+      "width": 123,
+      "height": 113
+    },
+    {
+      "kind": "skin",
+      "key": "181000320001/window_1010",
+      "path": "furniture-skins/181000320001/window_1010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ae/ae4fcd12-90e5-4b59-a8f0-d64251590038.ef256.png",
+      "sha256": "064ebbb70e01a4ada92eeb2460917fa496704ddf617095a6c84bcd5209a1b51b",
+      "bytes": 29242,
+      "width": 98,
+      "height": 125
+    },
+    {
+      "kind": "skin",
+      "key": "181100010001/sign_0010",
+      "path": "furniture-skins/181100010001/sign_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/23/239e8f40-7e80-478c-800e-c73e18833b83.339f3.png",
+      "sha256": "bf65c9f6a4e2429b2563f85dc86d2d8588625ed7ef9e7e68bf9c84d7a6b7ecad",
+      "bytes": 29708,
+      "width": 230,
+      "height": 191
+    },
+    {
+      "kind": "skin",
+      "key": "181100010002/sign_0010",
+      "path": "furniture-skins/181100010002/sign_0010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/46/46b42b24-1720-4056-a205-1a4b96b0f3b3.cb349.png",
+      "sha256": "aa2d7767c2d230e5e1b2a5c3d6a75783f66a928a1b7422282dff2c30ff8fbd9a",
+      "bytes": 26030,
+      "width": 230,
+      "height": 191
+    },
+    {
+      "kind": "icon",
+      "key": "180100010001",
+      "path": "furniture/180100010001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/96/96032e65-9da9-40fe-a3b6-48286135eb94.823cf.png",
+      "sha256": "71848310d4a847f14750f69ea4863c621f56f631ea424435c9a53b59050c1417",
+      "bytes": 14650,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180100010002",
+      "path": "furniture/180100010002.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/7b/7b0dbeba-3a3f-442d-b3c4-9c1a26558017.af2a5.png",
+      "sha256": "c523088c4e951f1e5dcee9707307c1a2ef6fb800b26c838cce78dd9ce6359fe5",
+      "bytes": 17439,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180100010003",
+      "path": "furniture/180100010003.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/df/dfed5b57-2ad6-4f32-8945-6aa3064b7bec.717b8.png",
+      "sha256": "fdeb17c1fcfd37af279482972f41656832743e5eb2422c3f1fb529ef790c0b2e",
+      "bytes": 18703,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180100010004",
+      "path": "furniture/180100010004.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/dd/dd859b3f-84d2-4ad8-8aa9-b353af2add42.02c87.png",
+      "sha256": "775756661f5c791d36a89493cdf5829b91aa7c28d3a1a927220c9b3dedea4be6",
+      "bytes": 18518,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180100010005",
+      "path": "furniture/180100010005.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/91/915e703a-38b5-4088-9aaa-cc2c14ef222f.74dea.png",
+      "sha256": "661110e79c11244dcc7150661d939565cc3d1a69d984a03f3df1cb1b97648ffe",
+      "bytes": 18922,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180100010009",
+      "path": "furniture/180100010009.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/50/50e87304-b81f-44b6-a5d9-0216596045da.bac8e.png",
+      "sha256": "d987554d5c790f8c62fb019dc51e86ab67b449fa328a0a1ca2fb32911d8ad2f0",
+      "bytes": 18278,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180100010010",
+      "path": "furniture/180100010010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b4/b4c4878e-b11e-4bd3-9656-bd2d659a435f.ba670.png",
+      "sha256": "0ad466573f29b23768b7e88890c36f4422fc32c7ed2e77cad8a4c10a8b9f98b4",
+      "bytes": 17647,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180100010011",
+      "path": "furniture/180100010011.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e0/e0159ee4-6e50-4348-8398-955fe6b52f07.57fc7.png",
+      "sha256": "326b1b0fadc1e104d76cb0e844cc947f09ac6789f7fe4938af5a5eb3e9615f9e",
+      "bytes": 18655,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180100010012",
+      "path": "furniture/180100010012.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d6/d6de2efa-9046-43f5-abf4-7134b21afec5.fd166.png",
+      "sha256": "f95269b6ae4bc2e5c39b82293192ee933f4080c5e9052b46f35a6f18f4a623f0",
+      "bytes": 17079,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180100010013",
+      "path": "furniture/180100010013.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/82/8201b084-a828-4bb8-b0bd-ece3330643ea.a11b5.png",
+      "sha256": "f02c21fc6541fff0c0929f2c4b548d8b7c1b9d1f9853f4fd488ea65bf4af5cf9",
+      "bytes": 16197,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180100010014",
+      "path": "furniture/180100010014.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b7/b7dcc23f-a3c5-4777-9576-2590c3f0a4d2.20951.png",
+      "sha256": "8c0b72300f79f5696b8c32521fa2ff812aa842154ea043298a735e30976d4147",
+      "bytes": 19548,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180100010015",
+      "path": "furniture/180100010015.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/8f/8fc22c58-2599-4514-ba9b-7d3a1c16e690.0e912.png",
+      "sha256": "60384994dd9229d956840f3e0891ec1675e63f760e460ec310b26ac480321505",
+      "bytes": 16289,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180100010016",
+      "path": "furniture/180100010016.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/cc/ccec3b96-29fb-4130-a607-74b762487e87.1fe33.png",
+      "sha256": "ccda643ef3c840625de3f06f8893f8b9d2989ac8479c45688572a1eb67d1160b",
+      "bytes": 16604,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180100010017",
+      "path": "furniture/180100010017.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/1a/1a82d519-77c9-4e02-94f8-dd13bebc32ac.13818.png",
+      "sha256": "dfc0921ca2f534d8a027092fe42c5c5faf80262ab5c4abf41543a306c27028c1",
+      "bytes": 16721,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180100010018",
+      "path": "furniture/180100010018.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b8/b8ea3aba-62b3-4272-9b60-66223a2b7b7a.496ba.png",
+      "sha256": "e85d6fbb0c7265e19cfaae09d14b7c0070f9b11a7034b75f683f43f8020957c7",
+      "bytes": 18250,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010001",
+      "path": "furniture/180200010001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/74/745fb54c-ee91-4e9d-a54d-4a17318aea39.69844.png",
+      "sha256": "28d12ab74f069886d583a269eead3182820560a0689b6b32313c8cb75c1d5296",
+      "bytes": 22903,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010002",
+      "path": "furniture/180200010002.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/8c/8c4b672b-a96c-40e5-8c70-fa321083ea02.23324.png",
+      "sha256": "0ebaa820999ef2303442b87f0851e8e57293f65b095b385a923392750988636e",
+      "bytes": 24422,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010003",
+      "path": "furniture/180200010003.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/92/92163122-08ed-4058-b151-534c3d75c04c.9b7e0.png",
+      "sha256": "a16b7cc2e906cc84ccc85e3f8c1f6b6a84908a518e95b529733ef93201dc2477",
+      "bytes": 25231,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010004",
+      "path": "furniture/180200010004.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/46/46100a04-7f4a-4d14-8d37-2d9dfa59ad82.64dfd.png",
+      "sha256": "cad228b51676d217c00ce821c224ce4465998627115486b6c2a5f52455f0a6d4",
+      "bytes": 26618,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010005",
+      "path": "furniture/180200010005.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/26/2670ab20-82f5-4d3f-8aa6-a6aacdeb27a8.30da1.png",
+      "sha256": "1d71528b309418f5b8b630fcb972495797dc7e5cf4edf7f35a86412ae8b41673",
+      "bytes": 26449,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010011",
+      "path": "furniture/180200010011.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/77/77420075-5e14-4364-b76f-bd638c43c33b.37c5e.png",
+      "sha256": "460bc0485bd75c3023b563ca6e37a228b4d4746eebbd0fdf6680589f08f78820",
+      "bytes": 24262,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010016",
+      "path": "furniture/180200010016.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ae/aef2c0d9-773a-4bca-bd97-738bfb12b102.75aab.png",
+      "sha256": "e09d7e3049be3f56ffc2981baa71735677c44d070874b326f8451283183bb5a3",
+      "bytes": 23958,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010017",
+      "path": "furniture/180200010017.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/a5/a556f609-f3b6-4057-9bbf-879f93b4ae7c.b293a.png",
+      "sha256": "e919c678e83fcc4320882421d3a5f0aa996450256b86b1722fa398b68259be78",
+      "bytes": 26809,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010018",
+      "path": "furniture/180200010018.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/2a/2afa5102-83cc-45ed-bd48-06479bf06e06.ff909.png",
+      "sha256": "98862c3006b1aa08290569cb9b290498656d4fa0e364d470322bf39db786641b",
+      "bytes": 26430,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010019",
+      "path": "furniture/180200010019.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/22/22bd3adc-8761-4d13-a632-0345e5ecd304.378f8.png",
+      "sha256": "7d3e45cb4b20c7ed522ac17e62de12dedd6fb084ae09b4c4e16581a493095b2e",
+      "bytes": 23634,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010020",
+      "path": "furniture/180200010020.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/13/132f121e-233f-43be-b262-6fd5b98a1b86.6a16b.png",
+      "sha256": "ac6e4fe13f53e9b8cac72c093c0594c102849069c5026bc4e53cba3884a60919",
+      "bytes": 26729,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010021",
+      "path": "furniture/180200010021.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b4/b48ab378-57b3-47f4-ab73-e74f4ea0ff2b.437e2.png",
+      "sha256": "6587a5e8ff5b7c8f8eb787957bf1d5af360cd97cdb70163bce688d425198728d",
+      "bytes": 25542,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010022",
+      "path": "furniture/180200010022.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/11/1154edbc-1540-44c6-abf5-a200c44c5b46.15d67.png",
+      "sha256": "956c9554368960d2d0a7d62d8e1c2dae26ac53a82fcfa7af6cfa9c61bae884f7",
+      "bytes": 22065,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010023",
+      "path": "furniture/180200010023.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/92/92e63641-002f-4d26-9c2d-f02359058d1b.8fcab.png",
+      "sha256": "4438d1b5ffc137076ecdf440d73e8dee6958632a90b9a22c1a0e0cdcde55b730",
+      "bytes": 26128,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180200010024",
+      "path": "furniture/180200010024.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/19/190e2c27-fa97-495c-9747-e2d2cc99e245.9cb17.png",
+      "sha256": "b3ca9c05583c576717e11f8c4ef4e82ae4a2d5ddbfca08eb6153898cc6e03122",
+      "bytes": 23824,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180300010001",
+      "path": "furniture/180300010001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b6/b6f748d6-7b2f-4afc-819a-55088e75ca5b.dbd6c.png",
+      "sha256": "6f88a960af796d3e849d2bc3c9d515d78d59f154125a6e4096ebf0f1908bf140",
+      "bytes": 21627,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180300010009",
+      "path": "furniture/180300010009.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/94/94b38d3d-4a10-4d91-b89e-0aafffcf03cb.bd8cc.png",
+      "sha256": "483f2eeaad490033ee68eeeecfe1d08ae7e96cd82493ba56da6559cb1c765acc",
+      "bytes": 25177,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180300010010",
+      "path": "furniture/180300010010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/c8/c88b2d7c-c287-4559-80ba-2fdbc3366290.e38a2.png",
+      "sha256": "7f605ebb1c2e333600951b2595a71cd515806986da707aac0231784c0beb751b",
+      "bytes": 25890,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180300010011",
+      "path": "furniture/180300010011.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/bc/bc64a64b-8ee2-4e3f-bd27-cb93d384ae65.e1c7a.png",
+      "sha256": "e689dab1f5eb2e9cb514dd1dca16724881cfc2a580cf7117c02b6bd765cbe4ff",
+      "bytes": 24824,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180300010012",
+      "path": "furniture/180300010012.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/54/54ad5c82-9ee7-4a95-9d3e-b30fad0ccabb.6cc70.png",
+      "sha256": "59a3a573c9865868503f4f1d9ded36ad3210842b522faa73da32383429a9bcd4",
+      "bytes": 24977,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180300010013",
+      "path": "furniture/180300010013.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/1a/1ab62608-9652-452c-be1c-bac81b12baa3.6198d.png",
+      "sha256": "b265d7de1e0f57ff1b8c107cb8d6c01ed8d6ed2e1c7ddb9e63c6828e871ba2ab",
+      "bytes": 23451,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180300010014",
+      "path": "furniture/180300010014.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/f0/f00c560f-cb4a-46f0-9caa-ff0a1de66325.3bdf3.png",
+      "sha256": "b85e3165855e5100a3660ee7e71a731e920a2da5df49bbf3c81925e5823e8c98",
+      "bytes": 25090,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180300010015",
+      "path": "furniture/180300010015.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/76/766178b9-e89d-4b9f-8b3b-f3a2bd80a7e9.da5bd.png",
+      "sha256": "f2c86bca83e0066de72287bd5d408b3d4c29346c98002ec5137c6761ea918c85",
+      "bytes": 23289,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180300010016",
+      "path": "furniture/180300010016.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/45/45077082-2098-4173-b2f6-4b596f10c553.8cd19.png",
+      "sha256": "a03f7be3668c52b99714983098e7dea34e0f19779d6d8c77b68102ed6e214e21",
+      "bytes": 21105,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180300010017",
+      "path": "furniture/180300010017.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/f9/f9c6a6f4-d0af-4e08-a579-faa463b49c07.343f2.png",
+      "sha256": "5b55b3a0e9867b7da58b16bcae56cf5cbbd566e6ad6107d8df5537b45491c8bf",
+      "bytes": 20009,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180300010018",
+      "path": "furniture/180300010018.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/bf/bfcee61b-cb20-4834-91b7-aa89019087e8.f25f5.png",
+      "sha256": "9582957de6ad657b192a43c9e928040c43cea31b568dbec429d6c4e69811c725",
+      "bytes": 23917,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180400010001",
+      "path": "furniture/180400010001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/fc/fc3a2e0f-4a63-4dc2-bf89-ddf2661d6d51.0b279.png",
+      "sha256": "9d025b11b8f5e352b30ed5431973a0b4d0379a70e45be3ea2b119af0eed0dd62",
+      "bytes": 4556,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180400010002",
+      "path": "furniture/180400010002.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/0d/0d7ae7cf-e14d-4cb8-9a91-51bcd703ff49.b2c78.png",
+      "sha256": "69844f1fcd4fb93aad205c6ab4f31872c78bfa5b027f7c8e57e040e3e3725bc3",
+      "bytes": 8671,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180400010003",
+      "path": "furniture/180400010003.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/66/66527a73-7842-484f-8747-0afeb73d2572.47b6c.png",
+      "sha256": "0a22136eb1a48805ae823e054228321214d22bf077b7f2fa67beb071727f4120",
+      "bytes": 7630,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180400010004",
+      "path": "furniture/180400010004.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/b3/b3fbd3fe-d854-409d-b100-0e059ee8a5a1.66f38.png",
+      "sha256": "6b2a940e408ab0adaa1f616d33be28aaee62aabe26015b863a3926034ac8b978",
+      "bytes": 5018,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180400010005",
+      "path": "furniture/180400010005.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/a3/a308cd26-77ad-417d-9de8-45c5dbccf6c7.a65d9.png",
+      "sha256": "0fb768afceb3cf26010ea3573b17218e0911fa341483c340fb23981f104cf636",
+      "bytes": 3915,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180400010006",
+      "path": "furniture/180400010006.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/82/82e27b5b-ccc5-4cd1-8439-be5c3c329bad.076b5.png",
+      "sha256": "d2f67847a9306d9fcf0ab37eb4059e1a2f777967759d8dd0acb52e2f1c0d2a32",
+      "bytes": 4671,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180400010009",
+      "path": "furniture/180400010009.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/8b/8b58cd9b-73a6-4d4d-aa2d-d18d7a159448.6c1bb.png",
+      "sha256": "21b13640e6a1de2719fabe9972b75ab8cd87b8ef4a1ae261771e5f918dc32e9b",
+      "bytes": 6621,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180400010010",
+      "path": "furniture/180400010010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d2/d2ef8f1f-113c-42de-baa5-c1f6a4c4c445.525b1.png",
+      "sha256": "5586c25b9459bd752eb07af939c1e71ba349e2441498d1baa031d3338c00c927",
+      "bytes": 5334,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180400010011",
+      "path": "furniture/180400010011.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/55/551ac6b3-1866-4c3f-b274-a60f7d092220.da08c.png",
+      "sha256": "0e367265c3c629e884f27b863390e454b5c8111ab90d3fa58c2b8b60adc5ba19",
+      "bytes": 5052,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180500010001",
+      "path": "furniture/180500010001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/6c/6caa5f79-0e2f-4b6b-afdd-f822dadc1bbd.271c6.png",
+      "sha256": "6e73c5b698d8b65bd471c61b32a861c3bf1987ffce7e8dfa8dea683a516c265f",
+      "bytes": 2473,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180500010005",
+      "path": "furniture/180500010005.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d4/d40762da-e5ce-4377-b24a-2a557751cc75.ec86a.png",
+      "sha256": "2d2c5e3fbe425d469dce962172af0c85974cd7af3c9042d40287590e4438d59f",
+      "bytes": 3742,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180500010006",
+      "path": "furniture/180500010006.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/9f/9f0f7586-18c8-4a76-9fc6-6a5f3dea6027.a068b.png",
+      "sha256": "99621b72e035ae7affeb414990827dbe0d7f908022a0614c0ff2eaf14d36e297",
+      "bytes": 3605,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180500010007",
+      "path": "furniture/180500010007.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/f5/f53a41b9-6ea8-4f99-985e-8fc713a600e0.f7a39.png",
+      "sha256": "24ebbd51e07571fa6a410fb715757b21a8aaa005fe2a248feadd65e8c3829f1c",
+      "bytes": 4417,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180500010008",
+      "path": "furniture/180500010008.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/eb/eb6052a1-1587-4aba-9583-45e989ab7e7f.2cd12.png",
+      "sha256": "af9194b538ec5374fad78a0f9b108dc24226fa2159952d0df477efcc1d5a285d",
+      "bytes": 4316,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180500010009",
+      "path": "furniture/180500010009.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/4d/4dccaf34-f927-472b-9035-696ee3c7bce1.86e41.png",
+      "sha256": "e8570e7305cbf0ba8c446471850a55353d5fabf5663e470a2facb5985cdf3f3f",
+      "bytes": 3873,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180500010010",
+      "path": "furniture/180500010010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/39/3905aec7-91d2-4ce9-bd9f-54631b1dd621.db7aa.png",
+      "sha256": "4b71067ee32bc18997a8706044e63be724fd8462107457fb1b20bf773d1edf4b",
+      "bytes": 4358,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180500010011",
+      "path": "furniture/180500010011.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d8/d87d354e-584f-4d4b-9caf-4ff45f482bd5.9bf90.png",
+      "sha256": "873c92c3d8896f05f3d4bb40942160cf550caf07c8bf1f9bc2fcbf939bde1d32",
+      "bytes": 4226,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180600010001",
+      "path": "furniture/180600010001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/f5/f58d19a5-8442-4bad-b315-aaad10ec1cfd.a482b.png",
+      "sha256": "95f2f14691f09d71c3cc9d9c3f28861f87ad5841d11888d4d3749980c8e2c20c",
+      "bytes": 13382,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180600010002",
+      "path": "furniture/180600010002.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/88/885979b6-3e13-4b59-903f-ab45183fe423.5e2e1.png",
+      "sha256": "d3b2c4d1e14edeb5756ad7f2984a707483341ac17762ff0c52cfaffc74f87b47",
+      "bytes": 14452,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180600010003",
+      "path": "furniture/180600010003.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/c7/c7519a87-2df2-4163-878c-7606a55cc6c9.67d74.png",
+      "sha256": "4b0d35124efd6a85b19640ddd0eca245a2abe55d85ed4984734e14113ec27fb4",
+      "bytes": 12020,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180600010004",
+      "path": "furniture/180600010004.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/c3/c3a3ebc0-5344-4671-8a6f-a51efb2c0a28.a5ab3.png",
+      "sha256": "12f892e731ab2dc66951866a0846616eb47716dd32f569bfd24d49ec57f49e05",
+      "bytes": 16040,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180600010005",
+      "path": "furniture/180600010005.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d9/d98ec34c-13d6-4995-b6ab-18a548b683ae.6a778.png",
+      "sha256": "8f39620da630c30a97deadc7d06594a79f0ef9c3097729fafcaf8a5dfd3dd9ef",
+      "bytes": 13497,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180600010006",
+      "path": "furniture/180600010006.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/73/738f69fa-30b3-4273-8b0b-0db9f539ba2b.e2312.png",
+      "sha256": "245e8125baf6907c2c51d653326804b2dc84ca69ebcb4c276390179f353622cb",
+      "bytes": 14262,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180600010007",
+      "path": "furniture/180600010007.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ca/ca46fc48-b964-4973-9c9d-e41cec843b87.04cd5.png",
+      "sha256": "cfa4d92ef14acd5afbed1f96721541710347449b4a547ece13d73c287131c30d",
+      "bytes": 14046,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180600010008",
+      "path": "furniture/180600010008.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/3e/3ecac699-a360-4fd0-aaf9-139002246f77.38f09.png",
+      "sha256": "771749cfd8eaceaa8c6b7b0335446fd27d664df7d49a4e1845c3955737c2f49a",
+      "bytes": 13116,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180600010009",
+      "path": "furniture/180600010009.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/95/9590d759-1853-48d3-8353-4d86a04a2438.4304b.png",
+      "sha256": "c6b7c62ff84f20b01a002db9b603708faf437452c554d16f524fe10aba7bc036",
+      "bytes": 12982,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180600010010",
+      "path": "furniture/180600010010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/23/23626b73-5774-4ed5-8992-07f4cb0b2870.88568.png",
+      "sha256": "09ba00c9593268df204119de26629e02b18f6a408b4fce529c77e3a031bcc463",
+      "bytes": 17364,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180600010011",
+      "path": "furniture/180600010011.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/8f/8f00558d-3d74-4adc-a7e0-bcddf334a05a.c5d03.png",
+      "sha256": "d5102b0e47581c4a08dc4b17518b9870f95ffa82cf478d1a721d4c8451368ce3",
+      "bytes": 15542,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180700010001",
+      "path": "furniture/180700010001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/90/90138eaf-ed98-48f1-bc74-1069b1363e89.e6a15.png",
+      "sha256": "4bf7a2c0646a0c9e11f85cdf13aa1130d759ec8798e4aa6165de68048098b222",
+      "bytes": 21319,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180700010006",
+      "path": "furniture/180700010006.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/aa/aa3d783e-6757-4220-be6f-7d5398b911dc.6fc3b.png",
+      "sha256": "01e565dbe1ae65b687ffe9ffc9c60869369bad3bfb02153009982c59c2758e9a",
+      "bytes": 22101,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180700010007",
+      "path": "furniture/180700010007.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/70/70e7c22b-50c6-41dc-97a4-8c2d66ab68ee.45305.png",
+      "sha256": "06acfd6350510913a60f8515d05651b875854ed24830f95a3dd285c0f1d56181",
+      "bytes": 23079,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180700010008",
+      "path": "furniture/180700010008.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/52/528df966-8bc3-484f-bbdc-8fb9c5281a94.81101.png",
+      "sha256": "c76538abd649d82a4cb9c424b17165daa4e77c4efef804f2af218abe8656149e",
+      "bytes": 23361,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180700010009",
+      "path": "furniture/180700010009.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/79/79b16d53-a8fd-4c3a-8459-725c9e0c5bc2.cebf7.png",
+      "sha256": "6357ba8b538a866902e40a6fa973aeeedb748516dcdbc0e593217002951cfa9a",
+      "bytes": 21476,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180700010010",
+      "path": "furniture/180700010010.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d7/d7eae95e-cebd-45ad-81f4-441be429ee06.d9106.png",
+      "sha256": "65ef19bf128a34a13ef670b646088604f7cc9a829fa84bc24d61f57636cd05c1",
+      "bytes": 23718,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180700010011",
+      "path": "furniture/180700010011.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/4c/4c8dba55-8a91-42b0-b005-a03944c63024.ed443.png",
+      "sha256": "cbe71c8585a002c963ae1e331750a71ea391b705a637aae4ec1d172dab070ad5",
+      "bytes": 22536,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180700010012",
+      "path": "furniture/180700010012.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/25/2542db55-d730-4887-8027-d71c25636428.c9331.png",
+      "sha256": "92096754c8cfca20e25bb9e199ac3978e6b701c4a9d8a7fd639aef697775fcdb",
+      "bytes": 24518,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180700010013",
+      "path": "furniture/180700010013.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/a4/a40de6fd-be69-4b0e-a28c-12fadddf9bad.e5de8.png",
+      "sha256": "68cb6c5eb598cbfb9589e5ba66c2e6acfcdbec8235ab16be62de2c17f9e93340",
+      "bytes": 22077,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180700010014",
+      "path": "furniture/180700010014.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/41/41e611b5-5f6f-49e7-a8d1-c92e774b1622.4731a.png",
+      "sha256": "bd4846d88d2fbb2d4c8f7f6a2bfb3eca9ca4a50e5b1983712d0fc65b506340cf",
+      "bytes": 24229,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180700010015",
+      "path": "furniture/180700010015.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/35/356c7db8-c669-4a23-b8ce-129e0981a4c4.15722.png",
+      "sha256": "2079a1ce20c409adf733aa2fa2e08d88804313c0fb950d98054749bc784cd410",
+      "bytes": 23021,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800010001",
+      "path": "furniture/180800010001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/af/afde4fc7-bd27-4493-871a-ae0fcaa49e36.31c65.png",
+      "sha256": "77d44fb851f4476eb724ca260513a861d45c8e20bf9834124c8f35f1e4fee66a",
+      "bytes": 7513,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800020001",
+      "path": "furniture/180800020001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/25/25a0ed8c-ab49-4a6e-a5d9-0cc6a63d8029.2f8c2.png",
+      "sha256": "eb2d0593ea805cf76f50e8e8050bce77d6b938bc25e4cec80b658125e5d0880f",
+      "bytes": 7278,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800080001",
+      "path": "furniture/180800080001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/7b/7b9530ca-2e40-474f-a393-9e75e4353b53.7e7f5.png",
+      "sha256": "ee698df3f56bbb400a4cabd3cc867b69339d6d2de4ed83528217f4f12ea8bb6e",
+      "bytes": 13441,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800090001",
+      "path": "furniture/180800090001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d2/d2fbb997-0cc8-4309-b036-0b24163887e7.bad93.png",
+      "sha256": "de1f2072d1ef53168f5b206e97f8929da7f6e47ceb779f1e9b5bae031154d2af",
+      "bytes": 13414,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800100001",
+      "path": "furniture/180800100001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/a8/a89b8928-88bb-40ad-968d-163425e660fe.baf1d.png",
+      "sha256": "d63e1e9f3e5063f780ef0644c88df16413de8b32434dbd7c135fd1b93594e7c8",
+      "bytes": 7005,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800110001",
+      "path": "furniture/180800110001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/7a/7a99dd21-2b19-4edd-9c36-670dff1de39f.bf9bb.png",
+      "sha256": "9ef97eae02140ea036b99930fda9130af9b4562b59cea8b9d71b801e09086f47",
+      "bytes": 8402,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800120001",
+      "path": "furniture/180800120001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/2a/2a9950ab-246e-447e-9f28-aeb3ceb32e8b.8ea95.png",
+      "sha256": "112f11419600667076f83faa667b80d11af0f70729d8b0ff52065943437d2fb0",
+      "bytes": 7606,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800130001",
+      "path": "furniture/180800130001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/4d/4d7ed032-0122-45d4-b84d-6ea4153859af.cf138.png",
+      "sha256": "0e80e18fc2aaa110ded83f2fd57a227229a2f7676e0ac1972f30b5236de6f6ba",
+      "bytes": 7635,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800140001",
+      "path": "furniture/180800140001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/0e/0e8c5a81-f5db-4665-9033-9fbecffd11b6.b30fe.png",
+      "sha256": "50226702b7b5b06aa89efb3547ccfafd751ebc3da42fa464f32c62edf083ec73",
+      "bytes": 8567,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800150001",
+      "path": "furniture/180800150001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/70/700febc4-8b61-414c-9db4-6e11bc06abf3.97259.png",
+      "sha256": "1a3e27d912421ee3c74354679b94bfc8549ada84f721c1aca8388e366b7670fb",
+      "bytes": 8415,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800160001",
+      "path": "furniture/180800160001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/2c/2cba52be-14c4-4a65-ba13-51d7aeec1016.1bd5f.png",
+      "sha256": "3f968550aefd3055df4f9eb46759607fdd4df28a20fab79ed1e86d80f4343826",
+      "bytes": 7348,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800170001",
+      "path": "furniture/180800170001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/7b/7be19382-4a09-4402-8044-978ca69755b4.d70e4.png",
+      "sha256": "2b838e1f70dba8ae8782c638334dbb4407da766547dfbf8077f51d531ead8bdc",
+      "bytes": 7684,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800180001",
+      "path": "furniture/180800180001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/bf/bfe0e40e-f279-49a1-a684-e873c04d6a7f.bdbcf.png",
+      "sha256": "d2fcba5d81909522fa8659d18f9e0f87eae943f3586e4e3f71141ed6fd0e47bb",
+      "bytes": 6534,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800190001",
+      "path": "furniture/180800190001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/2a/2abd0378-714a-4d50-8e67-f21ad10b6e3a.5ddd0.png",
+      "sha256": "db9a6913e444807ad679747cd0f7d97984ea8d3acb7bf4c9f18e9763b83ee18f",
+      "bytes": 15013,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800200001",
+      "path": "furniture/180800200001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/28/28381315-44f5-4a8e-8986-9a32b6d2c38d.d8efe.png",
+      "sha256": "777ac2e6634392a31fc23953d84449f1ee158f1f2ab26d4d64c92a50ad11f137",
+      "bytes": 15239,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800210001",
+      "path": "furniture/180800210001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/11/11fc3e27-e6b7-4ef8-8918-9e34192a5a9f.61549.png",
+      "sha256": "c77c3d57376a49791d750ff8b43134a308891978b1c82295d396c4c85b1bdfe7",
+      "bytes": 15190,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800220001",
+      "path": "furniture/180800220001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/cf/cf45b24f-0eff-4e0b-992a-d3c24c20edc6.05ae0.png",
+      "sha256": "713ba81e9ef247c85ec86b23b40e76df99521da1578601cc7073dca6ac4ecde6",
+      "bytes": 19060,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800230001",
+      "path": "furniture/180800230001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/39/39d4d47e-88f1-45f8-a4aa-f828096851d2.9d36b.png",
+      "sha256": "9e9543b299ec819765a80a8ef6b568e840c4e2cff001096405cc24832b36ae96",
+      "bytes": 14339,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800240001",
+      "path": "furniture/180800240001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/8c/8cdda927-9ca2-46e8-81e3-e35e5b888918.e21ed.png",
+      "sha256": "9ba0a80e63372d93bb4c3108bc7e63a481dbbec22b2dde473bf2c407e0c5e143",
+      "bytes": 11892,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800250001",
+      "path": "furniture/180800250001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/96/961f3412-817c-4700-8440-86c77e7a35ee.2c0c2.png",
+      "sha256": "4dae64bb0aeb6cf15bd720a2d7bbb74f49e392a3c96fafaee88a7a7b33c81b88",
+      "bytes": 14165,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800260001",
+      "path": "furniture/180800260001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/22/22f524c5-d192-4a5a-8c97-a7f56606b1fd.d1d27.png",
+      "sha256": "649411c9801388ddc6c898548065d55161d0ad09b08e7d95a3d8d1aa9ed26fd8",
+      "bytes": 16944,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180800270001",
+      "path": "furniture/180800270001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/84/84e81d01-6925-4cc1-a024-2019cebdae2f.b0b75.png",
+      "sha256": "dd708f6859bede3699e90e86032234962e60f1ec0596fe169ae82832340d3a34",
+      "bytes": 7156,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900030001",
+      "path": "furniture/180900030001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/91/91cc8d35-9381-4390-863e-5c6edf6712f7.72b57.png",
+      "sha256": "55081b908ed523cf5368af85eba2e1ef0806ff5a78fdbc2fa2d6cbf33b420925",
+      "bytes": 8494,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900040001",
+      "path": "furniture/180900040001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/f5/f51cc716-73cf-4012-8747-9be2f0e02216.611b6.png",
+      "sha256": "b8b286696ff99b24c33615655a0f5c4132fdfa6a15473edc39f3fcb1acf43302",
+      "bytes": 18904,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900050001",
+      "path": "furniture/180900050001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e6/e66bb24c-df25-4821-a7b5-37b44248481f.aeffb.png",
+      "sha256": "f020a8b5e5ae0b92cb79c29336d63ffbaa3c2726736f1cbb99ace3a0bc913df0",
+      "bytes": 22855,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900060001",
+      "path": "furniture/180900060001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ab/ab0c43a4-f713-4efa-923d-417c73dea5d1.50d9b.png",
+      "sha256": "500e5dd65c1ea55793cf6c24283c665e6df2db317642d7be04c6b69ca19ef2f6",
+      "bytes": 28700,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900070001",
+      "path": "furniture/180900070001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/39/39f876c1-06de-408d-a962-f352e059b7d0.461ca.png",
+      "sha256": "444dce0387e2bd159b8eafe086aeb54228d630df4ba2f51aa417d134e8c9df3c",
+      "bytes": 24681,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900080001",
+      "path": "furniture/180900080001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/c0/c049299c-8006-4fe9-accb-15b5727ec058.d2c3a.png",
+      "sha256": "92a116dc8b9a1a4470490377bf31f320999fb89a2a2f4f301e5ed0baf5b993f8",
+      "bytes": 30942,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900120001",
+      "path": "furniture/180900120001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/0b/0b9488b6-6e52-479a-8095-f0d593418ed1.ef193.png",
+      "sha256": "74c3eb2e40ca1b56b28ec41bd7f286ca3334dd908addb5b39b2eeed0e10d6631",
+      "bytes": 27302,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900130001",
+      "path": "furniture/180900130001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/bf/bf53fe13-ee9c-4505-921d-aa9b1cda6b71.6961f.png",
+      "sha256": "f95f24a7a84eeaeacf9e77d52e890505607bad2a733c49a41c921f3bee4f18db",
+      "bytes": 28981,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900140001",
+      "path": "furniture/180900140001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e0/e0d2b7fb-2f94-4a8f-9a29-7eb9e7d4ef6b.e07c6.png",
+      "sha256": "a803c84c12f2292af1c73301182240a43ad5e171d29715534f414051b3ba1869",
+      "bytes": 23411,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900150001",
+      "path": "furniture/180900150001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/53/53b7fc9a-2847-4902-821e-ecc4e5e5cb90.f3da6.png",
+      "sha256": "a9d8ef27a7ba19b431eaed9a40dd92528c5df77fc28a0ed5f935819cf8e592a6",
+      "bytes": 20086,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900160001",
+      "path": "furniture/180900160001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/c4/c457d802-de32-4729-9d0e-ce00f7e5086b.8d118.png",
+      "sha256": "8ec0d300626eb19c1fc6d446ce34f113b7053561ca63e957a138890fb283b4f5",
+      "bytes": 26107,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900170001",
+      "path": "furniture/180900170001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/4d/4d24576e-bcf3-470f-b7b3-da78ff146836.4a407.png",
+      "sha256": "60a14a87aa33b8fe7751b211c2171ea6f63822a5d229f326a4eb0ee070b06fbf",
+      "bytes": 21458,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900180001",
+      "path": "furniture/180900180001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/9b/9b773e9e-ed94-477c-989f-afb0d861df75.dab29.png",
+      "sha256": "528e8c4ba64641ccb98f3cee9f2dd6642ac2c0906a9fb6cf3e3d02de27e48b9b",
+      "bytes": 21698,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900190001",
+      "path": "furniture/180900190001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/5c/5c85f8a6-583a-4acb-bdf6-20b757aa54f3.f914a.png",
+      "sha256": "ee8d34471464e9764db2c396a1ca9e30776128d31d8642c3455f604cb04c341b",
+      "bytes": 22919,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900200001",
+      "path": "furniture/180900200001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/f5/f50cbd7b-2a0e-448e-a4fc-7e7886b6696c.75c4a.png",
+      "sha256": "4deba87537343474e9fe401fe01b83c38dd4c3b14bd0026fcb32d15d543e3ff1",
+      "bytes": 25227,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900210001",
+      "path": "furniture/180900210001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/f5/f5b95064-aec8-4d6f-bf67-355f5baa5232.e56d6.png",
+      "sha256": "7aaf3755f837eff266fac25e70876bb4f2ef66baaf08c9ed904c048a1eb767b9",
+      "bytes": 26689,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900220001",
+      "path": "furniture/180900220001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/79/79d3848b-3fad-498c-a8bb-23473107cb92.e86b1.png",
+      "sha256": "85f73743ff9bde5529a6790180a3f6d2df7982e445d3ddf98002c716f53e3d7e",
+      "bytes": 23878,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900230001",
+      "path": "furniture/180900230001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/34/34c41fe3-afec-4dc8-bf6f-b14cc14cedf0.dc329.png",
+      "sha256": "ef3aacf550047bd613dcf36543b28f01a460dc028c09fc0be9be38b036c947ea",
+      "bytes": 16191,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "180900240001",
+      "path": "furniture/180900240001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/5f/5f631bed-7856-476b-a9a1-22275ee9955b.f9532.png",
+      "sha256": "418515df9c6845d95cf11c00cc906b75536be6ffb5772d098588fc5e01c5a510",
+      "bytes": 20251,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000010001",
+      "path": "furniture/181000010001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/72/72f69a0f-2296-4497-aebf-93297cad5135.42ad4.png",
+      "sha256": "7ed005914f0b353b56c9520240de1f5f163934db6de1a3d83f3d7b074e421576",
+      "bytes": 18418,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000090001",
+      "path": "furniture/181000090001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/54/5407e917-c03f-4b2a-bf34-c7902205f93d.996c0.png",
+      "sha256": "a39e01050dd5e216146b1bce86a75cbbd9312efdd1de5a346bd2b3fa1bd99cae",
+      "bytes": 11612,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000120001",
+      "path": "furniture/181000120001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/8f/8f07ef5e-c7ee-4834-8d42-058848aa4b65.5184f.png",
+      "sha256": "8f962c83fc4c7f28664398354be828c6ecc49d279d6ff4d22ee673fb2746fbe0",
+      "bytes": 21305,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000130001",
+      "path": "furniture/181000130001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/95/9549fdf4-c0de-4862-b618-37343651b5e5.e9a65.png",
+      "sha256": "a0606468576a3e25d753b27a01e2ccd120e22e2e00d99d835daf32e6cee32ee3",
+      "bytes": 17817,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000140001",
+      "path": "furniture/181000140001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/25/25cec3e4-24aa-495b-990e-f6a65bb8b0d8.6de33.png",
+      "sha256": "3ede820eab410a347a0af697a1464f752a622fe9440fdc4d8aec5b74ab757932",
+      "bytes": 22492,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000150001",
+      "path": "furniture/181000150001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/6a/6a9f0943-4ffb-4cf0-8958-21bf0dd8601d.aaab2.png",
+      "sha256": "8e0e62e86544c6819b43aa66dff6bf80150805af20f94f69d4e586956aedd7e7",
+      "bytes": 21624,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000160001",
+      "path": "furniture/181000160001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/0e/0e5165ef-3af8-44b6-953b-3c89173ef222.0e7c9.png",
+      "sha256": "d759ea7baa20d03594d1a4c1309fc04a8d333002075d41d69050eb70d75ad196",
+      "bytes": 24114,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000170001",
+      "path": "furniture/181000170001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/9f/9fcd6e2a-806c-4ea0-b5e5-dffed66a39d2.760f4.png",
+      "sha256": "07261e03ce8fb1e3e26b46e0b7fc00ce3c5ceea39e678d49f5ec8866a2ec36ae",
+      "bytes": 20920,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000180001",
+      "path": "furniture/181000180001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e3/e3c2f08e-cc23-4957-b938-1aeb8871fd26.2e0c0.png",
+      "sha256": "454f3014e3648fec32aa9f26510e511ece11dd7bce1db82afa9a94b61810bacb",
+      "bytes": 24547,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000190001",
+      "path": "furniture/181000190001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/6c/6c8de064-d88b-40a5-8437-36561ee9977b.a8af8.png",
+      "sha256": "19b76bf66759b27d303f8833bc36b1264c8eb5b45e7453c08f42d49f7f85cda6",
+      "bytes": 18351,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000200001",
+      "path": "furniture/181000200001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/69/69d54e01-3b5f-4e28-95d0-b9836b398028.4eab2.png",
+      "sha256": "cb6d352412658a92258e350dcc3ea702e572b25f63d2dda92a5e8c6e573f3b30",
+      "bytes": 17729,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000210001",
+      "path": "furniture/181000210001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/34/34065b9d-1bb8-4fc9-96c5-820e02e39216.9eeae.png",
+      "sha256": "94cccf79ec2591e2410aeea6a043a8d76b4e110af763800c34e9c2314a8fbc46",
+      "bytes": 19487,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000220001",
+      "path": "furniture/181000220001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/d8/d8656d67-84f2-4cb4-97ab-8e71a1f7d2ec.dc33c.png",
+      "sha256": "f3eb5ecd770b379ae4d5945c0ffba4ebe64916a40f87b7a5f455b21a8ca20116",
+      "bytes": 18304,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000230001",
+      "path": "furniture/181000230001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/2b/2b6b4da2-e11d-4c75-9b43-f960501b19aa.9f451.png",
+      "sha256": "70774baa64c033247a0daf3d4ce68bf8adceb95acad7200288e2ef2a1dbd0a8d",
+      "bytes": 23001,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000240001",
+      "path": "furniture/181000240001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/0c/0c9a4322-74a5-4d4b-ba1c-dfbf4c255444.91605.png",
+      "sha256": "87ee8d56ebf44f5c5449baa574d42a252efc0a8a6ae705c4f1ef9113d41595d5",
+      "bytes": 23244,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000250001",
+      "path": "furniture/181000250001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/3c/3c2ec285-aa8a-49d2-b16b-2b4a8c57a1d8.9a619.png",
+      "sha256": "76b906c676928207a37e406fcd1410254fb7c3b67b51cf91ff4a6d4fadc4484a",
+      "bytes": 17552,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000260001",
+      "path": "furniture/181000260001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/ef/efb102e7-2926-46f1-bd04-22f67f80c068.771a1.png",
+      "sha256": "9ae9abd628cdb057935f687fc119cd4f6626116e164cf8da5874a688a2a0d5f2",
+      "bytes": 22310,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000270001",
+      "path": "furniture/181000270001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/86/86da17c3-4e02-4314-a4a1-c69198ef7e1c.ad154.png",
+      "sha256": "30b05fcbcc093fda6d50e5861b739baec6db281d8c7b4bb2315c4c376cf3881f",
+      "bytes": 21206,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000280001",
+      "path": "furniture/181000280001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/72/7211815d-afea-493d-949a-670151308c5f.fd854.png",
+      "sha256": "9b63dedaed0a233ae9e523fba61d9898dda011ca9320c1a59821f97501cd0276",
+      "bytes": 27222,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000290001",
+      "path": "furniture/181000290001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/61/6196b6ea-df08-45d5-b9c4-4d035f9e1515.5d71d.png",
+      "sha256": "5c4de05ebd35fdea7827471775bb045ef6673a1322d3a0b591a43e44f2ac0d10",
+      "bytes": 19136,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000300001",
+      "path": "furniture/181000300001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/71/71cd7f79-2220-414a-b7a3-72ea77a7f833.3a333.png",
+      "sha256": "323edced37093bf39a97260071279988a5bdcc4e9e31db2f6e9124cfbfba5bd3",
+      "bytes": 17032,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000310001",
+      "path": "furniture/181000310001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/63/633e76e3-2f61-4cc4-a389-538176a7db44.28036.png",
+      "sha256": "b38bbc403b21db7a70e20fa4192d41fd8364400ed00fed1551922beb31864162",
+      "bytes": 26074,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181000320001",
+      "path": "furniture/181000320001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/5f/5f215e48-e300-40d5-b99b-a9fcab5b6890.50bfb.png",
+      "sha256": "75d75fab0d2f351c89584301c4e8f52242487c8db695c9a75af9fd4d5cd35cec",
+      "bytes": 27091,
+      "width": 128,
+      "height": 128
+    },
+    {
+      "kind": "icon",
+      "key": "181100010001",
+      "path": "furniture/181100010001.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/e0/e0fb0a45-4880-4225-84b2-e7d1fb7c4201.339f3.png",
+      "sha256": "bf65c9f6a4e2429b2563f85dc86d2d8588625ed7ef9e7e68bf9c84d7a6b7ecad",
+      "bytes": 29708,
+      "width": 230,
+      "height": 191
+    },
+    {
+      "kind": "icon",
+      "key": "181100010002",
+      "path": "furniture/181100010002.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/furniture/native/98/98b874a6-44a3-4e3a-8a8c-f9e6a4db4c9c.ee1f3.png",
+      "sha256": "2d32a4dcc67bfc8d10a73db2109cf725e9895acf3f90227dd8bdaa7a0ca5648f",
+      "bytes": 25028,
+      "width": 230,
+      "height": 191
+    },
+    {
+      "kind": "scene",
+      "key": "street-background",
+      "path": "ui/street-background.png",
+      "url": "https://cdn-resource.nqf.qq.com/release/remote/rstRes/native/4d/4dea1bc8-1c9d-4a93-98de-68cf2919db40.05a95.png",
+      "sha256": "6cc90a44baf77846e8ee6c6d25563939936213bf1057a9efccccef0368ce59e4",
+      "bytes": 513541,
+      "width": 1024,
+      "height": 1024
+    }
+  ]
+}

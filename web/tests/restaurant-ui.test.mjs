@@ -461,7 +461,7 @@ test('餐厅概览含等级与装修双进度条、美化后的 8 项生涯卡�
 
 test('餐厅装修物品卡片显示剩余数量/装修评分，模式页签在房间下方且按钮位于卡片底部', () => {
   const view = read('web/src/views/Restaurant.vue')
-  assert.match(view, /<RestaurantDecorRoom[\s\S]*?\/>\s*<div class="kind-switch decor-mode-switch"/, '建造/换肤页签应移动到房间编辑区下方')
+  assert.match(view, /<RestaurantDecorRoom[\s\S]*?\/>[\s\S]*?<div class="kind-switch decor-mode-switch"/, '建造/换肤页签应移动到房间编辑区下方')
   assert.match(view, /class="build-item__main"/, '物品卡片应使用左侧图片、右侧说明的横向结构')
   assert.match(view, /<div class="build-item__main">[\s\S]*?<BaseButton[^>]*class="build-item__action"/, '物品操作按钮应位于图片与说明下方')
   assert.match(view, /class="build-item__score"[\s\S]*?装修评分/, '物品卡片应展示装修评分')
