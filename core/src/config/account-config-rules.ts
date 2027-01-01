@@ -1,6 +1,6 @@
 import type { AccountConfig, AutomationConfig, BagSeedFallbackStrategy, FertilizerLandType, FertilizerMode, IntervalConfig, PlantingStrategy, QuietHoursConfig } from '../types/config';
 const { parseHourOfDay } = require('../utils/hour-of-day');
-const { RANCH_AUTOMATION_DEFAULTS, normalizeRanchSetting, migrateRanchMarketAutomation, migrateRanchMasterAutomation } = require('./ranch-automation');
+const { RANCH_AUTOMATION_DEFAULTS, normalizeRanchSetting, migrateRanchMarketAutomation, migrateRanchUpgradeAutomation, migrateRanchMasterAutomation } = require('./ranch-automation');
 const { normalizeTravelSwitches } = require('./travel-activity-window');
 const { normalizeTravelDogPriority } = require('./travel-dog-priority');
 const { normalizeTravelFoodCount, normalizeTravelToyCount } = require('./travel-carry');
@@ -435,7 +435,7 @@ function normalizeIntervals(intervals: Partial<IntervalConfig> | undefined): Int
 
 function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFIG): AccountConfig {
     const srcAutomation = (base && base.automation && typeof base.automation === 'object')
-        ? migrateRanchMasterAutomation(migrateRanchMarketAutomation(base.automation))
+        ? migrateRanchMasterAutomation(migrateRanchUpgradeAutomation(migrateRanchMarketAutomation(base.automation)))
         : {} as Partial<AutomationConfig>;
     const automation: AutomationConfig = { ...DEFAULT_ACCOUNT_CONFIG.automation };
     for (const key of Object.keys(automation) as Array<keyof AutomationConfig>) {
@@ -560,14 +560,16 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
     const cfg = cloneAccountConfig(fallback || DEFAULT_ACCOUNT_CONFIG);
 
     if (src.automation && typeof src.automation === 'object') {
-        // 老账号如果本来就没开补栏和金券升级，说明是纯手动玩家，一级棚激活保持关闭。
-        if (source === 'stored' && src.automation.ranch_activate_shed === undefined && src.automation.ranch_upgrade === false && src.automation.ranch_buy === false) {
-            cfg.automation.ranch_activate_shed = false;
-        }
-        // 旧配置只有 ranch_market_organic，先迁移成便便/松果两个独立开关再逐项归一化。
+        // 旧配置只有 ranch_market_organic 和 ranch_upgrade 两个总开关，先迁移成独立开关再逐项归一化。
         // 三组总开关只在读取旧配置时由组内已有动作推导；patch 缺省字段表示保持当前值，
         // 不能被单键补丁（/api/automation 会逐键提交）覆盖。
-        const srcAutomation = migrateRanchMarketAutomation(src.automation);
+        const srcAutomation = migrateRanchUpgradeAutomation(migrateRanchMarketAutomation(src.automation));
+        // 老账号如果本来就没开补栏和设施升级，说明是纯手动玩家，一级棚激活保持关闭。
+        if (source === 'stored' && srcAutomation.ranch_activate_shed === undefined && srcAutomation.ranch_upgrade === false
+            && srcAutomation.ranch_upgrade_housing !== true && srcAutomation.ranch_upgrade_grass_machine !== true
+            && srcAutomation.ranch_buy === false) {
+            cfg.automation.ranch_activate_shed = false;
+        }
         const automationPatch = source === 'stored'
             ? migrateRestaurantReplacementPolicy(migrateRanchMasterAutomation(srcAutomation))
             : srcAutomation;

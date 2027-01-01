@@ -5,7 +5,7 @@ import { getRanchFriendList, refreshRanchFriendStatus } from './friend-roster';
 import { postToMaster } from '../friend/gid-manager';
 export {};
 
-const { RANCH_SWITCH_KEYS, RANCH_OWN_ACTION_KEYS, RANCH_MARKET_SWITCH_KEYS, RANCH_MARKET_SWITCH_BY_CURRENCY, RANCH_MARKET_DISCOUNT_PINECONE_KEY, RANCH_MARKET_ALL_KEYS, RANCH_NEAR_HARVEST_MS, isRanchMarketEnabled, isRanchActionActive } = require('../../config/ranch-automation');
+const { RANCH_SWITCH_KEYS, RANCH_OWN_ACTION_KEYS, RANCH_MARKET_SWITCH_KEYS, RANCH_MARKET_SWITCH_BY_CURRENCY, RANCH_MARKET_DISCOUNT_PINECONE_KEY, RANCH_MARKET_ALL_KEYS, RANCH_NEAR_HARVEST_MS, RANCH_UPGRADE_SWITCH_BY_MODULE_TYPE, isRanchMarketEnabled, isRanchUpgradeEnabled, isRanchUpgradeFacilityEnabled, isRanchActionActive } = require('../../config/ranch-automation');
 // 牧场黑名单的落盘改由主进程负责（子进程通过 postToMaster 请求），这里不再直接写库。
 const { getAutomation, getRanchFriendBlacklist } = require('../../models/store');
 const { inScene, isUnlocked } = require('./transport');
@@ -268,7 +268,7 @@ function getRoutineState(): any {
     // 互动次数用完后仍要保留一个未来的唤醒时间（次日重置），否则当天再也不巡查。
     const ownWork = ownOn && (RANCH_OWN_ACTION_KEYS.some((key: string) => ![
         'ranch_grass_buy', 'ranch_activate_shed', 'ranch_lab_auto', ...RANCH_MARKET_ALL_KEYS,
-    ].includes(key) && auto[key]) || labWork);
+    ].includes(key) && auto[key]) || isRanchUpgradeEnabled(auto) || labWork);
     const work = friendWork || ownWork;
     // 图鉴待补领与一级棚待激活都是「有事要办」的信号，不能因为其余开关都关着就判定无事可做。
     const routineDue = work || ownOn && auto.ranch_activate_shed && shedCheckPending
@@ -353,7 +353,6 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                 const ownOn = auto.ranch_enabled === true && auto.ranch_own_enabled === true;
                 const harvestOn = ownOn && auto.ranch_harvest;
                 const produceOn = ownOn && auto.ranch_produce;
-                const upgradeOn = ownOn && auto.ranch_upgrade;
                 // 罐头有量、开关开着、时机不是「随时」，就说明喂养本身需要等到点，要参与唤醒计算。
                 const normalStage = ownOn && auto.ranch_feed_normal && available(7003) > 0n && auto.ranch_feed_normal_stage;
                 const organicStage = ownOn && auto.ranch_feed_organic && available(7004) > 0n && auto.ranch_feed_organic_stage;
@@ -362,7 +361,9 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                     // 收获还要盯产物真正上架的时点：deliveringUntilMs 晚于 nextAtMs。
                     ...(harvestOn || produceOn || timedFeed ? (f.ranch?.animals || []).flatMap((a: any) =>
                         [a.nextAtMs, harvestOn ? a.deliveringUntilMs : 0]) : []),
-                    upgradeOn && f.upgradeState ? (f.upgradeEndTime < 100_000_000_000 ? f.upgradeEndTime * 1000 : f.upgradeEndTime) : 0,
+                    // 升级结束唤醒只认对应设施类型已开启的升级开关，关掉一类开关后不能被它提前叫醒。
+                    isRanchUpgradeFacilityEnabled(auto, f.moduleType) && f.upgradeState
+                        ? (f.upgradeEndTime < 100_000_000_000 ? f.upgradeEndTime * 1000 : f.upgradeEndTime) : 0,
                 ]);
                 // 「快收获时再喂」只在收获窗口内才有意义，所以单独把窗口起点排进唤醒时间，
                 // 否则巡查会按动物原定收获时间跑，等到点已经来不及喂了。
@@ -570,14 +571,15 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
             }
 
             await phase('upgrade', async () => {
-                if (enabled('ranch_upgrade')) {
-                    for (const facility of snapshot(raw).facilities) {
-                        const end = facility.upgradeEndTime < 100_000_000_000 ? facility.upgradeEndTime * 1000 : facility.upgradeEndTime;
-                        if (facility.active && facility.upgradeState && (facility.upgradeState === 2 || end <= getServerTimeSec() * 1000)) {
-                            await act('ranch_upgrade', 'completeUpgrade', { facilityId: facility.id });
-                        } else if (facility.next?.available) {
-                            await act('ranch_upgrade', 'upgrade', { facilityId: facility.id }, 1007);
-                        }
+                for (const facility of snapshot(raw).facilities) {
+                    // 窝棚(6/7)与牧草机(8)各用独立开关：执行中关掉某一项要立即停手。
+                    const key = RANCH_UPGRADE_SWITCH_BY_MODULE_TYPE[facility.moduleType as 6 | 7 | 8];
+                    if (!key || !enabled(key)) continue;
+                    const end = facility.upgradeEndTime < 100_000_000_000 ? facility.upgradeEndTime * 1000 : facility.upgradeEndTime;
+                    if (facility.active && facility.upgradeState && (facility.upgradeState === 2 || end <= getServerTimeSec() * 1000)) {
+                        await act(key, 'completeUpgrade', { facilityId: facility.id });
+                    } else if (facility.next?.available) {
+                        await act(key, 'upgrade', { facilityId: facility.id }, 1007);
                     }
                 }
             });

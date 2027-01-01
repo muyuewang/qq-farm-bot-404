@@ -10,7 +10,7 @@ import {
   normalizeMysteryShopSeedIds,
   normalizeMysteryShopSeedTiers,
 } from '@/utils/mystery-shop'
-import { migrateRanchMasterFields, RANCH_AUTOMATION_DEFAULTS } from '@/utils/ranch'
+import { migrateRanchMasterFields, migrateRanchUpgradeFields, RANCH_AUTOMATION_DEFAULTS } from '@/utils/ranch'
 
 type AlertType = 'primary' | 'danger'
 
@@ -220,6 +220,12 @@ export function useAutomationSettings({
           if (typeof savedAutomation[key] !== 'boolean')
             merged[key] = undefined
         }
+        // 旧配置只有 ranch_upgrade 总开关：先清掉合并进来的默认值，再按旧值补齐两项，供总开关迁移推导。
+        for (const key of ['ranch_upgrade_housing', 'ranch_upgrade_grass_machine'] as const) {
+          if (typeof savedAutomation[key] !== 'boolean')
+            merged[key] = undefined
+        }
+        migrateRanchUpgradeFields(merged)
         migrateRanchMasterFields(merged)
       }
 

@@ -42,7 +42,11 @@ export const RANCH_AUTOMATION_DEFAULTS = {
     ranch_buy: false,
     // 21 级一级棚的激活是免费操作，但仍会改动账号状态，按保守默认关闭。
     ranch_activate_shed: false,
+    // ranch_upgrade 是旧总开关，只用于兼容旧配置，运行时不再直接读它。
     ranch_upgrade: false,
+    // 窝棚(6/7)与牧草机(8)分开升级：牧草机只涨牧草容量，代价和目标都与栏舍不同，默认全部关闭。
+    ranch_upgrade_housing: false,
+    ranch_upgrade_grass_machine: false,
     ranch_sell: false,
     // 仓鼠集市兑换有机化肥：便便优先 4 小时、其次 1 小时；松果优先 8 小时、4 小时、1 小时。
     // 两种货币拆成独立开关（上游 #162），会消耗背包物品，默认全部关闭。
@@ -121,7 +125,8 @@ export const RANCH_OWN_ACTION_KEYS = [
     'ranch_produce',
     'ranch_buy',
     'ranch_activate_shed',
-    'ranch_upgrade',
+    'ranch_upgrade_housing',
+    'ranch_upgrade_grass_machine',
     'ranch_sell',
     'ranch_market_organic_poop',
     'ranch_market_organic_pinecone',
@@ -162,9 +167,45 @@ export const RANCH_GROUP_MASTER_KEYS = {
     reward: 'ranch_reward_enabled',
 } as const;
 
+/** 设施升级按 module_type 拆成窝棚(6/7)与牧草机(8)两个开关。 */
+export const RANCH_UPGRADE_SWITCH_BY_MODULE_TYPE = {
+    6: 'ranch_upgrade_housing',
+    7: 'ranch_upgrade_housing',
+    8: 'ranch_upgrade_grass_machine',
+} as const;
+export const RANCH_UPGRADE_SWITCH_KEYS = [...new Set(Object.values(RANCH_UPGRADE_SWITCH_BY_MODULE_TYPE))];
+
+/**
+ * 旧配置只有 ranch_upgrade 总开关：只填充缺失的新字段，已明确设置的独立开关优先。
+ * 与集市兑换拆分采用同一套规则，升级前后行为不中断。
+ */
+export function migrateRanchUpgradeAutomation(input: Record<string, any>): Record<string, any> {
+    const result = { ...input };
+    if (typeof result.ranch_upgrade === 'boolean') {
+        for (const key of RANCH_UPGRADE_SWITCH_KEYS) {
+            if (result[key] === undefined) result[key] = result.ranch_upgrade;
+        }
+    }
+    return result;
+}
+
+/** 该设施的升级是否启用；未迁移的旧配置由 ranch_upgrade 兜底。 */
+export function isRanchUpgradeFacilityEnabled(input: Record<string, any>, moduleType: number): boolean {
+    const key = RANCH_UPGRADE_SWITCH_BY_MODULE_TYPE[moduleType as 6 | 7 | 8];
+    return key ? isRanchActionActive(input, key) : false;
+}
+
+/** 是否有任一升级开关生效（含旧配置兜底），用于调度层判断是否排入巡查。 */
+export function isRanchUpgradeEnabled(input: Record<string, any>): boolean {
+    return RANCH_UPGRADE_SWITCH_KEYS.some(key => isRanchActionActive(input, key));
+}
+
 /** 子动作实际生效要求模块总开关、所属分组总开关和自身开关同时打开。 */
 export function isRanchActionActive(input: Record<string, any>, key: string): boolean {
-    if (input.ranch_enabled !== true || input[key] !== true) return false;
+    // 两个新开关是后加字段：旧配置还没迁移时按 ranch_upgrade 取值，显式写入的独立开关优先。
+    const value = (RANCH_UPGRADE_SWITCH_KEYS as readonly string[]).includes(key)
+        ? (input[key] ?? input.ranch_upgrade) : input[key];
+    if (input.ranch_enabled !== true || value !== true) return false;
     if ((RANCH_OWN_ACTION_KEYS as readonly string[]).includes(key)) return input.ranch_own_enabled === true;
     if ((RANCH_REWARD_ACTION_KEYS as readonly string[]).includes(key)) return input.ranch_reward_enabled === true;
     if ((RANCH_FRIEND_ACTION_KEYS as readonly string[]).includes(key)) return input.ranch_friend_enabled === true;

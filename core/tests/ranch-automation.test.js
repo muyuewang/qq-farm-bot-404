@@ -31,7 +31,8 @@ function loadAutomation({ automation = {}, unlocked = true, taskState = { doneTo
     mock('services/ranch/transport', { isUnlocked: () => unlocked, inScene: async (work) => work({}) });
     mock('services/ranch/state', {
         loadRaw: async () => raw,
-        snapshot: () => ({ facilities: [], serverTime: 1_800_000_000_000 }),
+        // 设施升级用例需要注入带 moduleType 的设施快照，其余用例保持空设施。
+        snapshot: () => stateDeps.snapshot?.() ?? ({ facilities: [], serverTime: 1_800_000_000_000 }),
         inventory: () => stateDeps.inventory?.() ?? [],
         catalog: async () => ({ goods: stateDeps.catalog?.() ?? [] }),
         market: async () => stateDeps.market?.() ?? { opened: true, present: true, periodDay: 1, roundIndex: 1, goods: [] },
@@ -414,6 +415,95 @@ test('旧配置只有总开关时迁移成便便与松果两个独立开关', ()
         { ranch_market_organic: false, ranch_market_organic_poop: true, ranch_market_organic_pinecone: false }, '已明确设置的新开关优先，不被旧总开关覆盖');
     // 没有总开关时不做任何填充，避免给新账号凭空开启兑换。
     assert.deepEqual(migrateRanchMarketAutomation({ ranch_grass: true }), { ranch_grass: true }, '缺少旧总开关时不填充');
+});
+
+// 设施升级拆成「窝棚(6/7) / 牧草机(8)」两个开关：迁移规则、动作执行与升级结束唤醒都按设施类型判定。
+const UPGRADE_SERVER_TIME_MS = 1_800_000_000_000;
+const upgradeFacility = (id, moduleType, overrides = {}) => ({
+    id, moduleType, active: true, state: 1, upgradeState: 0, upgradeEndTime: 0,
+    next: { available: true }, ...overrides,
+});
+const UPGRADE_FACILITIES = [upgradeFacility('101', 6), upgradeFacility('102', 7), upgradeFacility('103', 8)];
+
+function loadUpgradeAutomation(switches, facilities = UPGRADE_FACILITIES) {
+    const calls = [];
+    const level = loadAutomation({
+        automation: { ranch_check_minutes: 30, ...switches },
+        raw: { bag: {}, cells: { facilities: [] } },
+        stateDeps: { snapshot: () => ({ facilities, serverTime: UPGRADE_SERVER_TIME_MS }) },
+        // 升级只认牧场金币(1007)报价，回包核对与余额无关，桩件给出固定报价即可。
+        prepareAction: async action => ({ label: action, skipped: false, costItems: [{ id: 1007, count: '100' }], rewards: [], expected: {} }),
+        operate: async (action, input) => { calls.push({ action, facilityId: String(input.facilityId) }); return { status: 'ok' }; },
+    });
+    return { level, calls };
+}
+
+test('旧配置只有自动升级设施总开关时迁移成窝棚与牧草机两个独立开关', () => {
+    const { migrateRanchUpgradeAutomation, isRanchUpgradeFacilityEnabled, isRanchUpgradeEnabled, RANCH_UPGRADE_SWITCH_KEYS } = require('../dist/config/ranch-automation');
+    assert.deepEqual([...RANCH_UPGRADE_SWITCH_KEYS], ['ranch_upgrade_housing', 'ranch_upgrade_grass_machine']);
+    assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_upgrade_housing, false, '会消耗材料的升级默认关闭');
+    assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_upgrade_grass_machine, false);
+    for (const key of RANCH_UPGRADE_SWITCH_KEYS) assert.ok(RANCH_SWITCH_KEYS.includes(key), `${key} 必须是可持久化的开关`);
+    // 旧开关只补齐缺失的新字段，已明确设置的新开关优先。
+    assert.deepEqual(migrateRanchUpgradeAutomation({ ranch_upgrade: true }),
+        { ranch_upgrade: true, ranch_upgrade_housing: true, ranch_upgrade_grass_machine: true });
+    assert.deepEqual(migrateRanchUpgradeAutomation({ ranch_upgrade: true, ranch_upgrade_housing: false }),
+        { ranch_upgrade: true, ranch_upgrade_housing: false, ranch_upgrade_grass_machine: true });
+    assert.deepEqual(migrateRanchUpgradeAutomation({ ranch_upgrade: false }),
+        { ranch_upgrade: false, ranch_upgrade_housing: false, ranch_upgrade_grass_machine: false });
+    assert.deepEqual(migrateRanchUpgradeAutomation({ ranch_grass: true }), { ranch_grass: true }, '缺少旧开关时不填充');
+    // 未迁移的配置由旧开关兜底；显式关闭的新开关优先，且仍受两个总开关门控。
+    const gate = { ranch_enabled: true, ranch_own_enabled: true, ranch_upgrade: true };
+    assert.equal(isRanchUpgradeEnabled(gate), true, '旧配置仍要排入巡查');
+    assert.equal(isRanchUpgradeEnabled({ ...gate, ranch_upgrade_housing: false, ranch_upgrade_grass_machine: false }), false);
+    assert.equal(isRanchUpgradeEnabled({ ...gate, ranch_own_enabled: false }), false, '自家牧场总开关关闭时不生效');
+    assert.equal(isRanchUpgradeFacilityEnabled(gate, 6), true);
+    assert.equal(isRanchUpgradeFacilityEnabled(gate, 7), true);
+    assert.equal(isRanchUpgradeFacilityEnabled(gate, 8), true);
+    assert.equal(isRanchUpgradeFacilityEnabled(gate, 10), false, '培育所不属于可升级设施');
+    assert.equal(isRanchUpgradeFacilityEnabled({ ...gate, ranch_upgrade_housing: false }, 7), false);
+});
+
+test('自动升级按设施类型分开开关：窝棚只管 6/7，牧草机只管 8', async () => {
+    const runCase = async switches => {
+        const { level, calls } = loadUpgradeAutomation(switches);
+        await level.run({ farmDeadline: () => Infinity });
+        return calls.map(call => `${call.action}:${call.facilityId}`);
+    };
+    const expected = { 6: 'upgrade:101', 7: 'upgrade:102', 8: 'upgrade:103' };
+    assert.deepEqual(await runCase({ ranch_upgrade_housing: true }), [expected[6], expected[7]]);
+    assert.deepEqual(await runCase({ ranch_upgrade_grass_machine: true }), [expected[8]]);
+    assert.deepEqual(await runCase({ ranch_upgrade_housing: true, ranch_upgrade_grass_machine: true }), [expected[6], expected[7], expected[8]]);
+    assert.deepEqual(await runCase({ ranch_upgrade: true }), [expected[6], expected[7], expected[8]], '未迁移的旧配置两个开关都按旧值生效');
+    assert.deepEqual(await runCase({ ranch_upgrade: true, ranch_upgrade_housing: false, ranch_upgrade_grass_machine: true }), [expected[8]], '显式关闭的窝棚优先于旧总开关');
+    assert.deepEqual(await runCase({ ranch_upgrade_housing: true, ranch_upgrade_grass_machine: false }), [expected[6], expected[7]]);
+    assert.deepEqual(await runCase({ ranch_upgrade: true, ranch_upgrade_housing: false, ranch_upgrade_grass_machine: false }), [], '两项显式关闭时旧总开关不再生效');
+    // 升级中(state=2)的完成动作同样按设施类型选开关。
+    const completing = UPGRADE_FACILITIES.map((facility, index) => ({ ...facility, upgradeState: 2, next: null, upgradeEndTime: UPGRADE_SERVER_TIME_MS / 1000 + 60 }));
+    const housing = loadUpgradeAutomation({ ranch_upgrade_housing: true }, completing);
+    await housing.level.run({ farmDeadline: () => Infinity });
+    assert.deepEqual(housing.calls.map(call => `${call.action}:${call.facilityId}`), ['completeUpgrade:101', 'completeUpgrade:102']);
+    const grass = loadUpgradeAutomation({ ranch_upgrade_grass_machine: true }, completing);
+    await grass.level.run({ farmDeadline: () => Infinity });
+    assert.deepEqual(grass.calls.map(call => `${call.action}:${call.facilityId}`), ['completeUpgrade:103']);
+});
+
+test('升级结束唤醒时间只统计对应开关开启的设施', async () => {
+    // 窝棚 40 秒后升级结束，牧草机 1 小时后结束；巡查间隔设为 60 分钟。
+    const facilities = [
+        upgradeFacility('101', 6, { upgradeState: 1, upgradeEndTime: UPGRADE_SERVER_TIME_MS / 1000 + 40, next: { available: false } }),
+        upgradeFacility('103', 8, { upgradeState: 1, upgradeEndTime: UPGRADE_SERVER_TIME_MS / 1000 + 3600, next: { available: false } }),
+    ];
+    const checkAt = async switches => {
+        const { level } = loadUpgradeAutomation({ ranch_check_minutes: 60, ...switches }, facilities);
+        // 两类设施都处于升级中，不会发起写入动作，唤醒时间只由 updateDeadline 决定。
+        await level.run({ farmDeadline: () => Infinity });
+        return level.getRoutineState().nextCheckAt;
+    };
+    const housingOnly = await checkAt({ ranch_upgrade_housing: true });
+    assert.ok(housingOnly - Date.now() < 60_000, '开启窝棚升级时应按 40 秒后的升级结束时间唤醒');
+    const grassOnly = await checkAt({ ranch_upgrade_grass_machine: true });
+    assert.ok(grassOnly - Date.now() > 60 * 60_000 - 60_000, '只开牧草机时不应被窝棚的升级结束时间提前唤醒');
 });
 
 test('好友牧场是独立总开关，五个好友动作各自保留开关', () => {
