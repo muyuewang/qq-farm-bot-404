@@ -1134,18 +1134,28 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 };
             }
 
+            const finalPreviewOldScore = Number(preview?.decorChange?.oldScore ?? plan?.currentScore ?? 0);
+            const finalPreviewNewScore = Number(preview?.decorChange?.newScore ?? plan?.plannedScore ?? 0);
+            const finalPreviewOldLevel = Number(preview?.decorChange?.oldDecorLevel ?? plan?.currentLevel ?? 1);
+            const finalPreviewNewLevel = Number(preview?.decorChange?.newDecorLevel ?? plan?.plannedLevel ?? finalPreviewOldLevel);
             const autoDecorPlan = {
                 ...plan,
+                ...(preview?.verifiedByServer ? {
+                    currentLevel: finalPreviewOldLevel,
+                    currentScore: finalPreviewOldScore,
+                    plannedLevel: finalPreviewNewLevel,
+                    plannedScore: finalPreviewNewScore,
+                } : {}),
                 allowDiamond,
                 excludedDiamondIds: Array.from(excludedIds),
                 serverPreview: preview,
             };
-            const serverLevel = preview?.decorChange?.newDecorLevel ?? plan?.plannedLevel;
-            const serverScore = preview?.decorChange?.newScore ?? plan?.plannedScore;
+            const serverLevel = preview?.decorChange?.newDecorLevel ?? autoDecorPlan?.plannedLevel;
+            const serverScore = preview?.decorChange?.newScore ?? autoDecorPlan?.plannedScore;
             const serverCosts = Array.isArray(preview?.costs) ? preview.costs : [];
             const planNotice = plan.changedCount === 0
                 ? `当前布局已是本策略下的最高评分（Lv.${serverLevel} · ${serverScore} 分），已保留现有布局`
-                : `已生成最优装修方案：Lv.${plan.currentLevel} → Lv.${serverLevel}（${serverScore} 分）${serverCosts.length ? `，预计消耗 ${costText(serverCosts)}` : '，0 花费'}`;
+                : `已生成最优装修方案：Lv.${autoDecorPlan.currentLevel} → Lv.${serverLevel}（${serverScore} 分）${serverCosts.length ? `，预计消耗 ${costText(serverCosts)}` : '，0 花费'}`;
             return {
                 status: 'confirmed',
                 autoDecorPlan,
