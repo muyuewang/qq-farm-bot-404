@@ -119,15 +119,31 @@ function addOrUpdateAccount(acc: Partial<Account> & { avatarUrl?: string }): Acc
     return data;
 }
 
-function deleteAccount(id: unknown): AccountsData {
-    const { removeAccountConfig } = require('./account-config');
+function deleteAccount(id: unknown, options?: { openid?: string; skipArchive?: boolean }): AccountsData {
+    const accountConfigMod = require('./account-config');
     const data = getAccounts();
-    data.accounts = data.accounts.filter(a => a.id !== String(id));
+    const targetId = String(id);
+    const target = data.accounts.find(a => a.id === targetId);
+    if (target && !options?.skipArchive) {
+        try {
+            if (typeof accountConfigMod.getAccountConfigSnapshot === 'function') {
+                const { archiveAccountConfig } = require('./account-config-archive');
+                const snapshot = accountConfigMod.getAccountConfigSnapshot(targetId);
+                archiveAccountConfig({
+                    ...target,
+                    openid: target.openid || String(options?.openid || '').trim(),
+                }, snapshot);
+            }
+        } catch (error: any) {
+            console.warn(`归档账号 ${targetId} 配置失败:`, error?.message || error);
+        }
+    }
+    data.accounts = data.accounts.filter(a => a.id !== targetId);
     if (data.accounts.length === 0) {
         data.nextId = 1;
     }
     saveAccounts(data);
-    removeAccountConfig(id);
+    accountConfigMod.removeAccountConfig(id);
     return data;
 }
 

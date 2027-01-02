@@ -3,6 +3,7 @@ import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import api from '@/api'
 import { useAccountStore } from '@/stores/account'
 import { useUserStore } from '@/stores/user'
 
@@ -27,6 +28,7 @@ export function useAccountSettings(showAlert: (message: string, type?: AlertType
   const accountToDelete = ref<any>(null)
   const showClearStoppedConfirm = ref(false)
   const clearStoppedLoading = ref(false)
+  const exportConfigLoading = ref(false)
 
   const userIsAdmin = computed(() => userStore.isAdmin)
   const isAccountOpsDisabled = computed(() => !userStore.isAdmin && userStore.isExpired)
@@ -180,6 +182,41 @@ export function useAccountSettings(showAlert: (message: string, type?: AlertType
     }
   }
 
+  function formatExportTimestamp(date = new Date()) {
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
+  }
+
+  async function exportAccountConfigs() {
+    if (exportConfigLoading.value || accounts.value.length === 0)
+      return
+    exportConfigLoading.value = true
+    try {
+      const { data } = await api.get('/api/accounts/config-export')
+      if (!data?.ok || !data?.data)
+        throw new Error(data?.error || '导出配置失败')
+      const payload = data.data
+      const jsonText = JSON.stringify(payload, null, 2)
+      const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `qq-farm-account-configs-${formatExportTimestamp()}.json`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+      const exportedCount = Array.isArray(payload.accounts) ? payload.accounts.length : 0
+      showAlert(`已导出 ${exportedCount} 个账号的自动化配置备份`, 'primary')
+    }
+    catch (error: any) {
+      showAlert(error?.response?.data?.error || error?.message || '导出配置失败，请稍后重试', 'danger')
+    }
+    finally {
+      exportConfigLoading.value = false
+    }
+  }
+
   return {
     accounts,
     accountsLoading,
@@ -195,6 +232,7 @@ export function useAccountSettings(showAlert: (message: string, type?: AlertType
     accountToDelete,
     showClearStoppedConfirm,
     clearStoppedLoading,
+    exportConfigLoading,
     stoppedAccountsCount,
     isAddAccountDisabled,
     addAccountDisabledReason,
@@ -211,5 +249,6 @@ export function useAccountSettings(showAlert: (message: string, type?: AlertType
     selectAccount,
     openClearStoppedConfirm,
     confirmClearStopped,
+    exportAccountConfigs,
   }
 }

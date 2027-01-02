@@ -81,6 +81,8 @@ async function handleAutoAddAccount() {
       // 后端按 platform + 游戏身份判重：命中同一微信账号时更新凭据而不是新建，这里明确告知。
       if (saved?.relogin)
         toast.info('该微信已存在，已更新其登录凭据')
+      else if (saved?.configRestored)
+        toast.success(`已自动恢复此前归档的自动化配置（${saved.configRestoredBy === 'identity' ? '身份匹配' : '同名回退'}）`)
       emit('saved')
       close()
     }

@@ -23,11 +23,13 @@ const props = defineProps<{
   accountToDelete: any
   showClearStoppedConfirm: boolean
   clearStoppedLoading: boolean
+  exportConfigLoading: boolean
 }>()
 
 const emit = defineEmits<{
   add: []
   clearStopped: []
+  exportConfigs: []
   select: [account: any]
   toggle: [account: any, targetAction: AccountToggleAction]
   settings: [account: any]
@@ -127,6 +129,16 @@ function getToggleButtonMeta(acc: any) {
         账号管理
       </h3>
       <div class="flex flex-wrap gap-2">
+        <BaseButton
+          variant="secondary"
+          size="sm"
+          :loading="exportConfigLoading"
+          :disabled="accounts.length === 0"
+          @click="emit('exportConfigs')"
+        >
+          <div class="i-carbon-download mr-2" />
+          导出配置
+        </BaseButton>
         <BaseButton
           v-if="userIsAdmin"
           variant="secondary"
@@ -290,7 +302,7 @@ function getToggleButtonMeta(acc: any) {
       :show="showDeleteConfirm"
       :loading="deleteLoading"
       title="删除账号"
-      :message="accountToDelete ? `确定要删除账号 ${accountToDelete.name || accountToDelete.id} 吗?` : ''"
+      :message="accountToDelete ? `确定要删除账号 ${accountToDelete.name || accountToDelete.id} 吗？登录凭据将被移除（不可恢复），该账号的自动化配置将自动归档保留 30 天，重新扫码同账号时自动恢复。` : ''"
       confirm-text="删除"
       type="danger"
       @close="!deleteLoading && emit('closeDeleteConfirm')"
@@ -302,7 +314,7 @@ function getToggleButtonMeta(acc: any) {
       :show="showClearStoppedConfirm"
       :loading="clearStoppedLoading"
       title="一键清理已停止账号"
-      :message="`确定要清理 ${stoppedAccountsCount} 个已停止的账号吗？此操作不可恢复！`"
+      :message="`确定要清理 ${stoppedAccountsCount} 个已停止的账号吗？这些账号的登录凭据将被移除（不可恢复）；各账号的自动化配置将自动归档保留 30 天，重新扫码同账号时自动恢复。如需本地备份，可先点击「导出配置」。`"
       confirm-text="确认清理"
       type="danger"
       @close="!clearStoppedLoading && emit('closeClearStoppedConfirm')"

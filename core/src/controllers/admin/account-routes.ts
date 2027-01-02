@@ -38,6 +38,38 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
+    // API: 导出账号自动化配置（严格脱敏，不包含任何登录凭据或身份标识）
+    app.get('/api/accounts/config-export', (req: Request, res: Response) => {
+        try {
+            const rawScope = String(req.query.scope || 'all').trim().toLowerCase();
+            const scope = rawScope === 'stopped' ? 'stopped' : 'all';
+            const rawAccounts = getAccountList(ctx);
+            const filtered = scope === 'stopped'
+                ? rawAccounts.filter((acc: any) => !(acc && acc.running))
+                : rawAccounts;
+            const accounts = filtered.map((acc: any) => {
+                const id = String((acc && acc.id) || '');
+                return {
+                    id,
+                    name: String((acc && (acc.name || acc.nick)) || id),
+                    platform: String((acc && acc.platform) || 'qq'),
+                    running: !!(acc && acc.running),
+                    config: store.getAccountConfigSnapshot(id),
+                };
+            });
+            res.json({
+                ok: true,
+                data: {
+                    version: 1,
+                    exportedAt: new Date().toISOString(),
+                    accounts,
+                },
+            });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
     // API: 更新账号备注（兼容旧接口）
     app.post('/api/account/remark', (req: Request, res: Response) => {
         try {
@@ -183,6 +215,35 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                     ctx.provider.addAccountLog(action, String(error?.message || error), savedAccountId, accountName);
                 }
             };
+            // 新建账号时尝试自动恢复 30 天内归档的自动化配置（在启动 worker 之前生效）。
+            let configRestored = false;
+            let configRestoredBy: 'identity' | 'name' | '' = '';
+            if (!isUpdate && savedAccountId) {
+                try {
+                    const restored = store.restoreArchivedAccountConfig({
+                        platform: payload.platform,
+                        gid: saveIntent.identity.gid || payload.gid,
+                        openid: saveIntent.identity.openid || payload.openid,
+                        uin: saveIntent.identity.uin || payload.uin || payload.qq,
+                        name: payload.name,
+                    });
+                    if (restored && restored.config) {
+                        store.setAccountConfigSnapshot(savedAccountId, restored.config, true);
+                        configRestored = true;
+                        configRestoredBy = restored.matchedBy;
+                        if (ctx.provider.addAccountLog) {
+                            ctx.provider.addAccountLog(
+                                'config_restore',
+                                `自动恢复归档配置（${restored.matchedBy === 'identity' ? '身份匹配' : '同名回退'}）`,
+                                savedAccountId,
+                                accountName
+                            );
+                        }
+                    }
+                } catch (e: any) {
+                    reportFailure('config_restore_failed', new Error(`自动恢复归档配置失败: ${e?.message || String(e)}`));
+                }
+            }
             // 微信扫码产生的长凭据只在后端交接；前端拿到的仍只有一次性 Code。
             let credentialStatus: any = null;
             try {
@@ -220,6 +281,8 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                 relogin: saveIntent.match === 'identity',
                 matchedAccountId: saveIntent.match === 'identity' ? savedAccountId : '',
                 wxAutoReconnectReady: !!credentialStatus,
+                configRestored,
+                ...(configRestored ? { configRestoredBy } : {}),
             });
         } catch (e: any) {
             handleApiError(res, e);
@@ -232,8 +295,17 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
 
             const before = ctx.provider.getAccounts();
             const target = findAccountByRef(before.accounts || [], req.params.id);
+            let openid = String((target && target.openid) || '').trim();
+            if (!openid && resolvedId) {
+                try {
+                    const { wxCredentialStore } = require('../../services/wx-login/credential-store');
+                    openid = String(wxCredentialStore.get(resolvedId)?.openid || '').trim();
+                } catch {
+                    openid = '';
+                }
+            }
             ctx.provider.stopAccount(resolvedId);
-            const data = deleteAccount(resolvedId);
+            const data = deleteAccount(resolvedId, { openid });
             if (typeof ctx.provider.onWxAccountDeleted === 'function') {
                 ctx.provider.onWxAccountDeleted(resolvedId);
             }
