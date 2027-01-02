@@ -28,6 +28,7 @@ const emit = defineEmits<{
 const config = defineModel<OfflineConfig>('config', { required: true })
 
 const channelFields = computed(() => getChannelFields(config.value.channel))
+const isNoneChannel = computed(() => String(config.value.channel || '').trim().toLowerCase() === 'none')
 const channelLabel = computed(() => {
   const current = String(config.value.channel || '')
   return props.channelOptions.find(option => String(option.value) === current)?.label || current || '推送'
@@ -113,7 +114,7 @@ function selectFormat(format: PushMessageFormat) {
             :disabled="saving"
           />
         </div>
-        <div class="flex flex-col gap-1.5">
+        <div v-if="!isNoneChannel" class="flex flex-col gap-1.5">
           <span class="text-sm text-gray-700 font-medium dark:text-gray-300">消息格式</span>
           <div class="flex flex-wrap gap-2" role="group" aria-label="消息格式">
             <button
@@ -137,6 +138,14 @@ function selectFormat(format: PushMessageFormat) {
         </div>
       </div>
 
+      <p
+        v-if="isNoneChannel"
+        class="rounded-md bg-gray-50 px-3 py-2.5 text-xs text-gray-500 dark:bg-gray-900/50 dark:text-gray-400"
+      >
+        当前未启用推送渠道，系统不会发送推送提醒
+      </p>
+
+      <template v-else>
       <template v-if="config.channel === 'smtp'">
         <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
           <BaseInput
@@ -234,6 +243,7 @@ function selectFormat(format: PushMessageFormat) {
       </template>
 
       <PushFormatPreview :format="currentFormat" />
+      </template>
     </div>
 
     <div v-if="bodyVisible" class="mt-4 flex justify-end gap-2 border-t pt-3 dark:border-gray-700">
@@ -251,7 +261,7 @@ function selectFormat(format: PushMessageFormat) {
         variant="primary"
         size="sm"
         :loading="saving"
-        :disabled="testing || !configured"
+        :disabled="testing || (!configured && !isNoneChannel)"
         @click="emit('save')"
       >
         保存推送方式

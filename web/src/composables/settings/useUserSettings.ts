@@ -45,7 +45,7 @@ const CHANNEL_DOCS: Record<string, string> = {
 
 function createLocalOffline(): OfflineConfig {
   return {
-    channel: 'smtp',
+    channel: 'none',
     pushFormat: 'text',
     reloginUrlMode: 'none',
     endpoint: '',
@@ -94,6 +94,7 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
   let notificationSavePending = false
 
   const channelOptions = [
+    { label: '不推送（未配置）', value: 'none' },
     { label: 'SMTP 邮件', value: 'smtp' },
     { label: 'Webhook(自定义接口)', value: 'webhook' },
     { label: 'Qmsg 酱', value: 'qmsg' },
@@ -220,7 +221,8 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
   }
 
   async function handleSavePushChannel() {
-    if (!pushChannelConfigured.value) {
+    const isNone = String(localOffline.value.channel || '').trim().toLowerCase() === 'none'
+    if (!pushChannelConfigured.value && !isNone) {
       showAlert('请先填写完整的推送方式配置', 'danger')
       return
     }
@@ -228,9 +230,9 @@ export function useUserSettings(showAlert: (message: string, type?: AlertType) =
     try {
       const res = await settingStore.saveOfflineConfig(buildPushChannelPayload())
       if (res.ok) {
-        pushMethodCollapsed.value = true
-        hadConfigured = true
-        showAlert('推送方式已保存', 'primary')
+        pushMethodCollapsed.value = !isNone
+        hadConfigured = !isNone
+        showAlert(isNone ? '已关闭推送渠道' : '推送方式已保存', 'primary')
       }
       else {
         showAlert(`保存失败: ${res.error || '未知错误'}`, 'danger')

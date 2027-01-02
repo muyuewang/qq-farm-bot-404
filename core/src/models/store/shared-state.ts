@@ -51,7 +51,7 @@ const DEFAULT_OFFLINE_REMINDER: OfflineReminder = {
     notificationTypes: { ...DEFAULT_NOTIFICATION_TYPES },
     notificationSettings: { ...DEFAULT_NOTIFICATION_SETTINGS },
     params: {},
-    channel: 'webhook',
+    channel: 'none',
     pushFormat: 'text',
     reloginUrlMode: 'none',
     endpoint: '',
