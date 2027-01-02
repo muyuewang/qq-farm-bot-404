@@ -65,6 +65,11 @@ export function mergeRestaurantSnapshot(prev: RestaurantState | null, next: Rest
     merged.employLoaded = true
   }
 
+  if (!next.staffAutoStatus && prev.staffAutoStatus)
+    merged.staffAutoStatus = prev.staffAutoStatus
+  if (!Array.isArray(next.staffCountdownWatches) && Array.isArray(prev.staffCountdownWatches))
+    merged.staffCountdownWatches = prev.staffCountdownWatches
+
   return merged
 }
 
@@ -93,12 +98,19 @@ export const useRestaurantStore = defineStore('restaurant', () => {
   const error = ref('')
   const notice = ref('')
   const receivedAt = ref(0)
+  const serverOffsetMs = ref(0)
   const visit = ref<any>(null)
   const layoutPreview = ref<any>(null)
   let owner = ''
   let generation = 0
   let lastView: RestaurantSection = 'overview'
   let loadedView: RestaurantSection | '' = ''
+
+  function syncServerClock(snapshot: RestaurantState | null | undefined) {
+    const srv = Number(snapshot?.serverNowMs || 0)
+    if (Number.isFinite(srv) && srv > 0)
+      serverOffsetMs.value = srv - Date.now()
+  }
 
   function ownsRequest(id: string, version: number) {
     return id === owner && version === generation
@@ -115,6 +127,7 @@ export const useRestaurantStore = defineStore('restaurant', () => {
     loadedView = ''
     state.value = null
     receivedAt.value = 0
+    serverOffsetMs.value = 0
     loading.value = false
     busy.value = false
     error.value = ''
@@ -148,6 +161,7 @@ export const useRestaurantStore = defineStore('restaurant', () => {
       if (!response.data?.ok || !response.data.data)
         throw new Error(response.data?.error || '餐厅数据读取失败')
       if (current(accountId, version)) {
+        syncServerClock(response.data.data)
         state.value = mergeRestaurantSnapshot(state.value, response.data.data, view)
         receivedAt.value = Date.now()
         loadedView = view
@@ -190,8 +204,10 @@ export const useRestaurantStore = defineStore('restaurant', () => {
       if (!current(accountId, version))
         return null
       const result: RestaurantOperationResult = response.data.data
-      if (result.snapshot)
+      if (result.snapshot) {
+        syncServerClock(result.snapshot)
         state.value = mergeRestaurantSnapshot(state.value, result.snapshot, lastView)
+      }
       if (result.visit)
         visit.value = result.visit
       if (result.layoutPreview)
@@ -328,5 +344,5 @@ export const useRestaurantStore = defineStore('restaurant', () => {
     return loadedView === view
   }
 
-  return { state, loading, busy, error, notice, receivedAt, visit, layoutPreview, load, reload, operate, reset, clearVisit, clearLayoutPreview, hasFreshState }
+  return { state, loading, busy, error, notice, receivedAt, serverOffsetMs, visit, layoutPreview, load, reload, operate, reset, clearVisit, clearLayoutPreview, hasFreshState }
 })

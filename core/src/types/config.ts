@@ -188,6 +188,12 @@ export interface AutomationConfig extends RanchAutomationConfig {
   restaurant_hire_hours_grade3: number;
   restaurant_auto_dismiss: boolean;
   restaurant_dismiss_min_grade: number;
+  /** 允许自动替换无特长/占位员工（默认开启，不受「高阶特长自动辞退」限制） */
+  restaurant_auto_replace_placeholder: boolean;
+  /** 仅雇佣有特长员工（默认关闭；开启后不雇佣无特长占位员工，空位将等待高阶候选） */
+  restaurant_auto_hire_require_specialty: boolean;
+  /** 启用员工/高阶候选到期后准点唤醒（默认开启） */
+  restaurant_staff_wake_enabled: boolean;
   restaurant_friend_gids: string[];
   restaurant_friend_blacklist: string[];
   restaurant_quiet_enabled: boolean;

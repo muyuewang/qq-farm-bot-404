@@ -23,7 +23,7 @@ import { useToastStore } from '@/stores/toast'
 import { groupOpeningTasksByDay } from '@/utils/restaurant-opening'
 import { createRestaurantOverviewLogSync } from '@/utils/restaurant-overview-sync'
 import { resolveRestaurantCurrencyCounts } from '@/utils/restaurant-currency'
-import { candidateCountdown } from '@/utils/restaurant-candidate-display'
+import { candidateCountdown, formatEmployeeRemaining, formatStaffCountdown } from '@/utils/restaurant-candidate-display'
 import { decorBuffDisplay, tuitionPercent } from '@/utils/restaurant-career-display'
 import { filterDecorCatalogItems, isDiamondDecorItem, type DecorQuickFilter } from '@/utils/restaurant-decor-ux'
 import {
@@ -117,7 +117,7 @@ const ITEM_ICONS: Record<string, string> = {
 
 const toast = useToastStore()
 const restaurant = useRestaurantStore()
-const { state, loading, busy, error, visit, layoutPreview } = storeToRefs(restaurant)
+const { state, loading, busy, error, visit, layoutPreview, serverOffsetMs } = storeToRefs(restaurant)
 const accountStore = useAccountStore()
 const { currentAccountId, currentAccount } = storeToRefs(accountStore)
 const statusStore = useStatusStore()
@@ -152,6 +152,7 @@ const failedAvatars = reactive<Record<string, boolean>>({})
 const failedImages = reactive<Record<string, boolean>>({})
 
 const nowMs = ref(Date.now())
+const effectiveNowMs = computed(() => nowMs.value + serverOffsetMs.value)
 let ticker: ReturnType<typeof setInterval> | null = null
 
 const recipeKind = ref<'main' | 'side'>('main')
@@ -906,8 +907,67 @@ const overviewLogSync = createRestaurantOverviewLogSync({
   isBusy: () => busy.value || loading.value || silentSync,
   onSync: () => syncVisible(),
 })
+let countdownSyncTimer: ReturnType<typeof setTimeout> | null = null
+let countdownRetryCount = 0
+function clearCountdownSyncTimer(resetRetries = false) {
+  if (countdownSyncTimer) {
+    clearTimeout(countdownSyncTimer)
+    countdownSyncTimer = null
+  }
+  if (resetRetries)
+    countdownRetryCount = 0
+}
+const hasExpiredCountdownItem = computed(() => {
+  if (section.value !== 'work' && section.value !== 'friends')
+    return false
+  const now = effectiveNowMs.value
+  const cur = state.value
+  if (!cur)
+    return false
+  if ((cur.employees || []).some((emp: any) => {
+    if (emp?.expired)
+      return false
+    const endMs = Number(emp?.expireAtMs || (emp?.expireAt ? Number(emp.expireAt) * 1000 : 0))
+    return endMs > 0 && endMs <= now
+  }))
+    return true
+  if ((cur.candidates || []).some((cand: any) => {
+    const st = Number(cand?.state || 0)
+    if (st !== 1 && st !== 2 && st !== 3)
+      return false
+    const endMs = Number(cand?.availableUntilMs || (cand?.availableUntil ? Number(cand.availableUntil) * 1000 : 0))
+    return endMs > 0 && endMs <= now
+  }))
+    return true
+  if (section.value === 'friends' && (cur.friends || []).some((friend: any) => {
+    const info = friend?.staffInfo
+    if (!info || (!info.isWorking && !info.isResting))
+      return false
+    const endMs = Number(info.endAtMs || (info.endAt ? Number(info.endAt) * 1000 : 0))
+    return endMs > 0 && endMs <= now
+  }))
+    return true
+  return false
+})
+watch([hasExpiredCountdownItem, () => section.value, () => state.value?.fetchedAt], ([expired], [, , prevFetchedAt]) => {
+  if (!expired) {
+    clearCountdownSyncTimer(true)
+    return
+  }
+  if (state.value?.fetchedAt !== prevFetchedAt)
+    clearCountdownSyncTimer(false)
+  if (countdownSyncTimer || countdownRetryCount >= 2 || document.hidden || !currentAccountId.value || !isOnline.value)
+    return
+  const delayMs = countdownRetryCount === 0 ? 5000 : 15000
+  countdownSyncTimer = setTimeout(() => {
+    countdownSyncTimer = null
+    countdownRetryCount += 1
+    void syncVisible()
+  }, delayMs)
+})
 watch(currentAccountId, () => {
   overviewLogSync.reset()
+  clearCountdownSyncTimer(true)
   expandedFriendGid.value = ''
   visitLoadingGid.value = ''
   visitDetails.value = {}
@@ -973,6 +1033,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   overviewLogSync.dispose()
+  clearCountdownSyncTimer(true)
   clearInterval(syncTimer)
   document.removeEventListener('visibilitychange', syncVisible)
   window.removeEventListener('keydown', handleModalKeydown)
@@ -1224,19 +1285,54 @@ function employeeBuffStatus(employee: any): { key: 'active' | 'dup' | 'none', la
   return { key: 'active', label: '生效中' }
 }
 
+function staffRemainingInfo(employee: any) {
+  return formatEmployeeRemaining(employee, effectiveNowMs.value)
+}
+
 function staffRemainingText(employee: any): string {
-  if (employee?.expired)
-    return '已到期'
-  const endMs = Number(employee?.expireAtMs || (employee?.expireAt ? Number(employee.expireAt) * 1000 : 0))
+  return staffRemainingInfo(employee).text
+}
+
+const staffAutoStatus = computed(() => state.value?.staffAutoStatus || null)
+const staffAutoBannerVisible = computed(() => Boolean(staffAutoStatus.value && staffAutoStatus.value.status && staffAutoStatus.value.status !== 'idle'))
+const staffAutoStatusMeta = computed(() => {
+  const st = String(staffAutoStatus.value?.status || 'idle')
+  if (st === 'hired')
+    return { label: '已自动雇佣', tone: 'ok' }
+  if (st === 'replaced')
+    return { label: '已替换员工', tone: 'ok' }
+  if (st === 'placeholder_waiting')
+    return { label: '占位待替换', tone: 'warn' }
+  if (st === 'watching')
+    return { label: '监听倒计时', tone: 'info' }
+  if (st === 'blocked')
+    return { label: '已暂缓', tone: 'danger' }
+  if (st === 'unknown_outcome')
+    return { label: '结果待核对', tone: 'danger' }
+  return { label: '自动巡检中', tone: 'info' }
+})
+const staffAutoNextWatchText = computed(() => {
+  const endMs = Number(staffAutoStatus.value?.nextWatchTarget?.endAtMs || 0)
   if (!endMs)
-    return '长期雇佣'
-  const sec = Math.max(0, Math.floor((endMs - nowMs.value) / 1000))
-  if (sec <= 0)
-    return '已到期'
-  const h = Math.floor(sec / 3600)
-  const m = Math.floor((sec % 3600) / 60)
-  const s = sec % 60
-  return h > 0 ? `剩余 ${h}时${String(m).padStart(2, '0')}分` : `剩余 ${m}分${String(s).padStart(2, '0')}秒`
+    return ''
+  const remainMs = endMs - effectiveNowMs.value
+  return remainMs > 0 ? formatStaffCountdown(remainMs) : '即将复核'
+})
+function isWatchedCandidate(candidate: any): boolean {
+  const watches = state.value?.staffCountdownWatches || []
+  if (!Array.isArray(watches) || !watches.length)
+    return false
+  const uid = String(candidate?.person?.uid || '')
+  const cfgId = Number(candidate?.staffCfgId || 0)
+  return watches.some((w: any) => {
+    if (w?.kind !== 'candidate_ready')
+      return false
+    if (Number(w?.source) === 2 && uid && String(w?.targetId || '') === uid)
+      return true
+    if (Number(w?.source) === 1 && cfgId > 0 && Number(w?.cfg || 0) === cfgId)
+      return true
+    return false
+  })
 }
 
 const candidateFilter = ref<'all' | 'hireable' | 'buffed'>('all')
@@ -1604,34 +1700,35 @@ function friendBuffEval(info: any): { key: 'new' | 'upgrade' | 'dup' | 'none', l
   return { key: 'dup', label: '已有' }
 }
 
-function friendStaffRemainingText(info: any): string {
+function friendStaffTiming(info: any): { text: string, urgent: boolean, expired: boolean } {
   const endMs = Number(info?.endAtMs || (info?.endAt ? Number(info.endAt) * 1000 : 0))
   if (!endMs)
-    return ''
-  const sec = Math.max(0, Math.floor((endMs - nowMs.value) / 1000))
-  if (sec <= 0)
-    return ''
-  const h = Math.floor(sec / 3600)
-  const m = Math.floor((sec % 3600) / 60)
-  const s = sec % 60
-  return h > 0 ? `${h}时${String(m).padStart(2, '0')}分` : `${m}分${String(s).padStart(2, '0')}秒`
+    return { text: '', urgent: false, expired: false }
+  const remainMs = endMs - effectiveNowMs.value
+  if (remainMs <= 0)
+    return { text: '', urgent: true, expired: true }
+  const text = formatStaffCountdown(remainMs)
+  const urgent = Math.ceil(remainMs / 1000) <= 600
+  return { text, urgent, expired: false }
 }
 
 function friendStaffStatusPill(info: any): { text: string, cls: string } | null {
   if (!info)
     return null
-  const rem = friendStaffRemainingText(info)
+  const timing = friendStaffTiming(info)
+  const rem = timing.text
+  const urgentCls = timing.urgent ? ' friend-staff-pill--urgent' : ''
   const rolePart = info.workingJobName ? `·${info.workingJobName}` : ''
   if (info.canHire)
     return { text: '可招聘', cls: 'friend-staff-pill--hireable' }
   if (info.inMyShop)
-    return { text: `本店打工中${rolePart}${rem ? ` · 剩余 ${rem}` : ''}`, cls: 'friend-staff-pill--mine' }
+    return { text: `本店打工中${rolePart}${rem ? ` · 剩余 ${rem}` : (timing.expired ? ' · 已到期待刷新' : '')}`, cls: `friend-staff-pill--mine${urgentCls}` }
   if (info.isWorking) {
     const shopPart = info.employerShopName ? `（${info.employerShopName}）` : ''
-    return { text: `打工中${shopPart}${rolePart}${rem ? ` · 剩余 ${rem}` : ''}`, cls: 'friend-staff-pill--working' }
+    return { text: `打工中${shopPart}${rolePart}${rem ? ` · ${rem}` : (timing.expired ? ' · 已结束待刷新' : '')}`, cls: `friend-staff-pill--working${urgentCls}` }
   }
   if (info.isResting)
-    return { text: `休息中${rem ? ` · 剩余 ${rem}` : ''}`, cls: 'friend-staff-pill--resting' }
+    return { text: `休息中${rem ? ` · ${rem}` : (timing.expired ? ' · 已结束待刷新' : '')}`, cls: `friend-staff-pill--resting${urgentCls}` }
   return null
 }
 
@@ -3623,6 +3720,24 @@ function markImageFailed(key: string) {
 
         <!-- 工作：后厨排班台 -->
         <template v-else-if="section === 'work'">
+          <!-- 自动招聘状态横幅 -->
+          <section
+            v-if="staffAutoBannerVisible && staffAutoStatus"
+            class="rest-card staff-auto-banner"
+            :class="`staff-auto-banner--${staffAutoStatusMeta.tone}`"
+          >
+            <div class="staff-auto-banner__main">
+              <span class="rest-tag staff-auto-banner__pill">{{ staffAutoStatusMeta.label }}</span>
+              <span class="staff-auto-banner__text">{{ staffAutoStatus.reasonText }}</span>
+            </div>
+            <div class="staff-auto-banner__meta">
+              <span v-if="staffAutoStatus.nextWatchTarget && staffAutoNextWatchText" class="staff-auto-banner__watch tabular-nums">
+                下次关注：{{ staffAutoStatus.nextWatchTarget.name }}（{{ staffAutoNextWatchText }}）
+              </span>
+              <BaseButton variant="secondary" size="sm" :loading="loading" @click="reload">立即刷新</BaseButton>
+            </div>
+          </section>
+
           <!-- 1. 排班总览台 -->
           <section class="rest-card work-workbench">
             <div class="work-workbench__head">
@@ -3684,6 +3799,7 @@ function markImageFailed(key: string) {
                     <div class="work-staff-row__title">
                       <b class="work-staff-row__name">{{ employee.name }}</b>
                       <span class="rest-tag" :class="employee.expired ? 'rest-tag--warn' : 'work-status-pill--active'">{{ employee.expired ? '已到期' : '在岗' }}</span>
+                      <span v-if="employee.isPlaceholder" class="rest-tag staff-placeholder-badge">占位·等待替换</span>
                       <span v-if="employee.sourceName" class="rest-tag rest-tag--muted">{{ employee.sourceName }}</span>
                       <span class="rest-tag" :class="`staff-status--${employeeBuffStatus(employee).key}`">{{ employeeBuffStatus(employee).label }}</span>
                     </div>
@@ -3691,7 +3807,7 @@ function markImageFailed(key: string) {
                       <span v-for="b in employee.buffs" :key="`${employee.id}:${b.cfgId}:${b.type}`" class="rest-tag" :class="buffGradeClass(b.grade) || 'rest-tag--muted'">{{ buffGradeLabel(b) }}</span>
                     </div>
                     <div class="work-staff-row__meta">
-                      <span>{{ staffRemainingText(employee) }}</span>
+                      <span class="tabular-nums" :class="{ 'staff-countdown--urgent': staffRemainingInfo(employee).urgent }">{{ staffRemainingText(employee) }}</span>
                       <span v-if="employee.expireAt">到期 {{ fmtSec(employee.expireAt) }}</span>
                     </div>
                   </div>
@@ -3854,6 +3970,7 @@ function markImageFailed(key: string) {
                         <b class="work-candidate-card__name">{{ candidate.name }}</b>
                         <span class="rest-tag">{{ candidate.typeName }}</span>
                         <span class="rest-tag" :class="`cand-eval--${candidateEval(candidate).key}`">{{ candidateEval(candidate).label }}</span>
+                        <span v-if="isWatchedCandidate(candidate)" class="rest-tag staff-watch-badge">已监听·到点自动雇佣</span>
                       </div>
                       <div v-if="candidate.buffs?.length" class="work-candidate-card__buffs">
                         <span v-for="b in candidate.buffs" :key="`${candidate.staffCfgId}:${b.cfgId}:${b.type}`" class="rest-tag" :class="buffGradeClass(b.grade) || 'rest-tag--muted'">{{ buffGradeLabel(b) }}</span>
@@ -3863,12 +3980,12 @@ function markImageFailed(key: string) {
 
                   <div
                     class="work-candidate-status"
-                    :class="`work-candidate-status--${candidateCountdown(candidate, nowMs).tone}`"
+                    :class="`work-candidate-status--${candidateCountdown(candidate, effectiveNowMs).tone}`"
                   >
                     <span class="work-candidate-status__main">
                       <span class="work-candidate-status__dot" aria-hidden="true" />
                       <span
-                        v-if="candidateCountdown(candidate, nowMs).stateKey === 'hireable'"
+                        v-if="candidateCountdown(candidate, effectiveNowMs).stateKey === 'hireable'"
                         class="i-carbon-checkmark-outline work-candidate-status__icon"
                         aria-hidden="true"
                       />
@@ -3877,13 +3994,13 @@ function markImageFailed(key: string) {
                         class="i-carbon-time work-candidate-status__icon"
                         aria-hidden="true"
                       />
-                      <strong class="work-candidate-status__label">{{ candidateCountdown(candidate, nowMs).label }}</strong>
+                      <strong class="work-candidate-status__label">{{ candidateCountdown(candidate, effectiveNowMs).label }}</strong>
                     </span>
-                    <span v-if="candidateCountdown(candidate, nowMs).countdownLabel" class="work-candidate-status__countdown tabular-nums">
-                      {{ candidateCountdown(candidate, nowMs).countdownLabel }}
+                    <span v-if="candidateCountdown(candidate, effectiveNowMs).countdownLabel" class="work-candidate-status__countdown tabular-nums">
+                      {{ candidateCountdown(candidate, effectiveNowMs).countdownLabel }}
                     </span>
-                    <span v-if="candidateCountdown(candidate, nowMs).hint" class="work-candidate-status__hint">
-                      {{ candidateCountdown(candidate, nowMs).hint }}
+                    <span v-if="candidateCountdown(candidate, effectiveNowMs).hint" class="work-candidate-status__hint">
+                      {{ candidateCountdown(candidate, effectiveNowMs).hint }}
                     </span>
                   </div>
 
@@ -7017,6 +7134,56 @@ function markImageFailed(key: string) {
 }
 .dark .restaurant-page .dish-modal { background: rgba(0, 0, 0, 0.55); }
 .dark .restaurant-page .recipe-card__lock { background: rgba(0, 0, 0, 0.48); }
+
+.staff-auto-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-left: 3px solid var(--theme-primary);
+}
+.staff-auto-banner--ok { border-left-color: #10b981; }
+.staff-auto-banner--info { border-left-color: #3b82f6; }
+.staff-auto-banner--warn { border-left-color: #f59e0b; }
+.staff-auto-banner--danger { border-left-color: #ef4444; }
+.staff-auto-banner__main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+.staff-auto-banner__pill { font-weight: 600; }
+.staff-auto-banner__text { font-size: 13px; color: var(--text-1); line-height: 1.45; }
+.staff-auto-banner__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.staff-auto-banner__watch { font-size: 12px; color: var(--text-2); font-weight: 500; }
+.staff-placeholder-badge {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+.staff-watch-badge {
+  background: rgba(59, 130, 246, 0.14);
+  color: #1d4ed8;
+  border-color: rgba(59, 130, 246, 0.35);
+}
+.staff-countdown--urgent,
+.friend-staff-pill--urgent {
+  color: #d97706;
+  font-weight: 700;
+}
+:global(.dark) .staff-placeholder-badge { color: #fcd34d; }
+:global(.dark) .staff-watch-badge { color: #93c5fd; }
+:global(.dark) .staff-countdown--urgent,
+:global(.dark) .friend-staff-pill--urgent { color: #fbbf24; }
 </style>
 
 <style>

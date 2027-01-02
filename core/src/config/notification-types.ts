@@ -11,6 +11,8 @@ export interface NotificationTypes {
     mysteryArrival: boolean;
     mysteryPurchase: boolean;
     rareShopPurchase: boolean;
+    restaurant_staff_hired: boolean;
+    restaurant_staff_blocked: boolean;
 }
 
 export interface NotificationSettings {
@@ -40,6 +42,8 @@ export const DEFAULT_NOTIFICATION_TYPES: NotificationTypes = {
     mysteryArrival: false,
     mysteryPurchase: false,
     rareShopPurchase: false,
+    restaurant_staff_hired: false,
+    restaurant_staff_blocked: false,
 };
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
@@ -54,7 +58,7 @@ export const NOTIFICATION_TYPE_GROUPS = {
     global: ['dailyReport', 'activityEndReminder'],
     farm: ['mysteryArrival', 'mysteryPurchase', 'rareShopPurchase'],
     ranch: [],
-    restaurant: [],
+    restaurant: ['restaurant_staff_hired', 'restaurant_staff_blocked'],
 } as const;
 
 export function normalizeNotificationTypes(input?: Partial<NotificationTypes> | null): NotificationTypes {
@@ -66,6 +70,8 @@ export function normalizeNotificationTypes(input?: Partial<NotificationTypes> | 
         mysteryArrival: src.mysteryArrival === true,
         mysteryPurchase: src.mysteryPurchase === true,
         rareShopPurchase: src.rareShopPurchase === true,
+        restaurant_staff_hired: src.restaurant_staff_hired === true,
+        restaurant_staff_blocked: src.restaurant_staff_blocked === true,
     };
 }
 

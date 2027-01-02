@@ -170,12 +170,15 @@ const GROUPS: SwitchGroup[] = [
   {
     id: 'restaurant-staff',
     title: '员工管理',
-    subtitle: '支持系统员工与好友候选自动招聘、按特长品阶匹配班次、按灶台配比调岗，以及发现高阶特长时安全裁员替换。',
+    subtitle: '支持系统员工与好友候选自动招聘、无特长占位自动替换、按特长品阶匹配班次、按灶台配比调岗及到点精确唤醒复核。',
     icon: 'i-carbon-user-multiple',
     tone: 'rose',
     items: [
       ['restaurant_auto_hire', '自动招聘员工（优先招满人数）'],
-      ['restaurant_hire_allow_no_buff', '允许招聘无特长员工补齐人数'],
+      ['restaurant_hire_allow_no_buff', '无高阶人选时先雇无特长员工占位'],
+      ['restaurant_auto_replace_placeholder', '出现高阶人选时直接替换占位员工'],
+      ['restaurant_auto_hire_require_specialty', '仅雇佣高级特长（禁用无特长占位）'],
+      ['restaurant_staff_wake_enabled', '到点精确唤醒复核'],
       ['restaurant_hire_duration_by_grade', '按特长等级自动匹配班次时长'],
       ['restaurant_auto_dismiss', '发现优质特长自动裁员替换'],
       ['restaurant_auto_claim_reward', '领取已结束的兼职工资'],
@@ -356,7 +359,17 @@ async function runAutomation() {
       >
         <div class="automation-grid">
           <div v-for="[key, label] in group.items" :key="key" class="automation-setting-item">
-            <BaseSwitch v-model="automation[key]" :label="label" :disabled="busy" />
+            <BaseSwitch
+              v-model="automation[key]"
+              :label="label"
+              :disabled="busy || (key === 'restaurant_hire_allow_no_buff' && automation.restaurant_auto_hire_require_specialty === true)"
+            />
+            <p
+              v-if="key === 'restaurant_hire_allow_no_buff' && automation.restaurant_auto_hire_require_specialty === true"
+              class="mt-1 text-xs text-amber-600 dark:text-amber-400"
+            >
+              已开启仅雇高阶特长，无特长占位已停用
+            </p>
           </div>
         </div>
         <div v-if="group.id === 'restaurant-mall-gift'" class="mt-3">
@@ -412,9 +425,9 @@ async function runAutomation() {
             <BaseInput v-model="automation.restaurant_hire_limit" label="单次工资上限（美食金币）" type="number" :min="0" :max="1000000000" :precision="0" :disabled="busy" />
             <BaseSelect
               v-model="automation.restaurant_dismiss_min_grade"
-              label="触发裁员的最低特长等级"
+              label="高阶特长最低等级门槛"
               :options="dismissMinGradeOptions"
-              :disabled="busy || !automation.restaurant_auto_dismiss"
+              :disabled="busy || (!automation.restaurant_auto_dismiss && automation.restaurant_auto_replace_placeholder === false && !automation.restaurant_auto_hire_require_specialty)"
             />
           </div>
           <div v-if="automation.restaurant_hire_duration_by_grade" class="policy-fields mt-3">

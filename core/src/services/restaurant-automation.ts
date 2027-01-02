@@ -23,6 +23,16 @@ let wake: () => void = () => {};
 let ready: () => boolean = () => true;
 let checkPriority: () => boolean = () => true;
 let scheduledIntervalMs = 0;
+let pushNotifier: ((candidates: any[]) => void) | null = null;
+
+function setRestaurantPushNotifier(fn: ((candidates: any[]) => void) | null): void {
+    pushNotifier = typeof fn === 'function' ? fn : null;
+}
+
+function emitRestaurantNotifications(candidates: any[]): void {
+    if (!pushNotifier || !Array.isArray(candidates) || !candidates.length) return;
+    try { pushNotifier(candidates); } catch { /* 推送通知失败不影响自动化 */ }
+}
 
 function resetSchedule() {
     revision++;
@@ -34,6 +44,7 @@ function resetSchedule() {
     lastUpgradeSkipMsg = '';
     try { require('./restaurant/auto-social').clearStudyTuitionBlock?.(); } catch { /* ignore */ }
     try { require('./restaurant/auto-staff').clearStaffCountdownWatches?.(); } catch { /* ignore */ }
+    try { require('./restaurant/auto-staff').clearStaffAutoStatus?.(); } catch { /* ignore */ }
     try { require('./restaurant/auto-upgrade').resetUpgradeGate?.(); } catch { /* ignore */ }
 }
 function nextRunAt() {
@@ -70,7 +81,10 @@ function scheduleStudyWake(endAtMs: number): void {
 
 function scheduleStaffWake(endAtMs: number): void {
     if (!Number.isFinite(endAtMs) || endAtMs <= 0 || !Number.isFinite(nextFull)) return;
-    const target = Math.max(Date.now() + 2_000, endAtMs + STAFF_WAKE_BUFFER_MS);
+    const srvSec = Number(require('../utils/utils').getServerTimeSec());
+    const serverNowMs = Number.isFinite(srvSec) && srvSec > 0 ? srvSec * 1000 : Date.now();
+    const delayMs = Math.max(2_000, (endAtMs + STAFF_WAKE_BUFFER_MS) - serverNowMs);
+    const target = Date.now() + delayMs;
     if (target < nextStaffWake) {
         nextStaffWake = target;
         wake();
@@ -836,6 +850,9 @@ async function runRestaurantAutomationInner(automation: any, options: RunOptions
                     }
                 }
             } catch (cause: any) {
+                if (Array.isArray(cause?.staffNotifications) && cause.staffNotifications.length) {
+                    emitRestaurantNotifications(cause.staffNotifications);
+                }
                 if (cause?.outcomeUnknown || cause?.code === 'RESTAURANT_FRIEND_LEAVE_UNCONFIRMED') halted = true;
                 if (stopOnGatewayYield(cause)) return;
                 failedSteps += 1;
@@ -945,6 +962,9 @@ async function runRestaurantAutomationInner(automation: any, options: RunOptions
                 async () => {
                     const res = await autoHire(auto, guard);
                     if (res?.nextStaffWakeAtMs) nextStaffWakeAtMs = res.nextStaffWakeAtMs;
+                    if (Array.isArray(res?.notifications) && res.notifications.length) {
+                        emitRestaurantNotifications(res.notifications);
+                    }
                     return res;
                 });
         }
@@ -995,13 +1015,16 @@ async function runRestaurantAutomationInner(automation: any, options: RunOptions
                 }
             }
         }
-        // 人才市场存在高阶倒计时候选人时，按最早可用时间安排准点唤醒；关闭自动雇佣时清理残留唤醒。
+        // 人才市场存在高阶倒计时候选人或在岗员工即将到期时，按最早可用时间安排准点唤醒；关闭时清理残留唤醒。
         if (!options.manual && !studyHandoffOnly) {
-            if (auto.restaurant_auto_hire === true && nextStaffWakeAtMs > 0) {
+            if (auto.restaurant_auto_hire === true && auto.restaurant_staff_wake_enabled !== false && nextStaffWakeAtMs > 0) {
                 scheduleStaffWake(nextStaffWakeAtMs);
-            } else if (auto.restaurant_auto_hire !== true) {
+            } else if (auto.restaurant_auto_hire !== true || auto.restaurant_staff_wake_enabled === false) {
                 nextStaffWake = Infinity;
-                try { require('./restaurant/auto-staff').clearStaffCountdownWatches?.(); } catch { /* ignore */ }
+                if (auto.restaurant_auto_hire !== true) {
+                    try { require('./restaurant/auto-staff').clearStaffCountdownWatches?.(); } catch { /* ignore */ }
+                    try { require('./restaurant/auto-staff').clearStaffAutoStatus?.(); } catch { /* ignore */ }
+                }
             }
         }
 
@@ -1118,6 +1141,7 @@ module.exports = {
     runRestaurantClaimPass,
     scheduleRestaurantClaimPass,
     scheduleStaffWake,
+    setRestaurantPushNotifier,
     notifyStudyDispatched,
     notifyStudyRecalled,
     runRestaurantTick,

@@ -22,7 +22,12 @@ const FARM_SWITCHES = [
   { key: 'rareShopPurchase', label: '稀有商店购买', description: '稀有商店自动购买种子成功后提醒。' },
 ] as const
 
-function setType(key: 'dailyReport' | 'activityEndReminder' | typeof FARM_SWITCHES[number]['key'], value: boolean) {
+const RESTAURANT_SWITCHES = [
+  { key: 'restaurant_staff_hired', label: '员工自动雇佣 / 替换', description: '自动雇佣成功、兜底占位或用高阶人选替换占位员工成功时提醒。' },
+  { key: 'restaurant_staff_blocked', label: '员工雇佣异常 / 阻断', description: '预算不足、无合格高阶人选、解雇后补招失败或请求超时结果未知时提醒。' },
+] as const
+
+function setType(key: 'dailyReport' | 'activityEndReminder' | typeof FARM_SWITCHES[number]['key'] | typeof RESTAURANT_SWITCHES[number]['key'], value: boolean) {
   config.value.notificationTypes[key] = value
   emit('save')
 }
@@ -183,19 +188,35 @@ function setSetting(key: 'dailyReportTime' | 'activityEndTime' | 'dailyReportInc
       </div>
     </section>
 
-    <section class="border border-[var(--surface-border)] rounded-xl bg-[var(--surface-1)] p-4">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <h4 class="text-sm text-[var(--text-1)] font-semibold">
-            餐厅
-          </h4>
-          <p class="mt-1 text-xs text-[var(--text-3)] leading-5">
-            预留分类，暂未开放细分提醒。
-          </p>
+    <section class="border border-[var(--surface-border)] rounded-xl bg-[var(--surface-1)] p-4 space-y-3">
+      <div>
+        <h4 class="text-sm text-[var(--text-1)] font-semibold">
+          餐厅
+        </h4>
+        <p class="mt-1 text-xs text-[var(--text-3)] leading-5">
+          员工自动雇佣、占位替换与异常阻断提醒；常规倒计时等待不发推送。
+        </p>
+      </div>
+      <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
+        <div
+          v-for="item in RESTAURANT_SWITCHES"
+          :key="item.key"
+          class="flex items-start justify-between gap-3 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] px-3 py-2.5"
+        >
+          <div class="min-w-0">
+            <div class="text-sm text-[var(--text-1)] font-medium">
+              {{ item.label }}
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-3)] leading-4">
+              {{ item.description }}
+            </p>
+          </div>
+          <BaseSwitch
+            :model-value="config.notificationTypes[item.key] === true"
+            :aria-label="item.label"
+            @update:model-value="setType(item.key, $event === true)"
+          />
         </div>
-        <span class="rounded-full bg-[var(--surface-2)] px-2.5 py-1 text-xs text-[var(--text-3)]">
-          预留
-        </span>
       </div>
     </section>
   </div>
