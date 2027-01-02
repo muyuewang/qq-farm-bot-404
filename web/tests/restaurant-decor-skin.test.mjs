@@ -11,6 +11,7 @@ import {
   resolveFloorSurfaceSkin,
   resolveWallSurfaceSkin,
   STREET_BACKGROUND_SRC,
+  STREET_BG_SHIFT_UP_Y_RATIO,
 } from '../src/utils/restaurant-decor-skin.ts'
 import {
   applyOfficialLayoutScheme,
@@ -132,7 +133,8 @@ test('多等级默认皮肤解析（1801/1802 Lv.1~5）与未知皮肤安全兜�
   assert.equal(resolveDecorRenderParts({ baseId: 99999999, skinId: 0 }, { zoneId: 102, x: 8, y: 6, direction: 1 }, MOCK_GRID), null)
 })
 
-test('computeStreetBackgroundRect 严格对齐官方地图配置，12×12 / 15×15 / 21×21 顶角 (3,3) 恒定落在 50% × 40.48%', () => {
+test('computeStreetBackgroundRect 严格对齐官方地图配置并应用草坪边界上移补偿，12×12 / 15×15 / 21×21 顶角 (3,3) 比例恒定', () => {
+  const expectedAnchorRatioY = 2024 / 5000 + STREET_BG_SHIFT_UP_Y_RATIO
   const grids = [
     { name: '12x12', cx: 500, cy: 422.7, tw: 30, th: 15, mid: 17 },
     { name: '15x15', cx: 500, cy: 420.4, tw: 28.67, th: 14.335, mid: 20 },
@@ -145,7 +147,7 @@ test('computeStreetBackgroundRect 严格对齐官方地图配置，12×12 / 15×
     assert.ok(rect.width > 0 && rect.height > 0, `${g.name} 尺寸应为正`)
     assert.ok(Math.abs(rect.width - rect.height) < 1e-6, `${g.name} 官方街景 5000×5000 应保持正方形比例`)
     assert.ok(Math.abs(rect.anchorRatioX - 0.5) < 1e-6, `${g.name} 水平锚点比例应为 0.5，实得 ${rect.anchorRatioX}`)
-    assert.ok(Math.abs(rect.anchorRatioY - 2024 / 5000) < 1e-6, `${g.name} 垂直锚点比例应为 0.4048，实得 ${rect.anchorRatioY}`)
+    assert.ok(Math.abs(rect.anchorRatioY - expectedAnchorRatioY) < 1e-6, `${g.name} 垂直锚点比例应为 ${expectedAnchorRatioY.toFixed(6)}，实得 ${rect.anchorRatioY}`)
     assert.ok(rect.top < 0 && rect.top + rect.height > 700, `${g.name} 街景纵向应铺满 700px 舞台高度`)
   }
 })
