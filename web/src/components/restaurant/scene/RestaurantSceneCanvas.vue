@@ -9,6 +9,7 @@ import type {
   SimTrashProp,
 } from './restaurant-sim'
 import type { SpineActorInstance } from '@/scene-core/spine38'
+import type { DecorBuffDisplay } from '@/utils/restaurant-career-display'
 import type { IsoGridLike, ResolvedDecorSprite } from '@/utils/restaurant-decor-skin'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
@@ -63,8 +64,10 @@ const props = withDefaults(defineProps<{
   mode?: 'friend' | 'self'
   loading?: boolean
   cleaningBusy?: boolean
+  hudBuffs?: DecorBuffDisplay[]
 }>(), {
   mode: 'friend',
+  hudBuffs: () => [],
 })
 
 const emit = defineEmits<{
@@ -1469,6 +1472,20 @@ onBeforeUnmount(() => {
         <span v-if="hudInfo.level > 0" class="rst-scene-hud__pill">Lv.{{ hudInfo.level }}</span>
         <span v-if="hudInfo.cuisine" class="rst-scene-hud__pill">{{ hudInfo.cuisine }}</span>
         <span v-if="hudInfo.decorScore > 0" class="rst-scene-hud__meta">装修 {{ hudInfo.decorScore }}</span>
+        <template v-if="mode === 'self' && hudInfo.decorScore > 0 && hudBuffs.length">
+          <span
+            v-for="(b, bi) in hudBuffs"
+            :key="`hud-buff-${bi}`"
+            class="rst-scene-hud__buff"
+            :class="`rst-scene-hud__buff--${b.tone}`"
+            :title="b.label"
+          >
+            <span v-if="b.kind === 'coin'" class="i-carbon-wallet rst-scene-hud__buff-icon" aria-hidden="true" />
+            <span v-else-if="b.kind === 'exp'" class="i-carbon-growth rst-scene-hud__buff-icon" aria-hidden="true" />
+            <span v-else class="i-carbon-star rst-scene-hud__buff-icon" aria-hidden="true" />
+            <span class="rst-scene-hud__buff-text">{{ b.title }} <strong class="tabular-nums">{{ b.valueText }}</strong></span>
+          </span>
+        </template>
       </div>
       <div class="rst-scene-hud__right">
         <span v-if="hudInfo.hourlyIncome > 0" class="rst-scene-hud__meta">{{ hudInfo.hourlyIncome }}/时</span>
@@ -1569,6 +1586,15 @@ onBeforeUnmount(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
+}
+
+.rst-scene-hud__left {
+  flex: 1 1 auto;
+}
+
+.rst-scene-hud__right {
+  flex: 0 0 auto;
 }
 
 .rst-scene-hud__name {
@@ -1623,6 +1649,72 @@ onBeforeUnmount(() => {
 .dark .rst-scene-hud__pill--blue {
   background: rgba(96, 165, 250, 0.2);
   color: #93c5fd;
+}
+
+.rst-scene-hud__buff {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(138, 114, 95, 0.22);
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--rest-muted, #5c4b3c);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.rst-scene-hud__buff-icon {
+  font-size: 11px;
+  flex: 0 0 auto;
+}
+
+.rst-scene-hud__buff-text {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rst-scene-hud__buff-text strong {
+  font-weight: 700;
+}
+
+.rst-scene-hud__buff--gold {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.32);
+  color: #b45309;
+}
+
+.rst-scene-hud__buff--teal {
+  background: rgba(20, 184, 166, 0.13);
+  border-color: rgba(20, 184, 166, 0.3);
+  color: #0f766e;
+}
+
+.rst-scene-hud__buff--muted {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.28);
+  color: var(--rest-muted, #5c4b3c);
+}
+
+.dark .rst-scene-hud__buff--gold {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.32);
+  color: #fcd34d;
+}
+
+.dark .rst-scene-hud__buff--teal {
+  background: rgba(20, 184, 166, 0.2);
+  border-color: rgba(94, 234, 212, 0.3);
+  color: #5eead4;
+}
+
+.dark .rst-scene-hud__buff--muted {
+  background: rgba(148, 163, 184, 0.18);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #cbd5e1;
 }
 
 .rst-scene-stage {

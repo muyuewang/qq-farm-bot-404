@@ -355,14 +355,7 @@ async function useWarehouseItem(item: any) {
   if (result)
     await loadLiveBag()
 }
-const careerDecorPercent = computed(() => {
-  const c = career.value
-  const score = Number(c?.decorScore || state.value?.decor?.score || 0)
-  const next = Number(c?.nextDecorLevelScore || state.value?.decor?.nextLevelScore || 0)
-  if (!next)
-    return 0
-  return Math.min(100, Math.max(0, Math.round(score / next * 100)))
-})
+const selfHudBuffs = computed(() => (career.value?.decorBuffs || []).map((b: any) => decorBuffDisplay(b)))
 function careerDishIcon(id: unknown): string {
   return `/restaurant-assets/dishes/${Number(id || 0)}.png`
 }
@@ -2891,6 +2884,7 @@ function markImageFailed(key: string) {
                     class="rst-scene-stage--self"
                     mode="self"
                     :visit="selfSceneVisit"
+                    :hud-buffs="selfHudBuffs"
                     :loading="loading"
                     :cleaning-busy="busy"
                     @clean-trash="act('cleanTrash', { gid: '' })"
@@ -3007,39 +3001,46 @@ function markImageFailed(key: string) {
                         </div>
                       </div>
                     </div>
-
-                    <div v-if="career.decorBuffs?.length" class="career-section">
-                      <h4 class="career-section__title self-sub-title">
-                        <span class="i-carbon-star self-sub-title__icon" aria-hidden="true" />
-                        <span>装潢加成</span>
-                      </h4>
-                      <div class="career-buff-list">
-                        <div
-                          v-for="(b, bi) in career.decorBuffs"
-                          :key="`buff-${bi}`"
-                          class="career-buff-badge"
-                          :class="`career-buff-badge--${decorBuffDisplay(b).tone}`"
-                          :title="decorBuffDisplay(b).label"
-                        >
-                          <span class="career-buff-badge__icon" aria-hidden="true">
-                            <span v-if="decorBuffDisplay(b).kind === 'coin'" class="i-carbon-wallet" />
-                            <span v-else-if="decorBuffDisplay(b).kind === 'exp'" class="i-carbon-growth" />
-                            <span v-else class="i-carbon-star" />
-                          </span>
-                          <span class="career-buff-badge__title">{{ decorBuffDisplay(b).title }}</span>
-                          <strong class="career-buff-badge__val tabular-nums">{{ decorBuffDisplay(b).valueText }}</strong>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div v-if="career.nextDecorLevelScore || state.decor.nextLevelScore" class="career-progress">
-                      <div class="ov-exp__labels">
-                        <span>装潢进度 · {{ state.layout?.placements?.length || 0 }} 件家具</span>
-                        <span class="ov-exp__value">{{ fmt(career.decorScore || state.decor.score) }} / {{ fmt(career.nextDecorLevelScore || state.decor.nextLevelScore) }}<b>{{ careerDecorPercent }}%</b></span>
-                      </div>
-                      <div class="ov-exp__track"><div class="ov-exp__bar" :style="{ width: `${careerDecorPercent}%` }" /></div>
-                    </div>
                   </template>
+                </div>
+
+                <div
+                  v-if="state.hostTuition?.cap"
+                  class="career-tuition-card"
+                  :class="{
+                    'career-tuition-card--done': tuitionPercent(state.hostTuition.earned?.amount, state.hostTuition.cap.amount) >= 100,
+                  }"
+                >
+                  <div class="career-tuition-card__head">
+                    <div class="career-tuition-card__heading">
+                      <span class="career-tuition-card__icon" aria-hidden="true">
+                        <span class="i-carbon-education" />
+                      </span>
+                      <div class="career-tuition-card__title-group">
+                        <span class="career-tuition-card__title">今日偷师收益</span>
+                        <span class="career-tuition-card__sub">今日已得 / 上限</span>
+                      </div>
+                    </div>
+                    <span class="career-tuition-card__pct tabular-nums">{{ tuitionPercent(state.hostTuition.earned?.amount, state.hostTuition.cap.amount) }}%</span>
+                  </div>
+                  <div
+                    class="career-tuition-card__val tabular-nums"
+                    :title="`${fmt(state.hostTuition.earned?.amount || 0)} / ${fmt(state.hostTuition.cap.amount)} ${state.hostTuition.cap.name || ''}`"
+                  >
+                    <strong class="career-tuition-card__earned">{{ fmt(state.hostTuition.earned?.amount || 0) }}</strong>
+                    <span class="career-tuition-card__cap">/ {{ fmt(state.hostTuition.cap.amount) }} {{ state.hostTuition.cap.name }}</span>
+                  </div>
+                  <div class="career-tuition-card__bar">
+                    <div class="career-tuition-card__track">
+                      <div
+                        class="career-tuition-card__fill"
+                        :style="{ width: `${tuitionPercent(state.hostTuition.earned?.amount, state.hostTuition.cap.amount)}%` }"
+                      />
+                    </div>
+                  </div>
+                  <div v-if="(state.hostTuition.earned?.amount || 0) <= 0" class="career-tuition-card__hint">
+                    今日暂未收到偷师学费
+                  </div>
                 </div>
 
                 <div v-if="selfSceneSummary" class="self-dish-panel">
@@ -3123,46 +3124,7 @@ function markImageFailed(key: string) {
             </div>
 
             <div class="self-scene-extras">
-              <div
-                v-if="state.hostTuition?.cap"
-                class="career-tuition-card"
-                :class="{
-                  'career-tuition-card--done': tuitionPercent(state.hostTuition.earned?.amount, state.hostTuition.cap.amount) >= 100,
-                }"
-              >
-                <div class="career-tuition-card__head">
-                  <div class="career-tuition-card__heading">
-                    <span class="career-tuition-card__icon" aria-hidden="true">
-                      <span class="i-carbon-education" />
-                    </span>
-                    <div class="career-tuition-card__title-group">
-                      <span class="career-tuition-card__title">今日偷师收益</span>
-                      <span class="career-tuition-card__sub">今日已得 / 上限</span>
-                    </div>
-                  </div>
-                  <span class="career-tuition-card__pct tabular-nums">{{ tuitionPercent(state.hostTuition.earned?.amount, state.hostTuition.cap.amount) }}%</span>
-                </div>
-                <div
-                  class="career-tuition-card__val tabular-nums"
-                  :title="`${fmt(state.hostTuition.earned?.amount || 0)} / ${fmt(state.hostTuition.cap.amount)} ${state.hostTuition.cap.name || ''}`"
-                >
-                  <strong class="career-tuition-card__earned">{{ fmt(state.hostTuition.earned?.amount || 0) }}</strong>
-                  <span class="career-tuition-card__cap">/ {{ fmt(state.hostTuition.cap.amount) }} {{ state.hostTuition.cap.name }}</span>
-                </div>
-                <div class="career-tuition-card__bar">
-                  <div class="career-tuition-card__track">
-                    <div
-                      class="career-tuition-card__fill"
-                      :style="{ width: `${tuitionPercent(state.hostTuition.earned?.amount, state.hostTuition.cap.amount)}%` }"
-                    />
-                  </div>
-                </div>
-                <div v-if="(state.hostTuition.earned?.amount || 0) <= 0" class="career-tuition-card__hint">
-                  今日暂未收到偷师学费
-                </div>
-              </div>
-
-              <div class="career-learners-card" :class="{ 'self-scene-extra-span-full': !state.hostTuition?.cap }">
+              <div class="career-learners-card self-scene-extra-span-full">
                 <div class="career-learners-card__head">
                   <span class="career-learners-card__title">
                     <span class="career-learners-card__icon" aria-hidden="true">
@@ -5164,7 +5126,6 @@ function markImageFailed(key: string) {
   cursor: pointer; transition: filter 0.15s ease;
 }
 .career-rename-btn:hover { filter: brightness(0.96); }
-.career-progress { padding: 10px 12px; border: 1px solid var(--rest-line); border-radius: 13px; background: var(--rest-soft); }
 .rename-input, .rst-select, .trust-option {
   height: 34px; padding: 0 10px; border: 1px solid var(--rest-line-strong); border-radius: 10px;
   background: var(--rest-input); color: var(--rest-ink); font-size: 13px;
@@ -5524,6 +5485,9 @@ function markImageFailed(key: string) {
     flex: 4 1 auto;
     min-height: 0;
   }
+  .self-scene-layout__panel > .career-tuition-card {
+    flex: 0 0 auto;
+  }
   .self-scene-layout__panel > .self-dish-panel {
     flex: 3 1 auto;
     min-height: 0;
@@ -5547,7 +5511,7 @@ function markImageFailed(key: string) {
 }
 .self-scene-extras {
   display: grid;
-  grid-template-columns: minmax(280px, 1fr) minmax(0, 1.6fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin-top: 12px;
   align-items: stretch;
@@ -5581,18 +5545,21 @@ function markImageFailed(key: string) {
 .self-scene-extras .career-dish__name {
   font-size: 12.5px;
 }
-.self-scene-extras .career-tuition-card {
-  padding: 14px 16px;
-  border-radius: 14px;
-  min-width: 0;
-}
 .self-scene-extras .career-learners-card {
   padding: 14px 16px;
   border-radius: 14px;
   min-width: 0;
 }
+.self-scene-extras .career-learners-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 8px;
+}
 @media (max-width: 900px) {
   .self-scene-extras {
+    grid-template-columns: 1fr;
+  }
+  .self-scene-extras .career-learners-list {
     grid-template-columns: 1fr;
   }
 }
@@ -5685,36 +5652,48 @@ function markImageFailed(key: string) {
   font-size: 10.5px;
   flex: 0 0 auto;
 }
-.self-scene-layout__panel .career-progress {
+.self-scene-layout__panel .career-tuition-card {
   flex: 0 0 auto;
-  padding: 6px 9px;
-  border-radius: 10px;
-  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  gap: 6px;
 }
-.self-scene-layout__panel .career-progress .ov-exp__labels {
-  font-size: 11px;
+.self-scene-layout__panel .career-tuition-card__head {
+  gap: 8px;
 }
-.self-scene-layout__panel .career-section {
-  flex: 0 0 auto;
-  margin-top: 0;
-  gap: 5px;
+.self-scene-layout__panel .career-tuition-card__heading {
+  gap: 7px;
 }
-.self-scene-layout__panel .career-section__title {
+.self-scene-layout__panel .career-tuition-card__icon {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.self-scene-layout__panel .career-tuition-card__title {
   font-size: 12px;
 }
-.self-scene-layout__panel .career-buff-list {
-  gap: 5px;
+.self-scene-layout__panel .career-tuition-card__sub {
+  font-size: 10.5px;
 }
-.self-scene-layout__panel .career-buff-badge {
-  padding: 4px 8px;
-  border-radius: 8px;
-  font-size: 11.5px;
-  gap: 4px;
+.self-scene-layout__panel .career-tuition-card__pct {
+  padding: 2px 7px;
+  font-size: 10.5px;
 }
-.self-scene-layout__panel .career-buff-badge__icon {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
+.self-scene-layout__panel .career-tuition-card__val {
+  gap: 2px 5px;
+}
+.self-scene-layout__panel .career-tuition-card__earned {
+  font-size: 17px;
+}
+.self-scene-layout__panel .career-tuition-card__cap {
+  font-size: 11px;
+}
+.self-scene-layout__panel .career-tuition-card__track {
+  height: 7px;
+}
+.self-scene-layout__panel .career-tuition-card__hint {
   font-size: 10.5px;
 }
 .self-scene-layout__panel .self-dish-panel {
@@ -5764,62 +5743,7 @@ function markImageFailed(key: string) {
   font-size: 13px;
   color: var(--theme-primary);
 }
-.career-buff-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.career-buff-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 9px;
-  border-radius: 10px;
-  border: 1px solid var(--rest-line);
-  font-size: 12px;
-  line-height: 1.3;
-  max-width: 100%;
-}
-.career-buff-badge__icon {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
-  border-radius: 6px;
-  display: inline-grid;
-  place-items: center;
-  font-size: 11px;
-}
-.career-buff-badge__title {
-  font-weight: 600;
-  white-space: nowrap;
-}
-.career-buff-badge__val {
-  font-weight: 700;
-  white-space: nowrap;
-}
-.career-buff-badge--gold {
-  background: rgba(245, 158, 11, 0.12);
-  border-color: rgba(245, 158, 11, 0.3);
-  color: #b45309;
-}
-.career-buff-badge--gold .career-buff-badge__icon {
-  background: rgba(245, 158, 11, 0.18);
-}
-.career-buff-badge--teal {
-  background: rgba(13, 148, 136, 0.12);
-  border-color: rgba(13, 148, 136, 0.3);
-  color: #0f766e;
-}
-.career-buff-badge--teal .career-buff-badge__icon {
-  background: rgba(13, 148, 136, 0.18);
-}
-.career-buff-badge--muted {
-  background: var(--surface-inset);
-  border-color: var(--rest-line);
-  color: var(--rest-muted);
-}
-:global(.dark) .career-buff-badge--gold { color: #fcd34d; }
-:global(.dark) .career-buff-badge--teal { color: #5eead4; }
+
 .career-tuition-card {
   display: flex;
   flex-direction: column;
@@ -7130,7 +7054,7 @@ function markImageFailed(key: string) {
   .build-item, .placement-panel, .preview-box, .slot-card, .recipe-card, .recipe-card__thumb,
   .candidate-card, .visit-stats > div, .visit-menu__item, .visit-trash-banner, .study-candidate, .friend-card, .trial-box,
   .mall-balance__item, .mall-card, .mall-card__icon, .opening-tier, .bp-tier, .rest-alert,
-  .filter-chip, .cuisine-chip, .kind-btn, .dish-icon, .dish-modal__close, .build-item__icon, .career-stat, .career-progress,
+  .filter-chip, .cuisine-chip, .kind-btn, .dish-icon, .dish-modal__close, .build-item__icon, .career-stat,
   .skin-selection-tip, .ov-tile--rich, .ov-forecast-strip, .ov-auto-strip, input, select, textarea
 ) {
   background-color: var(--ui-surface-soft);
