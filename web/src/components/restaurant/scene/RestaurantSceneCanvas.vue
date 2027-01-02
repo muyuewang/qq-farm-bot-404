@@ -3,6 +3,7 @@ import type { DishContentBbox, TablePartRect } from './dish-layout'
 import type {
   RestaurantSceneSnapshot,
   RoomBounds,
+  SimCounterDishProp,
   SimTableDishProp,
   SimTrashProp,
 } from './restaurant-sim'
@@ -42,6 +43,7 @@ import {
   computeTableDishItemAnchor,
   DEFAULT_DISH_BBOX,
   DISH_BBOX_ALPHA_THRESHOLD,
+  resolveCountertopPart,
   resolveTabletopPart,
 } from './dish-layout'
 import {
@@ -254,7 +256,7 @@ const sceneContentBounds = computed(() => {
 
   const minX = Math.min(leftCorner.x - g.tw, streetPt.x - g.tw * 1.4) - g.tw * 0.45
   const maxX = Math.max(rightCorner.x + g.tw, streetPt.x + g.tw * 1.4) + g.tw * 0.45
-  const minY = Math.min(topCorner.y - g.th - g.wallH, streetPt.y - g.wallH * 0.7) - g.th * 0.8
+  const minY = Math.min(topCorner.y - g.th - g.wallH, streetPt.y - g.wallH * 0.7) - g.th * 1.6
   const maxY = Math.max(bottomCorner.y + g.th, streetPt.y + g.th * 1.2) + g.th * 0.9
 
   const width = Math.max(200, maxX - minX)
@@ -645,6 +647,20 @@ function renderFrame(dtSec: number) {
       const fallbackAnim = resolveAnimationForState(a.kind, a.state, a.facingDir)
       ensureSpineInstance(a.id, a.role, a.skin || 'default', a.kind, fallbackAnim.animName)
     }
+    // 为厨师同步维护配套的 chef_onlywok 锅/手/火焰骨骼实例
+    if (a.kind === 'chef') {
+      const wokKey = `${a.id}__wok`
+      activeActorIds.add(wokKey)
+      const wokInst = spineActorPool.get(wokKey)
+      if (wokInst) {
+        setSpineActorSkin(wokInst, 'default')
+        setSpineActorAnimation(wokInst, 'makeF_hand', true)
+        stepSpineActor(wokInst, dtSec)
+      }
+      else {
+        ensureSpineInstance(wokKey, 'chef_onlywok', 'default', 'chef', 'makeF_hand')
+      }
+    }
   }
   for (const s of snap.socialProps) {
     activeActorIds.add(s.id)
@@ -662,32 +678,21 @@ function renderFrame(dtSec: number) {
       spineActorPool.delete(key)
   }
 
-  // 清空并设置 DPR + 镜头变换
+  // 清空并设置 DPR + 镜头变换（边缘草地底色对齐 street-background.png 外缘）
   ctx.save()
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  ctx.fillStyle = '#8db95e'
+  ctx.fillStyle = '#799f69'
   ctx.fillRect(0, 0, canvasCssW, canvasCssH)
 
   const tf = getStageTransform()
   ctx.translate(tf.offsetX, tf.offsetY)
   ctx.scale(tf.scale, tf.scale)
 
-  // 1. 官方街景底图（保持原图纵横比等比覆盖宽视口，避免两侧露出纯绿空边）
+  // 1. 官方街景底图（直接按 computeStreetBackgroundRect 官方原尺寸与锚点绘制，与装修页 1:1 对齐马路）
   const bgRect = computeStreetBackgroundRect(g, STAGE_W, STAGE_H)
   const bgImg = ensureImage(bgRect.src)
   if (bgImg) {
-    const visLeft = -tf.offsetX / tf.scale
-    const visTop = -tf.offsetY / tf.scale
-    const visW = canvasCssW / tf.scale
-    const visH = canvasCssH / tf.scale
-    const bgCenterX = bgRect.left + bgRect.width / 2
-    const bgCenterY = bgRect.top + bgRect.height / 2
-    const needHalfW = Math.max(bgRect.width / 2, bgCenterX - visLeft, (visLeft + visW) - bgCenterX)
-    const needHalfH = Math.max(bgRect.height / 2, bgCenterY - visTop, (visTop + visH) - bgCenterY)
-    const coverFactor = Math.max(1, (needHalfW * 2) / bgRect.width, (needHalfH * 2) / bgRect.height)
-    const drawW = bgRect.width * coverFactor
-    const drawH = bgRect.height * coverFactor
-    ctx.drawImage(bgImg, bgCenterX - drawW / 2, bgCenterY - drawH / 2, drawW, drawH)
+    ctx.drawImage(bgImg, bgRect.left, bgRect.top, bgRect.width, bgRect.height)
   }
 
   // 2. 房间几何边界与地面平铺（后墙放入统一任务队列 WALL 层，使后墙外行人自然被后墙遮挡）
@@ -748,7 +753,7 @@ function renderFrame(dtSec: number) {
     },
   ]
 
-  // 按餐桌 simId 预先分组桌面菜品与饮料，直接跟随对应桌板部件同一深度绘制
+  // 按餐桌 simId 与出餐台 simId 预先分组菜品，直接跟随对应台面部件同一深度绘制
   const tableDishesByTableId = new Map<string, SimTableDishProp[]>()
   for (const td of snap.tableDishes) {
     const list = tableDishesByTableId.get(td.tableId)
@@ -757,8 +762,16 @@ function renderFrame(dtSec: number) {
     else
       tableDishesByTableId.set(td.tableId, [td])
   }
+  const counterDishesByFurnitureId = new Map<string, SimCounterDishProp[]>()
+  for (const cd of snap.counterDishes) {
+    const list = counterDishesByFurnitureId.get(cd.counterFurnitureId)
+    if (list)
+      list.push(cd)
+    else
+      counterDishesByFurnitureId.set(cd.counterFurnitureId, [cd])
+  }
 
-  const drawTableDishesOnPart = (dishes: SimTableDishProp[] | undefined, partRect: TablePartRect) => {
+  const drawTableDishesOnPart = (dishes: Array<{ kind: 'main' | 'drink', dishImg: string }> | undefined, partRect: TablePartRect) => {
     if (!dishes || dishes.length === 0)
       return
     const prepared: Array<{
@@ -811,8 +824,10 @@ function renderFrame(dtSec: number) {
     if (rf.sprite) {
       const fp = rf.sprite.footprint
       const baseDepth = (rf.pos.x + (fp[0] - 1) * 0.5) + (rf.pos.y + (fp[1] - 1) * 0.5)
-      const tabletopPart = resolveTabletopPart(rf.sprite.parts)
       const tableDishes = tableDishesByTableId.get(rf.simId)
+      const counterDishes = counterDishesByFurnitureId.get(rf.simId)
+      const tabletopPart = tableDishes?.length ? resolveTabletopPart(rf.sprite.parts) : null
+      const countertopPart = counterDishes?.length ? resolveCountertopPart(rf.sprite.parts) : null
       let maxPartDepth = baseDepth
       for (const part of rf.sprite.parts) {
         const partDepth = rf.isCarpet
@@ -839,6 +854,9 @@ function renderFrame(dtSec: number) {
               drawFlippedImage(ctx, img, part.left, part.top, part.width, part.height, part.flipX)
               if (part === tabletopPart && tableDishes?.length) {
                 drawTableDishesOnPart(tableDishes, part)
+              }
+              if (part === countertopPart && counterDishes?.length) {
+                drawTableDishesOnPart(counterDishes, part)
               }
             }
           },
@@ -873,6 +891,7 @@ function renderFrame(dtSec: number) {
       const p = projectIsoCell(rf.pos.x, rf.pos.y, g)
       const size = g.tw * 1.85
       const tableDishes = tableDishesByTableId.get(rf.simId)
+      const counterDishes = counterDishesByFurnitureId.get(rf.simId)
       tasks.push({
         id: `${rf.key}_fallback`,
         layerBand: rf.isWall ? SCENE_LAYER_BAND.WALL : SCENE_LAYER_BAND.WORLD_SORTED,
@@ -882,13 +901,17 @@ function renderFrame(dtSec: number) {
           const img = ensureImage(rf.item.furnitureIcon)
           if (img) {
             ctx.drawImage(img, p.x - size / 2, p.y - size * 0.82, size, size)
+            const fallbackRect = {
+              left: p.x - g.tw,
+              top: p.y - g.tw * 0.95,
+              width: g.tw * 2,
+              height: g.tw * 1.75,
+            }
             if (tableDishes?.length) {
-              drawTableDishesOnPart(tableDishes, {
-                left: p.x - g.tw,
-                top: p.y - g.tw * 0.95,
-                width: g.tw * 2,
-                height: g.tw * 1.75,
-              })
+              drawTableDishesOnPart(tableDishes, fallbackRect)
+            }
+            if (counterDishes?.length) {
+              drawTableDishesOnPart(counterDishes, fallbackRect)
             }
           }
         },
@@ -1042,9 +1065,11 @@ function renderFrame(dtSec: number) {
       ? computeCharacterScaleForWall(g.wallH, inst.boneHeight, CHAR_HEIGHT_TO_WALL_RATIO)
       : defaultCharScale
 
+    const actorLayerBand = resolveActorLayerBand(a, snap.bounds)
+
     tasks.push({
       id: a.id,
-      layerBand: resolveActorLayerBand(a, snap.bounds),
+      layerBand: actorLayerBand,
       depth: a.x + a.y,
       subOrder: WORLD_SUB_ORDER.CHARACTER,
       draw: () => {
@@ -1058,6 +1083,36 @@ function renderFrame(dtSec: number) {
 
         if (inst && spineRenderer) {
           drawSpineActor(ctx, spineRenderer, inst, p.x, p.y + 2, actorScale, a.flipX, inst.bodyCenterX)
+        }
+
+        // 服务员端菜行走时，在腰胸位置叠加展示其携带的主菜盘
+        if (a.kind === 'waiter' && a.state === 'carry' && a.carryDishImg) {
+          const carryImg = ensureImage(a.carryDishImg)
+          if (carryImg) {
+            const bbox = getDishContentBbox(a.carryDishImg, carryImg)
+            const charHeightPx = (inst?.boneHeight || 295) * actorScale
+            const carryRect = computeDishPlacement(
+              bbox,
+              p.x,
+              p.y - charHeightPx * 0.36,
+              Math.max(12, g.tw * 0.62),
+              carryImg.naturalWidth || 150,
+              carryImg.naturalHeight || 150,
+            )
+            ctx.save()
+            ctx.drawImage(
+              carryImg,
+              carryRect.sx,
+              carryRect.sy,
+              carryRect.sw,
+              carryRect.sh,
+              carryRect.dx,
+              carryRect.dy,
+              carryRect.dw,
+              carryRect.dh,
+            )
+            ctx.restore()
+          }
         }
 
         // 仅给偷师来访者绘制头顶精简名牌（店名已固定绘制在招牌/门楣上，不再顶在店主头顶走动）
@@ -1079,6 +1134,25 @@ function renderFrame(dtSec: number) {
         }
       },
     })
+
+    // 厨师正面炒菜（makeF）时，将 chef_onlywok 拆为独立渲染任务，深度按对应灶台格 + 0.004 排在灶台台面与前脸之上
+    if (a.kind === 'chef' && a.state === 'cook' && (a.facingDir === 2 || a.facingDir === 3) && inst && spineRenderer) {
+      const wokInst = spineActorPool.get(`${a.id}__wok`)
+      if (wokInst) {
+        const stoveDepth = Number.isFinite(a.stoveX) && Number.isFinite(a.stoveY)
+          ? Number(a.stoveX) + Number(a.stoveY)
+          : a.x + a.y + 1
+        tasks.push({
+          id: `${a.id}__wok`,
+          layerBand: actorLayerBand,
+          depth: stoveDepth + 0.004,
+          subOrder: WORLD_SUB_ORDER.CHARACTER,
+          draw: () => {
+            drawSpineActor(ctx, spineRenderer, wokInst, p.x, p.y + 2, actorScale, a.flipX, inst.bodyCenterX)
+          },
+        })
+      }
+    }
   }
 
   // 对话气泡（顶层，最多 3 个，圆角高对比配色）

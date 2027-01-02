@@ -156,6 +156,25 @@ export function resolveTabletopPart<T extends TablePartLike>(parts: T[]): T | nu
 }
 
 /**
+ * 从出餐台组合部件中选出台面部件：
+ * 优先返回 `image`（或文件名）以 `counter` 开头的部件（不受 `layer` 限制，多件时取面积最大者），
+ * 若无匹配则回退面积最大部件；空数组返回 `null`。
+ */
+export function resolveCountertopPart<T extends TablePartLike>(parts: T[]): T | null {
+  if (!Array.isArray(parts) || parts.length === 0)
+    return null
+  const valid = parts.filter(p => p && p.width > 0 && p.height > 0)
+  if (!valid.length)
+    return null
+
+  const counterParts = valid.filter(p => getPartImageKey(p).startsWith('counter'))
+  if (counterParts.length > 0)
+    return pickLargestPart(counterParts)
+
+  return pickLargestPart(valid)
+}
+
+/**
  * 按官方 `ClientRstDishPlate` 比例计算单件桌面主餐或饮料的锚点与可见内容目标宽度：
  * - `main`（主餐）：框宽 = `part.width * (110 / 212)`，落在桌面菱形中心略偏左；
  * - `drink`（饮料）：框宽 = `part.width * (130 / 212)`，落在桌面菱形中心右前方，与主餐并排不重叠。

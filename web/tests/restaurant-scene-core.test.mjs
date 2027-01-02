@@ -465,14 +465,14 @@ test('Restaurant.vue aligns self scene with decor grid, renders 4 polished statu
   assert.match(src, /mode="self"/)
   assert.match(src, /@media \(min-width: 1200px\)\s*\{\s*\.self-scene-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(320px,\s*380px\)/)
   assert.match(src, /\.self-scene-stage-wrap :deep\(\.rst-scene-stage\)\s*\{[^}]*aspect-ratio:\s*1000 \/ 700/)
-  assert.match(src, /self-stat-card__icon/)
-  const cardTitles = ['在售库存与预计', '在岗员工', '装修与菜系', '营业与环境']
-  let prevIdx = -1
-  for (const title of cardTitles) {
-    const idx = src.indexOf(`<div class="self-stat-card__label">${title}</div>`)
-    assert.ok(idx > prevIdx, `expected status card "${title}" in order, got idx=${idx} after ${prevIdx}`)
-    prevIdx = idx
-  }
+  assert.match(src, /self-career-block/)
+  assert.match(src, /self-dish-panel/)
+  const selfPanelStart = src.indexOf('class="self-scene-layout__panel"')
+  assert.ok(selfPanelStart > 0)
+  const careerInPanelIdx = src.indexOf('餐厅生涯', selfPanelStart)
+  const dishesInPanelIdx = src.indexOf('class="self-dish-panel"', selfPanelStart)
+  assert.ok(careerInPanelIdx > selfPanelStart, 'expected 餐厅生涯 inside self-scene-layout__panel')
+  assert.ok(dishesInPanelIdx > careerInPanelIdx, 'expected self-dish-panel after 餐厅生涯 inside self-scene-layout__panel')
   assert.match(src, /visit-inline__layout/)
   assert.match(src, /visit-inline__detail/)
   assert.match(src, /\.visit-inline__layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/)

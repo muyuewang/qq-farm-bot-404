@@ -56,6 +56,9 @@ export interface SimActorSnapshot {
   dishId?: number
   dishName?: string
   dishImg?: string
+  carryDishImg?: string
+  stoveX?: number
+  stoveY?: number
 }
 
 export interface SimTrashProp {
@@ -93,6 +96,19 @@ export interface SimTableDishProp {
   dishImg: string
 }
 
+export interface SimCounterDishProp {
+  id: string
+  counterFurnitureId: string
+  counterIndex: number
+  tableId: string
+  kind: 'main' | 'drink'
+  dishId: number
+  dishName: string
+  dishImg: string
+  x: number
+  y: number
+}
+
 export interface SimBubbleSnapshot {
   id: string
   actorId: string
@@ -125,11 +141,34 @@ export interface RestaurantSceneSnapshot {
   trashes: SimTrashProp[]
   socialProps: SimSocialProp[]
   tableDishes: SimTableDishProp[]
+  counterDishes: SimCounterDishProp[]
   bubbles: SimBubbleSnapshot[]
 }
 
 /** 保安室外绕店巡逻环距离餐厅外边界的偏移（格），方便微调 */
 export const GUARD_OUTDOOR_RING_OFFSET = 1.5
+
+/** 店主在室外左下/右下前侧草坪贴边来回漫步的偏移距离（格），与保安外环错开 */
+export const OWNER_LAWN_OUTSIDE_OFFSET = 1.05
+
+/**
+ * 构建店主室外前侧草坪（左下外边 → 前角 → 右下外边）的 L 形贴边折线路径：
+ * 全部折点与线段均严格位于室内地板菱形之外，不进入室内、不去后墙街道。
+ */
+export function buildOwnerLawnPath(
+  bounds: Pick<RoomBounds, 'minX' | 'minY' | 'maxX' | 'maxY'>,
+  offset = OWNER_LAWN_OUTSIDE_OFFSET,
+): Array<{ x: number, y: number }> {
+  const d = Number.isFinite(offset) && offset >= 0.6 ? offset : OWNER_LAWN_OUTSIDE_OFFSET
+  const insetX = Math.min(1.2, Math.max(0.4, (bounds.maxX - bounds.minX) * 0.2))
+  const insetY = Math.min(1.2, Math.max(0.4, (bounds.maxY - bounds.minY) * 0.2))
+  return [
+    { x: bounds.minX + insetX, y: bounds.maxY + d },
+    { x: bounds.maxX + 0.3, y: bounds.maxY + d },
+    { x: bounds.maxX + d, y: bounds.maxY + 0.3 },
+    { x: bounds.maxX + d, y: bounds.minY + insetY },
+  ]
+}
 
 /** 可供用户真机截图对比后微调的场景常量 */
 export const SCENE_SIM_TUNING = {
@@ -144,6 +183,7 @@ export const SCENE_SIM_TUNING = {
   WALK_SPEED_CUSTOMER: 1.75,
   WALK_SPEED_WAITER: 2.05,
   WALK_SPEED_GUARD: 1.25,
+  WALK_SPEED_OWNER: 1.05,
   WALK_SPEED_PASSERBY: 1.35,
   /** 性别/主角骨骼默认映射规则：characterId 为偶数选女主，否则选男主 */
   FEMALE_CHARACTER_ID_MOD_ZERO: true,
@@ -362,6 +402,12 @@ interface Point2D {
   y: number
 }
 
+interface DishPayload {
+  dishId: number
+  dishName: string
+  dishImg: string
+}
+
 interface TableSlot {
   id: string
   tableX: number
@@ -375,8 +421,24 @@ interface TableSlot {
   seatFacing: FacingDirection
   serveFacing: FacingDirection
   occupiedBy: string | null
-  servingDish: { dishId: number, dishName: string, dishImg: string } | null
-  servingDrink: { dishId: number, dishName: string, dishImg: string } | null
+  servingDish: DishPayload | null
+  servingDrink: DishPayload | null
+  pendingDish: DishPayload | null
+  pendingDrink: DishPayload | null
+  orderPlaced: boolean
+}
+
+interface InternalCounterDish extends SimCounterDishProp {
+  reservedBy: string | null
+}
+
+interface CounterSpot {
+  id: string
+  x: number
+  y: number
+  fx: number
+  fy: number
+  facing: FacingDirection
 }
 
 export interface DoorCutoutGeometry {
@@ -474,6 +536,11 @@ interface InternalWaiter {
   path: Point2D[]
   timer: number
   targetTableId: string
+  targetCounterIndex: number
+  reservedTableId: string
+  carryTableId: string
+  carryDish: DishPayload | null
+  carryDrink: DishPayload | null
   targetCounterFacing: FacingDirection
   targetServeFacing: FacingDirection
 }
@@ -500,6 +567,8 @@ interface InternalOwner {
   y: number
   facingDir: FacingDirection
   phase: 'idle' | 'walk'
+  waypointIndex: number
+  directionSign: 1 | -1
   path: Point2D[]
   timer: number
 }
@@ -841,13 +910,15 @@ export class RestaurantSceneSim {
   private waiterForbiddenCells = new Set<string>()
   private diningCenter: Point2D = { x: 8, y: 8 }
   private tables: TableSlot[] = []
-  private stoveSpots: Array<{ x: number, y: number, facing: FacingDirection }> = []
-  private counterSpots: Array<{ x: number, y: number, facing: FacingDirection }> = []
+  private stoveSpots: Array<{ x: number, y: number, stoveX: number, stoveY: number, facing: FacingDirection }> = []
+  private counterSpots: CounterSpot[] = []
+  private hasCounterFurniture = false
   private studySpots: Array<{ x: number, y: number, facing: FacingDirection }> = []
   private patrolWaypoints: Point2D[] = []
+  private ownerLawnWaypoints: Point2D[] = []
 
   private owner: InternalOwner | null = null
-  private chefs: Array<{ id: string, role: string, name: string, x: number, y: number, facingDir: FacingDirection }> = []
+  private chefs: Array<{ id: string, role: string, name: string, x: number, y: number, stoveX: number, stoveY: number, facingDir: FacingDirection }> = []
   private waiters: InternalWaiter[] = []
   private guards: InternalGuard[] = []
   private learners: Array<{ id: string, role: string, skin: string, name: string, x: number, y: number, facingDir: FacingDirection }> = []
@@ -856,12 +927,14 @@ export class RestaurantSceneSim {
 
   private trashes: SimTrashProp[] = []
   private socialProps: SimSocialProp[] = []
+  private counterDishes: InternalCounterDish[] = []
   private activeDishes: ActiveDishInfo[] = []
   private mainDishes: ActiveDishInfo[] = []
   private sideDrinks: ActiveDishInfo[] = []
   private bubbles: InternalBubble[] = []
 
   private customerSeq = 0
+  private counterDishSeq = 0
   private bubbleSeq = 0
   private spawnTimer = 0.5
   private bubbleTimer = 1.6
@@ -897,9 +970,11 @@ export class RestaurantSceneSim {
     this.passersby = []
     this.waiters = []
     this.guards = []
+    this.counterDishes = []
     this.bubbles = []
     this.owner = null
     this.customerSeq = 0
+    this.counterDishSeq = 0
     this.bubbleSeq = 0
     this.spawnTimer = 0.35
     this.bubbleTimer = 1.5
@@ -933,8 +1008,8 @@ export class RestaurantSceneSim {
 
     const prevTableMap = new Map(this.tables.map(t => [t.id, t]))
     const nextTables: TableSlot[] = []
-    const stoves: Array<{ x: number, y: number, facing: FacingDirection }> = []
-    const counters: Array<{ x: number, y: number, facing: FacingDirection }> = []
+    const stoves: Array<{ x: number, y: number, stoveX: number, stoveY: number, facing: FacingDirection }> = []
+    const counters: CounterSpot[] = []
     const studies: Array<{ x: number, y: number, facing: FacingDirection }> = []
 
     const inRoom = (x: number, y: number) =>
@@ -1009,7 +1084,7 @@ export class RestaurantSceneSim {
 
     // 第二遍：按官方 RSTRestaurantFurniture.json 的 points 与真实 furnitureType/baseId 提取交互点
     const stoveFurnitureCells: Array<[number, number]> = []
-    const counterFurnitureCells: Array<[number, number]> = []
+    const counterFurnitureList: Array<{ id: string, x: number, y: number }> = []
     for (let i = 0; i < furnitures.length; i++) {
       const f = furnitures[i]
       const pos = f?.pos || f
@@ -1058,6 +1133,9 @@ export class RestaurantSceneSim {
           occupiedBy: prev?.occupiedBy || null,
           servingDish: prev?.servingDish || null,
           servingDrink: prev?.servingDrink || null,
+          pendingDish: prev?.pendingDish || null,
+          pendingDrink: prev?.pendingDrink || null,
+          orderPlaced: prev?.orderPlaced || false,
         })
       }
       else if (baseId === 18020001 || typeStr === '灶台' || typeCode === 2 || (zoneId === 101 && baseId >= 18020000 && baseId < 18030000)) {
@@ -1075,14 +1153,19 @@ export class RestaurantSceneSim {
         }
         const [rx, ry] = rotateLocalOffset(-1, 0, dir)
         const [sx, sy] = pickBestAdjacent(fx, fy, [[rx, ry], [-1, 0], [1, 0], [0, 1], [0, -1]])
+        // 厨师优先采用正面朝向 (2 或 3) 以播放 makeF 并与 chef_onlywok 的 makeF_hand 严丝合缝同步
+        const rawChefFacing = directionFromDelta(fx - sx, fy - sy, 2)
+        const chefFacing: FacingDirection = rawChefFacing === 1 ? 2 : rawChefFacing === 4 ? 3 : rawChefFacing
         stoves.push({
           x: sx,
           y: sy,
-          facing: directionFromDelta(fx - sx, fy - sy, 2),
+          stoveX: fx,
+          stoveY: fy,
+          facing: chefFacing,
         })
       }
       else if (baseId === 18030001 || typeStr === '出餐台' || typeCode === 3 || zoneId === 103) {
-        counterFurnitureCells.push([fx, fy])
+        counterFurnitureList.push({ id, x: fx, y: fy })
       }
       else if (baseId === 18070001 || typeStr === '学艺台' || typeCode === 7 || zoneId === 107) {
         // 官方 18070001 points: "11:2:0:-1" -> 站立偏移 (0, -1)，限制在学艺区附近
@@ -1125,13 +1208,16 @@ export class RestaurantSceneSim {
           occupiedBy: prev?.occupiedBy || null,
           servingDish: prev?.servingDish || null,
           servingDrink: prev?.servingDrink || null,
+          pendingDish: prev?.pendingDish || null,
+          pendingDrink: prev?.pendingDrink || null,
+          orderPlaced: prev?.orderPlaced || false,
         })
       })
     }
     if (stoves.length === 0) {
       stoves.push(
-        { x: this.bounds.minX + 1, y: this.bounds.minY + 4, facing: 2 },
-        { x: this.bounds.minX + 1, y: this.bounds.minY + 7, facing: 2 },
+        { x: this.bounds.minX + 1, y: this.bounds.minY + 4, stoveX: this.bounds.minX + 2, stoveY: this.bounds.minY + 4, facing: 2 },
+        { x: this.bounds.minX + 1, y: this.bounds.minY + 7, stoveX: this.bounds.minX + 2, stoveY: this.bounds.minY + 7, facing: 2 },
       )
     }
     if (studies.length === 0) {
@@ -1153,10 +1239,10 @@ export class RestaurantSceneSim {
         y: stoveFurnitureCells.reduce((sum, c) => sum + c[1], 0) / stoveFurnitureCells.length,
       }
     }
-    else if (counterFurnitureCells.length > 0) {
+    else if (counterFurnitureList.length > 0) {
       kitchenCenter = {
-        x: counterFurnitureCells.reduce((sum, c) => sum + c[0], 0) / counterFurnitureCells.length,
-        y: counterFurnitureCells.reduce((sum, c) => sum + c[1], 0) / counterFurnitureCells.length,
+        x: counterFurnitureList.reduce((sum, c) => sum + c.x, 0) / counterFurnitureList.length,
+        y: counterFurnitureList.reduce((sum, c) => sum + c.y, 0) / counterFurnitureList.length,
       }
     }
     else {
@@ -1176,11 +1262,11 @@ export class RestaurantSceneSim {
     for (const s of stoves) {
       nonChefForbidden.add(cellKey(s.x, s.y))
     }
-    if (counterFurnitureCells.length > 0) {
-      for (const [fx, fy] of counterFurnitureCells) {
+    if (counterFurnitureList.length > 0) {
+      for (const cf of counterFurnitureList) {
         for (let step = 1; ; step++) {
-          const kx = fx + kDir.x * step
-          const ky = fy + kDir.y * step
+          const kx = cf.x + kDir.x * step
+          const ky = cf.y + kDir.y * step
           if (!inRoom(kx, ky))
             break
           nonChefForbidden.add(cellKey(kx, ky))
@@ -1212,11 +1298,11 @@ export class RestaurantSceneSim {
     const perpY = kDir.x
     const studyCornerCheck = (cx: number, cy: number) =>
       kDir.x < 0 && cy <= this.bounds.minY + 1 && cx <= this.bounds.minX + 2
-    for (const [fx, fy] of counterFurnitureCells) {
+    for (const cf of counterFurnitureList) {
       const candidates: Array<[number, number]> = [
-        [fx - kDir.x, fy - kDir.y],
-        [fx + perpX, fy + perpY],
-        [fx - perpX, fy - perpY],
+        [cf.x - kDir.x, cf.y - kDir.y],
+        [cf.x + perpX, cf.y + perpY],
+        [cf.x - perpX, cf.y - perpY],
       ]
       for (const [cx, cy] of candidates) {
         if (!inRoom(cx, cy))
@@ -1225,13 +1311,18 @@ export class RestaurantSceneSim {
         if (obstacles.has(key) || waiterForbidden.has(key) || studyCornerCheck(cx, cy))
           continue
         counters.push({
+          id: cf.id,
           x: cx,
           y: cy,
-          facing: directionFromDelta(fx - cx, fy - cy, 4),
+          fx: cf.x,
+          fy: cf.y,
+          facing: directionFromDelta(cf.x - cx, cf.y - cy, 4),
         })
         break
       }
     }
+
+    this.hasCounterFurniture = counterFurnitureList.length > 0 && counters.length > 0
 
     if (counters.length === 0) {
       // 大厅重心附近安全兜底取餐点（严格避开非厨师禁区与学艺位）
@@ -1250,7 +1341,14 @@ export class RestaurantSceneSim {
             const key = cellKey(nx, ny)
             if (obstacles.has(key) || waiterForbidden.has(key) || studyCornerCheck(nx, ny))
               continue
-            counters.push({ x: nx, y: ny, facing: directionFromDelta(kDir.x, kDir.y, 4) })
+            counters.push({
+              id: `fallback_counter_${counters.length}`,
+              x: nx,
+              y: ny,
+              fx: nx,
+              fy: ny,
+              facing: directionFromDelta(kDir.x, kDir.y, 4),
+            })
           }
         }
       }
@@ -1326,6 +1424,7 @@ export class RestaurantSceneSim {
       { x: midX, y: outMinY },
       { x: outMaxX, y: outMinY },
     ]
+    this.ownerLawnWaypoints = buildOwnerLawnPath(this.bounds)
   }
 
   private planPath(fromX: number, fromY: number, toX: number, toY: number, extraBlocked?: ReadonlySet<string>): Point2D[] {
@@ -1400,14 +1499,18 @@ export class RestaurantSceneSim {
         name: String(st?.name || `厨师${idx + 1}`),
         x: spot.x,
         y: spot.y,
+        stoveX: spot.stoveX,
+        stoveY: spot.stoveY,
         facingDir: spot.facing,
       }
     })
 
-    const waiterCount = Math.min(waiterStaffs.length > 0 ? waiterStaffs.length : 1, 2)
+    // 仅在存在在岗服务员时生成服务员（若 visit 未提供员工列表且非明确空数组，兜底 1 名；明确空数组则 0 名以便测试无服务员兜底）
+    const hasExplicitEmployees = Array.isArray(visit?.employees) || Array.isArray(visit?.staffs)
+    const waiterCount = Math.min(waiterStaffs.length > 0 ? waiterStaffs.length : (hasExplicitEmployees ? 0 : 1), 2)
     if (this.waiters.length !== waiterCount) {
       this.waiters = Array.from({ length: waiterCount }, (_, idx) => {
-        const rawStart = this.counterSpots[idx % this.counterSpots.length] || { x: Math.round(this.diningCenter.x), y: Math.round(this.diningCenter.y), facing: 4 as FacingDirection }
+        const rawStart = this.counterSpots[idx % this.counterSpots.length] || { id: '', x: Math.round(this.diningCenter.x), y: Math.round(this.diningCenter.y), fx: Math.round(this.diningCenter.x), fy: Math.round(this.diningCenter.y), facing: 4 as FacingDirection }
         const waiterId = `waiter_${idx}`
         const [wx, wy] = this.pickUnreservedWalkable(rawStart.x, rawStart.y, waiterId, this.waiterForbiddenCells)
         const st = waiterStaffs[idx]
@@ -1419,10 +1522,15 @@ export class RestaurantSceneSim {
           x: wx,
           y: wy,
           facingDir: rawStart.facing,
-          phase: 'pickup',
+          phase: 'idle',
           path: [],
-          timer: 0.35 + idx * 0.45,
+          timer: 0.2 + idx * 0.25,
           targetTableId: '',
+          targetCounterIndex: idx % Math.max(1, this.counterSpots.length),
+          reservedTableId: '',
+          carryTableId: '',
+          carryDish: null,
+          carryDrink: null,
           targetCounterFacing: rawStart.facing,
           targetServeFacing: 2,
         }
@@ -1585,9 +1693,9 @@ export class RestaurantSceneSim {
       return
     }
     const ownerId = `owner_${this.gid}`
-    const rawStartX = clamp(Math.round(this.diningCenter.x), this.bounds.minX, this.bounds.maxX)
-    const rawStartY = clamp(Math.round(this.diningCenter.y), this.bounds.minY, this.bounds.maxY)
-    const [startX, startY] = this.pickUnreservedWalkable(rawStartX, rawStartY, ownerId, this.nonChefForbiddenCells)
+    const lawnPts = this.ownerLawnWaypoints.length >= 2 ? this.ownerLawnWaypoints : buildOwnerLawnPath(this.bounds)
+    const startPt = lawnPts[0]!
+    const nextPt = lawnPts[1]!
     const charId = visit?.info?.characterId ?? visit?.characterId
     const ownerName = String(visit?.info?.name || visit?.name || visit?.restaurantName || '店主')
     const safe = resolveSafeRoleAndSkin(resolveMainCharacterRole(charId, this.gid), 'clo01', 'owner')
@@ -1596,12 +1704,14 @@ export class RestaurantSceneSim {
       role: safe.role,
       skin: safe.skin,
       name: ownerName,
-      x: startX,
-      y: startY,
-      facingDir: 3,
-      phase: 'idle',
-      path: [],
-      timer: 2.2 + this.rng() * 2.8,
+      x: startPt.x,
+      y: startPt.y,
+      facingDir: directionFromDelta(nextPt.x - startPt.x, nextPt.y - startPt.y, 2),
+      phase: 'walk',
+      waypointIndex: 1,
+      directionSign: 1,
+      path: [{ x: nextPt.x, y: nextPt.y }],
+      timer: 0,
     }
   }
 
@@ -1676,6 +1786,9 @@ export class RestaurantSceneSim {
       table.occupiedBy = id
       table.servingDish = startEating && dish.dishId > 0 ? dish : null
       table.servingDrink = startEating && drink ? drink : null
+      table.pendingDish = !startEating && dish.dishId > 0 ? dish : null
+      table.pendingDrink = !startEating && drink ? drink : null
+      table.orderPlaced = false
       this.customers.push({
         id,
         role: CUSTOMER_ROLES[Math.floor(this.rng() * CUSTOMER_ROLES.length)]!,
@@ -1685,7 +1798,7 @@ export class RestaurantSceneSim {
         phase: startEating ? 'eating' : 'sitting',
         tableId: table.id,
         path: [],
-        timer: startEating ? (4.5 + this.rng() * 5.0) : (1.8 + this.rng() * 1.6),
+        timer: startEating ? (4.5 + this.rng() * 5.0) : (1.2 + this.rng() * 0.8),
         dishId: startEating ? dish.dishId : 0,
         dishName: startEating ? dish.dishName : '',
         dishImg: startEating ? dish.dishImg : '',
@@ -1728,10 +1841,73 @@ export class RestaurantSceneSim {
     this.stepBubbles(dt)
   }
 
+  private useCounterFlow(): boolean {
+    return this.hasCounterFurniture && this.waiters.length > 0 && this.counterSpots.length > 0
+  }
+
+  /**
+   * 将某桌做好的菜放到一台空闲的出餐台上（每台最多同时 1 份主菜 + 1 份饮料）。
+   * 返回是否成功摆台。
+   */
+  private placeOrderOnCounter(table: TableSlot): boolean {
+    if (this.counterSpots.length === 0)
+      return false
+    const needMain = Boolean(table.pendingDish && table.pendingDish.dishId > 0)
+    const needDrink = Boolean(table.pendingDrink && table.pendingDrink.dishId > 0)
+    if (!needMain && !needDrink)
+      return false
+
+    // 选择尚未被主菜/饮料占满的出餐台
+    let chosenIdx = -1
+    for (let idx = 0; idx < this.counterSpots.length; idx++) {
+      const onCounter = this.counterDishes.filter(d => d.counterIndex === idx)
+      const hasMain = onCounter.some(d => d.kind === 'main')
+      const hasDrink = onCounter.some(d => d.kind === 'drink')
+      if ((!needMain || !hasMain) && (!needDrink || !hasDrink)) {
+        chosenIdx = idx
+        break
+      }
+    }
+    if (chosenIdx < 0)
+      return false
+
+    const spot = this.counterSpots[chosenIdx]!
+    if (needMain && table.pendingDish) {
+      this.counterDishes.push({
+        id: `counter_dish_${++this.counterDishSeq}_main`,
+        counterFurnitureId: spot.id,
+        counterIndex: chosenIdx,
+        tableId: table.id,
+        kind: 'main',
+        dishId: table.pendingDish.dishId,
+        dishName: table.pendingDish.dishName,
+        dishImg: table.pendingDish.dishImg,
+        x: spot.fx,
+        y: spot.fy,
+        reservedBy: null,
+      })
+    }
+    if (needDrink && table.pendingDrink) {
+      this.counterDishes.push({
+        id: `counter_dish_${++this.counterDishSeq}_drink`,
+        counterFurnitureId: spot.id,
+        counterIndex: chosenIdx,
+        tableId: table.id,
+        kind: 'drink',
+        dishId: table.pendingDrink.dishId,
+        dishName: table.pendingDrink.dishName,
+        dishImg: table.pendingDrink.dishImg,
+        x: spot.fx,
+        y: spot.fy,
+        reservedBy: null,
+      })
+    }
+    table.orderPlaced = true
+    return true
+  }
+
   private isCellReservedByOther(cx: number, cy: number, selfId: string): boolean {
     const k = cellKey(cx, cy)
-    if (this.owner && this.owner.id !== selfId && cellKey(this.owner.x, this.owner.y) === k)
-      return true
     for (const c of this.chefs) {
       if (c.id !== selfId && cellKey(c.x, c.y) === k)
         return true
@@ -1794,24 +1970,38 @@ export class RestaurantSceneSim {
   private stepOwner(dt: number): void {
     if (!this.owner)
       return
+    const lawnPts = this.ownerLawnWaypoints.length >= 2 ? this.ownerLawnWaypoints : buildOwnerLawnPath(this.bounds)
     if (this.owner.phase === 'idle') {
       this.owner.timer -= dt
       if (this.owner.timer <= 0) {
-        const rawX = Math.round(clamp(this.bounds.minX + this.rng() * Math.max(2, this.bounds.cols - 1), this.bounds.minX, this.bounds.maxX))
-        const rawY = Math.round(clamp(this.bounds.minY + this.rng() * Math.max(2, this.bounds.rows - 1), this.bounds.minY, this.bounds.maxY))
-        const [tx, ty] = this.pickUnreservedWalkable(rawX, rawY, this.owner.id, this.nonChefForbiddenCells)
-        this.owner.path = this.planPath(this.owner.x, this.owner.y, tx, ty, this.nonChefForbiddenCells)
+        const target = lawnPts[clamp(this.owner.waypointIndex, 0, lawnPts.length - 1)]!
+        this.owner.path = [{ x: target.x, y: target.y }]
         this.owner.phase = 'walk'
       }
     }
     else {
-      const m = moveAlongPath(this.owner.x, this.owner.y, this.owner.path, 1.25 * dt)
+      const m = moveAlongPath(this.owner.x, this.owner.y, this.owner.path, SCENE_SIM_TUNING.WALK_SPEED_OWNER * dt)
       this.owner.x = m.x
       this.owner.y = m.y
       this.owner.facingDir = directionFromDelta(m.dx, m.dy, this.owner.facingDir)
       if (m.arrived) {
-        this.owner.phase = 'idle'
-        this.owner.timer = 3.2 + this.rng() * 4.0
+        if (this.owner.waypointIndex >= lawnPts.length - 1) {
+          this.owner.directionSign = -1
+          this.owner.waypointIndex = Math.max(0, lawnPts.length - 2)
+          this.owner.phase = 'idle'
+          this.owner.timer = 0.8 + this.rng() * 0.8
+        }
+        else if (this.owner.waypointIndex <= 0) {
+          this.owner.directionSign = 1
+          this.owner.waypointIndex = Math.min(lawnPts.length - 1, 1)
+          this.owner.phase = 'idle'
+          this.owner.timer = 0.8 + this.rng() * 0.8
+        }
+        else {
+          this.owner.waypointIndex += this.owner.directionSign
+          const nextPt = lawnPts[clamp(this.owner.waypointIndex, 0, lawnPts.length - 1)]!
+          this.owner.path = [{ x: nextPt.x, y: nextPt.y }]
+        }
       }
     }
   }
@@ -1824,27 +2014,44 @@ export class RestaurantSceneSim {
         w.y = m.y
         w.facingDir = directionFromDelta(m.dx, m.dy, w.facingDir)
         if (m.arrived) {
-          w.phase = 'pickup'
-          w.timer = 0.7 + this.rng() * 0.6
-          w.facingDir = w.targetCounterFacing
+          const stillHasOrder = this.counterDishes.some(d => d.reservedBy === w.id && d.tableId === w.reservedTableId)
+          if (stillHasOrder) {
+            w.phase = 'pickup'
+            w.timer = 0.4 + this.rng() * 0.4
+            w.facingDir = w.targetCounterFacing
+          }
+          else {
+            w.reservedTableId = ''
+            w.phase = 'idle'
+            w.timer = 0.25
+          }
         }
       }
       else if (w.phase === 'pickup') {
         w.timer -= dt
         if (w.timer <= 0) {
-          const occupiedTables = this.tables.filter(t => t.occupiedBy)
-          const pool = occupiedTables.length > 0 ? occupiedTables : this.tables
-          const target = pool[Math.floor(this.rng() * pool.length)]
-          if (target) {
-            const [sx, sy] = this.pickUnreservedWalkable(target.serveX, target.serveY, w.id, this.waiterForbiddenCells)
+          const picked = this.counterDishes.filter(d => d.reservedBy === w.id && d.tableId === w.reservedTableId)
+          this.counterDishes = this.counterDishes.filter(d => !(d.reservedBy === w.id && d.tableId === w.reservedTableId))
+          const mainEntry = picked.find(d => d.kind === 'main')
+          const drinkEntry = picked.find(d => d.kind === 'drink')
+          const target = this.tables.find(t => t.id === w.reservedTableId)
+          if ((mainEntry || drinkEntry) && target) {
+            w.carryDish = mainEntry ? { dishId: mainEntry.dishId, dishName: mainEntry.dishName, dishImg: mainEntry.dishImg } : null
+            w.carryDrink = drinkEntry ? { dishId: drinkEntry.dishId, dishName: drinkEntry.dishName, dishImg: drinkEntry.dishImg } : null
+            w.carryTableId = target.id
             w.targetTableId = target.id
             w.targetServeFacing = target.serveFacing
+            const [sx, sy] = this.pickUnreservedWalkable(target.serveX, target.serveY, w.id, this.waiterForbiddenCells)
             w.path = this.planPath(w.x, w.y, sx, sy, this.waiterForbiddenCells)
             w.phase = 'to_table'
           }
           else {
+            w.carryDish = null
+            w.carryDrink = null
+            w.carryTableId = ''
+            w.reservedTableId = ''
             w.phase = 'idle'
-            w.timer = 1.2
+            w.timer = 0.25
           }
         }
       }
@@ -1854,23 +2061,64 @@ export class RestaurantSceneSim {
         w.y = m.y
         w.facingDir = directionFromDelta(m.dx, m.dy, w.facingDir)
         if (m.arrived) {
+          const table = this.tables.find(t => t.id === w.carryTableId)
+          if (table && (w.carryDish || w.carryDrink)) {
+            table.servingDish = w.carryDish
+            table.servingDrink = w.carryDrink
+            table.pendingDish = null
+            table.pendingDrink = null
+            table.orderPlaced = false
+            const cust = this.customers.find(c => c.tableId === table.id && c.phase === 'sitting')
+            if (cust) {
+              cust.dishId = w.carryDish?.dishId || w.carryDrink?.dishId || 0
+              cust.dishName = w.carryDish?.dishName || w.carryDrink?.dishName || ''
+              cust.dishImg = w.carryDish?.dishImg || w.carryDrink?.dishImg || ''
+              cust.phase = 'eating'
+              cust.timer = 5.0 + this.rng() * 4.5
+            }
+          }
+          w.carryDish = null
+          w.carryDrink = null
+          w.carryTableId = ''
+          w.reservedTableId = ''
           w.phase = 'serve'
-          w.timer = 1.1 + this.rng() * 0.8
+          w.timer = 0.7 + this.rng() * 0.5
           w.facingDir = w.targetServeFacing
         }
       }
-      else if (w.phase === 'serve' || w.phase === 'idle') {
+      else if (w.phase === 'serve') {
         w.timer -= dt
         if (w.timer <= 0) {
-          const counter = this.counterSpots[Math.floor(this.rng() * this.counterSpots.length)]
-          if (counter) {
-            const [cx, cy] = this.pickUnreservedWalkable(counter.x, counter.y, w.id, this.waiterForbiddenCells)
-            w.targetCounterFacing = counter.facing
-            w.path = this.planPath(w.x, w.y, cx, cy, this.waiterForbiddenCells)
-            w.phase = 'to_counter'
+          w.phase = 'idle'
+          w.timer = 0.2
+        }
+      }
+      else {
+        // idle：仅当出餐台存在未预定的待取菜时才前往取餐，绝不凭空取菜
+        w.timer -= dt
+        if (w.timer <= 0) {
+          const nextOrder = this.counterDishes.find(d => !d.reservedBy)
+          if (nextOrder) {
+            for (const d of this.counterDishes) {
+              if (!d.reservedBy && d.counterIndex === nextOrder.counterIndex && d.tableId === nextOrder.tableId) {
+                d.reservedBy = w.id
+              }
+            }
+            const spot = this.counterSpots[nextOrder.counterIndex] || this.counterSpots[0]
+            if (spot) {
+              const [cx, cy] = this.pickUnreservedWalkable(spot.x, spot.y, w.id, this.waiterForbiddenCells)
+              w.targetCounterIndex = nextOrder.counterIndex
+              w.reservedTableId = nextOrder.tableId
+              w.targetCounterFacing = spot.facing
+              w.path = this.planPath(w.x, w.y, cx, cy, this.waiterForbiddenCells)
+              w.phase = 'to_counter'
+            }
+            else {
+              w.timer = 0.3
+            }
           }
           else {
-            w.timer = 1.2
+            w.timer = 0.25
           }
         }
       }
@@ -1913,6 +2161,9 @@ export class RestaurantSceneSim {
         table.occupiedBy = id
         table.servingDish = null
         table.servingDrink = null
+        table.pendingDish = null
+        table.pendingDrink = null
+        table.orderPlaced = false
 
         const startX = this.bounds.doorOutsideX
         const startY = this.bounds.doorOutsideY
@@ -1943,6 +2194,7 @@ export class RestaurantSceneSim {
       this.spawnTimer = 1.4 + this.rng() * 2.2
     }
 
+    const counterFlowEnabled = this.useCounterFlow()
     const nextCustomers: InternalCustomer[] = []
     for (const c of this.customers) {
       const table = this.tables.find(t => t.id === c.tableId)
@@ -1954,24 +2206,74 @@ export class RestaurantSceneSim {
         if (m.arrived) {
           c.phase = 'sitting'
           c.facingDir = table?.seatFacing || 1
-          c.timer = 1.6 + this.rng() * 1.6
+          if (table) {
+            const dish = this.pickMainDish()
+            const drink = this.pickSideDrink()
+            table.pendingDish = dish.dishId > 0 ? dish : null
+            table.pendingDrink = drink
+            table.orderPlaced = false
+          }
+          c.timer = 1.2 + this.rng() * 1.0
         }
         nextCustomers.push(c)
       }
       else if (c.phase === 'sitting') {
         c.timer -= dt
         if (c.timer <= 0) {
-          const dish = this.pickMainDish()
-          const drink = this.pickSideDrink()
-          c.dishId = dish.dishId
-          c.dishName = dish.dishName
-          c.dishImg = dish.dishImg
-          if (table) {
-            table.servingDish = dish.dishId > 0 ? dish : null
-            table.servingDrink = drink
+          if (table && counterFlowEnabled) {
+            if (!table.orderPlaced) {
+              if (!table.pendingDish && !table.pendingDrink) {
+                const dish = this.pickMainDish()
+                const drink = this.pickSideDrink()
+                table.pendingDish = dish.dishId > 0 ? dish : null
+                table.pendingDrink = drink
+              }
+              const hasAnyDish = Boolean((table.pendingDish && table.pendingDish.dishId > 0) || (table.pendingDrink && table.pendingDrink.dishId > 0))
+              if (!hasAnyDish) {
+                c.phase = 'eating'
+                c.timer = 5.0 + this.rng() * 4.5
+              }
+              else if (this.placeOrderOnCounter(table)) {
+                // 已摆上出餐台，等待服务员取菜端上桌（设安全兜底超时避免极端卡死）
+                c.timer = 25
+              }
+              else {
+                // 出餐台暂满，稍后重试
+                c.timer = 0.5
+              }
+            }
+            else {
+              // 安全超时兜底：直接上桌开吃并清理该桌残留出餐台菜
+              this.counterDishes = this.counterDishes.filter(d => d.tableId !== table.id)
+              table.servingDish = table.pendingDish
+              table.servingDrink = table.pendingDrink
+              table.pendingDish = null
+              table.pendingDrink = null
+              table.orderPlaced = false
+              c.dishId = table.servingDish?.dishId || 0
+              c.dishName = table.servingDish?.dishName || ''
+              c.dishImg = table.servingDish?.dishImg || ''
+              c.phase = 'eating'
+              c.timer = 5.0 + this.rng() * 4.5
+            }
           }
-          c.phase = 'eating'
-          c.timer = 5.0 + this.rng() * 4.5
+          else {
+            // 降级兜底：无出餐台或无服务员时直接上桌开吃
+            const dish = table?.pendingDish || this.pickMainDish()
+            const drink = table?.pendingDrink !== undefined ? table.pendingDrink : this.pickSideDrink()
+            c.dishId = dish.dishId
+            c.dishName = dish.dishName
+            c.dishImg = dish.dishImg
+            if (table) {
+              table.servingDish = dish.dishId > 0 ? dish : null
+              table.servingDrink = drink
+              table.pendingDish = null
+              table.pendingDrink = null
+              table.orderPlaced = false
+            }
+            c.phase = 'eating'
+            c.timer = 5.0 + this.rng() * 4.5
+          }
         }
         nextCustomers.push(c)
       }
@@ -1979,9 +2281,13 @@ export class RestaurantSceneSim {
         c.timer -= dt
         if (c.timer <= 0) {
           if (table) {
+            this.counterDishes = this.counterDishes.filter(d => d.tableId !== table.id)
             table.occupiedBy = null
             table.servingDish = null
             table.servingDrink = null
+            table.pendingDish = null
+            table.pendingDrink = null
+            table.orderPlaced = false
           }
           // 先从座位正交退回座位旁可走格，再沿 4 邻接 BFS 走到门内格并正交穿过门洞离店
           const exitStartX = table ? table.approachX : Math.round(c.x)
@@ -2129,6 +2435,8 @@ export class RestaurantSceneSim {
         name: c.name,
         x: c.x,
         y: c.y,
+        stoveX: c.stoveX,
+        stoveY: c.stoveY,
         facingDir: c.facingDir,
         flipX: mapped.flipX,
         state: 'cook',
@@ -2145,6 +2453,9 @@ export class RestaurantSceneSim {
       else if (w.phase === 'serve')
         state = 'serve'
       const mapped = resolveAnimationForState('waiter', state, w.facingDir)
+      const carryDishImg = state === 'carry'
+        ? (w.carryDish?.dishImg || w.carryDrink?.dishImg || undefined)
+        : undefined
       actors.push({
         id: w.id,
         kind: 'waiter',
@@ -2156,6 +2467,7 @@ export class RestaurantSceneSim {
         facingDir: w.facingDir,
         flipX: mapped.flipX,
         state,
+        ...(carryDishImg ? { carryDishImg } : {}),
       })
       posByActorId.set(w.id, { x: w.x, y: w.y })
     }
@@ -2283,6 +2595,19 @@ export class RestaurantSceneSim {
       })
     }
 
+    const counterDishes: SimCounterDishProp[] = this.counterDishes.map(d => ({
+      id: d.id,
+      counterFurnitureId: d.counterFurnitureId,
+      counterIndex: d.counterIndex,
+      tableId: d.tableId,
+      kind: d.kind,
+      dishId: d.dishId,
+      dishName: d.dishName,
+      dishImg: d.dishImg,
+      x: d.x,
+      y: d.y,
+    }))
+
     return {
       gid: this.gid,
       bounds: { ...this.bounds },
@@ -2290,6 +2615,7 @@ export class RestaurantSceneSim {
       trashes: this.trashes.map(t => ({ ...t })),
       socialProps: this.socialProps.map(s => ({ ...s })),
       tableDishes,
+      counterDishes,
       bubbles,
     }
   }
