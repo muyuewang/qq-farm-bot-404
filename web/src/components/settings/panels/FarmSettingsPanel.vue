@@ -5,8 +5,9 @@ import StrategySettingsTab from '@/components/settings/StrategySettingsTab.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import BaseSwitch from '@/components/ui/BaseSwitch.vue'
+import { useAccountStore } from '@/stores/account'
 
-defineProps<{
+const props = defineProps<{
   currentAccountId: string | number | null | undefined
   saving: boolean
   plantingStrategyOptions: any[]
@@ -18,6 +19,30 @@ defineProps<{
 
 const strategy = defineModel<any>('strategy', { required: true })
 const automation = defineModel<any>('automation', { required: true })
+const accountStore = useAccountStore()
+
+const altMainAccountOptions = computed(() => {
+  const currentId = String(props.currentAccountId ?? '').trim()
+  return [
+    { label: '不绑定大号', value: '' },
+    ...(accountStore.accounts || [])
+      .filter(acc => String(acc?.id ?? '').trim() && String(acc.id).trim() !== currentId)
+      .map(acc => ({
+        label: `${acc.name || acc.nick || acc.id}${acc.running ? '' : '（未运行）'}`,
+        value: String(acc.id),
+      })),
+  ]
+})
+
+watch(() => automation.value?.altBindMainAccountId, (nextMainId) => {
+  if (!String(nextMainId || '').trim() && automation.value?.altWaitStealEnabled)
+    automation.value.altWaitStealEnabled = false
+})
+
+const altWaitStealActive = computed(() =>
+  automation.value?.altWaitStealEnabled === true
+  && String(automation.value?.altBindMainAccountId || '').trim() !== '',
+)
 
 const selectedLandTypeCount = computed(() =>
   Array.isArray(automation.value.automation.fertilizer_land_types)
@@ -122,6 +147,53 @@ function toggleFertilizerLand(value: string | number) {
         :bag-fallback-strategy-options="bagFallbackStrategyOptions"
         :strategy-preview-label="strategyPreviewLabel"
       />
+    </SettingsSection>
+
+    <!-- 分区：大小号绑定 -->
+    <SettingsSection
+      id="farm-alt-bind"
+      title="大小号绑定"
+      subtitle="小号成熟后等待绑定的大号偷取再自动收获"
+      icon="i-carbon-user-multiple"
+      tone="sky"
+      collapsible
+      default-collapsed
+      :active="altWaitStealActive"
+      :badge="altWaitStealActive ? '等大号偷取' : '未开启'"
+    >
+      <div class="space-y-4">
+        <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+          将当前小号绑定到指定大号；支持多个小号绑定同一个大号。
+        </p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <BaseSelect
+            v-model="automation.altBindMainAccountId"
+            label="绑定大号"
+            :options="altMainAccountOptions"
+            :disabled="saving"
+          />
+          <BaseInput
+            v-model.number="automation.altWaitStealTimeoutMinutes"
+            label="最大等待时长（分钟）"
+            type="number"
+            min="1"
+            max="240"
+            :disabled="saving || !automation.altBindMainAccountId || !automation.altWaitStealEnabled"
+          />
+        </div>
+        <div class="flex items-start justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+          <span class="text-sm text-gray-800 font-medium dark:text-gray-200">成熟后等待大号偷取再自动收获</span>
+          <BaseSwitch
+            v-model="automation.altWaitStealEnabled"
+            class="shrink-0"
+            aria-label="成熟后等待大号偷取再自动收获"
+            :disabled="saving || !automation.altBindMainAccountId"
+          />
+        </div>
+        <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+          开启后，小号作物成熟时仅暂缓自动收获并通知大号优先偷取，手动收获不受影响；若大号未运行、掉线、未开启自动偷菜或超过最大等待时长，小号会自动放行收获。
+        </p>
+      </div>
     </SettingsSection>
 
     <!-- 分区 2：自动收获与出售 -->

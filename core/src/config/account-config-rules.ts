@@ -276,6 +276,9 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
     autoAcceptHarvestStealEnabled: true,
     autoAcceptHarvestStealHarvest: 8,
     autoAcceptHarvestStealSteal: 1,
+    altBindMainAccountId: '',
+    altWaitStealEnabled: false,
+    altWaitStealTimeoutMinutes: 15,
 };
 
 const ALLOWED_AUTOMATION_KEYS: Set<string> = new Set(Object.keys(DEFAULT_ACCOUNT_CONFIG.automation));
@@ -336,6 +339,17 @@ function normalizeAutoAcceptHarvestStealSteal(input: unknown, fallback: number =
     const value = Number.parseInt(input as string, 10);
     const base = Number.isFinite(value) ? value : fallback;
     return Math.max(1, Math.min(9999, base));
+}
+
+function normalizeAltBindMainAccountId(input: unknown, fallback: string = ''): string {
+    if (input === undefined || input === null) return String(fallback || '').trim();
+    return String(input).trim();
+}
+
+function normalizeAltWaitStealTimeoutMinutes(input: unknown, fallback: number = DEFAULT_ACCOUNT_CONFIG.altWaitStealTimeoutMinutes): number {
+    const parsed = Number.parseInt(String(input ?? ''), 10);
+    const base = Number.isFinite(parsed) ? parsed : fallback;
+    return Math.max(1, Math.min(240, Math.floor(base)));
 }
 
 function normalizeBagSeedPriority(input: unknown): number[] {
@@ -551,6 +565,11 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
             : DEFAULT_ACCOUNT_CONFIG.autoAcceptHarvestStealEnabled,
         autoAcceptHarvestStealHarvest: normalizeAutoAcceptHarvestStealHarvest(base.autoAcceptHarvestStealHarvest, DEFAULT_ACCOUNT_CONFIG.autoAcceptHarvestStealHarvest),
         autoAcceptHarvestStealSteal: normalizeAutoAcceptHarvestStealSteal(base.autoAcceptHarvestStealSteal, DEFAULT_ACCOUNT_CONFIG.autoAcceptHarvestStealSteal),
+        altBindMainAccountId: normalizeAltBindMainAccountId(base.altBindMainAccountId, DEFAULT_ACCOUNT_CONFIG.altBindMainAccountId),
+        altWaitStealEnabled: normalizeAltBindMainAccountId(base.altBindMainAccountId, DEFAULT_ACCOUNT_CONFIG.altBindMainAccountId)
+            ? !!base.altWaitStealEnabled
+            : false,
+        altWaitStealTimeoutMinutes: normalizeAltWaitStealTimeoutMinutes(base.altWaitStealTimeoutMinutes, DEFAULT_ACCOUNT_CONFIG.altWaitStealTimeoutMinutes),
     };
 }
 
@@ -795,6 +814,23 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
         cfg.autoAcceptHarvestStealSteal = normalizeAutoAcceptHarvestStealSteal(src.autoAcceptHarvestStealSteal, cfg.autoAcceptHarvestStealSteal);
     }
 
+    if (src.altBindMainAccountId !== undefined && src.altBindMainAccountId !== null) {
+        cfg.altBindMainAccountId = normalizeAltBindMainAccountId(src.altBindMainAccountId, '');
+    }
+
+    if (src.altWaitStealEnabled !== undefined && src.altWaitStealEnabled !== null) {
+        cfg.altWaitStealEnabled = !!src.altWaitStealEnabled;
+    }
+
+    if (src.altWaitStealTimeoutMinutes !== undefined && src.altWaitStealTimeoutMinutes !== null) {
+        cfg.altWaitStealTimeoutMinutes = normalizeAltWaitStealTimeoutMinutes(src.altWaitStealTimeoutMinutes, cfg.altWaitStealTimeoutMinutes);
+    }
+
+    // 当未绑定大号时，确保等待偷取逻辑不生效。
+    if (!cfg.altBindMainAccountId) {
+        cfg.altWaitStealEnabled = false;
+    }
+
     return cfg;
 }
 
@@ -822,6 +858,8 @@ export {
     normalizeAutoAcceptFriendMinLevel,
     normalizeAutoAcceptHarvestStealHarvest,
     normalizeAutoAcceptHarvestStealSteal,
+    normalizeAltBindMainAccountId,
+    normalizeAltWaitStealTimeoutMinutes,
     normalizeTravelDogPriority,
     normalizeTravelFoodCount,
     normalizeTravelToyCount,

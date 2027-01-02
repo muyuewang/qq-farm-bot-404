@@ -256,6 +256,12 @@ export interface SettingsState {
   stealMatureDelayMinutes: number
   /** 不偷的好友 gid 名单（只读展示，供摘要显示人数；写入走名单端点）。 */
   stealBlacklist: number[]
+  /** 绑定的大号账号 ID（空字符串表示未绑定）。 */
+  altBindMainAccountId: string
+  /** 成熟后等待大号偷取再自动收获。 */
+  altWaitStealEnabled: boolean
+  /** 等待大号偷取的最大时长（分钟，1–240）。 */
+  altWaitStealTimeoutMinutes: number
 }
 
 function createDefaultOfflineReminder(): OfflineConfig {
@@ -342,6 +348,9 @@ export const useSettingStore = defineStore('setting', () => {
     stealDelaySeconds: 0,
     stealMatureDelayMinutes: 0,
     stealBlacklist: [],
+    altBindMainAccountId: '',
+    altWaitStealEnabled: false,
+    altWaitStealTimeoutMinutes: 15,
   })
   const loading = ref(false)
   let fetchRequestId = 0
@@ -376,6 +385,9 @@ export const useSettingStore = defineStore('setting', () => {
       stealDelaySeconds: 0,
       stealMatureDelayMinutes: 0,
       stealBlacklist: [],
+      altBindMainAccountId: '',
+      altWaitStealEnabled: false,
+      altWaitStealTimeoutMinutes: 15,
     }
     loading.value = false
   }
@@ -415,6 +427,9 @@ export const useSettingStore = defineStore('setting', () => {
         settings.value.stealDelaySeconds = d.stealDelaySeconds ?? 0
         settings.value.stealMatureDelayMinutes = d.stealMatureDelayMinutes ?? 0
         settings.value.stealBlacklist = Array.isArray(d.stealBlacklist) ? d.stealBlacklist : []
+        settings.value.altBindMainAccountId = typeof d.altBindMainAccountId === 'string' ? d.altBindMainAccountId : ''
+        settings.value.altWaitStealEnabled = d.altWaitStealEnabled === true
+        settings.value.altWaitStealTimeoutMinutes = d.altWaitStealTimeoutMinutes ?? 15
         settings.value.bagSeedPriority = d.bagSeedPriority ?? []
         settings.value.bagSeedKnownIds = d.bagSeedKnownIds ?? []
         settings.value.bagSeedFallbackStrategy = d.bagSeedFallbackStrategy ?? 'level'
@@ -450,6 +465,9 @@ export const useSettingStore = defineStore('setting', () => {
       goldenBugRoundLimit: newSettings.goldenBugRoundLimit ?? 24,
       stealDelaySeconds: newSettings.stealDelaySeconds ?? 0,
       stealMatureDelayMinutes: newSettings.stealMatureDelayMinutes ?? 0,
+      altBindMainAccountId: typeof newSettings.altBindMainAccountId === 'string' ? newSettings.altBindMainAccountId : '',
+      altWaitStealEnabled: newSettings.altWaitStealEnabled === true,
+      altWaitStealTimeoutMinutes: newSettings.altWaitStealTimeoutMinutes ?? 15,
     }
 
     const { data: saveResult } = await api.post('/api/settings/save', settingsPayload, {

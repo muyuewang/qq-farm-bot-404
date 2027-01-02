@@ -418,7 +418,35 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
         }
 
         try {
-            const data = await ctx.provider.saveSettings(id, req.body || {});
+            const rawBody = (req.body && typeof req.body === 'object') ? { ...req.body } : {};
+            const hasMainId = Object.hasOwn(rawBody, 'altBindMainAccountId');
+            const currentMainId = typeof store.getAltBindMainAccountId === 'function'
+                ? store.getAltBindMainAccountId(id)
+                : '';
+            const targetMainId = hasMainId ? String(rawBody.altBindMainAccountId ?? '').trim() : currentMainId;
+            if (hasMainId) {
+                rawBody.altBindMainAccountId = targetMainId;
+            }
+            if (targetMainId) {
+                if (targetMainId === String(id)) {
+                    return res.status(400).json({ ok: false, error: '不能将账号绑定为自己的大号' });
+                }
+                // 沿 altBindMainAccountId 向上追溯检测循环绑定链（如 A->B->A 或 A->B->C->A）。
+                const visited = new Set<string>([String(id)]);
+                let cursor = targetMainId;
+                while (cursor) {
+                    if (visited.has(cursor)) {
+                        return res.status(400).json({ ok: false, error: '不能形成循环绑定关系' });
+                    }
+                    visited.add(cursor);
+                    cursor = typeof store.getAltBindMainAccountId === 'function'
+                        ? store.getAltBindMainAccountId(cursor)
+                        : '';
+                }
+            } else if (hasMainId || Object.hasOwn(rawBody, 'altWaitStealEnabled')) {
+                rawBody.altWaitStealEnabled = false;
+            }
+            const data = await ctx.provider.saveSettings(id, rawBody);
             const unconfirmed = data && data.status === 'unconfirmed';
             res.status(unconfirmed ? 202 : 200).json({
                 ok: !unconfirmed,
@@ -596,11 +624,14 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             const autoAcceptHarvestStealEnabled = id && (typeof store.getAutoAcceptHarvestStealEnabled === 'function') ? store.getAutoAcceptHarvestStealEnabled(id) : true;
             const autoAcceptHarvestStealHarvest = id && (typeof store.getAutoAcceptHarvestStealHarvest === 'function') ? store.getAutoAcceptHarvestStealHarvest(id) : 8;
             const autoAcceptHarvestStealSteal = id && (typeof store.getAutoAcceptHarvestStealSteal === 'function') ? store.getAutoAcceptHarvestStealSteal(id) : 1;
+            const altBindMainAccountId = id && (typeof store.getAltBindMainAccountId === 'function') ? store.getAltBindMainAccountId(id) : '';
+            const altWaitStealEnabled = id && (typeof store.isAltWaitStealEnabled === 'function') ? store.isAltWaitStealEnabled(id) : false;
+            const altWaitStealTimeoutMinutes = id && (typeof store.getAltWaitStealTimeoutMinutes === 'function') ? store.getAltWaitStealTimeoutMinutes(id) : 15;
             const ui = store.getUI();
             const offlineReminder = store.getOfflineReminder
                 ? store.getOfflineReminder()
                 : { channel: 'webhook', endpoint: '', token: '', secret: '', title: '', msg: '', offlineDeleteSec: 0 };
-            res.json({ ok: true, data: { intervals, strategy, preferredSeed, friendQuietHours, automation, stealDelaySeconds, stealBlacklist, stealMatureDelayMinutes, plantOrderRandom, plantDelaySeconds, fertilizerBuyOrganicCount, fertilizerBuyOrganicThresholdHours, fertilizerBuyNormalCount, fertilizerBuyNormalThresholdHours, fertilizerBuyCheckIntervalMinutes, bagSeedPriority, bagSeedMultiLandReservationEnabled, bagSeedLandTypes, bagSeedFallbackStrategy, autoAcceptFriendMinLevel, autoAcceptRequireOwnLevel, autoAcceptHarvestStealEnabled, autoAcceptHarvestStealHarvest, autoAcceptHarvestStealSteal, ui, offlineReminder } });
+            res.json({ ok: true, data: { intervals, strategy, preferredSeed, friendQuietHours, automation, stealDelaySeconds, stealBlacklist, stealMatureDelayMinutes, plantOrderRandom, plantDelaySeconds, fertilizerBuyOrganicCount, fertilizerBuyOrganicThresholdHours, fertilizerBuyNormalCount, fertilizerBuyNormalThresholdHours, fertilizerBuyCheckIntervalMinutes, bagSeedPriority, bagSeedMultiLandReservationEnabled, bagSeedLandTypes, bagSeedFallbackStrategy, autoAcceptFriendMinLevel, autoAcceptRequireOwnLevel, autoAcceptHarvestStealEnabled, autoAcceptHarvestStealHarvest, autoAcceptHarvestStealSteal, altBindMainAccountId, altWaitStealEnabled, altWaitStealTimeoutMinutes, ui, offlineReminder } });
         } catch (e: any) {
             handleApiError(res, e);
         }

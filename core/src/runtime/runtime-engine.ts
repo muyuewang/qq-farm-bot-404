@@ -9,6 +9,7 @@ const { createDataProvider } = require('./data-provider');
 const { createReloginReminderService } = require('./relogin-reminder');
 const { createRuntimeState } = require('./runtime-state');
 const { createSceneLogStore } = require('./scene-log-store');
+const { createAltStealCoordinator } = require('./alt-steal-coordinator');
 const { createWorkerManager } = require('./worker-manager');
 const { createWxKickoutRecoveryService } = require('./wx-kickout-recovery');
 const { createAccountStartupService } = require('./account-startup');
@@ -78,6 +79,12 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
     const wxLogin = new WxLoginService();
     let wxRecovery: any = null;
 
+    const altStealCoordinator = createAltStealCoordinator({
+        workers,
+        getAccountConfig: (accountId: string) => store.getConfigSnapshot(accountId),
+        log,
+    });
+
     const { startWorker, stopWorker, restartWorker, callWorkerApi } = createWorkerManager({
         fork,
         WorkerThread: Worker,
@@ -113,6 +120,7 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
             if (!wxRecovery) return false;
             return wxRecovery.canAutoRelogin(accountId);
         },
+        altStealCoordinator,
     });
 
     wxRecovery = createWxKickoutRecoveryService({
@@ -250,6 +258,7 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
 
     /** 停服清理：撤销预检/连回定时器并停止 Worker，避免遗留句柄拖住退出。 */
     function shutdown(): void {
+        altStealCoordinator.shutdown();
         if (wxRecovery) wxRecovery.shutdown();
         stopAllAccounts();
     }

@@ -162,6 +162,9 @@ export function useAutomationSettings({
     stealDelaySeconds: 0,
     stealMatureDelayMinutes: 0,
     stealBlacklist: [] as number[],
+    altBindMainAccountId: '',
+    altWaitStealEnabled: false,
+    altWaitStealTimeoutMinutes: 15,
   })
 
   const automationSaving = ref(false)
@@ -248,6 +251,9 @@ export function useAutomationSettings({
       localAutomationSettings.value.stealDelaySeconds = settings.value.stealDelaySeconds ?? 0
       localAutomationSettings.value.stealMatureDelayMinutes = settings.value.stealMatureDelayMinutes ?? 0
       localAutomationSettings.value.stealBlacklist = Array.isArray(settings.value.stealBlacklist) ? settings.value.stealBlacklist : []
+      localAutomationSettings.value.altBindMainAccountId = typeof settings.value.altBindMainAccountId === 'string' ? settings.value.altBindMainAccountId : ''
+      localAutomationSettings.value.altWaitStealEnabled = settings.value.altWaitStealEnabled === true
+      localAutomationSettings.value.altWaitStealTimeoutMinutes = settings.value.altWaitStealTimeoutMinutes ?? 15
     }
   }
 
@@ -277,6 +283,9 @@ export function useAutomationSettings({
         goldenBugRoundLimit: localAutomationSettings.value.goldenBugRoundLimit,
         stealDelaySeconds: localAutomationSettings.value.stealDelaySeconds,
         stealMatureDelayMinutes: localAutomationSettings.value.stealMatureDelayMinutes,
+        altBindMainAccountId: localAutomationSettings.value.altBindMainAccountId,
+        altWaitStealEnabled: localAutomationSettings.value.altWaitStealEnabled,
+        altWaitStealTimeoutMinutes: localAutomationSettings.value.altWaitStealTimeoutMinutes,
       }
       const res = await settingStore.saveSettings(accountId, fullSettings)
       if (res.ok) {

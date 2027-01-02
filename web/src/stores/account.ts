@@ -23,6 +23,8 @@ export interface Account {
   username?: string
   platform?: string
   running?: boolean
+  altBindMainAccountId?: string
+  altWaitStealEnabled?: boolean
   // Add other fields as discovered
 }
 

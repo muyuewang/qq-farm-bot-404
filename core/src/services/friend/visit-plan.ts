@@ -45,6 +45,8 @@ interface FriendVisitPlanInput {
     nowSec: number;
     /** 读取该好友的成熟观测记录（cropKey / firstRipeSeenSec）；查不到返回 null。 */
     resolveRipe: (gid: number) => { cropKey: number; firstRipeSeenSec: number } | null;
+    /** 优先访问的好友 GID 集合（如绑定的小号），命中者在 primary 中排在前面。 */
+    priorityGids?: Set<number> | null;
 }
 
 interface FriendVisitTarget {
@@ -201,8 +203,18 @@ function buildFriendVisitPlan(input: FriendVisitPlanInput): FriendVisitPlan {
         }
     }
 
-    // 偷得多的先走，其次是帮助需求大的，最后按等级
-    primary.sort((a, b) => (b.stealNum - a.stealNum) || (b.helpNum - a.helpNum) || (b.level - a.level));
+    const priorityGids = input.priorityGids instanceof Set && input.priorityGids.size > 0
+        ? input.priorityGids
+        : null;
+    // 优先好友（如绑定小号）先走；其余按偷得多、帮助需求大、等级降序
+    primary.sort((a, b) => {
+        if (priorityGids) {
+            const ap = priorityGids.has(a.gid) ? 1 : 0;
+            const bp = priorityGids.has(b.gid) ? 1 : 0;
+            if (ap !== bp) return bp - ap;
+        }
+        return (b.stealNum - a.stealNum) || (b.helpNum - a.helpNum) || (b.level - a.level);
+    });
     // 捣乱优先挑等级高的好友
     badOnly.sort((a, b) => b.level - a.level);
 

@@ -3,9 +3,11 @@ export {};
  * 农场循环调度 - 循环管理、可变状态
  */
 
+const { parentPort } = require('node:worker_threads');
 const { CONFIG } = require('../../config/config');
 const { getPlantById, getItemById, getFruitName, getPlantByFruitId } = require('../../config/gameConfig');
-const { isAutomationOn, getAutomation, getFertilizerBuyOrganicCount, getFertilizerBuyOrganicThresholdHours, getFertilizerBuyNormalCount, getFertilizerBuyNormalThresholdHours, getFertilizerBuyCheckIntervalMinutes } = require('../../models/store');
+const { isAutomationOn, getAutomation, getFertilizerBuyOrganicCount, getFertilizerBuyOrganicThresholdHours, getFertilizerBuyNormalCount, getFertilizerBuyNormalThresholdHours, getFertilizerBuyCheckIntervalMinutes, getAltBindMainAccountId, isAltWaitStealEnabled, getAltWaitStealTimeoutMinutes } = require('../../models/store');
+const { buildAltHarvestBatchKey, evaluateAltHarvestDeferral, clearAltHarvestWait } = require('./alt-harvest-wait');
 const { getUserState, networkEvents } = require('../../utils/network');
 const { toNum, log, logWarn, randomDelay } = require('../../utils/utils');
 const { runWithRequestClass } = require('../../utils/request-context');
@@ -223,12 +225,72 @@ async function runMultiSeasonFertilizer(growingLandIds: any[], propagateErrors: 
     }
 }
 
+function sendToMaster(payload: Record<string, any>): void {
+    if (process.send) {
+        process.send(payload);
+        return;
+    }
+    if (parentPort) {
+        parentPort.postMessage(payload);
+    }
+}
+
 function autoHarvestLandIds(status: any): number[] {
     if (getAutomation().farm_harvest_tiangong !== false) return status.harvestable;
     const tiangongLandIds = new Set(status.harvestableInfo
         .filter((info: any) => Number(getItemById(getPlantById(info.plantId)?.seed_id)?.rarity) === 4)
         .map((info: any) => info.landId));
     return status.harvestable.filter((id: number) => !tiangongLandIds.has(id));
+}
+
+/**
+ * 小号绑定大号自动收获延后拦截：仅用于自动巡田与施肥后跟随收获，绝不拦截手动 harvest。
+ */
+function applyAltHarvestDeferral(harvestable: number[], harvestableInfo: any[] = []): number[] {
+    if (!Array.isArray(harvestable) || harvestable.length === 0) return [];
+    const enabled = typeof isAltWaitStealEnabled === 'function' ? isAltWaitStealEnabled() : false;
+    const mainAccountId = typeof getAltBindMainAccountId === 'function' ? getAltBindMainAccountId() : '';
+    const timeoutMinutes = typeof getAltWaitStealTimeoutMinutes === 'function' ? getAltWaitStealTimeoutMinutes() : 15;
+    const batchKey = buildAltHarvestBatchKey(harvestableInfo, harvestable);
+    const decision = evaluateAltHarvestDeferral({
+        landIds: harvestable,
+        batchKey,
+        enabled,
+        mainAccountId,
+        timeoutMinutes,
+    });
+    if (decision.action === 'harvest') {
+        return harvestable;
+    }
+    if (decision.shouldNotifyMaster) {
+        const state = getUserState();
+        sendToMaster({
+            type: 'alt_harvest_ready',
+            altGid: toNum(state.gid),
+            altName: String(state.name || ''),
+            landIds: [...harvestable],
+            batchKey: decision.batchKey,
+            timeoutMinutes,
+        });
+    }
+    if (decision.shouldLog) {
+        log('收获', `小号等待大号偷取（${harvestable.length} 块地，超时 ${timeoutMinutes} 分钟自动收获）`, {
+            module: 'farm',
+            event: '小号等待偷取',
+            result: 'wait',
+            count: harvestable.length,
+            landIds: [...harvestable],
+            batchKey: decision.batchKey,
+            timeoutMinutes,
+        });
+    }
+    const delayMs = Math.max(1000, decision.remainingMs + 500);
+    farmScheduler.setTimeoutTask('alt_harvest_wait_timeout', delayMs, () => {
+        runExclusiveAutomationTask('alt_harvest_wait_timeout', async () => {
+            await runWithRequestClass('farm', checkFarm);
+        }, { detached: true }).catch(() => null);
+    });
+    return [];
 }
 
 /**
@@ -250,11 +312,13 @@ async function harvestMatureOwnLandsOnce(actions: string[], propagateErrors: boo
 
     const ownGid = toNum(getUserState().gid);
     const analysis = analyzeLands(lands, false, ownGid);
-    const harvestable = autoHarvestLandIds(analysis);
+    const harvestable = applyAltHarvestDeferral(autoHarvestLandIds(analysis), analysis.harvestableInfo);
     if (harvestable.length === 0) return 0;
 
     try {
         const harvestReply = await harvest(harvestable);
+        clearAltHarvestWait(harvestable);
+        farmScheduler.clear('alt_harvest_wait_timeout');
         actions.push(`施肥后收获${harvestable.length}`);
         recordOperation('harvest', harvestable.length);
                 farmLedger.recordHarvest({
@@ -414,11 +478,15 @@ async function runFarmOperation(
     let harvestReply: any = null;
     let postHarvest: any = null;
     if (opType === 'all' || opType === 'harvest') {
-        const harvestable = opType === 'all' ? autoHarvestLandIds(status) : status.harvestable;
+        const harvestable = opType === 'all'
+            ? applyAltHarvestDeferral(autoHarvestLandIds(status), status.harvestableInfo)
+            : status.harvestable;
         if (harvestable.length > 0) {
             fertilizerSnapshot = undefined;
             try {
                 harvestReply = await harvest(harvestable);
+                clearAltHarvestWait(harvestable);
+                farmScheduler.clear('alt_harvest_wait_timeout');
                 log('收获', `收获完成 ${harvestable.length} 块土地`, {
                     module: 'farm',
                     event: '收获作物',

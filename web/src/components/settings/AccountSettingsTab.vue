@@ -77,6 +77,16 @@ function getAccountStatusMeta(acc: any) {
   return { label: '已停止', dotClass: 'bg-gray-300' }
 }
 
+function getBoundMainAccountName(acc: any): string {
+  if (!acc?.altWaitStealEnabled || !acc?.altBindMainAccountId)
+    return ''
+  const mainId = String(acc.altBindMainAccountId).trim()
+  if (!mainId)
+    return ''
+  const main = (props.accounts || []).find(item => String(item?.id ?? '').trim() === mainId)
+  return main ? String(main.name || main.nick || main.id) : mainId
+}
+
 function getToggleButtonMeta(acc: any) {
   const transition = getTransitionState(acc)
   const coolingDown = isCoolingDown(acc)
@@ -215,6 +225,13 @@ function getToggleButtonMeta(acc: any) {
                   :class="getPlatformClass(acc.platform)"
                 >
                   {{ getPlatformLabel(acc.platform) }}
+                </span>
+                <span
+                  v-if="getBoundMainAccountName(acc)"
+                  class="max-w-full truncate rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium leading-tight text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                  :title="`成熟后等待大号「${getBoundMainAccountName(acc)}」偷取后再自动收获`"
+                >
+                  已绑：{{ getBoundMainAccountName(acc) }}
                 </span>
               </div>
             </div>

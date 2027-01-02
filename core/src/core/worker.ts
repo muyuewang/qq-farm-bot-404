@@ -8,8 +8,8 @@ const { CONFIG, updateRuntimeConfig } = require('../config/config');
 const { getLevelExpProgress, loadConfigs } = require('../config/gameConfig');
 const { getAutomation, getPreferredSeed, getConfigSnapshot, applyConfigSnapshot, getFertilizerBuyCheckIntervalMinutes } = require('../models/store');
 const { checkAndClaimEmails, configureEmailClaim, getEmailDailyState } = require('../services/email');
-const { checkFarm, startFarmCheckLoop, stopFarmCheckLoop, refreshFarmCheckLoop, startFertilizerBuyCheckTimer, checkFertilizerBuyOnce, getLandsDetail, getAvailableSeeds, purchaseSeed, runFarmOperation, runFertilizerByConfig, fertilizeOwnLand } = require('../services/farm');
-const { checkFriends, startFriendCheckLoop, stopFriendCheckLoop, refreshFriendCheckLoop, getFriendsList, getFriendsListCacheOnly, getFriendLandsDetail, doFriendOperation, deleteFriend } = require('../services/friend');
+const { checkFarm, startFarmCheckLoop, stopFarmCheckLoop, refreshFarmCheckLoop, startFertilizerBuyCheckTimer, checkFertilizerBuyOnce, getLandsDetail, getAvailableSeeds, purchaseSeed, runFarmOperation, runFertilizerByConfig, fertilizeOwnLand, markAltHarvestReleased } = require('../services/farm');
+const { checkFriends, enqueuePriorityAltSteal, startFriendCheckLoop, stopFriendCheckLoop, refreshFriendCheckLoop, getFriendsList, getFriendsListCacheOnly, getFriendLandsDetail, doFriendOperation, deleteFriend } = require('../services/friend');
 const { getInteractRecords } = require('../services/interact');
 const { processInviteCodes } = require('../services/invite');
 const { autoBuyFertilizer, checkAndBuyFertilizerBoth, buyFreeGifts, getFreeGiftDailyState } = require('../services/mall');
@@ -1119,6 +1119,29 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {
     return appliedConfigRevision;
 }
 
+function formatAltReleaseReason(reason: string, stolenCount: number): string {
+    switch (reason) {
+        case 'main_stolen':
+            return `大号已偷取 ${stolenCount} 块`;
+        case 'nothing_to_steal':
+            return '大号无可偷地块';
+        case 'main_offline':
+            return '大号离线或已断开';
+        case 'main_steal_disabled':
+            return '大号未开启自动偷菜';
+        case 'skipped':
+            return '大号当前跳过偷菜';
+        case 'timeout':
+            return '等待大号偷取超时';
+        case 'failed':
+            return '大号偷取异常';
+        case 'disabled':
+            return '未开启等待大号偷取';
+        default:
+            return '大号处理完成';
+    }
+}
+
 // 接收主进程指令
 onMasterMessage(async (msg: any) => {
     try {
@@ -1132,6 +1155,38 @@ onMasterMessage(async (msg: any) => {
             applyRuntimeConfig(msg.config || {}, true);
         } else if (msg.type === 'reload_config') {
             if (typeof loadConfigs === 'function') loadConfigs();
+        } else if (msg.type === 'alt_harvest_release') {
+            const batchKey = String(msg.batchKey || '');
+            const reason = String(msg.reason || 'main_done');
+            const stolenCount = Math.max(0, Number(msg.stolenCount) || 0);
+            markAltHarvestReleased(batchKey, reason, stolenCount);
+            log('收获', `收到大号放行通知（${formatAltReleaseReason(reason, stolenCount)}），准备立即收获`, {
+                module: 'farm',
+                event: '小号放行收获',
+                result: reason,
+                batchKey,
+                stolenCount,
+            });
+            workerScheduler.setTimeoutTask('alt_harvest_release_check', 1500, () => {
+                if (!session.loginReady) return;
+                runExclusiveAutomationTask('alt_harvest_release', async () => {
+                    await runWithRequestClass('farm', checkFarm);
+                }, { detached: true }).catch(() => null);
+            });
+        } else if (msg.type === 'priority_steal_alt') {
+            if (session.loginReady) {
+                enqueuePriorityAltSteal(msg);
+            } else {
+                sendToMaster({
+                    type: 'alt_steal_done',
+                    altAccountId: msg.altAccountId,
+                    altGid: msg.altGid,
+                    batchKey: msg.batchKey,
+                    landIds: Array.isArray(msg.landIds) ? msg.landIds : [],
+                    stolenCount: 0,
+                    result: 'skipped',
+                });
+            }
         }
     } catch (e: any) {
         sendToMaster({

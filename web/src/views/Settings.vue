@@ -271,6 +271,8 @@ async function saveCurrentAccountSettings(_module?: string, quiet = false) {
       throw new Error(result.error || '保存失败')
     }
     accountSettingsSavedVersion.value++
+    if (_module === 'planting')
+      void fetchAccounts()
     if (!quiet)
       showAlert('账号设置已保存')
   }

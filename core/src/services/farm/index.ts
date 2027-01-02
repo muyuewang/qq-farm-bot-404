@@ -7,6 +7,7 @@ const api = require('./api');
 const landAnalysis = require('./land-analysis');
 const planting = require('./planting');
 const scheduler = require('./scheduler');
+const altHarvestWait = require('./alt-harvest-wait');
 
 module.exports = {
     // 从 api.js
@@ -34,4 +35,6 @@ module.exports = {
     buildSlaveToMasterMap: landAnalysis.buildSlaveToMasterMap,
     getDisplayLandContext: landAnalysis.getDisplayLandContext,
     isOccupiedSlaveLand: landAnalysis.isOccupiedSlaveLand,
+    markAltHarvestReleased: altHarvestWait.markAltHarvestReleased,
+    clearAltHarvestWait: altHarvestWait.clearAltHarvestWait,
 };
