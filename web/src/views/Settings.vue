@@ -137,6 +137,7 @@ const {
   accountToDelete,
   showClearStoppedConfirm,
   clearStoppedLoading,
+  exportConfigLoading,
   stoppedAccountsCount,
   isAddAccountDisabled,
   addAccountDisabledReason,
@@ -152,6 +153,7 @@ const {
   selectAccount,
   openClearStoppedConfirm,
   confirmClearStopped,
+  exportAccountConfigs,
 } = useAccountSettings(showAlert)
 
 const {
@@ -343,8 +345,10 @@ onMounted(async () => {
           :account-to-delete="accountToDelete"
           :show-clear-stopped-confirm="showClearStoppedConfirm"
           :clear-stopped-loading="clearStoppedLoading"
+          :export-config-loading="exportConfigLoading"
           @add="openAddModal"
           @clear-stopped="openClearStoppedConfirm"
+          @export-configs="exportAccountConfigs"
           @select="selectAccount"
           @toggle="toggleAccount"
           @settings="openAccountSettings"

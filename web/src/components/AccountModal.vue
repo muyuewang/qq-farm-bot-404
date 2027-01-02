@@ -211,10 +211,15 @@ async function addAccount(data: any) {
     const res = await api.post('/api/accounts', data)
     if (res.data.ok) {
       // 后端按 platform + 游戏身份判重：命中同一账号是重新登录，同名不同身份才会新建。
-      if (res.data.relogin)
+      if (res.data.relogin) {
         toast.info('该账号已存在，已更新其登录凭据')
-      else if (res.data.duplicateName)
-        toast.info('已存在同名备注，已按新账号创建')
+      }
+      else {
+        if (res.data.duplicateName)
+          toast.info('已存在同名备注，已按新账号创建')
+        if (res.data.configRestored)
+          toast.success(`已自动恢复此前归档的自动化配置（${res.data.configRestoredBy === 'identity' ? '身份匹配' : '同名回退'}）`)
+      }
       emit('saved')
       close()
     }

@@ -3,10 +3,13 @@ export {};
 require('./shared-state');
 const globalConfig = require('./global-config');
 const accountConfig = require('./account-config');
+const accountConfigArchive = require('./account-config-archive');
 const accounts = require('./accounts');
 
 module.exports = {
     // Account config
+    getAccountConfigSnapshot: accountConfig.getAccountConfigSnapshot,
+    setAccountConfigSnapshot: accountConfig.setAccountConfigSnapshot,
     getConfigSnapshot: accountConfig.getConfigSnapshot,
     applyConfigSnapshot: accountConfig.applyConfigSnapshot,
     getAutomation: accountConfig.getAutomation,
@@ -63,6 +66,13 @@ module.exports = {
     setLoginSettings: globalConfig.setLoginSettings,
     getOfflineReminder: globalConfig.getOfflineReminder,
     setOfflineReminder: globalConfig.setOfflineReminder,
+
+    // Account config archive
+    ACCOUNT_CONFIG_ARCHIVE_TTL_MS: accountConfigArchive.ACCOUNT_CONFIG_ARCHIVE_TTL_MS,
+    archiveAccountConfig: accountConfigArchive.archiveAccountConfig,
+    restoreArchivedAccountConfig: accountConfigArchive.restoreArchivedAccountConfig,
+    listArchivedAccountConfigs: accountConfigArchive.listArchivedAccountConfigs,
+    pruneExpiredAccountConfigArchives: accountConfigArchive.pruneExpiredAccountConfigArchives,
 
     // Accounts
     getAccounts: accounts.getAccounts,
