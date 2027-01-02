@@ -57,6 +57,7 @@ const emit = defineEmits<{
 
 const strategy = defineModel<any>('strategy', { required: true })
 const automation = defineModel<any>('automation', { required: true })
+const restaurantPanelRef = ref<InstanceType<typeof RestaurantStrategyPanel> | null>(null)
 
 function getInitialScene(): SceneKey {
   try {
@@ -531,11 +532,22 @@ function setRestaurantEnabled(enabled: boolean) {
                   @update:model-value="setRestaurantEnabled(!!$event)"
                 />
               </template>
-              <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
-                开启后将按下方「餐厅策略设置」中的巡查周期与各业务开关自动执行。
-              </p>
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                  开启后将按下方「餐厅策略设置」中的巡查周期与各业务开关自动执行，也可随时手动触发一轮。
+                </p>
+                <BaseButton
+                  variant="secondary"
+                  size="sm"
+                  :loading="Boolean(restaurantPanelRef?.running)"
+                  :disabled="!restaurantPanelRef?.canRunAutomation"
+                  @click="restaurantPanelRef?.runAutomation()"
+                >
+                  立即执行一轮自动化
+                </BaseButton>
+              </div>
             </SettingsSection>
-            <RestaurantStrategyPanel v-model="automation.automation" />
+            <RestaurantStrategyPanel ref="restaurantPanelRef" v-model="automation.automation" />
           </div>
 
           <ShopSettingsPanel

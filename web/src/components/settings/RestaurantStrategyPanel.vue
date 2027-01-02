@@ -34,7 +34,6 @@ const saving = ref(false)
 const running = ref(false)
 const busy = computed(() => saving.value || running.value)
 const dirty = computed(() => false)
-const changed = computed<string[]>(() => [])
 const validation = computed(() => {
   const auto = model.value
   for (const [key, [label, min, max]] of Object.entries(numeric)) {
@@ -239,11 +238,12 @@ function toggleHireRole(role: number, checked: boolean) {
   else next.delete(role)
   model.value.restaurant_hire_roles = [1, 2, 3].filter(r => next.has(r))
 }
-function reset() { /* 由账号设置卡片统一保存或撤销 */ }
+const canRunAutomation = computed(() =>
+  ready.value && !busy.value && !dirty.value && !pendingSave.value
+  && connected.value && !!automation.value?.restaurant_auto_enabled && !validation.value,
+)
+
 async function load() { /* 由账号设置卡片统一读取 */ }
-async function save() {
-  toast.info('请在账号设置中点击保存修改')
-}
 
 async function runAutomation() {
   const accountId = currentAccountId.value
@@ -283,6 +283,12 @@ async function runAutomation() {
   }
 }
 
+defineExpose({
+  runAutomation,
+  running,
+  canRunAutomation,
+})
+
 </script>
 
 <template>
@@ -306,7 +312,7 @@ async function runAutomation() {
       <SettingsSection
         id="restaurant-strategy"
         title="餐厅策略设置"
-        subtitle="巡查周期、全局金币边界与手动执行入口；总开关位于上方「餐厅自动化总开关」"
+        subtitle="巡查周期与全局金币边界；总开关与手动执行位于上方「餐厅自动化总开关」"
         icon="i-carbon-settings-adjust"
         tone="amber"
       >
@@ -318,16 +324,8 @@ async function runAutomation() {
         </div>
         <p class="policy-help">
           间隔 1–60 分钟，默认 30 分钟。每日上限 0 表示不限，按账号时区重置。
-          立即执行沿用已保存的开关和预算，手动单项操作不计入预算。
+          手动执行沿用已保存的开关和预算，手动单项操作不计入预算。
         </p>
-        <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
-          <BaseButton variant="secondary" size="sm" :loading="running" :disabled="busy || dirty || pendingSave || !connected || !automation.restaurant_auto_enabled || !!validation" @click="runAutomation">
-            立即执行一轮自动化
-          </BaseButton>
-          <BaseButton variant="primary" size="sm" :loading="saving" :disabled="busy || !dirty || !!validation" @click="save">
-            保存餐厅策略
-          </BaseButton>
-        </div>
       </SettingsSection>
 
       <SettingsSection
@@ -448,16 +446,6 @@ async function runAutomation() {
         <BaseInput v-model="automation.restaurant_decor_budget" class="max-w-sm" label="装修预算（0 只用已有家具）" type="number" :min="0" :max="1000000000" :precision="0" :disabled="busy" />
         <DecorSuggestions :account-id="currentAccountId" :connected="connected" :budget="automation.restaurant_decor_budget || 0" />
       </SettingsSection>
-      
-      <div v-if="dirty" class="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-3 farm-card rounded-lg p-3 max-lg:bottom-22">
-        <span class="mr-auto text-xs" role="status">{{ validation || `${changed.length} 项未保存` }}</span>
-        <BaseButton variant="secondary" size="sm" :disabled="busy" @click="reset">
-          撤销修改
-        </BaseButton>
-        <BaseButton size="sm" :disabled="busy || !!validation" :loading="saving" @click="save">
-          保存修改
-        </BaseButton>
-      </div>
     </template>
   </div>
 </template>

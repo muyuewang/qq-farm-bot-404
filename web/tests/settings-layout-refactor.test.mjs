@@ -134,15 +134,25 @@ test('全部 6 个场景面板均统一使用 SettingsSection 卡片风格，且
   assert.match(shell, /<RestaurantStrategyPanel\b/)
 })
 
-test('RestaurantStrategyPanel 移除重复的「启用餐厅日常自动化」总开关并保持三列均衡排版', () => {
+test('RestaurantStrategyPanel 移除重复总开关与无效保存按钮，并将立即执行移至餐厅总开关卡片', () => {
   const panel = read('web/src/components/settings/RestaurantStrategyPanel.vue')
+  const shell = read('web/src/components/settings/AccountFeatureSettings.vue')
   assert.doesNotMatch(panel, /启用餐厅日常自动化/, '餐厅策略设置中不应重复渲染启用餐厅日常自动化开关')
   assert.doesNotMatch(panel, /MASTER\[0\]/, '不应再绑定重复的 MASTER 总开关')
+  assert.doesNotMatch(panel, /保存餐厅策略/, '不应保留无效的保存餐厅策略按钮')
+  assert.doesNotMatch(panel, /立即执行一轮自动化/, '立即执行按钮已上移至餐厅自动化总开关卡片')
+  assert.match(panel, /defineExpose\(\{[\s\S]*runAutomation[\s\S]*running[\s\S]*canRunAutomation/)
   assert.match(panel, /id="restaurant-strategy"/)
   assert.match(panel, /id="restaurant-decor"/)
   assert.match(panel, /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/, '剩余 3 个数字输入框应自然三列均衡对齐')
-  assert.match(panel, /立即执行一轮自动化/)
   assert.match(panel, /restaurant_auto_enabled/)
+
+  const masterStart = shell.indexOf('id="restaurant-master"')
+  const masterEnd = shell.indexOf('</SettingsSection>', masterStart)
+  assert.ok(masterStart >= 0 && masterEnd > masterStart, '应存在 restaurant-master 卡片')
+  const masterBlock = shell.slice(masterStart, masterEnd)
+  assert.match(masterBlock, /立即执行一轮自动化/)
+  assert.match(masterBlock, /restaurantPanelRef\?\.runAutomation\(\)/)
 })
 
 test('RanchSettingsPanel 闪耀幼崽自动培育拆分为培育方式与点券消耗两个均衡横向子区块', () => {
