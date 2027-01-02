@@ -461,6 +461,7 @@ const ROUTES: Record<string, [string, string, string, string]> = {
     visitorView: ['restaurantpb.RestaurantService', 'GetRestaurantVisitorView', 'RestaurantGetRestaurantVisitorViewRequest', 'RestaurantGetRestaurantVisitorViewReply'],
     cleanTrash: ['restaurantpb.RestaurantSocialService', 'CleanTrash', 'RestaurantCleanTrashRequest', 'RestaurantCleanTrashReply'],
     cleanSocialItems: ['restaurantpb.RestaurantSocialService', 'CleanSocialItems', 'RestaurantCleanSocialItemsRequest', 'RestaurantCleanSocialItemsReply'],
+    moochDish: ['restaurantpb.RestaurantSocialService', 'MoochDish', 'RestaurantMoochDishRequest', 'RestaurantMoochDishReply'],
     trustCheckStart: ['restaurantpb.RestaurantSocialService', 'TrustCheckStart', 'RestaurantTrustCheckStartRequest', 'RestaurantTrustCheckStartReply'],
     trustCheckDecide: ['restaurantpb.RestaurantSocialService', 'TrustCheckDecide', 'RestaurantTrustCheckDecideRequest', 'RestaurantTrustCheckDecideReply'],
     trustCheckMarkViewed: ['restaurantpb.RestaurantSocialService', 'TrustCheckMarkViewed', 'RestaurantTrustCheckMarkViewedRequest', 'RestaurantTrustCheckMarkViewedReply'],

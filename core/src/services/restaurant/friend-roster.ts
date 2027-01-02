@@ -10,6 +10,7 @@ export interface RestaurantFriend {
     restaurantName: string;
     trashCount: number;
     canStudy: boolean;
+    canMooch: boolean;
     canCleanTrash: boolean;
 }
 
@@ -59,6 +60,7 @@ function normalizeSceneFriendRow(row: any, selfGid: string): RestaurantFriend | 
     const name = str(row?.name) || str(row?.remark) || restaurantName || `GID:${gid}`;
     const trashCount = positiveInt(row?.restaurant?.status?.trash_count);
     const canStudy = Boolean(row?.restaurant?.status?.can_study);
+    const canMooch = Boolean(row?.restaurant?.interact?.can_mooch);
     const canCleanTrash = hostType === 0 && Boolean(row?.restaurant?.interact?.can_clean_trash);
     return {
         gid,
@@ -72,6 +74,7 @@ function normalizeSceneFriendRow(row: any, selfGid: string): RestaurantFriend | 
         restaurantName,
         trashCount,
         canStudy,
+        canMooch,
         canCleanTrash,
     };
 }

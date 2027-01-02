@@ -41,6 +41,7 @@ const LABELS: Record<string, string> = {
     dismissStaff: '解雇员工',
     cleanTrash: '清理餐厅垃圾',
     cleanSocialItems: '清理餐厅社交物品',
+    moochDish: '好友餐厅蹭饭',
     processOrders: '处理餐厅订单',
     markRecipeViewed: '查看菜谱',
     claimTask: '领取任务奖励',
@@ -736,6 +737,25 @@ async function operate(action: string, input: any = {}): Promise<any> {
             if (completed <= 0) throw error('RESTAURANT_NOT_CLEANED', '本次没有清理到社交物品');
             notice = `已清理餐厅社交物品 ${completed} 件${rewards.length ? `，获得 ${rewards.map(r => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
             event = 'restaurant_clean';
+            break;
+        }
+        case 'moochDish': {
+            const gid = gidValue(payload.gid ?? payload.hostGid ?? payload.host_gid);
+            const hostType = await resolveVisitHostType(payload, gid);
+            const host = { host_gid: gid, global_scene_id: 3, ...(hostType > 0 ? { host_type: hostType } : {}) };
+            await rpc('enterFriend', { ...host, reason: 2 }, true);
+            try {
+                const reply = await rpc('moochDish', { host_gid: gid }, true);
+                const dishes = (reply?.dishes || []).reduce((sum: number, d: any) => sum + Number(d?.count || 0), 0);
+                const coin = Number(reply?.coin || 0);
+                const exp = Number(reply?.exp || 0);
+                const caught = reply?.guard_catch?.is_moocher_guard === true;
+                notice = `蹭饭成功：${dishes} 份菜品、金币 +${coin}、经验 +${exp}${caught ? '（被保安抓到）' : ''}`;
+                event = 'restaurant_mooch_dish';
+                completed = 1;
+            } finally {
+                await rpc('leaveFriend', host, true).catch(() => {});
+            }
             break;
         }
         case 'processOrders': {

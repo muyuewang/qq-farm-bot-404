@@ -981,8 +981,8 @@ async function runRestaurantAutomationInner(automation: any, options: RunOptions
                 return result;
             });
             if (!studyHandoffOnly) {
-                await runStep('好友餐厅巡查', 'restaurant_auto_patrol',
-                    auto.restaurant_auto_patrol === true || auto.restaurant_auto_mooch === true || auto.restaurant_auto_place_items === true,
+                await runStep('好友餐厅巡查与蹭饭', 'restaurant_auto_patrol',
+                    auto.restaurant_auto_patrol === true || auto.restaurant_auto_mooch === true || auto.restaurant_auto_mooch_dish === true || auto.restaurant_auto_place_items === true,
                     () => runFriendPatrol(snapshot, auto, guard));
             }
             let nextStudyEndAtMs = 0;

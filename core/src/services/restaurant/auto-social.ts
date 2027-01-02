@@ -170,6 +170,14 @@ function isEnterSceneRefused(cause: any): boolean {
     return ENTER_SCENE_REFUSED_CODES.has(errorCode(cause)) || msg.includes('餐厅未创建') || msg.includes('非双方同玩好友');
 }
 let placeItemBlockedDay = '';
+const moochQuotaBlockedDay = new Map<string, string>();
+const moochCheckedUntil = new Map<string, number>();
+const MOOCH_FRIEND_RECHECK_MS = 5 * 60_000;
+const MOOCH_QUOTA_STOP_CODES = new Set([1054601, 1054606, 1054610]);
+const MOOCH_EXPECTED_ERROR_CODES = [
+    1054601, 1054602, 1054603, 1054604, 1054605, 1054606,
+    1054607, 1054608, 1054609, 1054610, 1054611, 1054612,
+] as const;
 function todayKey(): string {
     return require('../../utils/utils').getSystemDateKey();
 }
@@ -929,30 +937,46 @@ function syncStudyHostFromVisitor(
 
 export async function runFriendPatrol(snapshot: any, auto: any, guard?: any) {
     const clean = auto.restaurant_auto_mooch === true;
+    const mooch = auto.restaurant_auto_mooch_dish === true;
     const place = auto.restaurant_auto_place_items === true;
-    if (!clean && !place && auto.restaurant_auto_patrol !== true) return skipped('未开启好友巡查');
+    if (!clean && !mooch && !place && auto.restaurant_auto_patrol !== true) return skipped('未开启好友巡查');
     if (quiet(auto)) return skipped('好友静默时段');
+    const myGid = validId(getUserState().gid) || 'self';
+    const day = todayKey();
     const stack = snapshot.bag?.allItems?.find((item: any) => item.itemId === RESTAURANT_TRASH);
     let stock = place && !snapshot.bagError && snapshot.bag?.bagType === 3 && stack?.canUse === true &&
-        !stack.locked && !stack.is_locked && placeItemBlockedDay !== todayKey() ? Number(stack.realCount ?? stack.count) : 0;
+        !stack.locked && !stack.is_locked && placeItemBlockedDay !== day ? Number(stack.realCount ?? stack.count) : 0;
     if (!positive(stock)) stock = 0;
-    if (!clean && !stock && auto.restaurant_auto_patrol !== true) return skipped('暂无餐厅垃圾道具');
+    if (!clean && !mooch && !stock && auto.restaurant_auto_patrol !== true) return skipped('暂无餐厅垃圾道具');
     const allIds = hosts(snapshot, auto, 'patrol', { limit: 0 });
     if (!allIds.length) return skipped('暂无白名单内可访问的好友');
     const friendLevelByGid = new Map<string, number>();
+    const friendBriefByGid = new Map<string, any>();
     for (const f of snapshot.friends || []) {
         const id = validId(f?.gid);
-        if (id) friendLevelByGid.set(id, Number(f?.level || 0));
+        if (id) {
+            friendLevelByGid.set(id, Number(f?.level || 0));
+            friendBriefByGid.set(id, f);
+        }
     }
     const now = Date.now();
     const studyHosts: Record<string, StudyHostMark> = guard?.getStudyHosts?.() || {};
-    const ids = allIds
-        .filter(gid => !isEnterSceneLocked(studyHosts[gid], friendLevelByGid.get(gid) || 0, now))
-        .slice(0, 3);
+    const unlockedIds = allIds.filter(gid => !isEnterSceneLocked(studyHosts[gid], friendLevelByGid.get(gid) || 0, now));
+    // 优先拜访场景 3 好友列表已标记可蹭饭 (canMooch) 或可清垃圾 (canCleanTrash) 的好友，避免盲轮询漏目标。
+    const canMoochNow = mooch && moochQuotaBlockedDay.get(myGid) !== day;
+    const priorityIds = unlockedIds.filter(gid => {
+        const f = friendBriefByGid.get(gid);
+        const moochEligible = canMoochNow && f?.canMooch === true && (moochCheckedUntil.get(`${myGid}:${gid}`) || 0) <= now;
+        return moochEligible || (clean && (f?.canCleanTrash === true || Number(f?.trashCount || 0) > 0));
+    });
+    const restIds = unlockedIds.filter(gid => !priorityIds.includes(gid));
+    const ids = [...priorityIds, ...restIds].slice(0, 3);
     if (!ids.length) return skipped('白名单内好友暂不可进入餐厅（未创建或不可访问）');
     const myLevel = Number(snapshot.info?.level || 0);
     return inRestaurant(async () => {
         let visited = 0, cleaned = 0, placed = 0;
+        let mooched = 0, moochDishes = 0, moochCoins = 0, moochExp = 0, moochCaught = 0, moochLost = 0;
+        const moochSkipReasons: string[] = [];
         for (const gid of ids) {
             if (quiet(auto)) break;
             cursor.patrol = gid;
@@ -967,6 +991,38 @@ export async function runFriendPatrol(snapshot: any, auto: any, guard?: any) {
                     const reply = await rpc('cleanTrash', { host_gid: gid, trash_ids: Buffer.alloc(0) }, true);
                     if (positive(Number(reply?.cleaned_count))) cleaned += Number(reply.cleaned_count);
                 }
+                // 白名单全部蹭饭（与农场偷菜一致，不因有保安而跳过）。
+                if (mooch && !quiet(auto)) {
+                    if (moochQuotaBlockedDay.get(myGid) === day) {
+                        moochSkipReasons.push('quota_day');
+                    } else if (!social?.mooch_status) {
+                        moochSkipReasons.push('no_status');
+                    } else if (social.mooch_status.can_mooch !== true) {
+                        moochCheckedUntil.set(`${myGid}:${gid}`, now + MOOCH_FRIEND_RECHECK_MS);
+                        const nextMs = Number(social.mooch_status.next_mooch_at_ms || 0);
+                        const nextStr = nextMs > 0 ? `@${new Date(nextMs).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })}` : '';
+                        moochSkipReasons.push(`block=${Number(social.mooch_status.block_reason || 0)}/en=${social.mooch_status.enabled ? 1 : 0}${nextStr}`);
+                    } else {
+                        try {
+                            await paceVisitDelay('rpc');
+                            const reply = await rpc('moochDish', { host_gid: gid }, true, { expectedErrorCodes: MOOCH_EXPECTED_ERROR_CODES });
+                            mooched++;
+                            moochCheckedUntil.set(`${myGid}:${gid}`, now + MOOCH_FRIEND_RECHECK_MS);
+                            moochDishes += (reply?.dishes || []).reduce((sum: number, d: any) => sum + Number(d?.count || 0), 0);
+                            moochCoins += Number(reply?.coin || 0);
+                            moochExp += Number(reply?.exp || 0);
+                            if (reply?.guard_catch?.is_moocher_guard === true) moochCaught++;
+                            moochLost += (reply?.lost_items || []).reduce((sum: number, it: any) => sum + Number(it?.count || 0), 0);
+                        } catch (cause: any) {
+                            if (stopOnGatewayYield(cause)) throw cause;
+                            const code = errorCode(cause);
+                            moochSkipReasons.push(`err=${code || 'unknown'}`);
+                            if (MOOCH_QUOTA_STOP_CODES.has(code)) {
+                                moochQuotaBlockedDay.set(myGid, day);
+                            }
+                        }
+                    }
+                }
                 if (stock > 0 && !quiet(auto)) {
                     try {
                         await paceVisitDelay('rpc');
@@ -980,7 +1036,7 @@ export async function runFriendPatrol(snapshot: any, auto: any, guard?: any) {
                     } catch (cause: any) {
                         if (errorCode(cause) === ITEM_USE_BAD_REQUEST_CODE) {
                             // 参数错误不会因换好友或下一轮而好转，当天不再请求。
-                            placeItemBlockedDay = todayKey();
+                            placeItemBlockedDay = day;
                             stock = 0;
                         }
                     }
@@ -990,9 +1046,12 @@ export async function runFriendPatrol(snapshot: any, auto: any, guard?: any) {
                     recordLockedHost(guard, studyHosts, gid, code, friendLevelByGid.get(gid) || 0, myLevel);
                 },
             });
-            if (!clean && !stock && auto.restaurant_auto_patrol !== true) break;
+            if (!clean && !mooch && !stock && auto.restaurant_auto_patrol !== true) break;
         }
-        return { changed: visited > 0, detail: `巡查 ${visited} 位好友，清理 ${cleaned} 处，放置餐厅垃圾 ${placed} 份` };
+        const moochNote = mooched > 0
+            ? `，蹭饭 ${mooched} 次（菜品 ${moochDishes}、金币 +${moochCoins}、经验 +${moochExp}${moochCaught ? `、遇保安 ${moochCaught} 次${moochLost ? `损失 ${moochLost}` : ''}` : ''}）`
+            : (mooch && moochSkipReasons.length ? `，蹭饭 0 次（${[...new Set(moochSkipReasons)].join(',')}）` : '');
+        return { changed: visited > 0 || mooched > 0, detail: `巡查 ${visited} 位好友，清理 ${cleaned} 处，放置餐厅垃圾 ${placed} 份${moochNote}` };
     });
 }
 
