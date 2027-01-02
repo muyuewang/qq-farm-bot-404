@@ -388,8 +388,8 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                     return res.status(400).json({ ok: false, error: error?.message || '钉钉 Webhook 地址格式无效' });
                 }
             }
-            if (channel) {
-                const { validatePushChannelConfig, normalizePushParams } = require('../../config/push-channels');
+            const { PUSH_CHANNEL_NONE, validatePushChannelConfig, normalizePushParams } = require('../../config/push-channels');
+            if (channel && channel !== PUSH_CHANNEL_NONE) {
                 const saved = store.getOfflineReminder ? store.getOfflineReminder() : {};
                 const validationError = validatePushChannelConfig({
                     ...(saved || {}),
@@ -429,7 +429,10 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             const senderName = String(cfg.senderName || '').trim();
             const recipientEmail = String(cfg.recipientEmail || '').trim();
             const emailContent = String(cfg.emailContent || '').trim();
-            const { validatePushChannelConfig, normalizePushParams, normalizePushFormat } = require('../../config/push-channels');
+            const { PUSH_CHANNEL_NONE, validatePushChannelConfig, normalizePushParams, normalizePushFormat } = require('../../config/push-channels');
+            if (!channel || channel === PUSH_CHANNEL_NONE) {
+                return res.status(400).json({ ok: false, error: '请先选择并配置推送渠道' });
+            }
             const params = normalizePushParams(cfg.params);
             const format = normalizePushFormat(channel, cfg.pushFormat);
             const titleBase = String(cfg.title || '账号下线提醒').trim();

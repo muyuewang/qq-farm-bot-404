@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
-const { normalizePushParams, validatePushChannelConfig, PUSHOO_CHANNELS } = require('../dist/config/push-channels');
+const { PUSH_CHANNEL_NONE, isPushChannelUnconfigured, normalizePushParams, validatePushChannelConfig, PUSHOO_CHANNELS } = require('../dist/config/push-channels');
 const { hasNewChannelSender } = require('../dist/services/push-extra');
 
 test('新渠道全部登记且具备发送实现', () => {
@@ -23,11 +23,24 @@ test('推送参数归一化会去除空白值并转换为字符串', () => {
 
 test('旧的单渠道校验保持不变', () => {
     assert.equal(validatePushChannelConfig({}), '推送渠道不能为空');
+    assert.equal(validatePushChannelConfig({ channel: 'none' }), '当前未启用推送渠道');
     assert.match(validatePushChannelConfig({ channel: 'smtp' }), /SMTP/);
     assert.match(validatePushChannelConfig({ channel: 'webhook' }), /Webhook/);
     assert.equal(validatePushChannelConfig({ channel: 'webhook', endpoint: 'https://example.test' }), '');
     assert.match(validatePushChannelConfig({ channel: 'qmsg' }), /Token/);
     assert.equal(validatePushChannelConfig({ channel: 'qmsg', token: 'k' }), '');
+});
+
+test('PUSH_CHANNEL_NONE 与 isPushChannelUnconfigured 判定未配置与部分配置', () => {
+    assert.equal(PUSH_CHANNEL_NONE, 'none');
+    assert.equal(PUSHOO_CHANNELS.has(PUSH_CHANNEL_NONE), false);
+    assert.equal(isPushChannelUnconfigured(), true);
+    assert.equal(isPushChannelUnconfigured({ channel: '' }), true);
+    assert.equal(isPushChannelUnconfigured({ channel: 'none' }), true);
+    assert.equal(isPushChannelUnconfigured({ channel: 'webhook', endpoint: '' }), true);
+    assert.equal(isPushChannelUnconfigured({ channel: 'smtp', smtpHost: 'smtp.qq.com' }), false);
+    assert.equal(isPushChannelUnconfigured({ channel: 'meowpush', token: 'bad' }), false);
+    assert.equal(isPushChannelUnconfigured({ channel: 'ntfy', params: { topic: 'farm' } }), false);
 });
 
 test('qinglong 新渠道按必要字段校验', () => {

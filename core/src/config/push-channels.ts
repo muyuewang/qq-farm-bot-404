@@ -1,5 +1,7 @@
 export {};
 
+export const PUSH_CHANNEL_NONE = 'none';
+
 export const PUSHOO_CHANNELS = new Set([
     'smtp', 'webhook', 'qmsg', 'serverchan', 'pushplus', 'pushplushxtrip',
     'dingtalk', 'wecom', 'bark', 'gocqhttp', 'onebot', 'atri',
@@ -82,6 +84,21 @@ export function normalizePushParams(input: unknown): Record<string, string> {
     return out;
 }
 
+/** 判断推送渠道是否未配置（显式选择 none 或所有渠道凭据/目标字段均为空）。 */
+export function isPushChannelUnconfigured(payload: Record<string, any> = {}): boolean {
+    const channel = String(payload?.channel || '').trim().toLowerCase();
+    if (!channel || channel === PUSH_CHANNEL_NONE) return true;
+    const endpoint = String(payload?.endpoint || '').trim();
+    const token = String(payload?.token || '').trim();
+    const secret = String(payload?.secret || '').trim();
+    const smtpHost = String(payload?.smtpHost || '').trim();
+    const smtpUser = String(payload?.smtpUser || '').trim();
+    const smtpPass = String(payload?.smtpPass || '').trim();
+    const recipientEmail = String(payload?.recipientEmail || '').trim();
+    const params = normalizePushParams(payload?.params);
+    return !endpoint && !token && !secret && !smtpHost && !smtpUser && !smtpPass && !recipientEmail && Object.keys(params).length === 0;
+}
+
 /** 返回不完整原因；空串表示配置完整。旧的单渠道字段和新渠道的 params 字段都在这校验。 */
 export function validatePushChannelConfig(payload: Record<string, any> = {}): string {
     const channel = String(payload.channel || '').trim().toLowerCase();
@@ -93,6 +110,7 @@ export function validatePushChannelConfig(payload: Record<string, any> = {}): st
     const recipientEmail = String(payload.recipientEmail || '').trim();
     const params = normalizePushParams(payload.params);
     if (!channel) return '推送渠道不能为空';
+    if (channel === PUSH_CHANNEL_NONE) return '当前未启用推送渠道';
     if (channel === 'smtp') {
         if (!smtpHost || !smtpUser || !smtpPass || !recipientEmail) {
             return 'SMTP 邮件需要填写服务器地址、邮箱账号、授权码和收件人邮箱';
@@ -137,6 +155,7 @@ export function validatePushChannelConfig(payload: Record<string, any> = {}): st
 }
 
 module.exports = {
+    PUSH_CHANNEL_NONE,
     PUSHOO_CHANNELS,
     DEFAULT_PUSH_FORMAT,
     PUSH_CHANNEL_FORMATS,
@@ -144,5 +163,6 @@ module.exports = {
     normalizePushFormat,
     isPushMessageFormat,
     normalizePushParams,
+    isPushChannelUnconfigured,
     validatePushChannelConfig,
 };

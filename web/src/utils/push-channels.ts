@@ -205,7 +205,7 @@ export function setPushFieldValue(config: any, path: string, value: unknown) {
 
 export function isPushChannelConfigured(config: any): boolean {
   const channel = String(config?.channel || '').trim().toLowerCase()
-  if (!channel)
+  if (!channel || channel === 'none')
     return false
   if (channel === 'smtp') {
     return !!(String(config.smtpHost || '').trim() && String(config.smtpUser || '').trim()

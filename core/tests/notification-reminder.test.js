@@ -14,6 +14,10 @@ const {
     withNotificationAutomation,
 } = require('../dist/config/notification-types');
 const { createReloginReminderService } = require('../dist/runtime/relogin-reminder');
+const { isPushChannelUnconfigured } = require('../dist/config/push-channels');
+const { DEFAULT_OFFLINE_REMINDER } = require('../dist/models/store/shared-state');
+const { normalizeOfflineReminder } = require('../dist/models/store/global-config');
+const { mountAccountRoutes } = require('../dist/controllers/admin/account-routes');
 const { isMysteryShopWatchEnabled } = require('../dist/services/mystery-shop-auto');
 const { resetNotificationDedupeCacheForTests } = require('../dist/services/notification-dedupe');
 
@@ -222,6 +226,99 @@ test('目标格式失败并自动回退纯文本时，日志明确提示', async
         candidates: [{ type: 'mysteryArrival', title: '神秘商人到货', content: '到货内容' }],
     });
     assert.ok(logs.some(item => /回退纯文本/.test(item.msg)));
+});
+
+test('默认下线提醒渠道为 none 且 normalizeOfflineReminder 保留 none', () => {
+    assert.equal(DEFAULT_OFFLINE_REMINDER.channel, 'none');
+    assert.equal(isPushChannelUnconfigured(DEFAULT_OFFLINE_REMINDER), true);
+    assert.equal(normalizeOfflineReminder({ channel: 'none' }).channel, 'none');
+    assert.equal(normalizeOfflineReminder({ channel: '', endpoint: '' }).channel, 'none');
+    assert.equal(normalizeOfflineReminder({ channel: 'webhook', endpoint: '' }).channel, 'webhook');
+});
+
+test('旧版未填写凭据的 webhook 配置视为未配置：静默跳过、不报错误且不消耗 dedupeKey', async () => {
+    resetNotificationDedupeCacheForTests();
+    const configRef = {
+        current: makeConfig({ offline: true, mysteryArrival: true }, { channel: 'webhook', endpoint: '' }),
+    };
+    const sent = [];
+    const logs = [];
+    const service = createService(configRef, sent, logs);
+    const candidates = [{ type: 'mysteryArrival', dedupeKey: 'unconfigured:2026-12-31', title: '神秘商人到货', content: '到货内容' }];
+
+    await service.triggerOfflineReminder({ accountId: 'a1', accountName: '测试账号', reason: 'disconnect' });
+    await service.sendConfiguredPush({ accountId: 'a1', accountName: '测试账号', candidates });
+
+    assert.equal(sent.length, 0);
+    assert.equal(logs.filter(item => item.tag === '错误').length, 0);
+    assert.equal(logs.filter(item => item.tag === '系统' && /未配置推送渠道/.test(item.msg)).length, 1);
+
+    // 补齐有效配置后，同 dedupeKey 仍可正常发送，证明未配置跳过未消耗去重键
+    configRef.current = makeConfig({ offline: true, mysteryArrival: true }, { channel: 'webhook', endpoint: 'https://example.test/hook' });
+    await service.sendConfiguredPush({ accountId: 'a1', accountName: '测试账号', candidates });
+    assert.equal(sent.length, 1);
+});
+
+test('部分配置或错误配置不算未配置，仍记录错误日志', async () => {
+    const sent = [];
+    const smtpLogs = [];
+    const smtpService = createService(
+        { current: makeConfig({ mysteryArrival: true }, { channel: 'smtp', endpoint: '', smtpHost: 'smtp.qq.com' }) },
+        sent,
+        smtpLogs,
+    );
+    await smtpService.sendConfiguredPush({
+        accountId: 'a1',
+        accountName: '测试账号',
+        candidates: [{ type: 'mysteryArrival', title: '神秘商人到货', content: '到货内容' }],
+    });
+    assert.equal(sent.length, 0);
+    assert.ok(smtpLogs.some(item => item.tag === '错误' && /SMTP/.test(item.msg)));
+
+    const meowLogs = [];
+    const meowService = createService(
+        { current: makeConfig({ mysteryArrival: true }, { channel: 'meowpush', endpoint: '', token: 'bad' }) },
+        sent,
+        meowLogs,
+    );
+    await meowService.sendConfiguredPush({
+        accountId: 'a1',
+        accountName: '测试账号',
+        candidates: [{ type: 'mysteryArrival', title: '神秘商人到货', content: '到货内容' }],
+    });
+    assert.equal(sent.length, 0);
+    assert.ok(meowLogs.some(item => item.tag === '错误' && /mp/.test(item.msg)));
+});
+
+test('离线提醒接口允许保存 channel: none，但测试推送 channel: none 返回 400', async () => {
+    const postHandlers = {};
+    const mockApp = {
+        get() {},
+        delete() {},
+        post(route, handler) { postHandlers[route] = handler; },
+    };
+    mountAccountRoutes(mockApp, { provider: { broadcastConfig() {} } });
+
+    const runPost = async (route, body) => {
+        let statusCode = 200;
+        let payload = null;
+        const res = {
+            status(code) { statusCode = code; return this; },
+            json(data) { payload = data; return this; },
+        };
+        await postHandlers[route]({ body }, res);
+        return { statusCode, payload };
+    };
+
+    const saveRes = await runPost('/api/settings/offline-reminder', { channel: 'none' });
+    assert.equal(saveRes.statusCode, 200);
+    assert.equal(saveRes.payload?.ok, true);
+    assert.equal(saveRes.payload?.data?.channel, 'none');
+
+    const testRes = await runPost('/api/settings/offline-reminder/test', { channel: 'none' });
+    assert.equal(testRes.statusCode, 400);
+    assert.equal(testRes.payload?.ok, false);
+    assert.match(String(testRes.payload?.error || ''), /推送渠道/);
 });
 
 test('推送提醒配置、分发、Worker 与文档接线保持一致', () => {
