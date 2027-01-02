@@ -274,7 +274,7 @@ function applyAltHarvestDeferral(harvestable: number[], harvestableInfo: any[] =
         });
     }
     if (decision.shouldLog) {
-        log('收获', `小号等待大号偷取（${harvestable.length} 块地，超时 ${timeoutMinutes} 分钟自动收获）`, {
+        log('收获', `小号成熟，已通知大号直接偷取（${harvestable.length} 块地；大号未启动时最多等 ${timeoutMinutes} 分钟后自动收获）`, {
             module: 'farm',
             event: '小号等待偷取',
             result: 'wait',
