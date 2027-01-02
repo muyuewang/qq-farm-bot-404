@@ -1,9 +1,14 @@
 <script setup lang="ts">
+import type { RanchSceneCommand } from '@/components/ranch/scene/types'
 import type { RanchAnimal, RanchDirectRequest, RanchFacility, RanchFeedStage, RanchRequest, RanchState } from '@/utils/ranch'
-import { computed, onBeforeUnmount, watch } from 'vue'
+import { storeToRefs } from 'pinia'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import RanchCareerPanel from '@/components/ranch/RanchCareerPanel.vue'
 import RanchFeedMenu from '@/components/ranch/RanchFeedMenu.vue'
+import RanchSceneCanvas from '@/components/ranch/scene/RanchSceneCanvas.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useAccountStore } from '@/stores/account'
+import { useRanchStore } from '@/stores/ranch'
 import { batchTargets, formatSeconds, hazardSummaryText, isRanchDirectAction, RANCH_AUTOMATION_DEFAULTS, sortFacilities } from '@/utils/ranch'
 
 const props = defineProps<{ state: RanchState | null }>()
@@ -13,6 +18,10 @@ const emit = defineEmits<{
   direct: [payload: RanchDirectRequest]
   refresh: []
 }>()
+
+const { currentAccountId } = storeToRefs(useAccountStore())
+const ranchStore = useRanchStore()
+const selectedFacilityId = ref<string | null>(null)
 
 /**
  * 喂养菜单的阶段默认值取自动化默认值。
@@ -119,11 +128,125 @@ const grassBlockedCount = computed(() => ranches.value
   .flatMap(facility => facility.ranch?.animals || [])
   .filter(animal => animal.grassBlocked)
   .length)
+
+const sceneStatsBadge = computed(() => {
+  const scene = props.state?.scene
+  if (!scene)
+    return ''
+  const penCount = scene.facilities.filter(f => f.kind === 'coop' || f.kind === 'shed').length
+  const animalCount = scene.facilities.reduce((sum, f) => sum + f.animals.length, 0)
+  const walkerCount = scene.shineWalkers?.length || 0
+  return walkerCount > 0
+    ? `${penCount} 座栏舍 · ${animalCount} 只动物 · ${walkerCount} 只闪耀漫步`
+    : `${penCount} 座栏舍 · ${animalCount} 只动物`
+})
+
+function focusFacility(facilityId: string | null) {
+  selectedFacilityId.value = facilityId
+  if (!facilityId)
+    return
+  const el = document.getElementById(`ranch-facility-${facilityId}`)
+  el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+}
+
+function onSceneCommand(cmd: RanchSceneCommand) {
+  if (cmd.kind === 'claim-decor') {
+    emit('request', {
+      action: 'claimDecorReward',
+      input: { slot: cmd.slot },
+      title: `领取${cmd.name || '闪耀动物'}的闪耀礼包`,
+    })
+    return
+  }
+  if (cmd.kind !== 'self-animal')
+    return
+  const ranch = ranches.value.find(f => f.id === cmd.ranchId)
+  const animal = ranch?.ranch?.animals.find(a => a.id === cmd.animalId)
+  const sceneAnimal = props.state?.scene?.facilities
+    .find(f => f.id === cmd.ranchId)
+    ?.animals.find(a => a.id === cmd.animalId)
+  const matchedEntry = animal?.actions.find(entry => entry.action === cmd.action)
+  const preferredName = sceneAnimal?.name || animal?.name || `动物 #${cmd.animalId}`
+  if (animal && matchedEntry) {
+    animalAct({ ...animal, name: preferredName }, matchedEntry)
+    return
+  }
+  const title = `${cmd.label}：${preferredName}`
+  if (isRanchDirectAction(cmd.action)) {
+    emit('direct', { action: cmd.action, input: cmd.input, title })
+    return
+  }
+  emit('request', {
+    action: cmd.action,
+    input: cmd.input,
+    title,
+    danger: cmd.danger,
+    note: cmd.action === 'release' ? '放生后动物离开栏舍，已产出的产物保留；服务端会再次核对状态。' : undefined,
+  })
+}
 </script>
 
 <template>
   <div class="space-y-3">
     <RanchCareerPanel v-if="state?.career" :career="state.career" />
+
+    <div
+      v-if="state?.scene"
+      class="rounded-2xl border border-[var(--surface-border,rgba(148,163,184,0.28))] bg-white p-3.5 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+    >
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
+            <span class="i-carbon-sprout h-4 w-4" />
+          </span>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-sm font-semibold text-gray-900 dark:text-gray-100">牧场实景</span>
+              <span
+                v-if="sceneStatsBadge"
+                class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+              >
+                {{ sceneStatsBadge }}
+              </span>
+            </div>
+            <p class="truncate text-[11px] text-gray-500 dark:text-gray-400">
+              栏舍动物、生产状态与闪耀漫步实时画面
+            </p>
+          </div>
+        </div>
+        <BaseButton
+          variant="secondary"
+          size="sm"
+          :loading="ranchStore.loading"
+          :disabled="ranchStore.loading || ranchStore.acting"
+          @click="emit('refresh')"
+        >
+          <span class="i-carbon-renew mr-1 h-3.5 w-3.5" />
+          刷新
+        </BaseButton>
+      </div>
+      <RanchSceneCanvas
+        :scene="state.scene"
+        mode="self"
+        :loading="ranchStore.loading"
+        :acting="ranchStore.acting"
+        :server-time="state.serverTime"
+        :scope-key="String(currentAccountId || '')"
+        :selected-facility-id="selectedFacilityId"
+        @command="onSceneCommand"
+        @refresh="emit('refresh')"
+        @focus-facility="focusFacility"
+      />
+    </div>
+    <div
+      v-else-if="state && !state.scene"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200"
+    >
+      <span>当前后端尚未下发牧场网格数据，重启后端后刷新即可查看牧场实景</span>
+      <BaseButton variant="secondary" size="sm" :loading="ranchStore.loading" @click="emit('refresh')">
+        刷新
+      </BaseButton>
+    </div>
 
     <div v-if="!state" class="rounded-lg bg-gray-50 px-6 py-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
       尚未读到牧场数据，请先点击上方「刷新」。
@@ -190,6 +313,7 @@ const grassBlockedCount = computed(() => ranches.value
 
     <div
       v-for="facility in ranches"
+      :id="`ranch-facility-${facility.id}`"
       :key="facility.id"
       class="border border-gray-200 rounded-xl bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800"
     >

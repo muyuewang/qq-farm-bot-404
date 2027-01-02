@@ -1,0 +1,166 @@
+ranch_mosquito.png
+size: 448,154
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+shou1
+  rotate: false
+  xy: 2, 12
+  size: 199, 140
+  orig: 213, 160
+  offset: 7, 9
+  index: -1
+wenzi_0
+  rotate: true
+  xy: 203, 55
+  size: 97, 206
+  orig: 97, 206
+  offset: 0, 0
+  index: -1
+wenzi_1
+  rotate: false
+  xy: 410, 25
+  size: 24, 17
+  orig: 24, 17
+  offset: 0, 0
+  index: -1
+wenzi_10
+  rotate: false
+  xy: 269, 22
+  size: 31, 31
+  orig: 31, 32
+  offset: 0, 1
+  index: -1
+wenzi_11
+  rotate: false
+  xy: 287, 3
+  size: 23, 17
+  orig: 23, 17
+  offset: 0, 0
+  index: -1
+wenzi_12
+  rotate: false
+  xy: 375, 19
+  size: 9, 9
+  orig: 9, 9
+  offset: 0, 0
+  index: -1
+wenzi_13
+  rotate: false
+  xy: 334, 25
+  size: 28, 28
+  orig: 28, 28
+  offset: 0, 0
+  index: -1
+wenzi_14
+  rotate: false
+  xy: 2, 5
+  size: 12, 5
+  orig: 12, 5
+  offset: 0, 0
+  index: -1
+wenzi_15
+  rotate: false
+  xy: 231, 18
+  size: 36, 35
+  orig: 36, 35
+  offset: 0, 0
+  index: -1
+wenzi_16
+  rotate: true
+  xy: 269, 2
+  size: 18, 16
+  orig: 18, 16
+  offset: 0, 0
+  index: -1
+wenzi_17
+  rotate: false
+  xy: 334, 2
+  size: 13, 20
+  orig: 13, 20
+  offset: 0, 0
+  index: -1
+wenzi_18
+  rotate: true
+  xy: 411, 103
+  size: 49, 35
+  orig: 49, 35
+  offset: 0, 0
+  index: -1
+wenzi_19
+  rotate: false
+  xy: 203, 2
+  size: 26, 51
+  orig: 26, 51
+  offset: 0, 0
+  index: -1
+wenzi_20
+  rotate: false
+  xy: 364, 30
+  size: 32, 23
+  orig: 32, 23
+  offset: 0, 0
+  index: -1
+wenzi_21
+  rotate: false
+  xy: 349, 2
+  size: 10, 20
+  orig: 10, 20
+  offset: 0, 0
+  index: -1
+wenzi_22
+  rotate: true
+  xy: 249, 7
+  size: 9, 17
+  orig: 9, 17
+  offset: 0, 0
+  index: -1
+wenzi_3
+  rotate: false
+  xy: 411, 70
+  size: 31, 31
+  orig: 31, 32
+  offset: 0, 1
+  index: -1
+wenzi_4
+  rotate: true
+  xy: 398, 24
+  size: 29, 10
+  orig: 29, 10
+  offset: 0, 0
+  index: -1
+wenzi_6
+  rotate: false
+  xy: 364, 19
+  size: 9, 9
+  orig: 9, 9
+  offset: 0, 0
+  index: -1
+wenzi_7
+  rotate: false
+  xy: 302, 25
+  size: 30, 28
+  orig: 30, 28
+  offset: 0, 0
+  index: -1
+wenzi_8
+  rotate: true
+  xy: 411, 44
+  size: 24, 27
+  orig: 24, 28
+  offset: 0, 0
+  index: -1
+wenzi_9
+  rotate: false
+  xy: 312, 2
+  size: 20, 20
+  orig: 20, 20
+  offset: 0, 0
+  index: -1
+xxx
+  rotate: false
+  xy: 231, 2
+  size: 16, 14
+  orig: 16, 14
+  offset: 0, 0
+  index: -1

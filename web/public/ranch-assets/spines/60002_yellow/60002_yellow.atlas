@@ -1,0 +1,159 @@
+60002_yellow.png
+size: 174,560
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+hungry_2
+  rotate: true
+  xy: 100, 94
+  size: 64, 60
+  orig: 64, 60
+  offset: 0, 0
+  index: -1
+hungryline
+  rotate: true
+  xy: 147, 478
+  size: 54, 18
+  orig: 54, 18
+  offset: 0, 0
+  index: -1
+jinlizi
+  rotate: false
+  xy: 83, 4
+  size: 21, 21
+  orig: 25, 25
+  offset: 2, 2
+  index: -1
+sj_caixing01
+  rotate: false
+  xy: 85, 27
+  size: 31, 31
+  orig: 31, 31
+  offset: 0, 0
+  index: -1
+sj_caixing02
+  rotate: true
+  xy: 47, 47
+  size: 29, 36
+  orig: 42, 42
+  offset: 6, 2
+  index: -1
+sj_caixing03
+  rotate: true
+  xy: 118, 30
+  size: 28, 34
+  orig: 50, 47
+  offset: 10, 6
+  index: -1
+sj_guangyun02
+  rotate: false
+  xy: 2, 415
+  size: 143, 143
+  orig: 143, 143
+  offset: 0, 0
+  index: -1
+sj_stsg
+  rotate: true
+  xy: 2, 223
+  size: 93, 103
+  orig: 93, 103
+  offset: 0, 0
+  index: -1
+sj_xing
+  rotate: false
+  xy: 73, 6
+  size: 8, 9
+  orig: 10, 10
+  offset: 1, 1
+  index: -1
+sj_xing02
+  rotate: false
+  xy: 41, 4
+  size: 7, 5
+  orig: 8, 5
+  offset: 0, 0
+  index: -1
+ya_CC_0
+  rotate: true
+  xy: 147, 420
+  size: 57, 20
+  orig: 57, 20
+  offset: 0, 0
+  index: -1
+ya_CC_10
+  rotate: false
+  xy: 2, 79
+  size: 96, 80
+  orig: 96, 80
+  offset: 0, 0
+  index: -1
+ya_CC_11
+  rotate: false
+  xy: 2, 311
+  size: 142, 103
+  orig: 142, 103
+  offset: 0, 0
+  index: -1
+ya_CC_12
+  rotate: 180
+  xy: 2, 48
+  size: 43, 42
+  orig: 43, 42
+  offset: 0, 0
+  index: -1
+ya_CC_13
+  rotate: 180
+  xy: 2, 4
+  size: 45, 25
+  orig: 45, 25
+  offset: 0, 0
+  index: -1
+ya_CC_14
+  rotate: false
+  xy: 134, 367
+  size: 37, 51
+  orig: 37, 51
+  offset: 0, 0
+  index: -1
+ya_CC_2
+  rotate: true
+  xy: 131, 160
+  size: 47, 40
+  orig: 47, 40
+  offset: 0, 0
+  index: -1
+ya_CC_5
+  rotate: true
+  xy: 107, 223
+  size: 73, 63
+  orig: 73, 63
+  offset: 0, 0
+  index: -1
+ya_CC_6
+  rotate: false
+  xy: 95, 60
+  size: 62, 31
+  orig: 62, 31
+  offset: 0, 0
+  index: -1
+ya_CC_8
+  rotate: true
+  xy: 145, 298
+  size: 47, 26
+  orig: 47, 26
+  offset: 0, 0
+  index: -1
+ya_CC_9
+  rotate: false
+  xy: 37, 14
+  size: 45, 38
+  orig: 45, 38
+  offset: 0, 0
+  index: -1
+yy
+  rotate: false
+  xy: 2, 161
+  size: 127, 61
+  orig: 127, 61
+  offset: 0, 0
+  index: -1

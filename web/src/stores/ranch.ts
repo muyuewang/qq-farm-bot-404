@@ -323,9 +323,12 @@ export const useRanchStore = defineStore('ranch', () => {
       // 基础快照不含视图段落；animals / facilities 两段本身就在快照里，但 animals 视图额外带有 career 生涯段，
       // 写操作回包的基础快照不含 career，需保留现有 career，避免在「我的牧场」操作后生涯卡片闪烁或消失。
       // 其余视图写完后必须重新拉取该段，否则限购、库存这类刚变化的信息会一直停在操作前的值。
+      const mergedScene = snapshot.scene && snapshot.scene.shineWalkers === null && state.value?.scene?.shineWalkers
+        ? { ...snapshot.scene, shineWalkers: state.value.scene.shineWalkers }
+        : snapshot.scene
       state.value = baseOnly(activeView.value)
-        ? { ...snapshot, career: snapshot.career ?? state.value?.career ?? null }
-        : { ...snapshot, ...sectionsOf(state.value) }
+        ? { ...snapshot, scene: mergedScene, career: snapshot.career ?? state.value?.career ?? null }
+        : { ...snapshot, scene: mergedScene, ...sectionsOf(state.value) }
       if (action)
         clearFriendActionState(action, input)
       loaded.value = true

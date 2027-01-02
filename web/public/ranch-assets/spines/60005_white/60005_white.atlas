@@ -1,0 +1,180 @@
+60005_white.png
+size: 1024,201
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+FX_body_colorful_light01
+  rotate: true
+  xy: 640, 85
+  size: 114, 81
+  orig: 126, 113
+  offset: 7, 16
+  index: -1
+FX_body_colorful_light02
+  rotate: false
+  xy: 941, 31
+  size: 81, 76
+  orig: 97, 83
+  offset: 6, 4
+  index: -1
+FX_body_colorful_light05
+  rotate: true
+  xy: 541, 44
+  size: 155, 97
+  orig: 185, 115
+  offset: 9, 8
+  index: -1
+FX_light01
+  rotate: false
+  xy: 2, 2
+  size: 214, 197
+  orig: 279, 335
+  offset: 41, 54
+  index: -1
+FX_light02
+  rotate: true
+  xy: 218, 6
+  size: 193, 192
+  orig: 204, 204
+  offset: 5, 6
+  index: -1
+FX_particle01
+  rotate: false
+  xy: 557, 19
+  size: 23, 23
+  orig: 27, 27
+  offset: 2, 2
+  index: -1
+FX_particle02
+  rotate: false
+  xy: 582, 19
+  size: 23, 23
+  orig: 27, 27
+  offset: 2, 2
+  index: -1
+FX_star01
+  rotate: false
+  xy: 861, 167
+  size: 31, 32
+  orig: 60, 62
+  offset: 17, 15
+  index: -1
+hj_CN_1
+  rotate: false
+  xy: 710, 23
+  size: 60, 56
+  orig: 60, 56
+  offset: 0, 0
+  index: -1
+hj_CN_10
+  rotate: false
+  xy: 640, 20
+  size: 68, 64
+  orig: 68, 64
+  offset: 0, 0
+  index: -1
+hj_CN_11
+  rotate: true
+  xy: 781, 97
+  size: 103, 87
+  orig: 103, 87
+  offset: 0, 0
+  index: -1
+hj_CN_12
+  rotate: true
+  xy: 777, 39
+  size: 65, 133
+  orig: 67, 140
+  offset: 0, 0
+  index: -1
+hj_CN_13
+  rotate: true
+  xy: 412, 39
+  size: 162, 127
+  orig: 167, 127
+  offset: 4, 0
+  index: -1
+hj_CN_13_2
+  rotate: false
+  xy: 963, 127
+  size: 55, 72
+  orig: 55, 72
+  offset: 0, 0
+  index: -1
+hj_CN_14
+  rotate: true
+  xy: 794, 8
+  size: 42, 60
+  orig: 42, 60
+  offset: 0, 0
+  index: -1
+hj_CN_15
+  rotate: false
+  xy: 507, 8
+  size: 48, 46
+  orig: 48, 46
+  offset: 0, 0
+  index: -1
+hj_CN_16
+  rotate: false
+  xy: 869, 103
+  size: 92, 97
+  orig: 92, 97
+  offset: 0, 0
+  index: -1
+hj_CN_4
+  rotate: false
+  xy: 906, 39
+  size: 33, 28
+  orig: 33, 28
+  offset: 0, 0
+  index: -1
+hj_CN_5
+  rotate: false
+  xy: 412, 21
+  size: 33, 27
+  orig: 33, 27
+  offset: 0, 0
+  index: -1
+hj_CN_6
+  rotate: false
+  xy: 504, 190
+  size: 24, 10
+  orig: 24, 10
+  offset: 0, 0
+  index: -1
+hj_CN_7
+  rotate: false
+  xy: 418, 194
+  size: 6, 6
+  orig: 6, 6
+  offset: 0, 0
+  index: -1
+hj_CN_8
+  rotate: false
+  xy: 911, 79
+  size: 25, 23
+  orig: 25, 23
+  offset: 0, 0
+  index: -1
+hj_CN_9
+  rotate: false
+  xy: 412, 187
+  size: 4, 12
+  orig: 4, 12
+  offset: 0, 0
+  index: -1
+hungryline
+  rotate: false
+  xy: 956, 109
+  size: 50, 16
+  orig: 50, 16
+  offset: 0, 0
+  index: -1
+yy
+  rotate: true
+  xy: 723, 81
+  size: 118, 56
+  orig: 118, 56
+  offset: 0, 0
+  index: -1

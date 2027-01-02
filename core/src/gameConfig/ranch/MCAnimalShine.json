@@ -1,0 +1,38 @@
+[
+ {
+  "mutation_type": 2,
+  "animal_id": 60002,
+  "enable_flag": true,
+  "unequip_cd_sec": 0,
+  "max_uncollected_count": 2,
+  "drop_interval_sec": 14400,
+  "cub_item_id": 67002
+ },
+ {
+  "mutation_type": 2,
+  "animal_id": 60003,
+  "enable_flag": true,
+  "unequip_cd_sec": 0,
+  "max_uncollected_count": 2,
+  "drop_interval_sec": 14400,
+  "cub_item_id": 67003
+ },
+ {
+  "mutation_type": 2,
+  "animal_id": 60004,
+  "enable_flag": true,
+  "unequip_cd_sec": 0,
+  "max_uncollected_count": 2,
+  "drop_interval_sec": 14400,
+  "cub_item_id": 67004
+ },
+ {
+  "mutation_type": 2,
+  "animal_id": 60005,
+  "enable_flag": true,
+  "unequip_cd_sec": 0,
+  "max_uncollected_count": 2,
+  "drop_interval_sec": 14400,
+  "cub_item_id": 67005
+ }
+]

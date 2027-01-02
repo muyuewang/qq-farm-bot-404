@@ -1,0 +1,166 @@
+60002_black.png
+size: 662,268
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+FX_body_colorful_light03
+  rotate: false
+  xy: 314, 3
+  size: 49, 53
+  orig: 58, 61
+  offset: 5, 4
+  index: -1
+FX_body_colorful_light04
+  rotate: true
+  xy: 216, 2
+  size: 54, 76
+  orig: 63, 88
+  offset: 4, 8
+  index: -1
+FX_body_colorful_light06
+  rotate: false
+  xy: 425, 58
+  size: 68, 64
+  orig: 86, 76
+  offset: 15, 8
+  index: -1
+FX_body_colorful_light07
+  rotate: true
+  xy: 595, 120
+  size: 83, 65
+  orig: 88, 71
+  offset: 1, 5
+  index: -1
+FX_light01
+  rotate: true
+  xy: 2, 36
+  size: 230, 212
+  orig: 300, 361
+  offset: 44, 58
+  index: -1
+FX_light02
+  rotate: true
+  xy: 216, 58
+  size: 208, 207
+  orig: 220, 220
+  offset: 6, 6
+  index: -1
+FX_particle01
+  rotate: false
+  xy: 162, 9
+  size: 25, 25
+  orig: 29, 29
+  offset: 2, 2
+  index: -1
+FX_particle02
+  rotate: false
+  xy: 189, 9
+  size: 25, 25
+  orig: 29, 29
+  offset: 2, 2
+  index: -1
+hungry_2
+  rotate: true
+  xy: 495, 58
+  size: 64, 60
+  orig: 64, 60
+  offset: 0, 0
+  index: -1
+hungryline
+  rotate: true
+  xy: 294, 2
+  size: 54, 18
+  orig: 54, 18
+  offset: 0, 0
+  index: -1
+xingxing1
+  rotate: false
+  xy: 557, 94
+  size: 34, 34
+  orig: 34, 34
+  offset: 0, 0
+  index: -1
+ya_CC_0
+  rotate: false
+  xy: 593, 98
+  size: 57, 20
+  orig: 57, 20
+  offset: 0, 0
+  index: -1
+ya_CC_10
+  rotate: false
+  xy: 557, 12
+  size: 96, 80
+  orig: 96, 80
+  offset: 0, 0
+  index: -1
+ya_CC_11
+  rotate: true
+  xy: 425, 124
+  size: 142, 103
+  orig: 142, 103
+  offset: 0, 0
+  index: -1
+ya_CC_12
+  rotate: true
+  xy: 486, 13
+  size: 43, 42
+  orig: 43, 42
+  offset: 0, 0
+  index: -1
+ya_CC_13
+  rotate: false
+  xy: 115, 9
+  size: 45, 25
+  orig: 45, 25
+  offset: 0, 0
+  index: -1
+ya_CC_14
+  rotate: false
+  xy: 365, 5
+  size: 37, 51
+  orig: 37, 51
+  offset: 0, 0
+  index: -1
+ya_CC_2
+  rotate: true
+  xy: 404, 9
+  size: 47, 40
+  orig: 47, 40
+  offset: 0, 0
+  index: -1
+ya_CC_5
+  rotate: true
+  xy: 530, 130
+  size: 73, 63
+  orig: 73, 63
+  offset: 0, 0
+  index: -1
+ya_CC_6
+  rotate: false
+  xy: 2, 3
+  size: 62, 31
+  orig: 62, 31
+  offset: 0, 0
+  index: -1
+ya_CC_8
+  rotate: false
+  xy: 66, 8
+  size: 47, 26
+  orig: 47, 26
+  offset: 0, 0
+  index: -1
+ya_CC_9
+  rotate: true
+  xy: 446, 11
+  size: 45, 38
+  orig: 45, 38
+  offset: 0, 0
+  index: -1
+yy
+  rotate: false
+  xy: 530, 205
+  size: 127, 61
+  orig: 127, 61
+  offset: 0, 0
+  index: -1

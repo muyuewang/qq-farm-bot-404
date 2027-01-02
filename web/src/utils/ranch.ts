@@ -995,7 +995,264 @@ function mapBook(raw: any) {
   }
 }
 
-function mapFriendRanch(raw: any, serverTimeMs: unknown) {
+export type RanchSceneFacilityKind = 'main' | 'coop' | 'shed' | 'grassMachine' | 'board' | 'lab' | 'other'
+
+export interface RanchSceneCell {
+  id: string
+  x: number
+  y: number
+  status: number
+  occupiedBy: string
+  regionId: number
+  unlockEndTime: number
+}
+
+export interface RanchAnimalAppearance {
+  isGiant: boolean
+  isShine: boolean
+  colorId: number
+  colorName: string
+  tier: number
+  tierName: string
+  score: number
+  variantSuffix: string | null
+  scaleBp: number
+  stageScale: number
+  adultStageScale: number
+}
+
+export interface RanchSceneAnimal extends RanchAnimal {
+  displayName?: string
+  displayImage?: string
+  appearance: RanchAnimalAppearance
+  stageScale: number
+  scaleBp: number
+  canProduce: boolean
+  canHarvest: boolean
+}
+
+export interface RanchSceneShelf {
+  slot: number
+  remaining: string
+  canCollect: boolean
+  canSteal: boolean
+}
+
+export interface RanchSceneHazard {
+  id: string
+  type: number
+  label: string
+}
+
+export interface RanchSceneFacility {
+  id: string
+  facilityId: number
+  name: string
+  moduleType: number
+  kind: RanchSceneFacilityKind
+  positionX: number
+  positionY: number
+  width: number
+  height: number
+  rotation: number
+  occupiedCellIds: string[]
+  state: number
+  active: boolean
+  canActivate: boolean
+  level: number
+  upgradeState: number
+  upgradeEndTime: number
+  ranchInstId: string | null
+  feed: { count: string, capacity: number, remainingSec: string, status: number } | null
+  grass: { amount: string, emptyAtMs: number } | null
+  hazards: RanchSceneHazard[]
+  shelves: RanchSceneShelf[]
+  animalCount: number
+  capacity: number
+  animals: RanchSceneAnimal[]
+}
+
+export interface RanchShineWalker {
+  key: string
+  slot: number
+  entityId?: string
+  itemId: number
+  animalId: number | null
+  name: string
+  image: string
+  colorId: number
+  colorName: string
+  variantSuffix: string | null
+  tier: number
+  tierName: string
+  score: number
+  stageScale: number
+  canClaimReward: boolean
+  pendingGifts: number
+  nextDropAtMs: number
+  dropIntervalMs: number
+}
+
+export interface RanchSceneLayout {
+  gridWidth: number
+  gridHeight: number
+  cells: RanchSceneCell[]
+  facilities: RanchSceneFacility[]
+  shineWalkers: RanchShineWalker[] | null
+}
+
+const VALID_SCENE_KINDS = new Set<RanchSceneFacilityKind>(['main', 'coop', 'shed', 'grassMachine', 'board', 'lab', 'other'])
+
+export function mapRanchSceneAnimal(raw: any, serverTimeMs: unknown, resources: RanchResource[] = [], isFriend = false): RanchSceneAnimal {
+  const base = mapAnimal(raw, serverTimeMs, resources, isFriend)
+  const rawApp = raw?.appearance && typeof raw.appearance === 'object' ? raw.appearance : null
+  const mutType = number(raw?.mutation?.type, 0) || number(raw?.mutation?.mutation_type, 0)
+  const isGiant = rawApp ? rawApp.isGiant === true : mutType === 1
+  const isShine = rawApp ? rawApp.isShine === true : mutType === 2
+  const stageScaleRaw = number(rawApp?.stageScale ?? raw?.stageScale, 1)
+  const stageScale = stageScaleRaw > 0 ? stageScaleRaw : 1
+  const adultStageScaleRaw = number(rawApp?.adultStageScale, stageScale)
+  const adultStageScale = adultStageScaleRaw > 0 ? adultStageScaleRaw : stageScale
+  const scaleBpRaw = rawApp
+    ? number(rawApp.scaleBp, 10000)
+    : (isGiant ? (number(raw?.scaleBp, 0) || number(raw?.mutation?.scaleBp, 0) || 10000) : 10000)
+  const scaleBp = scaleBpRaw > 0 ? scaleBpRaw : 10000
+  const appearance: RanchAnimalAppearance = {
+    isGiant,
+    isShine,
+    colorId: rawApp ? (number(rawApp.colorId, 0) || 0) : 0,
+    colorName: rawApp ? text(rawApp.colorName) : '',
+    tier: rawApp ? (number(rawApp.tier, 0) || 0) : 0,
+    tierName: rawApp ? text(rawApp.tierName) : '',
+    score: rawApp ? (number(rawApp.score, 0) || 0) : 0,
+    variantSuffix: rawApp && typeof rawApp.variantSuffix === 'string' && rawApp.variantSuffix ? rawApp.variantSuffix : null,
+    scaleBp,
+    stageScale,
+    adultStageScale,
+  }
+  const displayName = text(raw?.displayName) || base.name
+  const displayImage = text(raw?.displayImage) || base.image
+  return {
+    ...base,
+    name: displayName,
+    image: displayImage,
+    displayName,
+    displayImage,
+    appearance,
+    stageScale,
+    scaleBp,
+    canProduce: raw?.canProduce === true,
+    canHarvest: raw?.canHarvest === true,
+  }
+}
+
+export function mapRanchScene(raw: any, serverTimeMs: unknown = 0, resources: RanchResource[] = [], isFriend = false): RanchSceneLayout | null {
+  if (!raw || typeof raw !== 'object')
+    return null
+  const gridWidthRaw = number(raw.gridWidth, 25)
+  const gridHeightRaw = number(raw.gridHeight, 25)
+  const gridWidth = gridWidthRaw > 0 ? Math.floor(gridWidthRaw) : 25
+  const gridHeight = gridHeightRaw > 0 ? Math.floor(gridHeightRaw) : 25
+  const cells: RanchSceneCell[] = list(raw.cells).map((cell: any) => ({
+    id: text(cell?.id),
+    x: number(cell?.x, 0) || 0,
+    y: number(cell?.y, 0) || 0,
+    status: number(cell?.status, 0) || 0,
+    occupiedBy: text(cell?.occupiedBy) || '0',
+    regionId: number(cell?.regionId, 0) || 0,
+    unlockEndTime: number(cell?.unlockEndTime, 0) || 0,
+  }))
+  const facilities: RanchSceneFacility[] = list(raw.facilities).map((facility: any) => {
+    const rawKind = text(facility?.kind) as RanchSceneFacilityKind
+    const kind: RanchSceneFacilityKind = VALID_SCENE_KINDS.has(rawKind) ? rawKind : 'other'
+    const animals = list(facility?.animals).map((animal: any) => mapRanchSceneAnimal(animal, serverTimeMs, resources, isFriend))
+    return {
+      id: text(facility?.id),
+      facilityId: number(facility?.facilityId, 0) || 0,
+      name: text(facility?.name) || `设施${facility?.facilityId ?? ''}`,
+      moduleType: number(facility?.moduleType, 0) || 0,
+      kind,
+      positionX: number(facility?.positionX, 0) || 0,
+      positionY: number(facility?.positionY, 0) || 0,
+      width: number(facility?.width, 0) || 0,
+      height: number(facility?.height, 0) || 0,
+      rotation: number(facility?.rotation, 0) || 0,
+      occupiedCellIds: list(facility?.occupiedCellIds).map((cid: any) => text(cid)),
+      state: number(facility?.state, 0) || 0,
+      active: facility?.active === true,
+      canActivate: facility?.canActivate === true,
+      level: number(facility?.level, 0) || 0,
+      upgradeState: number(facility?.upgradeState, 0) || 0,
+      upgradeEndTime: number(facility?.upgradeEndTime, 0) || 0,
+      ranchInstId: facility?.ranchInstId === null || facility?.ranchInstId === undefined || facility?.ranchInstId === '' ? null : text(facility.ranchInstId),
+      feed: facility?.feed && typeof facility.feed === 'object'
+        ? {
+            count: text(facility.feed.count) || '0',
+            capacity: number(facility.feed.capacity, 0) || 0,
+            remainingSec: text(facility.feed.remainingSec) || '0',
+            status: number(facility.feed.status, 0) || 0,
+          }
+        : null,
+      grass: facility?.grass && typeof facility.grass === 'object'
+        ? {
+            amount: text(facility.grass.amount) || '0',
+            emptyAtMs: number(facility.grass.emptyAtMs, 0) || 0,
+          }
+        : null,
+      hazards: list(facility?.hazards).map(mapHazard),
+      shelves: list(facility?.shelves).map((shelf: any) => ({
+        slot: number(shelf?.slot, 0) || 0,
+        remaining: text(shelf?.remaining) || '0',
+        canCollect: shelf?.canCollect === true,
+        canSteal: shelf?.canSteal === true,
+      })),
+      animalCount: number(facility?.animalCount, animals.length) || animals.length,
+      capacity: number(facility?.capacity, 0) || 0,
+      animals,
+    }
+  })
+  const shineWalkers: RanchShineWalker[] | null = Array.isArray(raw.shineWalkers)
+    ? raw.shineWalkers.map((entry: any) => {
+        const slot = number(entry?.slot, 0) || 0
+        const entityId = entry?.entityId ? text(entry.entityId) : undefined
+        const key = text(entry?.key) || (entityId ? `entity:${entityId}` : `panel:${slot}`)
+        const canClaimReward = entry?.canClaimReward !== undefined
+          ? entry.canClaimReward === true
+          : (!isFriend && !entityId)
+        const stageScaleRaw = number(entry?.stageScale, 1)
+        const stageScale = stageScaleRaw > 0 ? stageScaleRaw : 1
+        return {
+          key,
+          slot,
+          ...(entityId ? { entityId } : {}),
+          itemId: number(entry?.itemId, 0) || 0,
+          animalId: nullableNumber(entry?.animalId),
+          name: text(entry?.name) || '闪耀动物',
+          image: text(entry?.image),
+          colorId: number(entry?.colorId, 0) || 0,
+          colorName: text(entry?.colorName),
+          variantSuffix: typeof entry?.variantSuffix === 'string' && entry.variantSuffix ? entry.variantSuffix : null,
+          tier: number(entry?.tier, 0) || 0,
+          tierName: text(entry?.tierName),
+          score: number(entry?.score, 0) || 0,
+          stageScale,
+          canClaimReward,
+          pendingGifts: Math.max(0, number(entry?.pendingGifts, 0) || 0),
+          nextDropAtMs: Math.max(0, number(entry?.nextDropAtMs, 0) || 0),
+          dropIntervalMs: Math.max(0, number(entry?.dropIntervalMs, 0) || 0),
+        }
+      })
+    : null
+  return {
+    gridWidth,
+    gridHeight,
+    cells,
+    facilities,
+    shineWalkers,
+  }
+}
+
+export function mapFriendRanch(raw: any, serverTimeMs: unknown = 0) {
   if (!raw || typeof raw !== 'object')
     return null
   return {
@@ -1031,6 +1288,7 @@ function mapFriendRanch(raw: any, serverTimeMs: unknown) {
       animals: list(ranch.animals).map((animal: any) => mapAnimal(animal, serverTimeMs, [], true)),
       shelves: list(ranch.shelves).map(mapShelf),
     })),
+    scene: raw.scene ? mapRanchScene(raw.scene, serverTimeMs, [], true) : null,
   }
 }
 
@@ -1266,6 +1524,8 @@ export interface RanchState {
   lab: RanchLab | null
   /** 闪耀动物装扮与光环，只有 decor 视图会带。 */
   decor: RanchDecor | null
+  /** 牧场实景网格与建筑快照；旧后端未下发时为 null。 */
+  scene: RanchSceneLayout | null
 }
 
 /** 活动分区：只按服务端毫秒时钟和起止时间分三态，起止时间都没下发时不猜状态。 */
@@ -1368,6 +1628,7 @@ export function mapRanchState(state?: Record<string, any> | null): RanchState | 
     dailyBenefit: state.dailyBenefit === undefined ? null : mapDailyBenefit(state.dailyBenefit),
     lab: state.lab === undefined ? null : mapRanchLab(state.lab),
     decor: state.decor === undefined ? null : mapRanchDecor(state.decor),
+    scene: state.scene === undefined || state.scene === null ? null : mapRanchScene(state.scene, serverTime, resources, false),
   }
 }
 

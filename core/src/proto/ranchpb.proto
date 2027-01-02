@@ -3,6 +3,7 @@ package gamepb.ranchpb;
 
 import "corepb.proto";
 import "homesteadpb.proto";
+import "ranchdecorpb.proto";
 import "shoppb.proto";
 import "userpb.proto";
 
@@ -16,6 +17,7 @@ message EnterHomesteadReply {
     int64 unix_milli = 5;
     bool is_tourist = 6;
     gamepb.homesteadpb.AllCellsReply homestead_cells = 8;
+    RanchDecorSnapshot ranch_decor = 9;
 }
 message LeaveHomesteadRequest { int64 host_gid = 1; }
 message LeaveHomesteadReply {}
@@ -149,8 +151,37 @@ message SellReply {
     repeated Item get_items = 2;
 }
 
+message RanchDecorRewardState {
+    int32 pending_count = 1;
+    int32 max_count = 2;
+    int64 next_reward_at_ms = 3;
+    int64 interval_ms = 4;
+}
+
+message RanchDecorRoamingAnimal {
+    gamepb.ranchdecorpb.DecorItem item = 1;
+}
+
+message RanchDecorEntity {
+    int32 kind = 1;
+    bool is_placed = 2;
+    int64 entity_id = 3;
+    int64 item_uid = 4;
+    int64 item_id = 5;
+    int64 placed_at_ms = 6;
+    int64 unequip_ready_at_ms = 7;
+    RanchDecorRewardState reward = 8;
+    RanchDecorRoamingAnimal roaming_animal = 10;
+}
+
+message RanchDecorSnapshot {
+    int32 slot_limit = 1;
+    repeated RanchDecorEntity decors = 2;
+}
+
 message SceneData {
     gamepb.homesteadpb.AllCellsReply homestead_cells = 2;
+    RanchDecorSnapshot ranch_decor = 5;
 }
 
 message RotationGoodsCard {

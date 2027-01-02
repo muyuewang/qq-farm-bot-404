@@ -1,0 +1,4852 @@
+{
+  "version": 1,
+  "runtime": "spine3.8",
+  "textureFormat": "png",
+  "tileSize": {
+    "width": 256,
+    "height": 128
+  },
+  "spineCount": 62,
+  "spines": [
+    {
+      "role": "60001",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60001/60001",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/3d/3d0684ba-947a-4971-a9d7-5936fcb180b8.0df82.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/3d/3d0684ba-947a-4971-a9d7-5936fcb180b8.c81cc.json",
+      "files": {
+        "skel": {
+          "path": "spines/60001/60001.skel",
+          "bytes": 166319,
+          "sha256": "7785d8b44f712546ff92ceab8e8b1889326b1484456b8927c7f68d27efdb09d4"
+        },
+        "atlas": {
+          "path": "spines/60001/60001.atlas",
+          "bytes": 24841,
+          "sha256": "f1657fdf00343c65cc2071c9156877fdbbb57e32a31e6915c156c6b641fba27e"
+        },
+        "textures": [
+          {
+            "path": "spines/60001/60001.png",
+            "bytes": 835929,
+            "sha256": "eafb577e912b1f8322f2edbf3f4f4ac233ef0ef6e31ed37b8b65de986a145519",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/17/17729358-2a50-4af8-a77a-ebb8d84e9f9d.ed29f.png",
+            "assetPath": "spine/60001/60001"
+          }
+        ]
+      },
+      "skins": [
+        "default",
+        "black",
+        "blue",
+        "gold",
+        "pink",
+        "purple"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -39.86,
+        "maxX": 34.29,
+        "minY": -17.48,
+        "maxY": 72.14,
+        "width": 74.15,
+        "height": 89.62,
+        "bodyCenterX": -2.79
+      },
+      "adultBounds": {
+        "minX": -59.42,
+        "maxX": 46.79,
+        "minY": -24.48,
+        "maxY": 101.65,
+        "width": 106.21,
+        "height": 126.14,
+        "bodyCenterX": -6.31,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60002",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60002/60002",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/76/76629069-76d8-41c7-8d3e-f8148805a518.b60ac.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/76/76629069-76d8-41c7-8d3e-f8148805a518.9184d.json",
+      "files": {
+        "skel": {
+          "path": "spines/60002/60002.skel",
+          "bytes": 114799,
+          "sha256": "fb48dbfe26c48632aab05a0cb16a6e566246f2a3532d47d967fdc312b568c428"
+        },
+        "atlas": {
+          "path": "spines/60002/60002.atlas",
+          "bytes": 8934,
+          "sha256": "acb6d02e5eb2ec0a5cab6d812eae3a636662dd4769de521ebb09c00f3852b5ee"
+        },
+        "textures": [
+          {
+            "path": "spines/60002/60002.png",
+            "bytes": 718965,
+            "sha256": "2b8fbf0e531e217292bb1338aea674b178997f9e6aff8f0e1633c45134ccc419",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/e9/e9705efb-09ef-4328-bad7-3ceaea824a85.5e3a0.png",
+            "assetPath": "spine/60002/60002"
+          }
+        ]
+      },
+      "skins": [
+        "default",
+        "black",
+        "blue",
+        "gold",
+        "pink",
+        "purple"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -37.62,
+        "maxX": 40.02,
+        "minY": -10.49,
+        "maxY": 77.12,
+        "width": 77.64,
+        "height": 87.61,
+        "bodyCenterX": 1.2
+      },
+      "adultBounds": {
+        "minX": -51.43,
+        "maxX": 57.94,
+        "minY": -17.79,
+        "maxY": 121.3,
+        "width": 109.36,
+        "height": 139.1,
+        "bodyCenterX": 3.25,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60003",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60003/60003",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/d3/d311a4e6-c946-4aaf-966d-cbde437801a3.68a40.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/d3/d311a4e6-c946-4aaf-966d-cbde437801a3.dc0af.json",
+      "files": {
+        "skel": {
+          "path": "spines/60003/60003.skel",
+          "bytes": 113954,
+          "sha256": "f4809986b5aad6f4e366ecb43263dd6697627f536bfd374f2aa2ef977f456359"
+        },
+        "atlas": {
+          "path": "spines/60003/60003.atlas",
+          "bytes": 11934,
+          "sha256": "646ddeee7cea1c8d9e6658667ab02e96a17d788590d1600413c946fd41c3092b"
+        },
+        "textures": [
+          {
+            "path": "spines/60003/60003.png",
+            "bytes": 733864,
+            "sha256": "abc01bed2335c2e6d0e59cbf259e28a010745349e077abcec434c969aaede3da",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/7b/7b0ebeea-9c42-48a2-ab53-ead3cdb04340.7c93d.png",
+            "assetPath": "spine/60003/60003"
+          }
+        ]
+      },
+      "skins": [
+        "default",
+        "black",
+        "blue",
+        "gold",
+        "pink",
+        "purple"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -38.84,
+        "maxX": 40.45,
+        "minY": -14.03,
+        "maxY": 78.02,
+        "width": 79.29,
+        "height": 92.05,
+        "bodyCenterX": 0.81
+      },
+      "adultBounds": {
+        "minX": -64.12,
+        "maxX": 53.31,
+        "minY": -22.13,
+        "maxY": 151.66,
+        "width": 117.43,
+        "height": 173.8,
+        "bodyCenterX": -5.4,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60004",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60004/60004",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/9d/9d98c35d-7f5e-4227-95d1-cbba6c946068.31174.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/9d/9d98c35d-7f5e-4227-95d1-cbba6c946068.b367f.json",
+      "files": {
+        "skel": {
+          "path": "spines/60004/60004.skel",
+          "bytes": 123251,
+          "sha256": "1c7fcfa45dd43c23d6121656971e3a4f89080ef3f360ac32ff94e1b1c1a754fe"
+        },
+        "atlas": {
+          "path": "spines/60004/60004.atlas",
+          "bytes": 14978,
+          "sha256": "ef79482d9fb40b36aff020a0b8b2b3d8cf5d3df2d835c6823a7672c274f040c5"
+        },
+        "textures": [
+          {
+            "path": "spines/60004/60004.png",
+            "bytes": 622775,
+            "sha256": "4457e8f05a64d75fbf747a640994e675b4fc7c50b66461523d374f2514469597",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/5f/5ff799f0-9bf4-4fb9-bbbd-cb77e7cb14cd.648da.png",
+            "assetPath": "spine/60004/60004"
+          }
+        ]
+      },
+      "skins": [
+        "default",
+        "black",
+        "blue",
+        "gold",
+        "pink",
+        "purple"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -46.38,
+        "maxX": 50.06,
+        "minY": -16.53,
+        "maxY": 106.01,
+        "width": 96.44,
+        "height": 122.54,
+        "bodyCenterX": 1.84
+      },
+      "adultBounds": {
+        "minX": -61.83,
+        "maxX": 68.62,
+        "minY": -23.61,
+        "maxY": 135.72,
+        "width": 130.44,
+        "height": 159.33,
+        "bodyCenterX": 3.4,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60005",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60005/60005",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/34/34697280-97c6-4ad9-ad21-bcb5d9e9676f.115d2.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/34/34697280-97c6-4ad9-ad21-bcb5d9e9676f.42b69.json",
+      "files": {
+        "skel": {
+          "path": "spines/60005/60005.skel",
+          "bytes": 66753,
+          "sha256": "3e452fd89fd4a8eb6633b8386709bb07d32a8dcc760c34bfaf3a6c628eb29d3a"
+        },
+        "atlas": {
+          "path": "spines/60005/60005.atlas",
+          "bytes": 4772,
+          "sha256": "ffb308c6c38cc1a4a69af28ca4ec0a83e74f6e96385cee09e01a42f59daedf24"
+        },
+        "textures": [
+          {
+            "path": "spines/60005/60005.png",
+            "bytes": 316493,
+            "sha256": "d09d66ed1ab2949b807ca461bd2263071aac05a4b23a39829e6b642459bbabd5",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/83/833c234a-08d9-4428-8219-90306196358b.b6f17.png",
+            "assetPath": "spine/60005/60005"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -51.93,
+        "maxX": 42.77,
+        "minY": -14.31,
+        "maxY": 87.91,
+        "width": 94.7,
+        "height": 102.22,
+        "bodyCenterX": -4.58
+      },
+      "adultBounds": {
+        "minX": -72.19,
+        "maxX": 64.46,
+        "minY": -19.99,
+        "maxY": 176.71,
+        "width": 136.65,
+        "height": 196.7,
+        "bodyCenterX": -3.87,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60006",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60006/60006",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/e8/e8d83752-1860-4db9-9de0-e5c47691763d.2cf3d.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/e8/e8d83752-1860-4db9-9de0-e5c47691763d.5e274.json",
+      "files": {
+        "skel": {
+          "path": "spines/60006/60006.skel",
+          "bytes": 72669,
+          "sha256": "e146d8c9871841bb04c21efac367b8fe8716e7d9817e0d9fd6ea0419d0e71a8f"
+        },
+        "atlas": {
+          "path": "spines/60006/60006.atlas",
+          "bytes": 4893,
+          "sha256": "c4bfd343fb3df5448c00c228816810e606016f27e85bbf9927bece6c55b0d4af"
+        },
+        "textures": [
+          {
+            "path": "spines/60006/60006.png",
+            "bytes": 278621,
+            "sha256": "8da2860f3ce5686c130d9fc453ae3a6107abae0cefeb215a12ba0a2e664a9ea7",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/8d/8d16c6e6-eb80-4603-98e0-68a4bd6401dc.b603a.png",
+            "assetPath": "spine/60006/60006"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -40.99,
+        "maxX": 41.02,
+        "minY": -12.42,
+        "maxY": 62.62,
+        "width": 82.01,
+        "height": 75.04,
+        "bodyCenterX": 0.01
+      },
+      "adultBounds": {
+        "minX": -55.63,
+        "maxX": 52.81,
+        "minY": -19.35,
+        "maxY": 165.44,
+        "width": 108.44,
+        "height": 184.79,
+        "bodyCenterX": -1.41,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60007",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60007/60007",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/a1/a1ca47b9-4677-4699-b708-84dc40e03b7f.6fb22.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/a1/a1ca47b9-4677-4699-b708-84dc40e03b7f.77008.json",
+      "files": {
+        "skel": {
+          "path": "spines/60007/60007.skel",
+          "bytes": 61211,
+          "sha256": "585743857e2c169122a595cd0f945dce4a22f345d1477173260834209537d3f4"
+        },
+        "atlas": {
+          "path": "spines/60007/60007.atlas",
+          "bytes": 5302,
+          "sha256": "907b030fba8c26ae306ed80718ffe878c1cf337443935d61770da9ca481538a2"
+        },
+        "textures": [
+          {
+            "path": "spines/60007/60007.png",
+            "bytes": 427586,
+            "sha256": "bad7aca86d07ca6c27d8984bfff8db1403acbba667a1ae4287eab94ccb01dca9",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/ee/ee94107a-5fc7-4cde-9d74-2104d072df44.8a6e1.png",
+            "assetPath": "spine/60007/60007"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -52.73,
+        "maxX": 60.19,
+        "minY": -18.56,
+        "maxY": 73.09,
+        "width": 112.92,
+        "height": 91.65,
+        "bodyCenterX": 3.73
+      },
+      "adultBounds": {
+        "minX": -83.55,
+        "maxX": 68.81,
+        "minY": -27.54,
+        "maxY": 125.45,
+        "width": 152.35,
+        "height": 152.99,
+        "bodyCenterX": -7.37,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60008",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60008/60008",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/f1/f1dbab95-3e33-4559-bcde-93f188e73ca4.05402.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/f1/f1dbab95-3e33-4559-bcde-93f188e73ca4.5cca8.json",
+      "files": {
+        "skel": {
+          "path": "spines/60008/60008.skel",
+          "bytes": 89311,
+          "sha256": "174fa35cfac8f2fafeb4af4df372d499deab9b3e19e81bbf9737c197d837e4b4"
+        },
+        "atlas": {
+          "path": "spines/60008/60008.atlas",
+          "bytes": 4373,
+          "sha256": "80bc8abcab217ed3b1121f17177f7eeaed59fbfc270b66fafdd05bcec641532b"
+        },
+        "textures": [
+          {
+            "path": "spines/60008/60008.png",
+            "bytes": 338289,
+            "sha256": "37b9593a244082f70ed2da64c77e24c22c6e10e5ba392e348b0fb31216d049a0",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/bf/bf065acd-e9b1-4287-912d-54945dc300a8.a9621.png",
+            "assetPath": "spine/60008/60008"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -66.26,
+        "maxX": 44.74,
+        "minY": -13.25,
+        "maxY": 91.41,
+        "width": 111,
+        "height": 104.67,
+        "bodyCenterX": -10.76
+      },
+      "adultBounds": {
+        "minX": -95.86,
+        "maxX": 46.66,
+        "minY": -22.28,
+        "maxY": 149.52,
+        "width": 142.52,
+        "height": 171.8,
+        "bodyCenterX": -24.6,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60009",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60009/60009",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/08/08718f76-c808-42d1-9425-9ac879ca2a74.b2a92.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/08/08718f76-c808-42d1-9425-9ac879ca2a74.827d1.json",
+      "files": {
+        "skel": {
+          "path": "spines/60009/60009.skel",
+          "bytes": 76058,
+          "sha256": "c55b5c1cd56cb0634f047dc0062b1a047fcebcac0ba4323a2ade523737bc24f7"
+        },
+        "atlas": {
+          "path": "spines/60009/60009.atlas",
+          "bytes": 3856,
+          "sha256": "65993841f3ba3d02b9cc6f1ecfb029b1a9d042a093b4f5664efcd2b1dbe98f70"
+        },
+        "textures": [
+          {
+            "path": "spines/60009/60009.png",
+            "bytes": 307692,
+            "sha256": "78bba581600bf4033b6386ba0583ca434c483df97127eb1ccd920fcdc4918332",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/b7/b7a10e11-0982-46f7-bf96-b612cc23c4bd.4a0de.png",
+            "assetPath": "spine/60009/60009"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -44.83,
+        "maxX": 47.48,
+        "minY": -14.9,
+        "maxY": 79.99,
+        "width": 92.3,
+        "height": 94.89,
+        "bodyCenterX": 1.32
+      },
+      "adultBounds": {
+        "minX": -58.07,
+        "maxX": 60.64,
+        "minY": -19,
+        "maxY": 108.24,
+        "width": 118.71,
+        "height": 127.23,
+        "bodyCenterX": 1.28,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60010",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60010/60010",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/ec/ec09c97d-1c3f-42e4-83c7-103f90d8487f.5ebbd.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/ec/ec09c97d-1c3f-42e4-83c7-103f90d8487f.23616.json",
+      "files": {
+        "skel": {
+          "path": "spines/60010/60010.skel",
+          "bytes": 92262,
+          "sha256": "f164c7e3683e3b7ed9705bcc658720dee3178c2429ac5c378369f8069e4d0b1a"
+        },
+        "atlas": {
+          "path": "spines/60010/60010.atlas",
+          "bytes": 5642,
+          "sha256": "ab48997503c5a0a705ce1815c8bcc9c6e6a1a64e51abdd6a1bbb60d773f16120"
+        },
+        "textures": [
+          {
+            "path": "spines/60010/60010.png",
+            "bytes": 295763,
+            "sha256": "414f6c5c4ceca0e775c54b67d9dcceec62339f44ddba9d96e4e80d2e39ce8189",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/72/72671ab3-f086-4573-817f-70e82d408a1a.0e54e.png",
+            "assetPath": "spine/60010/60010"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -53.5,
+        "maxX": 66.73,
+        "minY": -22.57,
+        "maxY": 75.81,
+        "width": 120.23,
+        "height": 98.38,
+        "bodyCenterX": 6.61
+      },
+      "adultBounds": {
+        "minX": -67.06,
+        "maxX": 82.01,
+        "minY": -28.24,
+        "maxY": 107.58,
+        "width": 149.07,
+        "height": 135.82,
+        "bodyCenterX": 7.48,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60011",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60011/60011",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/32/322d01f0-87c5-4703-824c-945e093e344a.79a61.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/32/322d01f0-87c5-4703-824c-945e093e344a.8bf5f.json",
+      "files": {
+        "skel": {
+          "path": "spines/60011/60011.skel",
+          "bytes": 59960,
+          "sha256": "47d2092f796d2ecbfa6a8f7df8e4888d41ff2a2449b47ade4849be0648590d69"
+        },
+        "atlas": {
+          "path": "spines/60011/60011.atlas",
+          "bytes": 4922,
+          "sha256": "8e5df1d270a96416fbfd07efa515cfe98f0c0148e16037ed32df394725afbd1e"
+        },
+        "textures": [
+          {
+            "path": "spines/60011/60011.png",
+            "bytes": 302885,
+            "sha256": "45965439d5ea145cc44b0221ae359e59a50167c79f4c012313f4a7acb7c7128e",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/70/7056ad27-6db6-4467-b1ea-93f597db4b93.3ebea.png",
+            "assetPath": "spine/60011/60011"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -38.24,
+        "maxX": 69.98,
+        "minY": -21.73,
+        "maxY": 83.64,
+        "width": 108.22,
+        "height": 105.37,
+        "bodyCenterX": 15.87
+      },
+      "adultBounds": {
+        "minX": -61.38,
+        "maxX": 103.25,
+        "minY": -26.29,
+        "maxY": 120.75,
+        "width": 164.63,
+        "height": 147.04,
+        "bodyCenterX": 20.93,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60012",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60012/60012",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/d9/d99cc8e5-b146-45d4-b384-48a063f3a5eb.372f2.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/d9/d99cc8e5-b146-45d4-b384-48a063f3a5eb.b84d7.json",
+      "files": {
+        "skel": {
+          "path": "spines/60012/60012.skel",
+          "bytes": 105404,
+          "sha256": "91f9aafe912aa3d2eabd343e262ed0d2b21e30f11a8fc3152fdfb9afb8342aa8"
+        },
+        "atlas": {
+          "path": "spines/60012/60012.atlas",
+          "bytes": 4681,
+          "sha256": "c834a443bbae3a83486cefe69e8a07ee423b536f8878cd62a9556d0f04bd0632"
+        },
+        "textures": [
+          {
+            "path": "spines/60012/60012.png",
+            "bytes": 442953,
+            "sha256": "b070c68e088f7bdcebf2391465fee7898f831c8cdc76354023e6173b0b03399f",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/d4/d43fd137-7be9-4b63-9a94-7ba44cf16900.6f276.png",
+            "assetPath": "spine/60012/60012"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -63.35,
+        "maxX": 62.08,
+        "minY": -17.3,
+        "maxY": 111.9,
+        "width": 125.43,
+        "height": 129.2,
+        "bodyCenterX": -0.63
+      },
+      "adultBounds": {
+        "minX": -84.81,
+        "maxX": 79.18,
+        "minY": -29.95,
+        "maxY": 160.91,
+        "width": 163.99,
+        "height": 190.86,
+        "bodyCenterX": -2.81,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60013",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60013/60013",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/43/43192d12-b5ed-40b8-9f3b-7d883451ad0a.d5674.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/43/43192d12-b5ed-40b8-9f3b-7d883451ad0a.1bfcf.json",
+      "files": {
+        "skel": {
+          "path": "spines/60013/60013.skel",
+          "bytes": 81263,
+          "sha256": "28c7bca812b7c84c4a599b67104b063bf127a8f461f5317e10d6fce670475fb0"
+        },
+        "atlas": {
+          "path": "spines/60013/60013.atlas",
+          "bytes": 3045,
+          "sha256": "cb97f70557438944a12ed51bdcff4fbace682d49682bd613a024505bdafcd626"
+        },
+        "textures": [
+          {
+            "path": "spines/60013/60013.png",
+            "bytes": 300676,
+            "sha256": "abe096b30b518c5c55ed3b85f9aba1f6e85a8f98c011e11e59135f4e06233578",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/1d/1d6a58bd-1e05-4709-a01c-e9d74e91380b.79a18.png",
+            "assetPath": "spine/60013/60013"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -45.37,
+        "maxX": 43.35,
+        "minY": -12.25,
+        "maxY": 78.55,
+        "width": 88.72,
+        "height": 90.8,
+        "bodyCenterX": -1.01
+      },
+      "adultBounds": {
+        "minX": -90.07,
+        "maxX": 75.07,
+        "minY": -23.72,
+        "maxY": 134.73,
+        "width": 165.14,
+        "height": 158.45,
+        "bodyCenterX": -7.5,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60014",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60014/60014",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/06/061c3afb-a076-441c-8512-6d2bb75e242d.ae2a8.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/06/061c3afb-a076-441c-8512-6d2bb75e242d.c6d5c.json",
+      "files": {
+        "skel": {
+          "path": "spines/60014/60014.skel",
+          "bytes": 90121,
+          "sha256": "7d39fa0f0366c9b87d8fd139bb77abc63fdc586cfe6a15414b1fe14af7369eba"
+        },
+        "atlas": {
+          "path": "spines/60014/60014.atlas",
+          "bytes": 5826,
+          "sha256": "c2237f37ce914efcb826cdcbc8ff6e97969aef1e62b45bdcbbe6b383adb6b286"
+        },
+        "textures": [
+          {
+            "path": "spines/60014/60014.png",
+            "bytes": 486133,
+            "sha256": "03bc8dea67b2e18484f036f19f80d78cb1a93a68bfab30973b97493707ab4265",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/8e/8ef9524d-83b5-492c-a8b0-2feaf9768b83.31f74.png",
+            "assetPath": "spine/60014/60014"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -61.6,
+        "maxX": 50.86,
+        "minY": -17.04,
+        "maxY": 90.56,
+        "width": 112.46,
+        "height": 107.6,
+        "bodyCenterX": -5.37
+      },
+      "adultBounds": {
+        "minX": -93.33,
+        "maxX": 71.74,
+        "minY": -26.19,
+        "maxY": 139.67,
+        "width": 165.06,
+        "height": 165.86,
+        "bodyCenterX": -10.79,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60015",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60015/60015",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/ec/ecdb057c-826d-44d2-9196-fee0a822b172.8d843.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/ec/ecdb057c-826d-44d2-9196-fee0a822b172.1f976.json",
+      "files": {
+        "skel": {
+          "path": "spines/60015/60015.skel",
+          "bytes": 82745,
+          "sha256": "d7f4d660c1cdeb7f6b4ddbe60bd80ad42a0d670c607743d99e1b38c4de9b3c8c"
+        },
+        "atlas": {
+          "path": "spines/60015/60015.atlas",
+          "bytes": 6486,
+          "sha256": "2184d6f97d27a7c4f1bf9f7bbc552c657edbf279c6743644aeb69afedc2d1cea"
+        },
+        "textures": [
+          {
+            "path": "spines/60015/60015.png",
+            "bytes": 372209,
+            "sha256": "78d04628fc4960f9ece5bff25ab5d0815469d6a8d848ff86372dae71712c7b0f",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/54/545f26ab-4814-4559-8a2b-e5624cb12f5e.1f22a.png",
+            "assetPath": "spine/60015/60015"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -40.35,
+        "maxX": 33.21,
+        "minY": -11.78,
+        "maxY": 104.34,
+        "width": 73.56,
+        "height": 116.12,
+        "bodyCenterX": -3.57
+      },
+      "adultBounds": {
+        "minX": -196.95,
+        "maxX": 41.3,
+        "minY": -20.46,
+        "maxY": 180.69,
+        "width": 238.25,
+        "height": 201.15,
+        "bodyCenterX": -77.82,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60016",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60016/60016",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/70/70c08840-a98a-450c-b03e-3754e7b90be8.3edb9.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/70/70c08840-a98a-450c-b03e-3754e7b90be8.a6f0b.json",
+      "files": {
+        "skel": {
+          "path": "spines/60016/60016.skel",
+          "bytes": 126012,
+          "sha256": "56a10926a508323c4b2f3b2edf60416f296ff1ce96fee04e7ffacc72590826cb"
+        },
+        "atlas": {
+          "path": "spines/60016/60016.atlas",
+          "bytes": 5079,
+          "sha256": "bc6801378e1a8d19ef04be263466967db38b641ca05075e7488581acf82c3472"
+        },
+        "textures": [
+          {
+            "path": "spines/60016/60016.png",
+            "bytes": 361776,
+            "sha256": "5afd23d73d9e017d32e5a42ab333ae4e345104186f72a9aa6c78104ebe55c6d5",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/38/38de17be-0f94-436a-ae7d-d0a0d11b087d.73dd0.png",
+            "assetPath": "spine/60016/60016"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -67.67,
+        "maxX": 55.67,
+        "minY": -30.72,
+        "maxY": 68.49,
+        "width": 123.34,
+        "height": 99.21,
+        "bodyCenterX": -6
+      },
+      "adultBounds": {
+        "minX": -92.79,
+        "maxX": 74.56,
+        "minY": -32.2,
+        "maxY": 137.89,
+        "width": 167.36,
+        "height": 170.09,
+        "bodyCenterX": -9.11,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60017",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60017/60017",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/6c/6cc7c906-2bbf-4c00-bcef-67e685c4e96c.bb659.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/6c/6cc7c906-2bbf-4c00-bcef-67e685c4e96c.4384d.json",
+      "files": {
+        "skel": {
+          "path": "spines/60017/60017.skel",
+          "bytes": 96806,
+          "sha256": "bd5603f3146583cfeca08e2fd9849e9904df116999277dc0e9cbb30d686f1031"
+        },
+        "atlas": {
+          "path": "spines/60017/60017.atlas",
+          "bytes": 5950,
+          "sha256": "72d83ff6c44eeaf62b8aee415640967452358477ed1acb45a4012ee649022c45"
+        },
+        "textures": [
+          {
+            "path": "spines/60017/60017.png",
+            "bytes": 452190,
+            "sha256": "b3997c1a3e0633245546c014a0e144373c04197e0bbb4d4c2eb82ab9e0b0015c",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/0f/0f784198-2f43-4b89-9245-1639ad9a835a.dfc6c.png",
+            "assetPath": "spine/60017/60017"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -55.37,
+        "maxX": 53.9,
+        "minY": -17.16,
+        "maxY": 79.61,
+        "width": 109.27,
+        "height": 96.77,
+        "bodyCenterX": -0.73
+      },
+      "adultBounds": {
+        "minX": -83.61,
+        "maxX": 73.35,
+        "minY": -26.36,
+        "maxY": 150,
+        "width": 156.96,
+        "height": 176.35,
+        "bodyCenterX": -5.13,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60018",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60018/60018",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/32/32afeb94-b721-48fe-9994-df128e7d96b3.d7df3.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/32/32afeb94-b721-48fe-9994-df128e7d96b3.24edb.json",
+      "files": {
+        "skel": {
+          "path": "spines/60018/60018.skel",
+          "bytes": 114956,
+          "sha256": "c5aadb8ad0bb885b3fdb33c2579663a1006cd647e8fb7cf1df51eaa4da4d03c3"
+        },
+        "atlas": {
+          "path": "spines/60018/60018.atlas",
+          "bytes": 7796,
+          "sha256": "f22ad22838ea90a68c7e12d533d14ee37e7dbf418139d7dacff21755a9d0f146"
+        },
+        "textures": [
+          {
+            "path": "spines/60018/60018.png",
+            "bytes": 348714,
+            "sha256": "f2eb15b13c47e3b6fc683632aa82df809db5d9be6b52fcbda612557a79e40e7d",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/3b/3bcc4e05-c847-4dde-81ed-798ee1f85c50.5f641.png",
+            "assetPath": "spine/60018/60018"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -57.88,
+        "maxX": 60.28,
+        "minY": -16.69,
+        "maxY": 61.72,
+        "width": 118.15,
+        "height": 78.41,
+        "bodyCenterX": 1.2
+      },
+      "adultBounds": {
+        "minX": -96.21,
+        "maxX": 90.89,
+        "minY": -31.23,
+        "maxY": 106.34,
+        "width": 187.1,
+        "height": 137.57,
+        "bodyCenterX": -2.66,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60019",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60019/60019",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/4d/4dcf0df0-65ef-4019-8391-fc5d53b9beb9.0ead1.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/4d/4dcf0df0-65ef-4019-8391-fc5d53b9beb9.6d9a3.json",
+      "files": {
+        "skel": {
+          "path": "spines/60019/60019.skel",
+          "bytes": 90825,
+          "sha256": "d66b3c159d34085a0ec5847b158dcf95b1bb11bd1b6232d19f1300d4e4552f98"
+        },
+        "atlas": {
+          "path": "spines/60019/60019.atlas",
+          "bytes": 5619,
+          "sha256": "a017a1460e87e8e7d1f96efc2e11c074568052d8de1bc5f98c7bace3de8948b9"
+        },
+        "textures": [
+          {
+            "path": "spines/60019/60019.png",
+            "bytes": 197792,
+            "sha256": "073c005fb479040a729537f3444241106f12b8a8356716127df0ce05b9fc8d1e",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/b7/b7dccd76-51d2-4fd7-8343-5c65e3cc1db1.983ff.png",
+            "assetPath": "spine/60019/60019"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -39.43,
+        "maxX": 39.53,
+        "minY": -15.28,
+        "maxY": 73.4,
+        "width": 78.96,
+        "height": 88.68,
+        "bodyCenterX": 0.05
+      },
+      "adultBounds": {
+        "minX": -100.35,
+        "maxX": 55.95,
+        "minY": -22.94,
+        "maxY": 103.34,
+        "width": 156.3,
+        "height": 126.28,
+        "bodyCenterX": -22.2,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60020",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60020/60020",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/28/281f9df5-81d7-4126-84d3-690bb2cd95f8.ffbe8.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/28/281f9df5-81d7-4126-84d3-690bb2cd95f8.5d53b.json",
+      "files": {
+        "skel": {
+          "path": "spines/60020/60020.skel",
+          "bytes": 70063,
+          "sha256": "04341606d018907306333b6fdf6183b8058d840fd4ca0fcb678dad668081e972"
+        },
+        "atlas": {
+          "path": "spines/60020/60020.atlas",
+          "bytes": 5566,
+          "sha256": "2a405a6939ad35a65d9809b6a7285bcea510e0a529a59ddb05f8a186076e0575"
+        },
+        "textures": [
+          {
+            "path": "spines/60020/60020.png",
+            "bytes": 291930,
+            "sha256": "a08083302089456215318a780c1a8cf64adce059f445b291d453ac2613d0521f",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/60/60088afd-d98b-47a4-a911-c23f3c7b3d2a.1a165.png",
+            "assetPath": "spine/60020/60020"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -43.86,
+        "maxX": 49.34,
+        "minY": -16,
+        "maxY": 85.67,
+        "width": 93.2,
+        "height": 101.67,
+        "bodyCenterX": 2.74
+      },
+      "adultBounds": {
+        "minX": -73.48,
+        "maxX": 73.72,
+        "minY": -25.99,
+        "maxY": 119.54,
+        "width": 147.21,
+        "height": 145.53,
+        "bodyCenterX": 0.12,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70001",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70001/70001",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/86/863be270-1840-4435-9265-77be57db16ef.9635f.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/86/863be270-1840-4435-9265-77be57db16ef.18fa7.json",
+      "files": {
+        "skel": {
+          "path": "spines/70001/70001.skel",
+          "bytes": 136841,
+          "sha256": "1dda0e7ea3a6480235d5a573cf0a2f2aed863e8d70d524b622f455e7aa9f09e4"
+        },
+        "atlas": {
+          "path": "spines/70001/70001.atlas",
+          "bytes": 14250,
+          "sha256": "3dce701b890b2f83f9c6dc85f724e27aea6dcbf0a26ee0c372009e25208eb9be"
+        },
+        "textures": [
+          {
+            "path": "spines/70001/70001.png",
+            "bytes": 1089865,
+            "sha256": "609ded5892ee7484c1c42ff682c601cc4dbfacf42cc92f784c4b251e804f3792",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/3d/3dda37e7-4a4d-4d6d-81ae-a8b5dea291da.0cca1.png",
+            "assetPath": "spine/70001/70001"
+          }
+        ]
+      },
+      "skins": [
+        "default",
+        "black",
+        "blue",
+        "gold",
+        "pink",
+        "purple"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -56.91,
+        "maxX": 60.62,
+        "minY": -23.94,
+        "maxY": 98.98,
+        "width": 117.53,
+        "height": 122.92,
+        "bodyCenterX": 1.86
+      },
+      "adultBounds": {
+        "minX": -77.7,
+        "maxX": 99.4,
+        "minY": -55.66,
+        "maxY": 131.43,
+        "width": 177.1,
+        "height": 187.08,
+        "bodyCenterX": 10.85,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70002",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70002/70002",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/8b/8bab7c7c-cb60-48b4-98b6-a9afe312c68c.b0ff3.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/8b/8bab7c7c-cb60-48b4-98b6-a9afe312c68c.07ab1.json",
+      "files": {
+        "skel": {
+          "path": "spines/70002/70002.skel",
+          "bytes": 122014,
+          "sha256": "f0e119aa43a8996bae1f26b393e25e641e524fbb82c48ca20c5736be77ce8acd"
+        },
+        "atlas": {
+          "path": "spines/70002/70002.atlas",
+          "bytes": 14324,
+          "sha256": "a23ab041739b05cef3c8e2451062aa812fc080b0cd04bc3791de38f49302b784"
+        },
+        "textures": [
+          {
+            "path": "spines/70002/70002.png",
+            "bytes": 1280221,
+            "sha256": "f7c961cf30d2b4ad45c182da7d084a2ed11d3349b27fe424756cf56c329da08e",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/67/679f4fb2-f078-4139-9167-ca6bf0187532.a0dab.png",
+            "assetPath": "spine/70002/70002"
+          }
+        ]
+      },
+      "skins": [
+        "default",
+        "black",
+        "blue",
+        "gold",
+        "pink",
+        "purple"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -58.08,
+        "maxX": 79.13,
+        "minY": -19.06,
+        "maxY": 105.26,
+        "width": 137.21,
+        "height": 124.31,
+        "bodyCenterX": 10.53
+      },
+      "adultBounds": {
+        "minX": -86.64,
+        "maxX": 115.57,
+        "minY": -33.15,
+        "maxY": 169.61,
+        "width": 202.21,
+        "height": 202.76,
+        "bodyCenterX": 14.46,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70003",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70003/70003",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/5d/5df9e0eb-e7da-4b89-832e-03960278afe1.611c6.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/5d/5df9e0eb-e7da-4b89-832e-03960278afe1.f48c4.json",
+      "files": {
+        "skel": {
+          "path": "spines/70003/70003.skel",
+          "bytes": 287959,
+          "sha256": "e28d7cea427cf0f0af0e0e49518d5397501a9164c72921131373ca3688871970"
+        },
+        "atlas": {
+          "path": "spines/70003/70003.atlas",
+          "bytes": 25257,
+          "sha256": "a844918acd278f51a39e6699f88a00f6ebe94968f405c275d614ffc5cf11b8aa"
+        },
+        "textures": [
+          {
+            "path": "spines/70003/70003.png",
+            "bytes": 1111033,
+            "sha256": "012238e4abbdd142005a00e0c379555bb780e4265754f16fbbe8f949f9443d47",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/e7/e7003edd-62f9-4ead-835e-f6387d1f7e8c.22990.png",
+            "assetPath": "spine/70003/70003"
+          }
+        ]
+      },
+      "skins": [
+        "default",
+        "black",
+        "blue",
+        "gold",
+        "pink",
+        "purple"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -42.18,
+        "maxX": 64.01,
+        "minY": -15.98,
+        "maxY": 143.95,
+        "width": 106.19,
+        "height": 159.92,
+        "bodyCenterX": 10.92
+      },
+      "adultBounds": {
+        "minX": -68.26,
+        "maxX": 76.4,
+        "minY": -25.86,
+        "maxY": 203.69,
+        "width": 144.67,
+        "height": 229.54,
+        "bodyCenterX": 4.07,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70004",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70004/70004",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/15/15366615-c231-4a4b-8709-17e1f95dba08.b558b.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/15/15366615-c231-4a4b-8709-17e1f95dba08.c5546.json",
+      "files": {
+        "skel": {
+          "path": "spines/70004/70004.skel",
+          "bytes": 128192,
+          "sha256": "cbd41efa10665c6dc8475cdcb912021ffbd04bc5120c699f3551ab49eda1f0e1"
+        },
+        "atlas": {
+          "path": "spines/70004/70004.atlas",
+          "bytes": 15305,
+          "sha256": "2a29c20f9c41bf09b6e9d452e0cd8bf5859c8a1a74410b59f90bc9a9a9effb9d"
+        },
+        "textures": [
+          {
+            "path": "spines/70004/70004.png",
+            "bytes": 1043524,
+            "sha256": "6569565dc7178274a74dc1fb9e6fd8110bc45f1ec1f0dbd9878f17c67116ada4",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/8b/8b639dc8-c4c0-428f-8206-d9956178600e.5f700.png",
+            "assetPath": "spine/70004/70004"
+          }
+        ]
+      },
+      "skins": [
+        "default",
+        "black",
+        "blue",
+        "gold",
+        "pink",
+        "purple"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -48.82,
+        "maxX": 68.73,
+        "minY": -21.49,
+        "maxY": 95.42,
+        "width": 117.55,
+        "height": 116.9,
+        "bodyCenterX": 9.96
+      },
+      "adultBounds": {
+        "minX": -68.31,
+        "maxX": 96.09,
+        "minY": -29.27,
+        "maxY": 143,
+        "width": 164.4,
+        "height": 172.26,
+        "bodyCenterX": 13.89,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70005",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70005/70005",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/b8/b856c121-4c31-47d0-bdcd-0963b451faa2.44131.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/b8/b856c121-4c31-47d0-bdcd-0963b451faa2.44f1c.json",
+      "files": {
+        "skel": {
+          "path": "spines/70005/70005.skel",
+          "bytes": 91269,
+          "sha256": "468a653dada28b53816f71aa280c5f586aca644b5b0e8089fdc2377d698b49e7"
+        },
+        "atlas": {
+          "path": "spines/70005/70005.atlas",
+          "bytes": 4051,
+          "sha256": "e9da985cd173923dcf6b6911011860d1acec9b2c4d18da9d6a54532a96092f4c"
+        },
+        "textures": [
+          {
+            "path": "spines/70005/70005.png",
+            "bytes": 361896,
+            "sha256": "a610c68fd540884db6a73f6a0f3a841395be70e6f0266d60f444d33f7c9f8300",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/ad/adad6c29-3c50-4e79-8711-7f94cd2c6539.8fa04.png",
+            "assetPath": "spine/70005/70005"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -44.01,
+        "maxX": 68.49,
+        "minY": -18.12,
+        "maxY": 115.89,
+        "width": 112.5,
+        "height": 134,
+        "bodyCenterX": 12.24
+      },
+      "adultBounds": {
+        "minX": -78.53,
+        "maxX": 100.01,
+        "minY": -20.85,
+        "maxY": 192.62,
+        "width": 178.54,
+        "height": 213.47,
+        "bodyCenterX": 10.74,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70006",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70006/70006",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/94/94d74848-eea8-4cf6-a4c8-ed9ac434025f.d148f.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/94/94d74848-eea8-4cf6-a4c8-ed9ac434025f.96a19.json",
+      "files": {
+        "skel": {
+          "path": "spines/70006/70006.skel",
+          "bytes": 73326,
+          "sha256": "33f4ea63cc634416c9f59871e4f3db5ddb4f9698178cf3dfc2dca337fe7001a7"
+        },
+        "atlas": {
+          "path": "spines/70006/70006.atlas",
+          "bytes": 4516,
+          "sha256": "391b5ef0f1753414939e3b2f9f3643cdc10b12572e8795b6e7e4ef08da2813ff"
+        },
+        "textures": [
+          {
+            "path": "spines/70006/70006.png",
+            "bytes": 482702,
+            "sha256": "fec5bb7798e069fab6cee5f10460f7c84e43f58fcb04e5e140a4ddd6c21d00c0",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/a2/a2b09ef6-3459-40bb-99f6-136468395854.b62df.png",
+            "assetPath": "spine/70006/70006"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -65.5,
+        "maxX": 64.5,
+        "minY": -15.98,
+        "maxY": 86.25,
+        "width": 130,
+        "height": 102.23,
+        "bodyCenterX": -0.5
+      },
+      "adultBounds": {
+        "minX": -122.76,
+        "maxX": 107.49,
+        "minY": -25.42,
+        "maxY": 151.02,
+        "width": 230.26,
+        "height": 176.44,
+        "bodyCenterX": -7.63,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70007",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70007/70007",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/58/58d1aa45-1437-413f-b11f-90379931a026.f8864.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/58/58d1aa45-1437-413f-b11f-90379931a026.22660.json",
+      "files": {
+        "skel": {
+          "path": "spines/70007/70007.skel",
+          "bytes": 75613,
+          "sha256": "4d4418b602616c0b9486551269a72d03b40451662fdd332f6bb937b183ec5626"
+        },
+        "atlas": {
+          "path": "spines/70007/70007.atlas",
+          "bytes": 4657,
+          "sha256": "6737c6405983f53d8b7dd1ba8c0b3579efb28963251ad31c0926b32b14fb3ed7"
+        },
+        "textures": [
+          {
+            "path": "spines/70007/70007.png",
+            "bytes": 430373,
+            "sha256": "bcece5f4d768c92995c44a04c3216d3aa5eb131193567ea161e638806eb8ca47",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/26/268632ba-ca19-4b9d-9a99-7c1a678bbbe3.44bb7.png",
+            "assetPath": "spine/70007/70007"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -45.18,
+        "maxX": 79.53,
+        "minY": -29.67,
+        "maxY": 118.1,
+        "width": 124.71,
+        "height": 147.77,
+        "bodyCenterX": 17.17
+      },
+      "adultBounds": {
+        "minX": -89.91,
+        "maxX": 122.91,
+        "minY": -31.64,
+        "maxY": 200.85,
+        "width": 212.81,
+        "height": 232.49,
+        "bodyCenterX": 16.5,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70008",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70008/70008",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/d7/d793ad2f-0167-493b-8c61-6208f1d9f031.205b7.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/d7/d793ad2f-0167-493b-8c61-6208f1d9f031.6ea55.json",
+      "files": {
+        "skel": {
+          "path": "spines/70008/70008.skel",
+          "bytes": 101239,
+          "sha256": "7d39574184e4c0cfc9b7ef2e088ce6d8d93f696b60781300d5ff0b015c6bdc03"
+        },
+        "atlas": {
+          "path": "spines/70008/70008.atlas",
+          "bytes": 4446,
+          "sha256": "9c80963764cfa2c27382edcb74328e47e93181f5005813ab1d84237d1d1142af"
+        },
+        "textures": [
+          {
+            "path": "spines/70008/70008.png",
+            "bytes": 721057,
+            "sha256": "bd462191683ce8e168ddb6e92f983b9e147f32ffd55771336e1f54f9bd57da0a",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/c6/c6beb43d-d501-4bed-855f-d97da39f4b84.ee32e.png",
+            "assetPath": "spine/70008/70008"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -57.19,
+        "maxX": 90.52,
+        "minY": -25.77,
+        "maxY": 114.96,
+        "width": 147.71,
+        "height": 140.72,
+        "bodyCenterX": 16.67
+      },
+      "adultBounds": {
+        "minX": -93.61,
+        "maxX": 123.53,
+        "minY": -41.09,
+        "maxY": 189.59,
+        "width": 217.15,
+        "height": 230.68,
+        "bodyCenterX": 14.96,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70009",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70009/70009",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/74/748bd84e-198a-4704-b926-4aed49c9cb1c.764af.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/74/748bd84e-198a-4704-b926-4aed49c9cb1c.4ec5f.json",
+      "files": {
+        "skel": {
+          "path": "spines/70009/70009.skel",
+          "bytes": 74552,
+          "sha256": "9e7946869b56f88e4928787507407afaae442abd50137b7789f9b6f7b3143968"
+        },
+        "atlas": {
+          "path": "spines/70009/70009.atlas",
+          "bytes": 5541,
+          "sha256": "85c53e27dafc220ee177bade725204a7c173ab2a4c62a7f2c7b65877b2cc15a0"
+        },
+        "textures": [
+          {
+            "path": "spines/70009/70009.png",
+            "bytes": 592442,
+            "sha256": "c6fc8b89effb86985341a19fc59d4aea08f71d313c24091eb5c22e3568384073",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/9f/9fff9ef3-e17b-4a45-9528-e3f081b2cb12.6b76e.png",
+            "assetPath": "spine/70009/70009"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -51.28,
+        "maxX": 40.92,
+        "minY": -16.08,
+        "maxY": 119.13,
+        "width": 92.2,
+        "height": 135.22,
+        "bodyCenterX": -5.18
+      },
+      "adultBounds": {
+        "minX": -98.25,
+        "maxX": 67.33,
+        "minY": -33.76,
+        "maxY": 245.8,
+        "width": 165.58,
+        "height": 279.56,
+        "bodyCenterX": -15.46,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70010",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70010/70010",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/20/20b661a7-635e-4f5d-b60b-6cee47e27337.8cde8.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/20/20b661a7-635e-4f5d-b60b-6cee47e27337.365ba.json",
+      "files": {
+        "skel": {
+          "path": "spines/70010/70010.skel",
+          "bytes": 100882,
+          "sha256": "d71c57d2db2f99024530edc6c953472c626823bb6f31691eec88a4b190cd1dc1"
+        },
+        "atlas": {
+          "path": "spines/70010/70010.atlas",
+          "bytes": 5225,
+          "sha256": "03d3292bdfcbcb8cc4db98d3191fcfdc2da15cb375bb8f0d36539f77de6eba19"
+        },
+        "textures": [
+          {
+            "path": "spines/70010/70010.png",
+            "bytes": 442797,
+            "sha256": "729018dc3d3659ddd1211135e36087ecb9834110023820389dacf59587475c12",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/f9/f92bc996-d226-4c45-8f52-6410934b1054.d93a3.png",
+            "assetPath": "spine/70010/70010"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -45.59,
+        "maxX": 55.72,
+        "minY": -17.56,
+        "maxY": 122.42,
+        "width": 101.31,
+        "height": 139.98,
+        "bodyCenterX": 5.07
+      },
+      "adultBounds": {
+        "minX": -70.25,
+        "maxX": 76.66,
+        "minY": -32.21,
+        "maxY": 194.84,
+        "width": 146.91,
+        "height": 227.05,
+        "bodyCenterX": 3.21,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70011",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70011/70011",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/91/9187b86f-7f02-4557-94be-681b8d81293e.fbff3.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/91/9187b86f-7f02-4557-94be-681b8d81293e.81ebc.json",
+      "files": {
+        "skel": {
+          "path": "spines/70011/70011.skel",
+          "bytes": 72782,
+          "sha256": "fda025b7734074ad6bf33544025bc2111fda9ee3eebfb3be8d267161c0bcbf65"
+        },
+        "atlas": {
+          "path": "spines/70011/70011.atlas",
+          "bytes": 3383,
+          "sha256": "54df4a678654be04c6ab113cf3ef91a22035b1d104e08ad4fc7802b5dba9bde6"
+        },
+        "textures": [
+          {
+            "path": "spines/70011/70011.png",
+            "bytes": 349307,
+            "sha256": "ce81d7efc4f043382d2c98ee1263832a9f661c4aa1cc59bcb7b41c0e25a7b12d",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/53/534d5c8d-0344-4cf0-a85c-f0886497def1.62b0f.png",
+            "assetPath": "spine/70011/70011"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -62.75,
+        "maxX": 58.15,
+        "minY": -21.43,
+        "maxY": 78.1,
+        "width": 120.9,
+        "height": 99.53,
+        "bodyCenterX": -2.3
+      },
+      "adultBounds": {
+        "minX": -99.22,
+        "maxX": 76.47,
+        "minY": -32.68,
+        "maxY": 134.96,
+        "width": 175.69,
+        "height": 167.63,
+        "bodyCenterX": -11.37,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70012",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70012/70012",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/61/619580e0-0bc8-4e18-83a5-c472d24d11df.5fe93.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/61/619580e0-0bc8-4e18-83a5-c472d24d11df.d6234.json",
+      "files": {
+        "skel": {
+          "path": "spines/70012/70012.skel",
+          "bytes": 65404,
+          "sha256": "8f2f784f684a9c4a1ad934532110137e8f98b1b5d18e07a5e733c583123c9ffd"
+        },
+        "atlas": {
+          "path": "spines/70012/70012.atlas",
+          "bytes": 5262,
+          "sha256": "6aa40d8b104b6f8e055fce8d1dde17df38701836743f3c016234d02565d6f3d2"
+        },
+        "textures": [
+          {
+            "path": "spines/70012/70012.png",
+            "bytes": 446423,
+            "sha256": "bf419f236964faa9d5e4ae40b013625c5b823c365bfc9f7be84bef13bea161cf",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/8d/8d781d18-df23-448e-97dd-b9538fe2ec1b.a756a.png",
+            "assetPath": "spine/70012/70012"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -53.31,
+        "maxX": 74.73,
+        "minY": -19.24,
+        "maxY": 150.21,
+        "width": 128.04,
+        "height": 169.45,
+        "bodyCenterX": 10.71
+      },
+      "adultBounds": {
+        "minX": -59.95,
+        "maxX": 82.9,
+        "minY": -16.99,
+        "maxY": 210.09,
+        "width": 142.85,
+        "height": 227.07,
+        "bodyCenterX": 11.48,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70013",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70013/70013",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/a7/a76fa206-c13b-4450-810b-8cd65e0963f2.6623a.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/a7/a76fa206-c13b-4450-810b-8cd65e0963f2.87601.json",
+      "files": {
+        "skel": {
+          "path": "spines/70013/70013.skel",
+          "bytes": 84053,
+          "sha256": "702d17413c3020edc5e88cb325e867e6b09135ef83f7bcf94490ee2decfe6848"
+        },
+        "atlas": {
+          "path": "spines/70013/70013.atlas",
+          "bytes": 4105,
+          "sha256": "e37be17a2abb5a60c437c53b3057ca631b4eae3c30bf4e4c2399e4a9eda0ab2b"
+        },
+        "textures": [
+          {
+            "path": "spines/70013/70013.png",
+            "bytes": 490946,
+            "sha256": "3ebcb7e9a58c906a6eb7349cec387dfe6ca9c9dd64d2c314b56dd0366b1a63bf",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/63/63ba3f32-deff-4bfe-bc6f-28f2a7abc8cf.44e43.png",
+            "assetPath": "spine/70013/70013"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -65.51,
+        "maxX": 47.62,
+        "minY": -16.6,
+        "maxY": 138.18,
+        "width": 113.12,
+        "height": 154.79,
+        "bodyCenterX": -8.94
+      },
+      "adultBounds": {
+        "minX": -90.79,
+        "maxX": 64.2,
+        "minY": -33.52,
+        "maxY": 229.13,
+        "width": 155,
+        "height": 262.65,
+        "bodyCenterX": -13.3,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70014",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70014/70014",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/98/98065063-4f0b-45f4-b318-e82464ccaec7.4851a.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/98/98065063-4f0b-45f4-b318-e82464ccaec7.60245.json",
+      "files": {
+        "skel": {
+          "path": "spines/70014/70014.skel",
+          "bytes": 75086,
+          "sha256": "32c316de49871e70ada904b21eced08c3ecbbaba04ebaf18c5af22a537e8babe"
+        },
+        "atlas": {
+          "path": "spines/70014/70014.atlas",
+          "bytes": 5674,
+          "sha256": "aeee9e10f32e0d2f672237f05ed45d490ac2e6fd215aace065f386ce7f191558"
+        },
+        "textures": [
+          {
+            "path": "spines/70014/70014.png",
+            "bytes": 390032,
+            "sha256": "fb861281c39bea79d3f3902f1ad3afd4ac02f87c52fbe26f8e1bb15a4c66856e",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/75/750318c8-5f5b-4381-94e6-869162e25ff6.d29f4.png",
+            "assetPath": "spine/70014/70014"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -64.68,
+        "maxX": 54.47,
+        "minY": -17.9,
+        "maxY": 80.39,
+        "width": 119.15,
+        "height": 98.29,
+        "bodyCenterX": -5.11
+      },
+      "adultBounds": {
+        "minX": -83.41,
+        "maxX": 69.84,
+        "minY": -25.68,
+        "maxY": 129.41,
+        "width": 153.25,
+        "height": 155.09,
+        "bodyCenterX": -6.79,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70015",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70015/70015",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/80/80de7285-cd5b-4fd2-8056-e69add164c5b.82f2b.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/80/80de7285-cd5b-4fd2-8056-e69add164c5b.5b4a8.json",
+      "files": {
+        "skel": {
+          "path": "spines/70015/70015.skel",
+          "bytes": 125581,
+          "sha256": "1134ca2952ee8256558b5f1ea1084b4ec5b1f7326d99e063ab9c7bd9a61d849f"
+        },
+        "atlas": {
+          "path": "spines/70015/70015.atlas",
+          "bytes": 4165,
+          "sha256": "24a468a7e9662cc8ad307112f1decdc1481b03573eba5afe9094e11f8d56e1d5"
+        },
+        "textures": [
+          {
+            "path": "spines/70015/70015.png",
+            "bytes": 576714,
+            "sha256": "fb22baf5eae275895afb37fcb9d3f41920b35b40207842b45092d5bd2efd666c",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/9b/9be57d8b-5b6e-40a6-b457-cfad0f813d84.b0e77.png",
+            "assetPath": "spine/70015/70015"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -58.8,
+        "maxX": 85.38,
+        "minY": -24.66,
+        "maxY": 170.1,
+        "width": 144.18,
+        "height": 194.75,
+        "bodyCenterX": 13.29
+      },
+      "adultBounds": {
+        "minX": -86.32,
+        "maxX": 100.56,
+        "minY": -33.78,
+        "maxY": 316.57,
+        "width": 186.88,
+        "height": 350.35,
+        "bodyCenterX": 7.12,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "70016",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/70016/70016",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/8f/8f9c857d-c6b5-4fc6-97ce-10f24a97e7d0.866d6.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/8f/8f9c857d-c6b5-4fc6-97ce-10f24a97e7d0.41d83.json",
+      "files": {
+        "skel": {
+          "path": "spines/70016/70016.skel",
+          "bytes": 82138,
+          "sha256": "d93c15c5d4175ab09cebf0502dbd811f5844fed14fba9890427fe7f009925401"
+        },
+        "atlas": {
+          "path": "spines/70016/70016.atlas",
+          "bytes": 5055,
+          "sha256": "c9e5df8ec4d229bedec07be80c2159d4c915719ada999957adedf44de7d714ad"
+        },
+        "textures": [
+          {
+            "path": "spines/70016/70016.png",
+            "bytes": 516202,
+            "sha256": "6406a5444ae3043f6ec6a2398e9aaf93019fee2085d9ce2c589c2966ee743ca7",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/75/75ad547b-27c6-404e-8c43-e8d4646a4c9f.749bc.png",
+            "assetPath": "spine/70016/70016"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -44.97,
+        "maxX": 74.87,
+        "minY": -19.46,
+        "maxY": 138.09,
+        "width": 119.84,
+        "height": 157.56,
+        "bodyCenterX": 14.95
+      },
+      "adultBounds": {
+        "minX": -69.15,
+        "maxX": 89.75,
+        "minY": -35.52,
+        "maxY": 231.04,
+        "width": 158.9,
+        "height": 266.56,
+        "bodyCenterX": 10.3,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "ranch_sheep",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/ranch_sheep/ranch_sheep",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/9c/9c44db5d-cabf-49c1-bc7b-9b266920731f.968df.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/9c/9c44db5d-cabf-49c1-bc7b-9b266920731f.bbcb8.json",
+      "files": {
+        "skel": {
+          "path": "spines/ranch_sheep/ranch_sheep.skel",
+          "bytes": 1295,
+          "sha256": "bea0a3bba48aed18c9944c02039a603f975d41e8218f1e55b2b6889892598c91"
+        },
+        "atlas": {
+          "path": "spines/ranch_sheep/ranch_sheep.atlas",
+          "bytes": 540,
+          "sha256": "f9a62a576d12f536ad9c8184af7f06fc3ec7f3a7aea716711a793bba61d86f94"
+        },
+        "textures": [
+          {
+            "path": "spines/ranch_sheep/ranch_sheep.png",
+            "bytes": 31696,
+            "sha256": "5e215b4ba77482f4b313d40ef555a216b5d174465adbc789c9e63cd946079348",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/16/16289a4a-bdf1-40b9-836e-5c3845ada28f.95a31.png",
+            "assetPath": "spine/ranch_sheep/ranch_sheep"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "fuhua",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_1",
+        "minX": -21.73,
+        "maxX": 33.37,
+        "minY": -10.84,
+        "maxY": 41.5,
+        "width": 55.1,
+        "height": 52.34,
+        "bodyCenterX": 5.82
+      },
+      "adultBounds": {
+        "minX": -35.45,
+        "maxX": 48.1,
+        "minY": -15.08,
+        "maxY": 68.33,
+        "width": 83.54,
+        "height": 83.41,
+        "bodyCenterX": 6.32,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "ranch_mosquito",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/wenzi/ranch_mosquito/ranch_mosquito",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/df/dfcffa69-6644-41e5-ade1-395d4963072c.6f53e.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/df/dfcffa69-6644-41e5-ade1-395d4963072c.8770c.json",
+      "files": {
+        "skel": {
+          "path": "spines/ranch_mosquito/ranch_mosquito.skel",
+          "bytes": 23396,
+          "sha256": "cadda3c93dbc86f296cb92768f8c6d7531d6ab3c7cd53bec2a160f6701dfefd0"
+        },
+        "atlas": {
+          "path": "spines/ranch_mosquito/ranch_mosquito.atlas",
+          "bytes": 2253,
+          "sha256": "36760437c97f5e01adb307e340689f5837b96f17acba6193c69a4704fc0e474a"
+        },
+        "textures": [
+          {
+            "path": "spines/ranch_mosquito/ranch_mosquito.png",
+            "bytes": 78312,
+            "sha256": "bc5a8ce60c255dce9051953400faf74d698cabdc201d2143922242508b1cc4b1",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/9c/9c4ce544-8731-459a-b96f-31ba37a5029e.6436f.png",
+            "assetPath": "spine/wenzi/ranch_mosquito/ranch_mosquito"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "in",
+        "loop",
+        "out"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "in",
+        "minX": -29.45,
+        "maxX": 76.97,
+        "minY": 64.02,
+        "maxY": 177.54,
+        "width": 106.42,
+        "height": 113.52,
+        "bodyCenterX": 23.76
+      },
+      "adultBounds": {
+        "minX": -29.45,
+        "maxX": 76.97,
+        "minY": 64.02,
+        "maxY": 177.54,
+        "width": 106.42,
+        "height": 113.52,
+        "bodyCenterX": 23.76,
+        "referenceAnim": "in"
+      }
+    },
+    {
+      "role": "chushi_grassmachine",
+      "cocosBundle": "mcRes",
+      "cocosPath": "spine/building/chushi/chushi_grassmachine",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/0f/0faaeff9-c7dc-457b-b2df-f703ac52b6a0.8423c.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/0c/0cef5a4da.c4576.json",
+      "files": {
+        "skel": {
+          "path": "spines/chushi_grassmachine/chushi_grassmachine.skel",
+          "bytes": 44068,
+          "sha256": "b1a0685a956aa32231aaf3c53f1026debb9f4eea1a73892013bdc90240fb8ac7"
+        },
+        "atlas": {
+          "path": "spines/chushi_grassmachine/chushi_grassmachine.atlas",
+          "bytes": 4273,
+          "sha256": "839992ff7a20eb37d355fa075211b8759b2c12aa8b6fed2cc66f79d6077d8ecf"
+        },
+        "textures": [
+          {
+            "path": "spines/chushi_grassmachine/chushi_grassmachine.png",
+            "bytes": 297638,
+            "sha256": "fb8857606229ae54948bb1a94ae4a941bfd59ab58d1bc7dd615074404a3f1251",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/b0/b062662f-a80c-44d5-a71e-06e2569c32e4.a8a81.png",
+            "assetPath": "spine/building/chushi/chushi_grassmachine"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "idle_01",
+        "idle_02",
+        "work"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_01",
+        "minX": -134.51,
+        "maxX": 142.07,
+        "minY": -79.95,
+        "maxY": 179.33,
+        "width": 276.58,
+        "height": 259.27,
+        "bodyCenterX": 3.78
+      },
+      "adultBounds": {
+        "minX": -134.51,
+        "maxX": 142.07,
+        "minY": -79.95,
+        "maxY": 179.33,
+        "width": 276.58,
+        "height": 259.27,
+        "bodyCenterX": 3.78,
+        "referenceAnim": "idle_01"
+      }
+    },
+    {
+      "role": "mcxiaoniao",
+      "cocosBundle": "mcRes",
+      "cocosPath": "scene/spine/bird/mcxiaoniao",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/59/592d8ba8-0145-474a-bd09-0ef929cb5beb.df87c.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/59/592d8ba8-0145-474a-bd09-0ef929cb5beb.f464d.json",
+      "files": {
+        "skel": {
+          "path": "spines/mcxiaoniao/mcxiaoniao.skel",
+          "bytes": 39615,
+          "sha256": "b26d182701dd0153d8d4407b749157f47d1b3dda1b62fa7ae964388292657579"
+        },
+        "atlas": {
+          "path": "spines/mcxiaoniao/mcxiaoniao.atlas",
+          "bytes": 925,
+          "sha256": "ef26d293e9b607e600469a40dc4a1475e39cc81768c734dae876e91cf362f7f9"
+        },
+        "textures": [
+          {
+            "path": "spines/mcxiaoniao/mcxiaoniao.png",
+            "bytes": 28342,
+            "sha256": "f5c8754ac3532c9ba78e20c3603cd069f808759f215d0eaf7702299b5683bad6",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/7e/7e19c374-169c-4f50-8ef3-9ce9446477e9.32c80.png",
+            "assetPath": "scene/spine/bird/mcxiaoniao"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "in"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "in",
+        "minX": 1107.92,
+        "maxX": 2627.43,
+        "minY": 784.94,
+        "maxY": 974.17,
+        "width": 1519.52,
+        "height": 189.23,
+        "bodyCenterX": 1867.68
+      },
+      "adultBounds": {
+        "minX": 1107.92,
+        "maxX": 2627.43,
+        "minY": 784.94,
+        "maxY": 974.17,
+        "width": 1519.52,
+        "height": 189.23,
+        "bodyCenterX": 1867.68,
+        "referenceAnim": "in"
+      }
+    },
+    {
+      "role": "effect_mcaixin",
+      "cocosBundle": "mcRes",
+      "cocosPath": "spine/touch_aixin/effect_mcaixin",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/74/74364d5d-9396-452c-a734-9f9bd288b914.425ce.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/74/74364d5d-9396-452c-a734-9f9bd288b914.3f7bf.json",
+      "files": {
+        "skel": {
+          "path": "spines/effect_mcaixin/effect_mcaixin.skel",
+          "bytes": 1549,
+          "sha256": "9cd08d55e071c55c8eec7edd5a0aba5910f786d15f760c1e0212ab12c1d26d23"
+        },
+        "atlas": {
+          "path": "spines/effect_mcaixin/effect_mcaixin.atlas",
+          "bytes": 287,
+          "sha256": "5090e217f42feb88bf5a1f3d80983054eb0842b23efbf7d588ce913e11a820af"
+        },
+        "textures": [
+          {
+            "path": "spines/effect_mcaixin/effect_mcaixin.png",
+            "bytes": 46372,
+            "sha256": "edbd73cd4aeb1cf44bdf6f9c09fa5ca848d93a7b73e5e3080d2f8fc454d95d1b",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/ac/ace2d212-2c5f-43d2-bd03-f6954db63de3.855c2.png",
+            "assetPath": "spine/touch_aixin/effect_mcaixin"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "loop"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "loop",
+        "minX": -125.88,
+        "maxX": 82.79,
+        "minY": 0.42,
+        "maxY": 115.56,
+        "width": 208.67,
+        "height": 115.14,
+        "bodyCenterX": -21.54
+      },
+      "adultBounds": {
+        "minX": -125.88,
+        "maxX": 82.79,
+        "minY": 0.42,
+        "maxY": 115.56,
+        "width": 208.67,
+        "height": 115.14,
+        "bodyCenterX": -21.54,
+        "referenceAnim": "loop"
+      }
+    },
+    {
+      "role": "effect_feedadd",
+      "cocosBundle": "mcRes",
+      "cocosPath": "spine/effect_feedadd/effect_feedadd",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/92/92f5aa5c-a09e-466d-882a-93935ca63e3f.a4f53.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/92/92f5aa5c-a09e-466d-882a-93935ca63e3f.70bd0.json",
+      "files": {
+        "skel": {
+          "path": "spines/effect_feedadd/effect_feedadd.skel",
+          "bytes": 30727,
+          "sha256": "8b84af9e6ecaf727a0d821397c888151beea96af7347e866d8065296ce0bd0ef"
+        },
+        "atlas": {
+          "path": "spines/effect_feedadd/effect_feedadd.atlas",
+          "bytes": 816,
+          "sha256": "3e912e81bc0f8bd7284de815f79e1e661286e867b5dc144e93f25dc7e5191f8b"
+        },
+        "textures": [
+          {
+            "path": "spines/effect_feedadd/effect_feedadd.png",
+            "bytes": 42058,
+            "sha256": "afe277fa4c4f5e626c933bc83fd96b68cf348f1ecd68afbd00b0d3411deb3ce4",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/93/93efd74e-f980-449c-9037-453aacf97db9.d1091.png",
+            "assetPath": "spine/effect_feedadd/effect_feedadd"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "anim_1",
+        "anim_2"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "anim_1",
+        "minX": -5.02,
+        "maxX": 143.5,
+        "minY": 78.08,
+        "maxY": 224.68,
+        "width": 148.52,
+        "height": 146.61,
+        "bodyCenterX": 69.24
+      },
+      "adultBounds": {
+        "minX": -5.02,
+        "maxX": 143.5,
+        "minY": 78.08,
+        "maxY": 224.68,
+        "width": 148.52,
+        "height": 146.61,
+        "bodyCenterX": 69.24,
+        "referenceAnim": "anim_1"
+      }
+    },
+    {
+      "role": "60002_yellow",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60002/60002_yellow",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/03/03fbc456-3f1c-4bd1-b8b5-7b2666c0e924.3d31a.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/03/03fbc456-3f1c-4bd1-b8b5-7b2666c0e924.3808f.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60002_yellow/60002_yellow.skel",
+          "bytes": 121221,
+          "sha256": "73f3956146f8ea03cce8f2edef7334c971f1ed454c27fa9988e7d99c47fc5b73"
+        },
+        "atlas": {
+          "path": "spines/60002_yellow/60002_yellow.atlas",
+          "bytes": 2179,
+          "sha256": "78085b7634507f0c94b2b088d7514f06cbaffc26ed169a794c5322864cb3bf6f"
+        },
+        "textures": [
+          {
+            "path": "spines/60002_yellow/60002_yellow.png",
+            "bytes": 112251,
+            "sha256": "5cb7d3e653c69b5f4a19f18529ac2f0b98731ff6dd926b0142688cd2d1fa08c8",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/77/772bd709-a7b8-484b-9bdb-d639d6876a69.6e066.png",
+            "assetPath": "spine/60002/60002_yellow"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -67.8,
+        "maxX": 64.66,
+        "minY": -17.79,
+        "maxY": 121.33,
+        "width": 132.45,
+        "height": 139.11,
+        "bodyCenterX": -1.57
+      },
+      "adultBounds": {
+        "minX": -67.8,
+        "maxX": 64.66,
+        "minY": -17.79,
+        "maxY": 121.33,
+        "width": 132.45,
+        "height": 139.11,
+        "bodyCenterX": -1.57,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60002_purple",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60002/60002_purple",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/a2/a225a640-b5f2-4542-8e58-517644c8b877.797da.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/a2/a225a640-b5f2-4542-8e58-517644c8b877.cd7fe.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60002_purple/60002_purple.skel",
+          "bytes": 165453,
+          "sha256": "85d05faf152a3d9cd71d8561692c1525f70f3502f68a079d2f4e4ac489e5ed7f"
+        },
+        "atlas": {
+          "path": "spines/60002_purple/60002_purple.atlas",
+          "bytes": 3758,
+          "sha256": "9b4aa26446b6ca97c92923f7a485ca17b8debe260b70ed88c21f2f9bd7868224"
+        },
+        "textures": [
+          {
+            "path": "spines/60002_purple/60002_purple.png",
+            "bytes": 94803,
+            "sha256": "42a329524714a73c4a882dfb02191e0f0666ec69ecd29c2856d631159edc0e80",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/95/95e181d8-4c91-46ee-bf72-8d3454bd06f7.7914f.png",
+            "assetPath": "spine/60002/60002_purple"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -62.15,
+        "maxX": 65.08,
+        "minY": -18.13,
+        "maxY": 121.33,
+        "width": 127.23,
+        "height": 139.46,
+        "bodyCenterX": 1.47
+      },
+      "adultBounds": {
+        "minX": -62.15,
+        "maxX": 65.08,
+        "minY": -18.13,
+        "maxY": 121.33,
+        "width": 127.23,
+        "height": 139.46,
+        "bodyCenterX": 1.47,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60002_blue",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60002/60002_blue",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/19/19a98ca6-c5b4-47a8-929d-7c5ab2a3a9fc.b6fc9.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/19/19a98ca6-c5b4-47a8-929d-7c5ab2a3a9fc.a378e.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60002_blue/60002_blue.skel",
+          "bytes": 142337,
+          "sha256": "96edaf7c375f8080870613187917581363cbf55469b5ea3e423d281ad6131a16"
+        },
+        "atlas": {
+          "path": "spines/60002_blue/60002_blue.atlas",
+          "bytes": 2378,
+          "sha256": "3d8af3ed3afec9c996ddf803fdc6e56df5372511b48756b72df35597e689d607"
+        },
+        "textures": [
+          {
+            "path": "spines/60002_blue/60002_blue.png",
+            "bytes": 118738,
+            "sha256": "d08e56b81da88f450461d645b5d639b08870372f49bb2433c37b3b1c80425a64",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/20/20335d88-f896-4db0-874a-fff2ab15b89d.30a83.png",
+            "assetPath": "spine/60002/60002_blue"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -60.81,
+        "maxX": 65.76,
+        "minY": -17.79,
+        "maxY": 124.03,
+        "width": 126.57,
+        "height": 141.82,
+        "bodyCenterX": 2.47
+      },
+      "adultBounds": {
+        "minX": -60.81,
+        "maxX": 65.76,
+        "minY": -17.79,
+        "maxY": 124.03,
+        "width": 126.57,
+        "height": 141.82,
+        "bodyCenterX": 2.47,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60002_white",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60002/60002_white",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/c6/c64e8f33-258e-4943-8a66-fe206b025abe.5f25f.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/c6/c64e8f33-258e-4943-8a66-fe206b025abe.b8762.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60002_white/60002_white.skel",
+          "bytes": 156303,
+          "sha256": "587c93b9bdf91eef39cbf4d64c82fb9a6dc74480a651af7a7ffb2136f9abc90b"
+        },
+        "atlas": {
+          "path": "spines/60002_white/60002_white.atlas",
+          "bytes": 2495,
+          "sha256": "f6e9722ba2f4bd655fa746385960f30467b082dfbaf23a94ebcca5c2c135613f"
+        },
+        "textures": [
+          {
+            "path": "spines/60002_white/60002_white.png",
+            "bytes": 204204,
+            "sha256": "80c0f5d0d613790949770d3891ae41f2cafec098b14053eae354dc225e5893b9",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/96/9618fe62-5415-4bad-a50f-9bb32fbd5c3f.ceb50.png",
+            "assetPath": "spine/60002/60002_white"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -68.07,
+        "maxX": 101.5,
+        "minY": -27.29,
+        "maxY": 121.32,
+        "width": 169.57,
+        "height": 148.61,
+        "bodyCenterX": 16.71
+      },
+      "adultBounds": {
+        "minX": -68.07,
+        "maxX": 101.5,
+        "minY": -27.29,
+        "maxY": 121.32,
+        "width": 169.57,
+        "height": 148.61,
+        "bodyCenterX": 16.71,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60002_black",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60002/60002_black",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/2a/2a60b1d7-aa08-4d65-bd98-641229d697fd.4d303.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/2a/2a60b1d7-aa08-4d65-bd98-641229d697fd.cdb45.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60002_black/60002_black.skel",
+          "bytes": 177201,
+          "sha256": "052960ff581154bdf738517af62aa7e3a2ce6463860d7d3dbee6c29b41d62aac"
+        },
+        "atlas": {
+          "path": "spines/60002_black/60002_black.atlas",
+          "bytes": 2354,
+          "sha256": "26a30444f3ce1bd6ae9a09a9cc974fe77407cc4eecc44895d2c29739559c5a06"
+        },
+        "textures": [
+          {
+            "path": "spines/60002_black/60002_black.png",
+            "bytes": 185057,
+            "sha256": "ec6e9d3a97e8085e02411f8051c9758578a420a7fc638c68d61239ed376cacc3",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/85/85e0219c-34e8-45e8-aff6-17d6e938024c.ba095.png",
+            "assetPath": "spine/60002/60002_black"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -81.67,
+        "maxX": 70.05,
+        "minY": -17.79,
+        "maxY": 135.45,
+        "width": 151.72,
+        "height": 153.24,
+        "bodyCenterX": -5.81
+      },
+      "adultBounds": {
+        "minX": -81.67,
+        "maxX": 70.05,
+        "minY": -17.79,
+        "maxY": 135.45,
+        "width": 151.72,
+        "height": 153.24,
+        "bodyCenterX": -5.81,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60003_yellow",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60003/60003_yellow",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/f6/f6fe48f1-6179-4410-bcb2-001c9ed6bb81.2d2c8.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/f6/f6fe48f1-6179-4410-bcb2-001c9ed6bb81.6352b.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60003_yellow/60003_yellow.skel",
+          "bytes": 113697,
+          "sha256": "83a2775b7c875aaa9f88377b07e814f0b864aef985cbccc69293ae090dc49803"
+        },
+        "atlas": {
+          "path": "spines/60003_yellow/60003_yellow.atlas",
+          "bytes": 2226,
+          "sha256": "efe483d88d048890992bbe39796556aac8502156a00e61f15be6ce6e0f422339"
+        },
+        "textures": [
+          {
+            "path": "spines/60003_yellow/60003_yellow.png",
+            "bytes": 66350,
+            "sha256": "a8b73b597b08ca7c5d60de5e28012404b49fdfd7418657350f0b56e027342771",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/ab/abe228be-845b-4fc8-ac1c-b5c565c569bd.99fc9.png",
+            "assetPath": "spine/60003/60003_yellow"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -78.14,
+        "maxX": 59.34,
+        "minY": -22.13,
+        "maxY": 158.82,
+        "width": 137.48,
+        "height": 180.95,
+        "bodyCenterX": -9.4
+      },
+      "adultBounds": {
+        "minX": -78.14,
+        "maxX": 59.34,
+        "minY": -22.13,
+        "maxY": 158.82,
+        "width": 137.48,
+        "height": 180.95,
+        "bodyCenterX": -9.4,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60003_purple",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60003/60003_purple",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/f6/f643018e-ed7d-43bf-a029-666baa7043cc.0adfd.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/f6/f643018e-ed7d-43bf-a029-666baa7043cc.ca327.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60003_purple/60003_purple.skel",
+          "bytes": 149564,
+          "sha256": "d43c49cc5e04734120253e41e695783accec29aecb8cba3703ec242533c2004c"
+        },
+        "atlas": {
+          "path": "spines/60003_purple/60003_purple.atlas",
+          "bytes": 3838,
+          "sha256": "94764f8971d1b3cefa69536250d552fb94f2990ab82a44f08275ae09157e8b93"
+        },
+        "textures": [
+          {
+            "path": "spines/60003_purple/60003_purple.png",
+            "bytes": 102366,
+            "sha256": "ba81680e4f9578bac39c1fdfcbbd339e9a50040a31294783952967fcedf01241",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/82/82259743-a151-405f-abb8-edfa8e28b0f8.c6655.png",
+            "assetPath": "spine/60003/60003_purple"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -70.9,
+        "maxX": 59.17,
+        "minY": -22.13,
+        "maxY": 151.66,
+        "width": 130.07,
+        "height": 173.79,
+        "bodyCenterX": -5.87
+      },
+      "adultBounds": {
+        "minX": -70.9,
+        "maxX": 59.17,
+        "minY": -22.13,
+        "maxY": 151.66,
+        "width": 130.07,
+        "height": 173.79,
+        "bodyCenterX": -5.87,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60003_blue",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60003/60003_blue",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/35/35f6d718-5850-4694-8e28-36270ca8c542.f806d.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/35/35f6d718-5850-4694-8e28-36270ca8c542.4d98b.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60003_blue/60003_blue.skel",
+          "bytes": 128481,
+          "sha256": "d4fc8c7e0d303ff28af43f6fdf591b44d128af2653acf9754b3ee188b9c4155b"
+        },
+        "atlas": {
+          "path": "spines/60003_blue/60003_blue.atlas",
+          "bytes": 2436,
+          "sha256": "577a0f3f6c79212f6070efe739f3d690eaefdb4a9a9f41962e2a05237d9fe309"
+        },
+        "textures": [
+          {
+            "path": "spines/60003_blue/60003_blue.png",
+            "bytes": 139555,
+            "sha256": "0497d20eab497ed188f351a258f5c14154a006e5ef87bd709522162ec6740587",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/2e/2e714747-33ab-49e5-96af-4b5185ac1378.09477.png",
+            "assetPath": "spine/60003/60003_blue"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -65.07,
+        "maxX": 59.23,
+        "minY": -22.13,
+        "maxY": 151.66,
+        "width": 124.3,
+        "height": 173.79,
+        "bodyCenterX": -2.92
+      },
+      "adultBounds": {
+        "minX": -65.07,
+        "maxX": 59.23,
+        "minY": -22.13,
+        "maxY": 151.66,
+        "width": 124.3,
+        "height": 173.79,
+        "bodyCenterX": -2.92,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60003_white",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60003/60003_white",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/26/2626039f-8fd5-4959-a87e-f0d69d18a090.9a844.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/26/2626039f-8fd5-4959-a87e-f0d69d18a090.8bb2e.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60003_white/60003_white.skel",
+          "bytes": 142263,
+          "sha256": "6c35290d76bd1a310d7de223c13144f2e5a6076abe32a43779cf8d14fbb8358e"
+        },
+        "atlas": {
+          "path": "spines/60003_white/60003_white.atlas",
+          "bytes": 2559,
+          "sha256": "d7e83f74da9ef688195a339845eecbbac0316c40392a6bb7c0decb796f8324d7"
+        },
+        "textures": [
+          {
+            "path": "spines/60003_white/60003_white.png",
+            "bytes": 225601,
+            "sha256": "358772a4c1d871093cf61018b00bb7a6290bf4f1df1db1a12fd99dbbd0eded65",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/7e/7ed32b31-3e32-47a4-b4e4-5e272ef1fe0a.23c0b.png",
+            "assetPath": "spine/60003/60003_white"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -93.31,
+        "maxX": 81.07,
+        "minY": -22.33,
+        "maxY": 168.75,
+        "width": 174.38,
+        "height": 191.09,
+        "bodyCenterX": -6.12
+      },
+      "adultBounds": {
+        "minX": -93.31,
+        "maxX": 81.07,
+        "minY": -22.33,
+        "maxY": 168.75,
+        "width": 174.38,
+        "height": 191.09,
+        "bodyCenterX": -6.12,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60003_black",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60003/60003_black",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/82/82cd4b84-052d-41e2-aeec-0aab84fed2f8.fdc43.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/82/82cd4b84-052d-41e2-aeec-0aab84fed2f8.c69eb.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60003_black/60003_black.skel",
+          "bytes": 164006,
+          "sha256": "90872a9924b0564e55e46aa2aaf33ea838e4d119817b89fcc9f607421ffa3501"
+        },
+        "atlas": {
+          "path": "spines/60003_black/60003_black.atlas",
+          "bytes": 2548,
+          "sha256": "89baea7cbc010bda2c7945e8e9609345380fcfb717acf02580d21f806f6be631"
+        },
+        "textures": [
+          {
+            "path": "spines/60003_black/60003_black.png",
+            "bytes": 229359,
+            "sha256": "c198b2c7c0a9ba0c0c7b22e0317f574c6e51d7df802378f57a176f97555b6471",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/82/82a5b0e9-a7df-48aa-987c-18fed11d1ac7.cdfe0.png",
+            "assetPath": "spine/60003/60003_black"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -86.67,
+        "maxX": 82.61,
+        "minY": -22.13,
+        "maxY": 155.66,
+        "width": 169.28,
+        "height": 177.79,
+        "bodyCenterX": -2.03
+      },
+      "adultBounds": {
+        "minX": -86.67,
+        "maxX": 82.61,
+        "minY": -22.13,
+        "maxY": 155.66,
+        "width": 169.28,
+        "height": 177.79,
+        "bodyCenterX": -2.03,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60004_yellow",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60004/60004_yellow",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/e0/e05c9bba-937b-4220-bfd0-6771084d6328.eb0e4.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/e0/e05c9bba-937b-4220-bfd0-6771084d6328.0d052.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60004_yellow/60004_yellow.skel",
+          "bytes": 160026,
+          "sha256": "7e05a07eeeec41308efbdbe8cd8a2d4daa844d78e6abe302a94bb37aa34b93f5"
+        },
+        "atlas": {
+          "path": "spines/60004_yellow/60004_yellow.atlas",
+          "bytes": 3375,
+          "sha256": "af7ecdf2b1c03f583f2c7b94e57e0f9e2bc4b990082d2a51abfa4c9be06743dd"
+        },
+        "textures": [
+          {
+            "path": "spines/60004_yellow/60004_yellow.png",
+            "bytes": 131374,
+            "sha256": "92581b1085229b3e045284928cb32e5205279c8ee508289f6699dfa0aa339650",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/3d/3d0fdfd4-58f8-4d13-b05d-48cdb7b75c8a.5357d.png",
+            "assetPath": "spine/60004/60004_yellow"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -66.46,
+        "maxX": 69.93,
+        "minY": -23.61,
+        "maxY": 135.71,
+        "width": 136.39,
+        "height": 159.32,
+        "bodyCenterX": 1.74
+      },
+      "adultBounds": {
+        "minX": -66.46,
+        "maxX": 69.93,
+        "minY": -23.61,
+        "maxY": 135.71,
+        "width": 136.39,
+        "height": 159.32,
+        "bodyCenterX": 1.74,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60004_purple",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60004/60004_purple",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/15/151ec510-23f7-4148-9bbe-a2f2b0062ce5.3f6b3.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/15/151ec510-23f7-4148-9bbe-a2f2b0062ce5.54e8e.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60004_purple/60004_purple.skel",
+          "bytes": 189141,
+          "sha256": "51a7fd8997c4d35398f16be990e410365f18c94fce584212279e8d0af86f638f"
+        },
+        "atlas": {
+          "path": "spines/60004_purple/60004_purple.atlas",
+          "bytes": 4866,
+          "sha256": "510027ce36cd1dfbb0136e8aa1cd0721700a9e9e19b3094a68cf77ba1683c24d"
+        },
+        "textures": [
+          {
+            "path": "spines/60004_purple/60004_purple.png",
+            "bytes": 134125,
+            "sha256": "dabdfb4ae2ead9de5b221311ec54bb29608f6154fcfb31aae84745eecae32a51",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/33/33e0c2d9-7741-4027-9499-cef7e5635d81.4a51a.png",
+            "assetPath": "spine/60004/60004_purple"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -70.75,
+        "maxX": 77.94,
+        "minY": -23.61,
+        "maxY": 135.71,
+        "width": 148.69,
+        "height": 159.32,
+        "bodyCenterX": 3.59
+      },
+      "adultBounds": {
+        "minX": -70.75,
+        "maxX": 77.94,
+        "minY": -23.61,
+        "maxY": 135.71,
+        "width": 148.69,
+        "height": 159.32,
+        "bodyCenterX": 3.59,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60004_blue",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60004/60004_blue",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/59/59ffa2c2-fb88-4bf3-8495-58114f3b3ade.9f49a.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/59/59ffa2c2-fb88-4bf3-8495-58114f3b3ade.2a42a.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60004_blue/60004_blue.skel",
+          "bytes": 164067,
+          "sha256": "e8112a1fc85ee3b655fd9479263e03b8981d2185c2d40580cc1b2ffc2cb1e538"
+        },
+        "atlas": {
+          "path": "spines/60004_blue/60004_blue.atlas",
+          "bytes": 3688,
+          "sha256": "dec33002df985e8ee4127239a98a521fedc043a0182c2ed196c09b3bb7e4ed5b"
+        },
+        "textures": [
+          {
+            "path": "spines/60004_blue/60004_blue.png",
+            "bytes": 176703,
+            "sha256": "6a3ac0cbfef160abf3ea11593a20362f76aad667293f52ccc8ab1695326c1467",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/89/898974bb-b7e3-43c3-8fb5-c47cc8804ff2.4f710.png",
+            "assetPath": "spine/60004/60004_blue"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -70.75,
+        "maxX": 79.29,
+        "minY": -23.61,
+        "maxY": 135.71,
+        "width": 150.04,
+        "height": 159.32,
+        "bodyCenterX": 4.27
+      },
+      "adultBounds": {
+        "minX": -70.75,
+        "maxX": 79.29,
+        "minY": -23.61,
+        "maxY": 135.71,
+        "width": 150.04,
+        "height": 159.32,
+        "bodyCenterX": 4.27,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60004_white",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60004/60004_white",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/f3/f389e2a0-e3bc-4be0-8958-327e72987df8.08f0f.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/f3/f389e2a0-e3bc-4be0-8958-327e72987df8.7edc8.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60004_white/60004_white.skel",
+          "bytes": 210843,
+          "sha256": "e547626595a6fc003200f180e2e74a224e54741c0f87c41ae08eea62c2e127ee"
+        },
+        "atlas": {
+          "path": "spines/60004_white/60004_white.atlas",
+          "bytes": 4575,
+          "sha256": "38c04433defcdbebac0bd7fac662af935334cb0b804210c2b700535d6220ad99"
+        },
+        "textures": [
+          {
+            "path": "spines/60004_white/60004_white.png",
+            "bytes": 292810,
+            "sha256": "e857f8977af4546d1eac7b3483c8b94e434f50abd16a9ce0f21f01114657dac0",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/99/992662b9-a987-482c-a694-92c80ecfb69d.4432a.png",
+            "assetPath": "spine/60004/60004_white"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -83.11,
+        "maxX": 102.74,
+        "minY": -39,
+        "maxY": 138.28,
+        "width": 185.85,
+        "height": 177.28,
+        "bodyCenterX": 9.82
+      },
+      "adultBounds": {
+        "minX": -83.11,
+        "maxX": 102.74,
+        "minY": -39,
+        "maxY": 138.28,
+        "width": 185.85,
+        "height": 177.28,
+        "bodyCenterX": 9.82,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60004_black",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60004/60004_black",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/67/674bd89f-9faa-4962-992d-6ad0798911fb.0aac8.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/67/674bd89f-9faa-4962-992d-6ad0798911fb.6f1a5.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60004_black/60004_black.skel",
+          "bytes": 199126,
+          "sha256": "df4ab385d136b9a3a14d9bd8ad0083a8be7a9e765db26346db3310aa0fb295ce"
+        },
+        "atlas": {
+          "path": "spines/60004_black/60004_black.atlas",
+          "bytes": 3685,
+          "sha256": "0f183f9b6d419f818b25ecaa40e07ec6a7fa9f77aa664fd4d31c81c57c03e5ce"
+        },
+        "textures": [
+          {
+            "path": "spines/60004_black/60004_black.png",
+            "bytes": 238531,
+            "sha256": "73b4a26a27f37067ad56c678c75eb4dc9a0172d4ccf3305cdf2138627494f116",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/58/589bfcd2-bf43-434e-b95e-8a32ed81550b.fc256.png",
+            "assetPath": "spine/60004/60004_black"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -83.85,
+        "maxX": 83.27,
+        "minY": -23.61,
+        "maxY": 135.71,
+        "width": 167.12,
+        "height": 159.32,
+        "bodyCenterX": -0.29
+      },
+      "adultBounds": {
+        "minX": -83.85,
+        "maxX": 83.27,
+        "minY": -23.61,
+        "maxY": 135.71,
+        "width": 167.12,
+        "height": 159.32,
+        "bodyCenterX": -0.29,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60005_yellow",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60005/60005_yellow",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/a5/a52676c3-b14f-4666-8c16-c64460ddba22.19982.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/a5/a52676c3-b14f-4666-8c16-c64460ddba22.56163.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60005_yellow/60005_yellow.skel",
+          "bytes": 113156,
+          "sha256": "36e3daa87ba7ef0810657284e9dd7fc4aadcf7dfdb3efc8485f9645e3095d079"
+        },
+        "atlas": {
+          "path": "spines/60005_yellow/60005_yellow.atlas",
+          "bytes": 2560,
+          "sha256": "c8f3e0ffa568f002a1d419c067419b7a7c04b3c566ba2df48ded352bbbb400de"
+        },
+        "textures": [
+          {
+            "path": "spines/60005_yellow/60005_yellow.png",
+            "bytes": 140639,
+            "sha256": "f953f254c6a5c8f1bdc52d10c13adbd9ec4bd851d9a88baaa34856cfdac59b6b",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/62/62eed5dd-e79a-4d53-9c74-a94982d1692a.02f8a.png",
+            "assetPath": "spine/60005/60005_yellow"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -78.78,
+        "maxX": 73.25,
+        "minY": -19.99,
+        "maxY": 176.71,
+        "width": 152.04,
+        "height": 196.7,
+        "bodyCenterX": -2.76
+      },
+      "adultBounds": {
+        "minX": -78.78,
+        "maxX": 73.25,
+        "minY": -19.99,
+        "maxY": 176.71,
+        "width": 152.04,
+        "height": 196.7,
+        "bodyCenterX": -2.76,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60005_purple",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60005/60005_purple",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/2a/2ab70fed-f084-4a57-b1ed-0cf4f57eed7b.2ea5e.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/2a/2ab70fed-f084-4a57-b1ed-0cf4f57eed7b.1c554.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60005_purple/60005_purple.skel",
+          "bytes": 156709,
+          "sha256": "faf4f2bb22222c92e0d4776448df0b28eadc891a4d6becba9ba04059a59c4b30"
+        },
+        "atlas": {
+          "path": "spines/60005_purple/60005_purple.atlas",
+          "bytes": 4027,
+          "sha256": "8e1421bbd76b61501c9e5a3c7e18e7ad36e9ab782bc39dc260262a5bb2319d82"
+        },
+        "textures": [
+          {
+            "path": "spines/60005_purple/60005_purple.png",
+            "bytes": 116257,
+            "sha256": "9c7a3ae348ebfebd2e2bc586927676452f9885d476b1d9ffc7d3dce5ab93d406",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/45/4584dea3-41ce-45c1-861e-725ba16d5065.31824.png",
+            "assetPath": "spine/60005/60005_purple"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -72.19,
+        "maxX": 74.58,
+        "minY": -19.99,
+        "maxY": 176.71,
+        "width": 146.77,
+        "height": 196.7,
+        "bodyCenterX": 1.2
+      },
+      "adultBounds": {
+        "minX": -72.19,
+        "maxX": 74.58,
+        "minY": -19.99,
+        "maxY": 176.71,
+        "width": 146.77,
+        "height": 196.7,
+        "bodyCenterX": 1.2,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60005_blue",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60005/60005_blue",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/e6/e6472d73-cb15-41e0-adb8-912ae21bfdd3.570d2.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/e6/e6472d73-cb15-41e0-adb8-912ae21bfdd3.404c7.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60005_blue/60005_blue.skel",
+          "bytes": 132063,
+          "sha256": "980fa002d26d23d1146568600af7e1952e65313e2192a2ba3a489ef134f3e9b0"
+        },
+        "atlas": {
+          "path": "spines/60005_blue/60005_blue.atlas",
+          "bytes": 2656,
+          "sha256": "05e104a463e22fa70171c9bec684aa1d54746f722db5fca55e67b03e38feed47"
+        },
+        "textures": [
+          {
+            "path": "spines/60005_blue/60005_blue.png",
+            "bytes": 141523,
+            "sha256": "4dba075740ba4baee465fd306dded159039e017c42f6cc0ba3f996c3316af7ce",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/39/39f4e525-95e0-436a-8645-dd43c3ba51ca.761d8.png",
+            "assetPath": "spine/60005/60005_blue"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -72.19,
+        "maxX": 74.58,
+        "minY": -19.99,
+        "maxY": 176.71,
+        "width": 146.77,
+        "height": 196.7,
+        "bodyCenterX": 1.2
+      },
+      "adultBounds": {
+        "minX": -72.19,
+        "maxX": 74.58,
+        "minY": -19.99,
+        "maxY": 176.71,
+        "width": 146.77,
+        "height": 196.7,
+        "bodyCenterX": 1.2,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60005_white",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60005/60005_white",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/b8/b8c3db7a-efd0-4e53-9193-b2caeea2b9c9.2b9aa.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/b8/b8c3db7a-efd0-4e53-9193-b2caeea2b9c9.ad6aa.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60005_white/60005_white.skel",
+          "bytes": 133346,
+          "sha256": "15faa659c330751c1bf1403533b8c3b7ac7ba765de58c397babe3e75554ba711"
+        },
+        "atlas": {
+          "path": "spines/60005_white/60005_white.atlas",
+          "bytes": 2553,
+          "sha256": "dae659db398c9af2c163f6e14091234df27a64c1699362c66c4e50d21092d89a"
+        },
+        "textures": [
+          {
+            "path": "spines/60005_white/60005_white.png",
+            "bytes": 215568,
+            "sha256": "8eb403d291b16dcdfd6c20942b5a008b2c2fc860ef0e51faff0bb253484e90e0",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/33/33fab073-75ec-4143-9e6a-0b04c3acec13.37643.png",
+            "assetPath": "spine/60005/60005_white"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -72.19,
+        "maxX": 82.94,
+        "minY": -19.99,
+        "maxY": 176.71,
+        "width": 155.13,
+        "height": 196.7,
+        "bodyCenterX": 5.38
+      },
+      "adultBounds": {
+        "minX": -72.19,
+        "maxX": 82.94,
+        "minY": -19.99,
+        "maxY": 176.71,
+        "width": 155.13,
+        "height": 196.7,
+        "bodyCenterX": 5.38,
+        "referenceAnim": "idle_4"
+      }
+    },
+    {
+      "role": "60005_black",
+      "cocosBundle": "animal",
+      "cocosPath": "spine/60005/60005_black",
+      "skelSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/fa/fa563dbb-2bd5-481d-89ca-28ed782e7261.bcad8.bin",
+      "importSourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/import/fa/fa563dbb-2bd5-481d-89ca-28ed782e7261.092cf.json",
+      "isShineVariant": true,
+      "files": {
+        "skel": {
+          "path": "spines/60005_black/60005_black.skel",
+          "bytes": 173073,
+          "sha256": "783e91cb8a3ea52c4beebd88eed508e837dc8238997880b68f757f666dc000ec"
+        },
+        "atlas": {
+          "path": "spines/60005_black/60005_black.atlas",
+          "bytes": 2651,
+          "sha256": "1e6df752e85ad098cf373db31975d1a4069a15981e12c40b3a702f1ea5fb15fb"
+        },
+        "textures": [
+          {
+            "path": "spines/60005_black/60005_black.png",
+            "bytes": 215063,
+            "sha256": "0d26c29ebb15803556cd9b38d76d677019a2372c1298d56a447ef26a3b781ad8",
+            "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/animal/native/7e/7e986ca4-a666-4989-b9ec-39b4d2b9e7ca.9fd2c.png",
+            "assetPath": "spine/60005/60005_black"
+          }
+        ]
+      },
+      "skins": [
+        "default"
+      ],
+      "animations": [
+        "carry_1",
+        "carry_2",
+        "carry_3",
+        "carry_4",
+        "carry_5",
+        "hungry_1",
+        "hungry_2",
+        "hungry_3",
+        "hungry_4",
+        "hungry_5",
+        "idle_1",
+        "idle_2",
+        "idle_3",
+        "idle_4",
+        "idle_5",
+        "idle_sp_1",
+        "idle_sp_2",
+        "idle_sp_3",
+        "idle_sp_4",
+        "idle_sp_5",
+        "walk_1",
+        "walk_2",
+        "walk_3",
+        "walk_4",
+        "walk_5"
+      ],
+      "spineVersion": "3.8.99",
+      "bounds": {
+        "referenceAnim": "idle_4",
+        "minX": -92.42,
+        "maxX": 83.37,
+        "minY": -19.99,
+        "maxY": 177.34,
+        "width": 175.78,
+        "height": 197.33,
+        "bodyCenterX": -4.53
+      },
+      "adultBounds": {
+        "minX": -92.42,
+        "maxX": 83.37,
+        "minY": -19.99,
+        "maxY": 177.34,
+        "width": 175.78,
+        "height": 197.33,
+        "bodyCenterX": -4.53,
+        "referenceAnim": "idle_4"
+      }
+    }
+  ],
+  "spriteCount": 29,
+  "sprites": [
+    {
+      "path": "bubbles/icon_bubble_bg.png",
+      "bytes": 9938,
+      "sha256": "99f126d4ea0d761bbfe866ffb318b1608f066ebf4efc8c21b4d67dcce0ce04a4",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_bg",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 97,
+      "height": 104
+    },
+    {
+      "path": "bubbles/icon_bubble_breed.png",
+      "bytes": 10023,
+      "sha256": "db945d9550d5264d5e021bbf1b7ee0c3f32c69ef13a643aa04f368d88bdce204",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_breed",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "bubbles/icon_bubble_clear.png",
+      "bytes": 4695,
+      "sha256": "e0256c12e79d57bd5fce8a98841b831d75c0eded43cff6698d9781aab8ab39eb",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_clear",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "bubbles/icon_bubble_clock.png",
+      "bytes": 11900,
+      "sha256": "7db0f2dfb18ef071d90363741b427950c3b72d391d15d03ad8e4d6c71fd27d8b",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_clock",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "bubbles/icon_bubble_collect.png",
+      "bytes": 7666,
+      "sha256": "6a8f0d508d5e48fa2fb1a91352a81d016d9668a635b508d665b9a91ca9a1ccf1",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_collect",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "bubbles/icon_bubble_complete.png",
+      "bytes": 7705,
+      "sha256": "51f697a44adb1fef49b61d48d225bcb04675516f75b3bebd12399a3f8fc1305e",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_complete",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "bubbles/icon_bubble_deliver.png",
+      "bytes": 8685,
+      "sha256": "256820ecc31cbea39652ed68794e0f392186b1a5225a3e1de148d2ecb4e59cc9",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_deliver",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "bubbles/icon_bubble_delivering.png",
+      "bytes": 8103,
+      "sha256": "03bb28c64de6d8f361dc22ad8012dad23a2040ba9a8ce605764d0eaf27aadb59",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_delivering",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "bubbles/icon_bubble_grass_exhausted.png",
+      "bytes": 5820,
+      "sha256": "a3e4cafb48f958beef5032145079af19dedc5047be99cccbb30dc857830bfef6",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_grass_exhausted",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "bubbles/icon_bubble_grass_low.png",
+      "bytes": 5728,
+      "sha256": "740fe2840f3aa8aaafbe3e5b84a2db7473daeffd7352913a0c80213fcf02dd42",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_grass_low",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "bubbles/icon_bubble_harvest.png",
+      "bytes": 10369,
+      "sha256": "54388e7413453950aacb17fb7256a060b088b1214405ac78f6a42985312c156a",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_harvest",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "bubbles/icon_bubble_hungry.png",
+      "bytes": 5820,
+      "sha256": "a3e4cafb48f958beef5032145079af19dedc5047be99cccbb30dc857830bfef6",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_hungry",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "bubbles/icon_bubble_message.png",
+      "bytes": 6299,
+      "sha256": "3b9172bf798ce954b7698e752a913fd983c46fc5d9bf255c2c205fd2b458c727",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_message",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "bubbles/icon_bubble_order.png",
+      "bytes": 9219,
+      "sha256": "e02d1dfe4453ee194d0736c945d66879a60d00a2c2af6af5e706e261ab753f51",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_order",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "bubbles/icon_bubble_production.png",
+      "bytes": 5910,
+      "sha256": "c712f1296479f7d709fdd13a69c9d7e2712d2eeeb49e89dea9f2673507dd8fe2",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_production",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "bubbles/icon_bubble_steal.png",
+      "bytes": 7666,
+      "sha256": "6a8f0d508d5e48fa2fb1a91352a81d016d9668a635b508d665b9a91ca9a1ccf1",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/16/16c05c0fb.20b20.png",
+      "assetPath": "mcRes:SpriteFrame:icon_bubble_steal",
+      "note": "bubble sf from https://cdn-resource.nqf.qq.com/release/remote/mcRes/import/06/06c05c0fb.32087.json",
+      "width": 100,
+      "height": 100
+    },
+    {
+      "path": "buildings/coop-grass.png",
+      "bytes": 419995,
+      "sha256": "ad232edf0a29f770705b2a31b124b58dd7076ead1dedb2d287680e2591afa161",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/dd/ddeecd6d-42a0-41c3-a0b4-76a5a167eaaf.4e0ad.png",
+      "assetPath": "res/texture/building/pasture/chushi_wopeng_9",
+      "note": "coop-grass.png",
+      "width": 999,
+      "height": 475
+    },
+    {
+      "path": "buildings/coop-house.png",
+      "bytes": 71707,
+      "sha256": "261844a34dcfe44795bde39d0bf96fef299e60855cbca63b8224d41a3ab1af5c",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/cb/cb008a84-c1f4-44b1-99fc-494dc245213a.7a6db.png",
+      "assetPath": "res/texture/building/pasture/chushi_wopeng_6",
+      "note": "rect(0,0,257,220)",
+      "width": 257,
+      "height": 220
+    },
+    {
+      "path": "buildings/fence-back.png",
+      "bytes": 199100,
+      "sha256": "9e944738fcbb7d4cfa2dbac6edea9535ae7e96e5b0090f7fb843869fe08e916d",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/d3/d33deb82-2821-4bcc-bb3a-0e11fce733e8.7af37.png",
+      "assetPath": "res/texture/building/pasture/chushi_wopeng_3",
+      "note": "fence-back.png",
+      "width": 951,
+      "height": 506
+    },
+    {
+      "path": "buildings/fence-front.png",
+      "bytes": 167457,
+      "sha256": "5ae64205f68607210ec4a2a63ec8a1240218956a4f26938952af5da70fd2fd8c",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/30/30886b1c-1b4b-439c-95ff-b97b6bb39025.4f7aa.png",
+      "assetPath": "res/texture/building/pasture/chushi_wopeng_2",
+      "note": "fence-front.png",
+      "width": 930,
+      "height": 295
+    },
+    {
+      "path": "buildings/lab-building.png",
+      "bytes": 245545,
+      "sha256": "97dfedfeb925ffd76dd619573c851597b9b6c3cdd1c3cd8bb9e7483944bc6a35",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/c8/c81f81ab-15b2-477c-92fe-aa3dcf4be91f.fea49.png",
+      "assetPath": "res/texture/building/AnimalLab/chushi_dongwupeiyu",
+      "note": "lab-building.png",
+      "width": 475,
+      "height": 387
+    },
+    {
+      "path": "buildings/main-house.png",
+      "bytes": 578838,
+      "sha256": "cded044da14ee9fdeb318d45f6cef281396b1426ff426c218e0ae8fbf10f7af0",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/1e/1e32f270-776b-4ffc-81dc-29571dee80b6.f4d0d.png",
+      "assetPath": "res/texture/building/MainHouse/chushi_zhucheng",
+      "note": "main-house.png",
+      "width": 743,
+      "height": 567
+    },
+    {
+      "path": "buildings/message-board.png",
+      "bytes": 30269,
+      "sha256": "d03728b1eec46871a0e21cacc2388c88d12e7cfeaab8c6fa9c6b19f8834dd3a1",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/ec/ecef177e-a866-492e-8b49-0e1acb355eef.fa716.png",
+      "assetPath": "res/texture/building/MessageBoard/liuyanban",
+      "note": "message-board.png",
+      "width": 121,
+      "height": 157
+    },
+    {
+      "path": "buildings/shed-grass.png",
+      "bytes": 524068,
+      "sha256": "5e5070b51e85af534ca84cf867c7fc96ee0ae4c568c0e5eca11afa01d2f879cf",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/8f/8f858826-77b5-49ec-9a4e-16c278490471.916b8.png",
+      "assetPath": "res/texture/building/pasture/chushi_wopeng_4",
+      "note": "shed-grass.png",
+      "width": 923,
+      "height": 476
+    },
+    {
+      "path": "buildings/shed-house.png",
+      "bytes": 150173,
+      "sha256": "77c459abbe948793643fcb72e226a0fb4db6a89ab93c7962e45fe70530c2404e",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/1a/1a256949-eed5-497d-b119-58d2bbdcd8a2.61e89.png",
+      "assetPath": "res/texture/building/pasture/chushi_wopeng_1",
+      "note": "shed-house.png",
+      "width": 365,
+      "height": 305
+    },
+    {
+      "path": "hazards/dung.png",
+      "bytes": 16224,
+      "sha256": "d31c140e21bbaef2e682ce1346a867fe27a36ab1cc621c00e5afa4b2743048d2",
+      "sourceUrl": "mcRes:res/texture/hazards/bianbian_9/spriteFrame (final resting frame of bianbian sequence)",
+      "assetPath": "res/texture/hazards/bianbian_9",
+      "note": "official resting dung icon (bianbian_9)",
+      "width": 107,
+      "height": 107
+    },
+    {
+      "path": "scene/meadow-bg.png",
+      "bytes": 1964285,
+      "sha256": "51024d4d2e993ee800bfc286d791d88f3e83275797c910fe59e6a33aff3a8115",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/cb/cbf75ed3-f713-485d-9a35-8b333091b46b.dd2a1.png",
+      "assetPath": "res/texture/scene/img_fg_small",
+      "note": "meadow-bg.png",
+      "width": 1125,
+      "height": 1076
+    },
+    {
+      "path": "scene/tile-locked.png",
+      "bytes": 1631,
+      "sha256": "8b55640667be3bf7dd14d19fe63101c460ce82741430623b2e201e54cc55105e",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/d9/d9605fdb-f2f1-4b93-9d96-2e439976eca8.7edc0.png",
+      "assetPath": "scene/tilemap/test2/images/Locked",
+      "note": "tile-locked.png",
+      "width": 256,
+      "height": 128
+    },
+    {
+      "path": "scene/tile-unlocked.png",
+      "bytes": 1426,
+      "sha256": "c34847ffe9f837654a0afffaea4e1f2d98dd7894dd974a31e3b3d9632f2b0b46",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mcRes/native/99/99c112c2-29bf-4e34-b0a5-1418bcaa42d3.bef54.png",
+      "assetPath": "scene/tilemap/test2/images/unlocked",
+      "note": "tile-unlocked.png",
+      "width": 256,
+      "height": 128
+    }
+  ]
+}
