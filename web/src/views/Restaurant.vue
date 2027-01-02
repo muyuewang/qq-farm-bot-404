@@ -3016,17 +3016,6 @@ function markImageFailed(key: string) {
                       <div class="ov-exp__track"><div class="ov-exp__bar" :style="{ width: `${careerDecorPercent}%` }" /></div>
                     </div>
 
-                    <div v-if="career.soldDishes?.length" class="career-section">
-                      <h4 class="career-section__title">热销菜品</h4>
-                      <div class="career-dish-grid">
-                        <div v-for="d in career.soldDishes" :key="`sold-${d.id}`" class="career-dish">
-                          <img :src="careerDishIcon(d.id)" :alt="careerDishName(d.id)" loading="lazy" @error="failedImages[`career-dish-${d.id}`] = true">
-                          <span class="career-dish__name" :title="careerDishName(d.id)">{{ careerDishName(d.id) }}</span>
-                          <b>售出 {{ fmt(d.count) }}</b>
-                        </div>
-                      </div>
-                    </div>
-
                     <div v-if="career.decorBuffs?.length" class="career-section">
                       <h4 class="career-section__title self-sub-title">
                         <span class="i-carbon-star self-sub-title__icon" aria-hidden="true" />
@@ -3051,74 +3040,6 @@ function markImageFailed(key: string) {
                       </div>
                     </div>
                   </template>
-
-                  <div v-if="state.hostTuition?.cap" class="career-tuition-card">
-                    <div class="career-tuition-card__head">
-                      <span class="career-tuition-card__title">
-                        <span class="career-tuition-card__icon" aria-hidden="true">
-                          <span class="i-carbon-education" />
-                        </span>
-                        <span>今日偷师收益</span>
-                      </span>
-                      <span
-                        class="career-tuition-card__val tabular-nums"
-                        :title="`${fmt(state.hostTuition.earned?.amount || 0)} / ${fmt(state.hostTuition.cap.amount)} ${state.hostTuition.cap.name || ''}`"
-                      >
-                        <b>{{ fmt(state.hostTuition.earned?.amount || 0) }}</b> / {{ fmt(state.hostTuition.cap.amount) }} {{ state.hostTuition.cap.name }}
-                      </span>
-                    </div>
-                    <div class="career-tuition-card__bar">
-                      <div class="visit-menu__track">
-                        <div
-                          class="visit-menu__fill"
-                          :style="{ width: `${tuitionPercent(state.hostTuition.earned?.amount, state.hostTuition.cap.amount)}%` }"
-                        />
-                      </div>
-                      <span class="career-tuition-card__pct tabular-nums">{{ tuitionPercent(state.hostTuition.earned?.amount, state.hostTuition.cap.amount) }}%</span>
-                    </div>
-                  </div>
-
-                  <div class="career-learners-card">
-                    <div class="career-learners-card__head">
-                      <span class="career-learners-card__title">
-                        <span class="career-learners-card__icon" aria-hidden="true">
-                          <span class="i-carbon-user-multiple" />
-                        </span>
-                        <span>好友偷师待结算</span>
-                      </span>
-                      <span class="self-dish-panel__badge tabular-nums">{{ state.hostLearners?.length || 0 }} 位</span>
-                    </div>
-                    <div v-if="state.hostLearners?.length" class="career-learners-list">
-                      <div
-                        v-for="r in state.hostLearners"
-                        :key="`${r.gid}:${r.dispatchId || r.dishId}`"
-                        class="career-learner-row"
-                      >
-                        <div class="career-learner-row__avatar">
-                          <img
-                            v-if="r.avatar && !failedImages[`host-learner-${r.gid}:${r.dispatchId || r.dishId}`]"
-                            :src="r.avatar"
-                            :alt="r.name"
-                            loading="lazy"
-                            @error="failedImages[`host-learner-${r.gid}:${r.dispatchId || r.dishId}`] = true"
-                          >
-                          <span v-else class="i-carbon-user-avatar career-learner-row__avatar-fallback" aria-hidden="true" />
-                        </div>
-                        <div class="career-learner-row__info">
-                          <span class="career-learner-row__name" :title="r.name">{{ r.name }}</span>
-                          <span class="career-learner-row__dish" :title="r.dishName">{{ r.dishName }}</span>
-                        </div>
-                        <span
-                          class="career-learner-row__fee tabular-nums"
-                          :title="`${r.tuitionName || '学费'} × ${fmt(r.amount)}`"
-                        >
-                          <span class="i-carbon-wallet" aria-hidden="true" />
-                          <span>{{ r.tuitionName || '学费' }} × {{ fmt(r.amount) }}</span>
-                        </span>
-                      </div>
-                    </div>
-                    <div v-else class="career-learners-empty">暂无好友偷师待结算</div>
-                  </div>
                 </div>
 
                 <div v-if="selfSceneSummary" class="self-dish-panel">
@@ -3198,6 +3119,90 @@ function markImageFailed(key: string) {
                   </div>
                   <div v-else class="rest-empty !py-3">暂无菜品槽位数据</div>
                 </div>
+              </div>
+            </div>
+
+            <div class="self-scene-extras">
+              <div v-if="career?.soldDishes?.length" class="self-scene-extra-card">
+                <h4 class="career-section__title self-sub-title">
+                  <span class="i-carbon-fire self-sub-title__icon" aria-hidden="true" />
+                  <span>热销菜品</span>
+                </h4>
+                <div class="career-dish-grid">
+                  <div v-for="d in career.soldDishes" :key="`sold-${d.id}`" class="career-dish">
+                    <img :src="careerDishIcon(d.id)" :alt="careerDishName(d.id)" loading="lazy" @error="failedImages[`career-dish-${d.id}`] = true">
+                    <span class="career-dish__name" :title="careerDishName(d.id)">{{ careerDishName(d.id) }}</span>
+                    <b>售出 {{ fmt(d.count) }}</b>
+                  </div>
+                </div>
+              </div>
+
+              <div v-if="state.hostTuition?.cap" class="career-tuition-card">
+                <div class="career-tuition-card__head">
+                  <span class="career-tuition-card__title">
+                    <span class="career-tuition-card__icon" aria-hidden="true">
+                      <span class="i-carbon-education" />
+                    </span>
+                    <span>今日偷师收益</span>
+                  </span>
+                  <span
+                    class="career-tuition-card__val tabular-nums"
+                    :title="`${fmt(state.hostTuition.earned?.amount || 0)} / ${fmt(state.hostTuition.cap.amount)} ${state.hostTuition.cap.name || ''}`"
+                  >
+                    <b>{{ fmt(state.hostTuition.earned?.amount || 0) }}</b> / {{ fmt(state.hostTuition.cap.amount) }} {{ state.hostTuition.cap.name }}
+                  </span>
+                </div>
+                <div class="career-tuition-card__bar">
+                  <div class="visit-menu__track">
+                    <div
+                      class="visit-menu__fill"
+                      :style="{ width: `${tuitionPercent(state.hostTuition.earned?.amount, state.hostTuition.cap.amount)}%` }"
+                    />
+                  </div>
+                  <span class="career-tuition-card__pct tabular-nums">{{ tuitionPercent(state.hostTuition.earned?.amount, state.hostTuition.cap.amount) }}%</span>
+                </div>
+              </div>
+
+              <div class="career-learners-card">
+                <div class="career-learners-card__head">
+                  <span class="career-learners-card__title">
+                    <span class="career-learners-card__icon" aria-hidden="true">
+                      <span class="i-carbon-user-multiple" />
+                    </span>
+                    <span>好友偷师待结算</span>
+                  </span>
+                  <span class="self-dish-panel__badge tabular-nums">{{ state.hostLearners?.length || 0 }} 位</span>
+                </div>
+                <div v-if="state.hostLearners?.length" class="career-learners-list">
+                  <div
+                    v-for="r in state.hostLearners"
+                    :key="`${r.gid}:${r.dispatchId || r.dishId}`"
+                    class="career-learner-row"
+                  >
+                    <div class="career-learner-row__avatar">
+                      <img
+                        v-if="r.avatar && !failedImages[`host-learner-${r.gid}:${r.dispatchId || r.dishId}`]"
+                        :src="r.avatar"
+                        :alt="r.name"
+                        loading="lazy"
+                        @error="failedImages[`host-learner-${r.gid}:${r.dispatchId || r.dishId}`] = true"
+                      >
+                      <span v-else class="i-carbon-user-avatar career-learner-row__avatar-fallback" aria-hidden="true" />
+                    </div>
+                    <div class="career-learner-row__info">
+                      <span class="career-learner-row__name" :title="r.name">{{ r.name }}</span>
+                      <span class="career-learner-row__dish" :title="r.dishName">{{ r.dishName }}</span>
+                    </div>
+                    <span
+                      class="career-learner-row__fee tabular-nums"
+                      :title="`${r.tuitionName || '学费'} × ${fmt(r.amount)}`"
+                    >
+                      <span class="i-carbon-wallet" aria-hidden="true" />
+                      <span>{{ r.tuitionName || '学费' }} × {{ fmt(r.amount) }}</span>
+                    </span>
+                  </div>
+                </div>
+                <div v-else class="career-learners-empty">暂无好友偷师待结算</div>
               </div>
             </div>
           </section>
@@ -5508,28 +5513,17 @@ function markImageFailed(key: string) {
 .self-scene-layout__panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
   min-width: 0;
   height: auto;
   min-height: 0;
+  overflow: visible;
   box-sizing: border-box;
-  padding: 12px;
+  padding: 10px;
   border-radius: 16px;
   background: var(--surface-1);
   border: 1px solid var(--rest-line-strong);
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
-}
-.self-scene-layout__panel::-webkit-scrollbar {
-  width: 5px;
-}
-.self-scene-layout__panel::-webkit-scrollbar-track {
-  background: transparent;
-}
-.self-scene-layout__panel::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.45);
 }
 @media (min-width: 1200px) {
   .self-scene-layout {
@@ -5539,17 +5533,48 @@ function markImageFailed(key: string) {
     gap: 14px;
   }
   .self-scene-layout__panel {
-    height: 0;
-    min-height: 100%;
-    max-height: 100%;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    height: 100%;
+    align-self: stretch;
+    overflow: hidden;
+    justify-content: space-between;
   }
+}
+.self-scene-extras {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+  align-items: start;
+}
+.self-scene-extra-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--rest-card-soft);
+  border: 1px solid var(--rest-line);
+  min-width: 0;
+}
+.self-scene-extras .career-dish-grid {
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 7px;
+}
+.self-scene-extras .career-dish {
+  padding: 6px 8px;
+  gap: 2px 6px;
+}
+.self-scene-extras .career-dish img {
+  width: 30px;
+  height: 30px;
+}
+.self-scene-extras .career-dish__name {
+  font-size: 12px;
 }
 .self-career-block {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 6px;
   min-width: 0;
 }
 .self-career-block__head {
@@ -5565,83 +5590,129 @@ function markImageFailed(key: string) {
   min-width: 0;
 }
 .self-career-block__title-icon {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 24px;
-  border-radius: 8px;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border-radius: 7px;
   display: inline-grid;
   place-items: center;
-  font-size: 14px;
+  font-size: 13px;
   background: rgba(59, 130, 246, 0.14);
   color: #2563eb;
 }
 .self-career-block__title {
   margin: 0;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--rest-ink);
 }
 .self-scene-layout__panel .career-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  gap: 5px;
 }
 .self-scene-layout__panel .career-stat {
-  gap: 8px;
-  padding: 8px 9px;
-  border-radius: 12px;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 10px;
 }
 .self-scene-layout__panel .career-stat__icon {
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  border-radius: 9px;
-  font-size: 15px;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 7px;
+  font-size: 13px;
 }
 .self-scene-layout__panel .career-stat__icon img {
-  width: 20px;
-  height: 20px;
+  width: 17px;
+  height: 17px;
 }
 .self-scene-layout__panel .career-stat__label {
-  font-size: 11px;
+  font-size: 10.5px;
+  line-height: 1.2;
 }
 .self-scene-layout__panel .career-stat__value {
-  font-size: 13.5px;
+  font-size: 12.5px;
+  line-height: 1.25;
 }
 .self-scene-layout__panel .career-stat__value small {
-  font-size: 11px;
+  font-size: 10.5px;
 }
 .self-scene-layout__panel .career-stat__sub {
-  font-size: 10.5px;
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .self-scene-layout__panel .career-rename-btn {
-  padding: 1px 5px;
-  font-size: 10.5px;
+  padding: 0 4px;
+  font-size: 10px;
 }
 .self-scene-layout__panel .career-progress {
-  padding: 8px 10px;
-  border-radius: 11px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  gap: 4px;
+}
+.self-scene-layout__panel .career-progress .ov-exp__labels {
+  font-size: 11px;
 }
 .self-scene-layout__panel .career-section {
-  margin-top: 2px;
-  gap: 6px;
+  margin-top: 0;
+  gap: 4px;
 }
 .self-scene-layout__panel .career-section__title {
+  font-size: 11.5px;
+}
+.self-scene-layout__panel .career-buff-list {
+  gap: 4px;
+}
+.self-scene-layout__panel .career-buff-badge {
+  padding: 3px 7px;
+  border-radius: 8px;
+  font-size: 11px;
+  gap: 4px;
+}
+.self-scene-layout__panel .career-buff-badge__icon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  font-size: 10px;
+}
+.self-scene-layout__panel .self-dish-panel {
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 12px;
+}
+.self-scene-layout__panel .self-dish-panel__title {
   font-size: 12px;
 }
-.self-scene-layout__panel .career-dish-grid {
+.self-scene-layout__panel .self-dish-panel__title-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.self-scene-layout__panel .self-dish-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.self-scene-layout__panel .self-dish-slot {
   gap: 6px;
+  padding: 4px 6px;
+  border-radius: 9px;
 }
-.self-scene-layout__panel .career-dish {
-  padding: 6px 8px;
-  gap: 2px 6px;
+.self-scene-layout__panel .self-dish-slot__icon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: 7px;
 }
-.self-scene-layout__panel .career-dish img {
-  width: 30px;
-  height: 30px;
+.self-scene-layout__panel .self-dish-slot__name {
+  font-size: 11.5px;
 }
-.self-scene-layout__panel .career-dish__name {
-  font-size: 12px;
+.self-scene-layout__panel .self-dish-slot__meta,
+.self-scene-layout__panel .self-dish-slot__empty-hint {
+  font-size: 10px;
 }
 .self-sub-title {
   display: inline-flex;

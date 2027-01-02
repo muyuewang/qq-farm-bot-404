@@ -392,9 +392,18 @@ const OFFICIAL_MAP_CONFIG: OfficialMapConfigEntry = (
 ) as OfficialMapConfigEntry
 
 /**
+ * 街景底图相对官方原始配置的上移比例（相对背景图高度）：
+ * 实测 14x14 餐厅在 street-background.png (1024x1024) 上，原始锚点 (40.48%) 会使后墙墙脚线
+ * 顶点落在 y≈403.35，位于草坪边界 (y≈410.0) 上方约 6.6px（视觉压到马路路沿）；
+ * 将街景底图整体上移 1.4% 高度（约 14.34 图像像素），使后墙墙脚线顶点落到 y≈417.69，
+ * 处于草坪边界下方约 7.7 图像像素，让餐厅完整坐落于草坪内而不压马路。
+ */
+export const STREET_BG_SHIFT_UP_Y_RATIO = 0.014
+
+/**
  * 按官方 RSTRestaurantMapConfig.json（initial_background:0:820:5000:5000、anchor_cell=(15,15)、
- * tile_width=218、tile_height=108）计算街景背景图在等距画布上的精确屏幕矩形。
- * 保证房间东北顶角 (restaurant.x, restaurant.y)=(3,3) 始终精确锚定在背景图水平 50%、垂直 40.48% 处。
+ * tile_width=218、tile_height=108）计算街景背景图在等距画布上的精确屏幕矩形，
+ * 并应用 `STREET_BG_SHIFT_UP_Y_RATIO` 垂直偏移使后墙脚线完全落在草坪边界以内。
  */
 export function computeStreetBackgroundRect(
   grid: IsoGridLike,
@@ -427,7 +436,7 @@ export function computeStreetBackgroundRect(
   const bgCenterX = topCornerScreen.x + (bgCenterWorldX - topCornerWorldX) * scale
   const bgCenterY = topCornerScreen.y + (topCornerWorldY - bgCenterWorldY) * scale
   const left = bgCenterX - width / 2
-  const top = bgCenterY - height / 2
+  const top = bgCenterY - height / 2 - height * STREET_BG_SHIFT_UP_Y_RATIO
 
   return {
     src: STREET_BACKGROUND_SRC,

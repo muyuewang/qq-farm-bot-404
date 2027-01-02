@@ -441,6 +441,70 @@ interface CounterSpot {
   facing: FacingDirection
 }
 
+export interface DoorFrameRect {
+  left: number
+  top: number
+  width: number
+  height: number
+  flipX?: boolean
+}
+
+export interface DoorPartLike {
+  key?: string
+  image?: string
+  src?: string
+  left: number
+  top: number
+  width: number
+  height: number
+  flipX?: boolean
+}
+
+/**
+ * 门洞挖空相对门框外接矩形的内缩比例（基于 180600010001~180600010011 全部 11 套门皮肤
+ * door_frame_0001.png 的实测透明开口与门楣/门柱像素边界统一校准）：
+ * - 左右各内缩 10%，确保门洞严格位于门框左右柱内侧且中心与门框中心零偏移；
+ * - 顶部中心内缩门框高度 20% 并沿等距墙面斜率倾斜，避免任何皮肤在门楣上方穿帮或下方露墙。
+ */
+export const DOOR_CUTOUT_INSET_X_RATIO = 0.1
+export const DOOR_CUTOUT_TOP_RATIO = 0.2
+
+/**
+ * 从已解析的门家具部件列表中优先选择 `door_frame` 门框矩形（无门框部件时回退面积最大部件）。
+ */
+export function selectDoorFrameRect(parts: readonly DoorPartLike[] | null | undefined): DoorFrameRect | null {
+  if (!parts || parts.length === 0)
+    return null
+  const framePart = parts.find(p =>
+    /door_frame/i.test(String(p.image || ''))
+    || /door_frame/i.test(String(p.src || ''))
+    || /door_frame/i.test(String(p.key || '')),
+  )
+  const chosen = framePart || parts.reduce<DoorPartLike | null>((best, cur) => {
+    if (!best)
+      return cur
+    return (cur.width * cur.height > best.width * best.height) ? cur : best
+  }, null)
+  if (!chosen || !(chosen.width > 0) || !(chosen.height > 0))
+    return null
+  return {
+    left: chosen.left,
+    top: chosen.top,
+    width: chosen.width,
+    height: chosen.height,
+    flipX: Boolean(chosen.flipX),
+  }
+}
+
+/**
+ * 判断滚轮事件是否应触发画布缩放：
+ * 仅在按住 Ctrl 或 Meta（含 macOS Cmd 与触控板双指捏合手势）时拦截并缩放，
+ * 普通上下滚轮事件不拦截，确保页面正常滚动。
+ */
+export function shouldWheelZoom(event: { ctrlKey?: boolean, metaKey?: boolean } | null | undefined): boolean {
+  return Boolean(event && (event.ctrlKey || event.metaKey))
+}
+
 export interface DoorCutoutGeometry {
   pA: Point2D
   pB: Point2D
@@ -458,12 +522,68 @@ export interface DoorCutoutGeometry {
  * 墙脚线在等距投影中严格对应：
  * - 右上墙 (`doorWall === 'right'`): `y = bounds.minY - 0.5`
  * - 左上墙 (`doorWall === 'left'`): `x = bounds.minX - 0.5`
+ *
+ * 当传入真实门家具的 `doorFrameRect`（`door_frame_0001` 的屏幕渲染矩形）时，
+ * 门洞水平范围与上沿直接按门框矩形内缩推导，底边严格贴合墙脚线，确保门洞与门框像素级对齐；
+ * 未传入时保持按 `bounds.doorX/doorY` 推导的兼容兜底几何。
  */
 export function computeDoorCutoutPolygon<TGrid extends { wallH: number }>(
   bounds: Pick<RoomBounds, 'doorWall' | 'doorX' | 'doorY'>,
   grid: TGrid,
   projectFn: (x: number, y: number, g: TGrid) => Point2D,
+  doorFrameRect?: DoorFrameRect | null,
 ): DoorCutoutGeometry {
+  if (doorFrameRect && doorFrameRect.width > 0 && doorFrameRect.height > 0) {
+    const baseRef = projectFn(bounds.doorX, bounds.doorY, grid)
+    const stepRef = bounds.doorWall === 'right'
+      ? projectFn(bounds.doorX + 1, bounds.doorY, grid)
+      : projectFn(bounds.doorX, bounds.doorY + 1, grid)
+    const dxStep = stepRef.x - baseRef.x
+    const slope = Math.abs(dxStep) > 1e-4
+      ? (stepRef.y - baseRef.y) / dxStep
+      : (bounds.doorWall === 'right' ? 0.5 : -0.5)
+
+    const insetX = doorFrameRect.width * DOOR_CUTOUT_INSET_X_RATIO
+    const xA = doorFrameRect.left + insetX
+    const xB = doorFrameRect.left + doorFrameRect.width - insetX
+    const centerX = (xA + xB) / 2
+
+    const yBaseA = baseRef.y + (xA - baseRef.x) * slope
+    const yBaseB = baseRef.y + (xB - baseRef.x) * slope
+    const pA: Point2D = { x: xA, y: yBaseA }
+    const pB: Point2D = { x: xB, y: yBaseB }
+    const pBotA: Point2D = { x: xA, y: yBaseA + 2 }
+    const pBotB: Point2D = { x: xB, y: yBaseB + 2 }
+
+    const topCenterY = doorFrameRect.top + doorFrameRect.height * DOOR_CUTOUT_TOP_RATIO
+    const archLift = Math.min(doorFrameRect.height * 0.025, 4)
+    const minTopY = doorFrameRect.top + doorFrameRect.height * 0.06
+    const yTopA = Math.min(yBaseA - 10, Math.max(minTopY, topCenterY + (xA - centerX) * slope))
+    const yTopB = Math.min(yBaseB - 10, Math.max(minTopY, topCenterY + (xB - centerX) * slope))
+    const pTopA: Point2D = { x: xA, y: yTopA }
+    const pTopB: Point2D = { x: xB, y: yTopB }
+    const pPeak: Point2D = {
+      x: centerX,
+      y: Math.min((yBaseA + yBaseB) / 2 - 12, Math.max(minTopY, topCenterY - archLift)),
+    }
+    const baseCenter: Point2D = {
+      x: centerX,
+      y: (yBaseA + yBaseB) / 2,
+    }
+
+    return {
+      pA,
+      pB,
+      pBotA,
+      pBotB,
+      pTopA,
+      pTopB,
+      pPeak,
+      baseCenter,
+      polygon: [pBotA, pTopA, pPeak, pTopB, pBotB],
+    }
+  }
+
   const doorHalfSpan = 0.72
   const doorHeight = grid.wallH * 0.74
   const archLift = grid.wallH * 0.09

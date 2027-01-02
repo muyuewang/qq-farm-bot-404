@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DishContentBbox, TablePartRect } from './dish-layout'
 import type {
+  DoorFrameRect,
   RestaurantSceneSnapshot,
   RoomBounds,
   SimCounterDishProp,
@@ -52,6 +53,8 @@ import {
   getVisitPlacements,
   resolveAnimationForState,
   RestaurantSceneSim,
+  selectDoorFrameRect,
+  shouldWheelZoom,
 } from './restaurant-sim'
 import { computeSignNameLayout, computeSlantedSignTextLayout, isSignFurniture, selectSignBoardRect } from './sign-name-layout'
 
@@ -357,6 +360,13 @@ const resolvedFurnitures = computed<ResolvedFurnitureRender[]>(() => {
   return list
 })
 
+function getActiveDoorFrameRect(): DoorFrameRect | null {
+  const door = resolvedFurnitures.value.find(rf => rf.isDoor && rf.sprite?.parts?.length)
+  if (!door?.sprite)
+    return null
+  return selectDoorFrameRect(door.sprite.parts)
+}
+
 const hudInfo = computed(() => {
   const v = props.visit
   if (!v)
@@ -589,8 +599,9 @@ function renderWallLayerWithDoorCutout(
   wctx.closePath()
   wctx.fill()
 
-  // 使用 destination-out 沿墙面等距透视镂空出透明门洞（复用共享纯函数，与寻路门洞中心完全对齐）
-  const doorGeo = computeDoorCutoutPolygon(bounds, g, projectIsoCell)
+  // 使用 destination-out 沿真实门框贴图内侧开口镂空透明门洞（无门家具时自动回退几何推导）
+  const doorFrameRect = getActiveDoorFrameRect()
+  const doorGeo = computeDoorCutoutPolygon(bounds, g, projectIsoCell, doorFrameRect)
 
   wctx.save()
   wctx.globalCompositeOperation = 'destination-out'
@@ -604,18 +615,20 @@ function renderWallLayerWithDoorCutout(
   wctx.fill()
   wctx.restore()
 
-  // 门洞边缘微弱木框高光，使透出的街景与墙面衔接自然
-  wctx.save()
-  wctx.globalCompositeOperation = 'source-over'
-  wctx.strokeStyle = 'rgba(116, 82, 50, 0.45)'
-  wctx.lineWidth = Math.max(1.5, g.tw * 0.06)
-  wctx.beginPath()
-  wctx.moveTo(doorGeo.pA.x, doorGeo.pA.y)
-  wctx.lineTo(doorGeo.pTopA.x, doorGeo.pTopA.y)
-  wctx.quadraticCurveTo(doorGeo.pPeak.x, doorGeo.pPeak.y, doorGeo.pTopB.x, doorGeo.pTopB.y)
-  wctx.lineTo(doorGeo.pB.x, doorGeo.pB.y)
-  wctx.stroke()
-  wctx.restore()
+  // 仅在无真实门皮肤兜底时绘制门洞边缘微弱木框高光
+  if (!doorFrameRect) {
+    wctx.save()
+    wctx.globalCompositeOperation = 'source-over'
+    wctx.strokeStyle = 'rgba(116, 82, 50, 0.45)'
+    wctx.lineWidth = Math.max(1.5, g.tw * 0.06)
+    wctx.beginPath()
+    wctx.moveTo(doorGeo.pA.x, doorGeo.pA.y)
+    wctx.lineTo(doorGeo.pTopA.x, doorGeo.pTopA.y)
+    wctx.quadraticCurveTo(doorGeo.pPeak.x, doorGeo.pPeak.y, doorGeo.pTopB.x, doorGeo.pTopB.y)
+    wctx.lineTo(doorGeo.pB.x, doorGeo.pB.y)
+    wctx.stroke()
+    wctx.restore()
+  }
 
   mainCtx.drawImage(wallOffscreenCanvas, 0, 0)
 }
@@ -954,7 +967,7 @@ function renderFrame(dtSec: number) {
 
   // 无招牌家具时：在店门门楣上方墙面固定绘制木匾与店名，不随任何角色移动
   if (shopName && !signNameDrawn) {
-    const doorGeo = computeDoorCutoutPolygon(snap.bounds, g, projectIsoCell)
+    const doorGeo = computeDoorCutoutPolygon(snap.bounds, g, projectIsoCell, getActiveDoorFrameRect())
     const plaqueW = Math.max(78, Math.min(136, g.tw * 2.5))
     const plaqueH = 22
     const plaqueLeft = doorGeo.pPeak.x - plaqueW / 2
@@ -1230,6 +1243,8 @@ function hitTestTrash(clientX: number, clientY: number): SimTrashProp | null {
 }
 
 function onWheel(event: WheelEvent) {
+  if (!shouldWheelZoom(event))
+    return
   event.preventDefault()
   const canvas = canvasRef.value
   if (!canvas)

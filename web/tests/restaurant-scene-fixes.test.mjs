@@ -8,9 +8,21 @@ import { fileURLToPath } from 'node:url'
 import {
   resolveCountertopPart,
 } from '../src/components/restaurant/scene/dish-layout.ts'
-import { RestaurantSceneSim } from '../src/components/restaurant/scene/restaurant-sim.ts'
+import {
+  computeDoorCutoutPolygon,
+  computeRoomBounds,
+  RestaurantSceneSim,
+  selectDoorFrameRect,
+  shouldWheelZoom,
+} from '../src/components/restaurant/scene/restaurant-sim.ts'
 import { measureSkeletonIdleBounds } from '../src/scene-core/spine38.ts'
-import { computeStreetBackgroundRect, OFFICIAL_WALL_HEIGHT_RATIO } from '../src/utils/restaurant-decor-skin.ts'
+import {
+  computeStreetBackgroundRect,
+  OFFICIAL_WALL_HEIGHT_RATIO,
+  projectIsoCell,
+  resolveDecorRenderParts,
+  STREET_BG_SHIFT_UP_Y_RATIO,
+} from '../src/utils/restaurant-decor-skin.ts'
 import { spine } from '../src/vendor/spine3.8/spine38.esm.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -432,4 +444,143 @@ test('Fix 5: chef snapshot exposes stove furniture coordinates (stoveX/stoveY) d
   )
   assert.match(canvasSrc, /id:\s*`\$\{a\.id\}__wok`/, 'wok should be pushed as an independent render task')
   assert.match(canvasSrc, /depth:\s*stoveDepth\s*\+\s*0\.004/, 'wok task depth should sort right above stove furniture')
+})
+
+test('Fix 6: door cutout aligns with resolved door_frame_0001 rect on right wall (180600010011) and left wall', () => {
+  const STAGE_W = 1000
+  const STAGE_H = 700
+  const minFloor = 3
+
+  const makeGrid = (bounds) => {
+    const cols = Math.max(10, Math.min(26, bounds.maxX))
+    const rows = Math.max(10, Math.min(26, bounds.maxY))
+    const sumSpan = (cols - minFloor + 1) + (rows - minFloor + 1)
+    const tw = Math.min(46, 940 / sumSpan, 650 / (sumSpan / 2 + OFFICIAL_WALL_HEIGHT_RATIO))
+    const th = tw / 2
+    const wallH = OFFICIAL_WALL_HEIGHT_RATIO * tw
+    return {
+      cols,
+      rows,
+      mid: (2 * minFloor + cols + rows) / 2,
+      cx: STAGE_W / 2 - ((cols - rows) / 2) * tw,
+      cy: STAGE_H / 2 + wallH / 2 + 4,
+      tw,
+      th,
+      wallH,
+    }
+  }
+
+  const rightDoor = {
+    instanceId: 'door_right_11',
+    baseId: 18060001,
+    skinId: 180600010011,
+    furnitureType: '门',
+    furnitureTypeCode: 6,
+    pos: { zoneId: 105, x: 10, y: 2, direction: 1 },
+  }
+  const rightBounds = computeRoomBounds({ expansion: { x: 2, y: 2 }, layout: { placements: [rightDoor] } })
+  const rightGrid = makeGrid(rightBounds)
+  const rightSprite = resolveDecorRenderParts(rightDoor, rightDoor.pos, rightGrid, STAGE_W, STAGE_H)
+  assert.ok(rightSprite, 'right door sprite should resolve')
+  const rightFrame = selectDoorFrameRect(rightSprite.parts)
+  assert.ok(rightFrame, 'right door_frame rect should be selected')
+
+  const rightCutout = computeDoorCutoutPolygon(rightBounds, rightGrid, projectIsoCell, rightFrame)
+  const rightXs = rightCutout.polygon.map(p => p.x)
+  const rightMinX = Math.min(...rightXs)
+  const rightMaxX = Math.max(...rightXs)
+  const rightCenterX = (rightMinX + rightMaxX) / 2
+  const rightFrameCenterX = rightFrame.left + rightFrame.width / 2
+
+  assert.ok(
+    rightMinX >= rightFrame.left && rightMaxX <= rightFrame.left + rightFrame.width,
+    `right cutout x [${rightMinX.toFixed(2)}, ${rightMaxX.toFixed(2)}] must stay within door_frame [${rightFrame.left.toFixed(2)}, ${(rightFrame.left + rightFrame.width).toFixed(2)}]`,
+  )
+  assert.ok(
+    Math.abs(rightCenterX - rightFrameCenterX) <= 2,
+    `right cutout centerX ${rightCenterX.toFixed(2)} must be within 2px of door_frame centerX ${rightFrameCenterX.toFixed(2)}`,
+  )
+
+  const leftDoor = {
+    instanceId: 'door_left_11',
+    baseId: 18060001,
+    skinId: 180600010011,
+    furnitureType: '门',
+    furnitureTypeCode: 6,
+    pos: { zoneId: 106, x: 2, y: 9, direction: 1 },
+  }
+  const leftBounds = computeRoomBounds({ expansion: { x: 2, y: 2 }, layout: { placements: [leftDoor] } })
+  assert.equal(leftBounds.doorWall, 'left')
+  const leftGrid = makeGrid(leftBounds)
+  const leftSprite = resolveDecorRenderParts(leftDoor, leftDoor.pos, leftGrid, STAGE_W, STAGE_H)
+  assert.ok(leftSprite, 'left door sprite should resolve')
+  const leftFrame = selectDoorFrameRect(leftSprite.parts)
+  assert.ok(leftFrame, 'left door_frame rect should be selected')
+
+  const leftCutout = computeDoorCutoutPolygon(leftBounds, leftGrid, projectIsoCell, leftFrame)
+  const leftXs = leftCutout.polygon.map(p => p.x)
+  const leftMinX = Math.min(...leftXs)
+  const leftMaxX = Math.max(...leftXs)
+  const leftCenterX = (leftMinX + leftMaxX) / 2
+  const leftFrameCenterX = leftFrame.left + leftFrame.width / 2
+
+  assert.ok(
+    leftMinX >= leftFrame.left && leftMaxX <= leftFrame.left + leftFrame.width,
+    `left cutout x [${leftMinX.toFixed(2)}, ${leftMaxX.toFixed(2)}] must stay within door_frame [${leftFrame.left.toFixed(2)}, ${(leftFrame.left + leftFrame.width).toFixed(2)}]`,
+  )
+  assert.ok(
+    Math.abs(leftCenterX - leftFrameCenterX) <= 2,
+    `left cutout centerX ${leftCenterX.toFixed(2)} must be within 2px of door_frame centerX ${leftFrameCenterX.toFixed(2)}`,
+  )
+})
+
+test('Fix 7: 14x14 street background shifts upward so back-wall baseline lands 6~10px inside grass below curb', () => {
+  const STAGE_W = 1000
+  const STAGE_H = 700
+  const minFloor = 3
+  const cols = 16
+  const rows = 16
+  const sumSpan = (cols - minFloor + 1) + (rows - minFloor + 1)
+  const tw = Math.min(46, 940 / sumSpan, 650 / (sumSpan / 2 + OFFICIAL_WALL_HEIGHT_RATIO))
+  const th = tw / 2
+  const wallH = OFFICIAL_WALL_HEIGHT_RATIO * tw
+  const grid = {
+    cols,
+    rows,
+    mid: (2 * minFloor + cols + rows) / 2,
+    cx: STAGE_W / 2,
+    cy: STAGE_H / 2 + wallH / 2 + 4,
+    tw,
+    th,
+    wallH,
+  }
+  assert.ok(STREET_BG_SHIFT_UP_Y_RATIO >= 0.012 && STREET_BG_SHIFT_UP_Y_RATIO <= 0.016)
+  const bgRect = computeStreetBackgroundRect(grid, STAGE_W, STAGE_H)
+  const startCell = projectIsoCell(minFloor, minFloor, grid)
+  const backCornerY = startCell.y - grid.th
+  const backCornerImgY = ((backCornerY - bgRect.top) / bgRect.height) * 1024
+  const grassEdgeImgY = 410
+  const marginBelowGrassPx = backCornerImgY - grassEdgeImgY
+  assert.ok(
+    marginBelowGrassPx >= 6 && marginBelowGrassPx <= 10,
+    `expected back-wall baseline 6~10px below grass edge (410), got imgY=${backCornerImgY.toFixed(2)} (margin=${marginBelowGrassPx.toFixed(2)}px)`,
+  )
+})
+
+test('Fix 8: wheel zoom requires Ctrl/Meta key and never intercepts plain page scroll', () => {
+  assert.equal(shouldWheelZoom({ ctrlKey: false, metaKey: false }), false)
+  assert.equal(shouldWheelZoom({ ctrlKey: true, metaKey: false }), true)
+  assert.equal(shouldWheelZoom({ ctrlKey: false, metaKey: true }), true)
+  assert.equal(shouldWheelZoom({ ctrlKey: true, metaKey: true }), true)
+  assert.equal(shouldWheelZoom(null), false)
+
+  const canvasSrc = fs.readFileSync(
+    path.resolve(__dirname, '../src/components/restaurant/scene/RestaurantSceneCanvas.vue'),
+    'utf8',
+  )
+  assert.match(
+    canvasSrc,
+    /function onWheel\(event: WheelEvent\)\s*\{\s*if \(!shouldWheelZoom\(event\)\)\s*return\s*event\.preventDefault\(\)/,
+    'onWheel must guard event.preventDefault() behind shouldWheelZoom(event)',
+  )
 })
