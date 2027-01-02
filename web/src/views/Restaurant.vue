@@ -3123,43 +3123,42 @@ function markImageFailed(key: string) {
             </div>
 
             <div class="self-scene-extras">
-              <div v-if="career?.soldDishes?.length" class="self-scene-extra-card self-scene-extra-card--hot">
-                <h4 class="career-section__title self-sub-title">
-                  <span class="i-carbon-fire self-sub-title__icon" aria-hidden="true" />
-                  <span>热销菜品</span>
-                </h4>
-                <div class="career-dish-grid">
-                  <div v-for="d in career.soldDishes" :key="`sold-${d.id}`" class="career-dish">
-                    <img :src="careerDishIcon(d.id)" :alt="careerDishName(d.id)" loading="lazy" @error="failedImages[`career-dish-${d.id}`] = true">
-                    <span class="career-dish__name" :title="careerDishName(d.id)">{{ careerDishName(d.id) }}</span>
-                    <b>售出 {{ fmt(d.count) }}</b>
-                  </div>
-                </div>
-              </div>
-
-              <div v-if="state.hostTuition?.cap" class="career-tuition-card">
+              <div
+                v-if="state.hostTuition?.cap"
+                class="career-tuition-card"
+                :class="{
+                  'career-tuition-card--done': tuitionPercent(state.hostTuition.earned?.amount, state.hostTuition.cap.amount) >= 100,
+                }"
+              >
                 <div class="career-tuition-card__head">
-                  <span class="career-tuition-card__title">
+                  <div class="career-tuition-card__heading">
                     <span class="career-tuition-card__icon" aria-hidden="true">
                       <span class="i-carbon-education" />
                     </span>
-                    <span>今日偷师收益</span>
-                  </span>
-                  <span
-                    class="career-tuition-card__val tabular-nums"
-                    :title="`${fmt(state.hostTuition.earned?.amount || 0)} / ${fmt(state.hostTuition.cap.amount)} ${state.hostTuition.cap.name || ''}`"
-                  >
-                    <b>{{ fmt(state.hostTuition.earned?.amount || 0) }}</b> / {{ fmt(state.hostTuition.cap.amount) }} {{ state.hostTuition.cap.name }}
-                  </span>
+                    <div class="career-tuition-card__title-group">
+                      <span class="career-tuition-card__title">今日偷师收益</span>
+                      <span class="career-tuition-card__sub">今日已得 / 上限</span>
+                    </div>
+                  </div>
+                  <span class="career-tuition-card__pct tabular-nums">{{ tuitionPercent(state.hostTuition.earned?.amount, state.hostTuition.cap.amount) }}%</span>
+                </div>
+                <div
+                  class="career-tuition-card__val tabular-nums"
+                  :title="`${fmt(state.hostTuition.earned?.amount || 0)} / ${fmt(state.hostTuition.cap.amount)} ${state.hostTuition.cap.name || ''}`"
+                >
+                  <strong class="career-tuition-card__earned">{{ fmt(state.hostTuition.earned?.amount || 0) }}</strong>
+                  <span class="career-tuition-card__cap">/ {{ fmt(state.hostTuition.cap.amount) }} {{ state.hostTuition.cap.name }}</span>
                 </div>
                 <div class="career-tuition-card__bar">
-                  <div class="visit-menu__track">
+                  <div class="career-tuition-card__track">
                     <div
-                      class="visit-menu__fill"
+                      class="career-tuition-card__fill"
                       :style="{ width: `${tuitionPercent(state.hostTuition.earned?.amount, state.hostTuition.cap.amount)}%` }"
                     />
                   </div>
-                  <span class="career-tuition-card__pct tabular-nums">{{ tuitionPercent(state.hostTuition.earned?.amount, state.hostTuition.cap.amount) }}%</span>
+                </div>
+                <div v-if="(state.hostTuition.earned?.amount || 0) <= 0" class="career-tuition-card__hint">
+                  今日暂未收到偷师学费
                 </div>
               </div>
 
@@ -3171,7 +3170,10 @@ function markImageFailed(key: string) {
                     </span>
                     <span>好友偷师待结算</span>
                   </span>
-                  <span class="self-dish-panel__badge tabular-nums">{{ state.hostLearners?.length || 0 }} 位</span>
+                  <span
+                    class="career-learners-card__count tabular-nums"
+                    :class="{ 'career-learners-card__count--active': (state.hostLearners?.length || 0) > 0 }"
+                  >{{ state.hostLearners?.length || 0 }} 位</span>
                 </div>
                 <div v-if="state.hostLearners?.length" class="career-learners-list">
                   <div
@@ -3195,6 +3197,7 @@ function markImageFailed(key: string) {
                     </div>
                     <span
                       class="career-learner-row__fee tabular-nums"
+                      :class="{ 'career-learner-row__fee--alt': Boolean(r.tuitionName && !r.tuitionName.includes('金币')) }"
                       :title="`${r.tuitionName || '学费'} × ${fmt(r.amount)}`"
                     >
                       <span class="i-carbon-wallet" aria-hidden="true" />
@@ -3202,7 +3205,24 @@ function markImageFailed(key: string) {
                     </span>
                   </div>
                 </div>
-                <div v-else class="career-learners-empty">暂无好友偷师待结算</div>
+                <div v-else class="career-learners-empty">
+                  <span class="i-carbon-user-multiple career-learners-empty__icon" aria-hidden="true" />
+                  <span>暂无好友偷师待结算</span>
+                </div>
+              </div>
+
+              <div v-if="career?.soldDishes?.length" class="self-scene-extra-card self-scene-extra-card--hot">
+                <h4 class="career-section__title self-sub-title">
+                  <span class="i-carbon-fire self-sub-title__icon" aria-hidden="true" />
+                  <span>热销菜品</span>
+                </h4>
+                <div class="career-dish-grid">
+                  <div v-for="d in career.soldDishes" :key="`sold-${d.id}`" class="career-dish">
+                    <img :src="careerDishIcon(d.id)" :alt="careerDishName(d.id)" loading="lazy" @error="failedImages[`career-dish-${d.id}`] = true">
+                    <span class="career-dish__name" :title="careerDishName(d.id)">{{ careerDishName(d.id) }}</span>
+                    <b>售出 {{ fmt(d.count) }}</b>
+                  </div>
+                </div>
               </div>
             </div>
           </section>
@@ -5562,13 +5582,12 @@ function markImageFailed(key: string) {
   font-size: 12.5px;
 }
 .self-scene-extras .career-tuition-card {
-  padding: 11px 13px;
+  padding: 14px 16px;
   border-radius: 14px;
-  justify-content: center;
-  gap: 9px;
+  min-width: 0;
 }
 .self-scene-extras .career-learners-card {
-  padding: 11px 13px;
+  padding: 14px 16px;
   border-radius: 14px;
   min-width: 0;
 }
@@ -5804,125 +5823,238 @@ function markImageFailed(key: string) {
 .career-tuition-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 9px 10px;
-  border-radius: 12px;
-  background: var(--rest-card-soft);
-  border: 1px solid var(--rest-line);
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, color-mix(in srgb, #6366f1 7%, var(--surface-1)) 0%, var(--rest-card-soft) 100%);
+  border: 1px solid color-mix(in srgb, #6366f1 22%, var(--rest-line));
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.035);
+}
+.career-tuition-card--done {
+  background: linear-gradient(145deg, color-mix(in srgb, #10b981 9%, var(--surface-1)) 0%, var(--rest-card-soft) 100%);
+  border-color: color-mix(in srgb, #10b981 30%, var(--rest-line));
 }
 .career-tuition-card__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 10px;
+  min-width: 0;
+}
+.career-tuition-card__heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.career-tuition-card__title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   min-width: 0;
 }
 .career-tuition-card__title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
+  line-height: 1.25;
   color: var(--rest-ink);
-  flex: 0 0 auto;
+}
+.career-tuition-card__sub {
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--rest-muted);
 }
 .career-tuition-card__icon {
-  width: 22px;
-  height: 22px;
-  flex: 0 0 22px;
-  border-radius: 7px;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 10px;
   display: inline-grid;
   place-items: center;
-  font-size: 13px;
-  background: rgba(99, 102, 241, 0.14);
+  font-size: 16px;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.18), rgba(6, 182, 212, 0.16));
   color: #4f46e5;
+  box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.16);
+}
+.career-tuition-card--done .career-tuition-card__icon {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(20, 184, 166, 0.16));
+  color: #059669;
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.22);
+}
+.career-tuition-card__pct {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #4f46e5;
+  background: rgba(99, 102, 241, 0.12);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+}
+.career-tuition-card--done .career-tuition-card__pct {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.26);
 }
 .career-tuition-card__val {
-  font-size: 11.5px;
-  color: var(--rest-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 6px;
   min-width: 0;
 }
-.career-tuition-card__val b {
+.career-tuition-card__earned {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   color: var(--rest-ink);
+}
+.career-tuition-card__cap {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--rest-muted);
 }
 .career-tuition-card__bar {
   display: flex;
   align-items: center;
-  gap: 8px;
 }
-.career-tuition-card__bar .visit-menu__track {
-  margin-top: 0;
-  height: 5px;
-  flex: 1 1 auto;
+.career-tuition-card__track {
+  width: 100%;
+  height: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, #6366f1 12%, var(--surface-inset));
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
 }
-.career-tuition-card__pct {
-  font-size: 11px;
-  font-weight: 700;
+.career-tuition-card__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6366f1 0%, #06b6d4 100%);
+  transition: width 260ms ease;
+}
+.career-tuition-card--done .career-tuition-card__fill {
+  background: linear-gradient(90deg, #10b981 0%, #14b8a6 100%);
+}
+.career-tuition-card__hint {
+  font-size: 11.5px;
   color: var(--rest-muted);
-  flex: 0 0 auto;
+  line-height: 1.35;
+}
+:global(.dark) .career-tuition-card__icon {
+  color: #a5b4fc;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.28), rgba(6, 182, 212, 0.2));
+}
+:global(.dark) .career-tuition-card--done .career-tuition-card__icon {
+  color: #6ee7b7;
+}
+:global(.dark) .career-tuition-card__pct {
+  color: #c7d2fe;
+  background: rgba(99, 102, 241, 0.22);
+  border-color: rgba(129, 140, 248, 0.34);
+}
+:global(.dark) .career-tuition-card--done .career-tuition-card__pct {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.34);
 }
 .career-learners-card {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 9px 10px;
-  border-radius: 12px;
-  background: var(--rest-card-soft);
-  border: 1px solid var(--rest-line);
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, color-mix(in srgb, #10b981 5%, var(--surface-1)) 0%, var(--rest-card-soft) 100%);
+  border: 1px solid color-mix(in srgb, #10b981 18%, var(--rest-line));
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.035);
 }
 .career-learners-card__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
 }
 .career-learners-card__title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: 9px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--rest-ink);
 }
 .career-learners-card__icon {
-  width: 22px;
-  height: 22px;
-  flex: 0 0 22px;
-  border-radius: 7px;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 10px;
   display: inline-grid;
   place-items: center;
-  font-size: 13px;
-  background: rgba(16, 185, 129, 0.14);
+  font-size: 16px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(20, 184, 166, 0.16));
   color: #059669;
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.18);
+}
+.career-learners-card__count {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--rest-muted);
+  background: var(--surface-inset);
+  border: 1px solid var(--rest-line);
+}
+.career-learners-card__count--active {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.13);
+  border-color: rgba(16, 185, 129, 0.24);
+}
+:global(.dark) .career-learners-card__icon {
+  color: #6ee7b7;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.26), rgba(20, 184, 166, 0.2));
+}
+:global(.dark) .career-learners-card__count--active {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.3);
 }
 .career-learners-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 .career-learner-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 10px;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 11px;
   background: var(--surface-1);
-  border: 1px solid color-mix(in srgb, var(--surface-border) 80%, transparent);
+  border: 1px solid color-mix(in srgb, var(--surface-border) 82%, transparent);
+  transition: border-color 140ms ease, background-color 140ms ease;
   min-width: 0;
 }
+.career-learner-row:nth-child(even) {
+  background: color-mix(in srgb, var(--surface-inset) 48%, var(--surface-1));
+}
+.career-learner-row:hover {
+  border-color: color-mix(in srgb, #10b981 30%, var(--surface-border));
+}
 .career-learner-row__avatar {
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
   border-radius: 999px;
   overflow: hidden;
   display: grid;
   place-items: center;
   background: var(--surface-inset);
-  border: 1px solid var(--rest-line);
+  border: 1.5px solid color-mix(in srgb, #10b981 26%, var(--rest-line));
 }
 .career-learner-row__avatar img {
   width: 100%;
@@ -5930,53 +6062,91 @@ function markImageFailed(key: string) {
   object-fit: cover;
 }
 .career-learner-row__avatar-fallback {
-  font-size: 15px;
+  font-size: 17px;
   color: var(--rest-muted);
 }
 .career-learner-row__info {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 .career-learner-row__name {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--rest-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  max-width: 100%;
 }
 .career-learner-row__dish {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
   font-size: 11px;
+  font-weight: 500;
   color: var(--rest-muted);
+  background: var(--surface-inset);
+  border: 1px solid color-mix(in srgb, var(--surface-border) 72%, transparent);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  max-width: 100%;
 }
 .career-learner-row__fee {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 7px;
+  gap: 4px;
+  padding: 3px 9px;
   border-radius: 999px;
   background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.24);
   color: #b45309;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
-  max-width: 120px;
+  max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-:global(.dark) .career-learner-row__fee { color: #fcd34d; }
+.career-learner-row__fee--alt {
+  background: rgba(99, 102, 241, 0.12);
+  border-color: rgba(99, 102, 241, 0.22);
+  color: #4338ca;
+}
+:global(.dark) .career-learner-row__fee {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.3);
+}
+:global(.dark) .career-learner-row__fee--alt {
+  color: #a5b4fc;
+  background: rgba(99, 102, 241, 0.22);
+  border-color: rgba(129, 140, 248, 0.32);
+}
 .career-learners-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   font-size: 12px;
   color: var(--rest-muted);
   text-align: center;
-  padding: 6px 0;
+  padding: 16px 12px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface-inset) 55%, var(--surface-1));
+  border: 1px dashed color-mix(in srgb, var(--surface-border) 90%, transparent);
+}
+.career-learners-empty__icon {
+  font-size: 20px;
+  opacity: 0.6;
 }
 .self-stat-card {
   display: flex;
@@ -6241,7 +6411,7 @@ function markImageFailed(key: string) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
-  align-items: stretch;
+  align-items: start;
 }
 .visit-inline__scene {
   min-width: 0;
@@ -6252,29 +6422,19 @@ function markImageFailed(key: string) {
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  height: 0;
+  align-self: stretch;
+  height: auto;
   min-height: 100%;
+  max-height: none;
   box-sizing: border-box;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: visible;
+  overscroll-behavior: auto;
   background: #ffffff;
   border: 1px solid #e5e7eb;
   border-radius: 16px;
   padding: 12px;
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
   color: #374151;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
-}
-.visit-inline__detail::-webkit-scrollbar {
-  width: 5px;
-}
-.visit-inline__detail::-webkit-scrollbar-track {
-  background: transparent;
-}
-.visit-inline__detail::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.45);
 }
 .visit-overview-card {
   display: flex;
@@ -6414,9 +6574,7 @@ function markImageFailed(key: string) {
     grid-template-columns: 1fr;
   }
   .visit-inline__detail {
-    height: auto;
     min-height: 0;
-    overflow: visible;
   }
 }
 @media (max-width: 640px) {
