@@ -264,4 +264,12 @@ test('A+B+C 升级：可折叠分组、去框中框轻列表行、搜索筛选�
   assert.match(section, /shadow-\[var\(--shadow-1\)\]/)
   assert.match(section, /border-\[var\(--surface-border\)\]/)
   assert.match(section, /border-l-\[3px\]/)
+
+  // 内嵌在 SettingsSection 中的 StrategySettingsTab 不再渲染比父标题更大的多余 h3
+  const strategyTab = read('web/src/components/settings/StrategySettingsTab.vue')
+  const farmPanel = read('web/src/components/settings/panels/FarmSettingsPanel.vue')
+  assert.match(strategyTab, /showHeader\?: boolean/)
+  assert.match(strategyTab, /v-if="showHeader && title"/)
+  assert.match(farmPanel, /<StrategySettingsTab[\s\S]*?:show-header="false"/)
+  assert.doesNotMatch(farmPanel, /title="选种策略与巡田频率"/)
 })
