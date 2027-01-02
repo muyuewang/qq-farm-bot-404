@@ -64,6 +64,39 @@ const showShareRewardActivity = computed(() => isWithinActivityWindowMs(SHARE_RE
 const showChuanshuActivity = computed(() => isWithinActivityWindowMs(CHUANSHU_ACTIVITY_WINDOW, nowMs.value))
 const showQingMeiActivity = computed(() => isWithinActivityWindowMs(QINGMEI_ACTIVITY_WINDOW, nowMs.value))
 
+function countOn(keys: string[]): number {
+  const auto = automation.value?.automation || {}
+  return keys.filter(key => auto[key] === true).length
+}
+
+function countBadge(keys: string[]): string {
+  const count = countOn(keys)
+  return count > 0 ? `已开 ${count}/${keys.length} 项` : '未开启'
+}
+
+const dailyKeys = ['task', 'star_solar_claim']
+const petKeys = ['pet_auto_feed', 'pet_auto_feed_use_coupon']
+const qingmeiKeys = ['qingmei_auto_claim_seed', 'qingmei_auto_brew_sell', 'qingmei_auto_buy_coupon', 'qingmei_auto_buy_diamond']
+const starKeys = ['star_passport_claim', 'star_record_claim']
+const qixiKeys = ['qixi_dew_use', 'qixi_bridge_build', 'qixi_sachet_gift']
+const rainPoemKeys = ['rain_poem_bottle_buy', 'rain_poem_weather_collect', 'rain_poem_summon_use', 'rain_poem_prank_use', 'rain_poem_research_unlock']
+const charityKeys = ['charity_flower_share_claim', 'charity_flower_donate', 'charity_flower_reward_claim', 'charity_flower_public_fund_claim']
+const wishSignKeys = ['wish_sign_draw', 'wish_sign_claim']
+const shareRewardKeys = ['share_reward_share', 'share_reward_daily', 'share_reward_milestones']
+const milkTeaKeys = computed(() => milkTeaSettings.value.map(item => item.key))
+const petDiaryKeys = [
+  'pet_diary_adopt',
+  'pet_diary_feed',
+  'pet_diary_draw',
+  'pet_diary_story_claim',
+  'pet_diary_seed_claim',
+  'pet_diary_solar_claim',
+  'pet_diary_treasure_open',
+  'pet_diary_compensation_claim',
+  'pet_diary_battle',
+  'pet_diary_charm_equip',
+]
+
 function qixiPriority() {
   return Array.isArray(automation.value.automation.qixi_friend_priority) ? automation.value.automation.qixi_friend_priority : []
 }
@@ -239,15 +272,19 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       subtitle="自动完成并领取每日日常任务奖励"
       icon="i-carbon-task"
       tone="green"
+      collapsible
+      always-visible
+      :active="countOn(dailyKeys) > 0"
+      :badge="countBadge(dailyKeys)"
     >
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-          <span class="text-sm text-gray-800 dark:text-gray-200">自动完成日常任务</span>
-          <BaseSwitch v-model="automation.automation.task" :disabled="saving" aria-label="自动完成日常任务" />
+      <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+        <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+          <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动完成日常任务</span>
+          <BaseSwitch v-model="automation.automation.task" class="shrink-0" :disabled="saving" aria-label="自动完成日常任务" />
         </div>
-        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-          <span class="text-sm text-gray-800 dark:text-gray-200">自动领取节令小札奖励</span>
-          <BaseSwitch v-model="automation.automation.star_solar_claim" :disabled="saving" aria-label="自动领取节令小札奖励" />
+        <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+          <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动领取节令小札奖励</span>
+          <BaseSwitch v-model="automation.automation.star_solar_claim" class="shrink-0" :disabled="saving" aria-label="自动领取节令小札奖励" />
         </div>
       </div>
     </SettingsSection>
@@ -259,19 +296,23 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       subtitle="看护剩余时长不足目标天数时自动补狗粮：背包优先，不足时按允许的币种买 1 份"
       icon="i-carbon-favorite"
       tone="amber"
+      collapsible
+      :default-collapsed="countOn(petKeys) === 0"
+      :active="countOn(petKeys) > 0"
+      :badge="countBadge(petKeys)"
     >
       <div class="space-y-3">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">看护不足时自动买狗粮并喂食</span>
-            <BaseSwitch v-model="automation.automation.pet_auto_feed" aria-label="看护不足时自动买狗粮并喂食" />
+        <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">看护不足时自动买狗粮并喂食</span>
+            <BaseSwitch v-model="automation.automation.pet_auto_feed" class="shrink-0" aria-label="看护不足时自动买狗粮并喂食" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">允许用点券购买狗粮</span>
-            <BaseSwitch v-model="automation.automation.pet_auto_feed_use_coupon" aria-label="允许用点券购买狗粮" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">允许用点券购买狗粮</span>
+            <BaseSwitch v-model="automation.automation.pet_auto_feed_use_coupon" class="shrink-0" aria-label="允许用点券购买狗粮" />
           </div>
         </div>
-        <div v-if="automation.automation.pet_auto_feed" class="border border-gray-100 rounded-lg bg-gray-50/70 p-3 space-y-2 dark:border-gray-700/70 dark:bg-gray-900/25">
+        <div v-if="automation.automation.pet_auto_feed" class="border-t border-gray-100 pt-3 space-y-2 dark:border-gray-700/60">
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <BaseInput
               v-model.number="automation.automation.pet_auto_feed_target_days"
@@ -297,24 +338,28 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       subtitle="每日领取黑布林种子，自动投入全部黑布林酿制紫琼酿并分享出售；仅在活动有效期内显示"
       icon="i-carbon-gift"
       tone="violet"
+      collapsible
+      :default-collapsed="countOn(qingmeiKeys) === 0"
+      :active="countOn(qingmeiKeys) > 0"
+      :badge="countBadge(qingmeiKeys)"
     >
       <div class="space-y-3">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取每日黑布林种子</span>
-            <BaseSwitch v-model="automation.automation.qingmei_auto_claim_seed" aria-label="自动领取每日黑布林种子" />
+        <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动领取每日黑布林种子</span>
+            <BaseSwitch v-model="automation.automation.qingmei_auto_claim_seed" class="shrink-0" aria-label="自动领取每日黑布林种子" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动酿造并分享出售</span>
-            <BaseSwitch v-model="automation.automation.qingmei_auto_brew_sell" aria-label="自动酿造并分享出售" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动酿造并分享出售</span>
+            <BaseSwitch v-model="automation.automation.qingmei_auto_brew_sell" class="shrink-0" aria-label="自动酿造并分享出售" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动用点券购买每日限购黑布林礼包</span>
-            <BaseSwitch v-model="automation.automation.qingmei_auto_buy_coupon" aria-label="自动用点券购买每日限购黑布林礼包" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动用点券购买每日限购黑布林礼包</span>
+            <BaseSwitch v-model="automation.automation.qingmei_auto_buy_coupon" class="shrink-0" aria-label="自动用点券购买每日限购黑布林礼包" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动用钻石购买永久限购黑布林礼包</span>
-            <BaseSwitch v-model="automation.automation.qingmei_auto_buy_diamond" aria-label="自动用钻石购买永久限购黑布林礼包" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动用钻石购买永久限购黑布林礼包</span>
+            <BaseSwitch v-model="automation.automation.qingmei_auto_buy_diamond" class="shrink-0" aria-label="自动用钻石购买永久限购黑布林礼包" />
           </div>
         </div>
         <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
@@ -331,11 +376,15 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       subtitle="领奖、出游与看护换岗；仅在活动有效期内显示，活动结束后不再排程"
       icon="i-carbon-events"
       tone="violet"
+      collapsible
+      :default-collapsed="automation.automation.travel_auto_enabled !== true"
+      :active="automation.automation.travel_auto_enabled === true"
+      :badge="automation.automation.travel_auto_enabled === true ? '已开启' : '未开启'"
     >
       <template #extra>
         <span
           v-if="automation.automation.travel_auto_enabled"
-          class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+          class="hidden rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 sm:inline-block dark:bg-gray-700 dark:text-gray-300"
         >
           {{ automation.automation.travel_auto_start_trip === false ? '川蜀纪行·宠物旅行（仅接受同游邀请）' : '川蜀纪行·宠物旅行' }}
         </span>
@@ -343,38 +392,38 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       </template>
 
       <div v-if="automation.automation.travel_auto_enabled" class="space-y-4">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取信件奖励</span>
-            <BaseSwitch v-model="automation.automation.travel_auto_claim_letter" aria-label="自动领取信件奖励" />
+        <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动领取信件奖励</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_claim_letter" class="shrink-0" aria-label="自动领取信件奖励" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取游历结算</span>
-            <BaseSwitch v-model="automation.automation.travel_auto_claim_settle" aria-label="自动领取游历结算" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动领取游历结算</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_claim_settle" class="shrink-0" aria-label="自动领取游历结算" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取川蜀战令</span>
-            <BaseSwitch v-model="automation.automation.travel_auto_claim_pass" aria-label="自动领取川蜀战令" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动领取川蜀战令</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_claim_pass" class="shrink-0" aria-label="自动领取川蜀战令" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取初始道具（见面礼）</span>
-            <BaseSwitch v-model="automation.automation.travel_auto_claim_initial" aria-label="自动领取初始道具（见面礼）" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动领取初始道具（见面礼）</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_claim_initial" class="shrink-0" aria-label="自动领取初始道具（见面礼）" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动收取好友赠送的明信片</span>
-            <BaseSwitch v-model="automation.automation.travel_auto_claim_card" aria-label="自动收取好友赠送的明信片" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动收取好友赠送的明信片</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_claim_card" class="shrink-0" aria-label="自动收取好友赠送的明信片" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取图鉴进度奖励</span>
-            <BaseSwitch v-model="automation.automation.travel_auto_claim_book_progress" aria-label="自动领取图鉴进度奖励" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动领取图鉴进度奖励</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_claim_book_progress" class="shrink-0" aria-label="自动领取图鉴进度奖励" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动激活收集到的文创藏品</span>
-            <BaseSwitch v-model="automation.automation.travel_auto_activate_collection" aria-label="自动激活收集到的文创藏品" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动激活收集到的文创藏品</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_activate_collection" class="shrink-0" aria-label="自动激活收集到的文创藏品" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取藏品评分奖励</span>
-            <BaseSwitch v-model="automation.automation.travel_auto_claim_collection_score" aria-label="自动领取藏品评分奖励" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动领取藏品评分奖励</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_claim_collection_score" class="shrink-0" aria-label="自动领取藏品评分奖励" />
           </div>
         </div>
 
@@ -382,14 +431,14 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
           图鉴进度与藏品评分奖励每 30 分钟检查一次，达标就领、已领档位不重复领；文创藏品只点亮到 1 星，后续升星仍需在「个人 → 宠物 → 旅行 → 旅行纪念」手动确认材料。
         </p>
 
-        <div class="border border-gray-100 rounded-lg bg-gray-50/70 p-3.5 space-y-3 dark:border-gray-700/70 dark:bg-gray-900/25">
+        <div class="border-t border-gray-100 pt-3.5 space-y-3 dark:border-gray-700/60">
           <div>
             <BaseSwitch v-model="automation.automation.travel_auto_start_trip" label="自动出发（自己带行囊出游）" />
             <p class="mt-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
               关闭后不主动自己出游，只接受下面白名单里好友的同游邀请；需同时开启「自动接受指定好友的同游邀请」并勾选好友。关闭期间不会自动买食物，领取类动作照常执行。
             </p>
           </div>
-          <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div class="grid grid-cols-1 gap-x-6 gap-y-2 md:grid-cols-2">
             <BaseSwitch v-model="automation.automation.travel_auto_guard_swap" label="看护换岗" />
             <BaseSwitch v-model="automation.automation.travel_auto_buy_food" label="缺货时自动买食物" />
           </div>
@@ -418,7 +467,7 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
           </div>
         </div>
 
-        <div class="border border-gray-100 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700/70 dark:bg-gray-900/25">
+        <div class="border-t border-gray-100 pt-3 dark:border-gray-700/60">
           <TravelDogPriority v-model="automation.automation" />
         </div>
 
@@ -541,15 +590,19 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       subtitle="千星游记与观星礼录领取"
       icon="i-carbon-star"
       tone="violet"
+      collapsible
+      :default-collapsed="countOn(starKeys) === 0"
+      :active="countOn(starKeys) > 0"
+      :badge="countBadge(starKeys)"
     >
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-          <span class="text-sm text-gray-800 dark:text-gray-200">领取千星游记</span>
-          <BaseSwitch v-model="automation.automation.star_passport_claim" aria-label="领取千星游记" />
+      <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+        <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+          <span class="text-sm text-gray-800 font-medium dark:text-gray-200">领取千星游记</span>
+          <BaseSwitch v-model="automation.automation.star_passport_claim" class="shrink-0" aria-label="领取千星游记" />
         </div>
-        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-          <span class="text-sm text-gray-800 dark:text-gray-200">领取观星礼录</span>
-          <BaseSwitch v-model="automation.automation.star_record_claim" aria-label="领取观星礼录" />
+        <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+          <span class="text-sm text-gray-800 font-medium dark:text-gray-200">领取观星礼录</span>
+          <BaseSwitch v-model="automation.automation.star_record_claim" class="shrink-0" aria-label="领取观星礼录" />
         </div>
       </div>
     </SettingsSection>
@@ -562,20 +615,24 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       subtitle="灵露、鹊桥与香囊赠送"
       icon="i-carbon-favorite"
       tone="rose"
+      collapsible
+      :default-collapsed="countOn(qixiKeys) === 0"
+      :active="countOn(qixiKeys) > 0"
+      :badge="countBadge(qixiKeys)"
     >
       <div class="space-y-3">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">使用鹊羽灵露</span>
-            <BaseSwitch v-model="automation.automation.qixi_dew_use" aria-label="使用鹊羽灵露" />
+        <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">使用鹊羽灵露</span>
+            <BaseSwitch v-model="automation.automation.qixi_dew_use" class="shrink-0" aria-label="使用鹊羽灵露" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">驻建鹊桥</span>
-            <BaseSwitch v-model="automation.automation.qixi_bridge_build" aria-label="驻建鹊桥" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">驻建鹊桥</span>
+            <BaseSwitch v-model="automation.automation.qixi_bridge_build" class="shrink-0" aria-label="驻建鹊桥" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">赠送鹊羽香囊</span>
-            <BaseSwitch v-model="automation.automation.qixi_sachet_gift" aria-label="赠送鹊羽香囊" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">赠送鹊羽香囊</span>
+            <BaseSwitch v-model="automation.automation.qixi_sachet_gift" class="shrink-0" aria-label="赠送鹊羽香囊" />
           </div>
         </div>
 
@@ -613,27 +670,31 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       subtitle="天气采集、雷雨召唤与气象研究"
       icon="i-carbon-rain"
       tone="sky"
+      collapsible
+      :default-collapsed="countOn(rainPoemKeys) === 0"
+      :active="countOn(rainPoemKeys) > 0"
+      :badge="countBadge(rainPoemKeys)"
     >
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-          <span class="text-sm text-gray-800 dark:text-gray-200">购买天气采集瓶</span>
-          <BaseSwitch v-model="automation.automation.rain_poem_bottle_buy" aria-label="购买天气采集瓶" />
+      <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+        <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+          <span class="text-sm text-gray-800 font-medium dark:text-gray-200">购买天气采集瓶</span>
+          <BaseSwitch v-model="automation.automation.rain_poem_bottle_buy" class="shrink-0" aria-label="购买天气采集瓶" />
         </div>
-        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-          <span class="text-sm text-gray-800 dark:text-gray-200">采集好友雷雨</span>
-          <BaseSwitch v-model="automation.automation.rain_poem_weather_collect" aria-label="采集好友雷雨" />
+        <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+          <span class="text-sm text-gray-800 font-medium dark:text-gray-200">采集好友雷雨</span>
+          <BaseSwitch v-model="automation.automation.rain_poem_weather_collect" class="shrink-0" aria-label="采集好友雷雨" />
         </div>
-        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-          <span class="text-sm text-gray-800 dark:text-gray-200">使用雷雨召唤瓶</span>
-          <BaseSwitch v-model="automation.automation.rain_poem_summon_use" aria-label="使用雷雨召唤瓶" />
+        <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+          <span class="text-sm text-gray-800 font-medium dark:text-gray-200">使用雷雨召唤瓶</span>
+          <BaseSwitch v-model="automation.automation.rain_poem_summon_use" class="shrink-0" aria-label="使用雷雨召唤瓶" />
         </div>
-        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-          <span class="text-sm text-gray-800 dark:text-gray-200">使用青蛙与乌云使坏瓶</span>
-          <BaseSwitch v-model="automation.automation.rain_poem_prank_use" aria-label="使用青蛙与乌云使坏瓶" />
+        <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+          <span class="text-sm text-gray-800 font-medium dark:text-gray-200">使用青蛙与乌云使坏瓶</span>
+          <BaseSwitch v-model="automation.automation.rain_poem_prank_use" class="shrink-0" aria-label="使用青蛙与乌云使坏瓶" />
         </div>
-        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-          <span class="text-sm text-gray-800 dark:text-gray-200">解锁气象研究</span>
-          <BaseSwitch v-model="automation.automation.rain_poem_research_unlock" aria-label="解锁气象研究" />
+        <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+          <span class="text-sm text-gray-800 font-medium dark:text-gray-200">解锁气象研究</span>
+          <BaseSwitch v-model="automation.automation.rain_poem_research_unlock" class="shrink-0" aria-label="解锁气象研究" />
         </div>
       </div>
     </SettingsSection>
@@ -646,24 +707,28 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       subtitle="分享奖励、爱心捐赠、档位奖励与公益金"
       icon="i-carbon-favorite"
       tone="rose"
+      collapsible
+      :default-collapsed="countOn(charityKeys) === 0"
+      :active="countOn(charityKeys) > 0"
+      :badge="countBadge(charityKeys)"
     >
       <div class="space-y-3">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">领取每日分享奖励</span>
-            <BaseSwitch v-model="automation.automation.charity_flower_share_claim" aria-label="领取每日分享奖励" />
+        <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">领取每日分享奖励</span>
+            <BaseSwitch v-model="automation.automation.charity_flower_share_claim" class="shrink-0" aria-label="领取每日分享奖励" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">送出全部爱心</span>
-            <BaseSwitch v-model="automation.automation.charity_flower_donate" aria-label="送出全部爱心" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">送出全部爱心</span>
+            <BaseSwitch v-model="automation.automation.charity_flower_donate" class="shrink-0" aria-label="送出全部爱心" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">领取爱心档位奖励</span>
-            <BaseSwitch v-model="automation.automation.charity_flower_reward_claim" aria-label="领取爱心档位奖励" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">领取爱心档位奖励</span>
+            <BaseSwitch v-model="automation.automation.charity_flower_reward_claim" class="shrink-0" aria-label="领取爱心档位奖励" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">领取并送出 1 元公益金</span>
-            <BaseSwitch v-model="automation.automation.charity_flower_public_fund_claim" aria-label="领取并送出 1 元公益金" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">领取并送出 1 元公益金</span>
+            <BaseSwitch v-model="automation.automation.charity_flower_public_fund_claim" class="shrink-0" aria-label="领取并送出 1 元公益金" />
           </div>
         </div>
         <p class="text-xs text-amber-600 leading-5 dark:text-amber-400">
@@ -680,22 +745,26 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       subtitle="每日祈愿和领取好运奖励。烟花可在个人背包使用"
       icon="i-carbon-star"
       tone="amber"
+      collapsible
+      :default-collapsed="countOn(wishSignKeys) === 0"
+      :active="countOn(wishSignKeys) > 0"
+      :badge="countBadge(wishSignKeys)"
     >
       <template #extra>
-        <span class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+        <span class="hidden rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 sm:inline-block dark:bg-gray-700 dark:text-gray-300">
           2026-09-24 00:00 — 2026-10-07 23:59
         </span>
       </template>
 
       <div class="space-y-3">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动祈愿</span>
-            <BaseSwitch v-model="automation.automation.wish_sign_draw" aria-label="自动祈愿" />
+        <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动祈愿</span>
+            <BaseSwitch v-model="automation.automation.wish_sign_draw" class="shrink-0" aria-label="自动祈愿" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取祈愿奖励</span>
-            <BaseSwitch v-model="automation.automation.wish_sign_claim" aria-label="自动领取祈愿奖励" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动领取祈愿奖励</span>
+            <BaseSwitch v-model="automation.automation.wish_sign_claim" class="shrink-0" aria-label="自动领取祈愿奖励" />
           </div>
         </div>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -719,25 +788,29 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       subtitle="自动分享领取首次分享快乐值，无需好友点击；自动领取每日快乐值和已达成的档位奖励"
       icon="i-carbon-share"
       tone="orange"
+      collapsible
+      :default-collapsed="countOn(shareRewardKeys) === 0"
+      :active="countOn(shareRewardKeys) > 0"
+      :badge="countBadge(shareRewardKeys)"
     >
       <template #extra>
-        <span class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+        <span class="hidden rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 sm:inline-block dark:bg-gray-700 dark:text-gray-300">
           2026-09-24 00:00 — 2026-10-12 23:59
         </span>
       </template>
 
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-          <span class="text-sm text-gray-800 dark:text-gray-200">自动分享</span>
-          <BaseSwitch v-model="automation.automation.share_reward_share" aria-label="自动分享" />
+      <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+        <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+          <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动分享</span>
+          <BaseSwitch v-model="automation.automation.share_reward_share" class="shrink-0" aria-label="自动分享" />
         </div>
-        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-          <span class="text-sm text-gray-800 dark:text-gray-200">自动领取每日快乐值</span>
-          <BaseSwitch v-model="automation.automation.share_reward_daily" aria-label="自动领取每日快乐值" />
+        <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+          <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动领取每日快乐值</span>
+          <BaseSwitch v-model="automation.automation.share_reward_daily" class="shrink-0" aria-label="自动领取每日快乐值" />
         </div>
-        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-          <span class="text-sm text-gray-800 dark:text-gray-200">自动领取档位奖励</span>
-          <BaseSwitch v-model="automation.automation.share_reward_milestones" aria-label="自动领取档位奖励" />
+        <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+          <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动领取档位奖励</span>
+          <BaseSwitch v-model="automation.automation.share_reward_milestones" class="shrink-0" aria-label="自动领取档位奖励" />
         </div>
       </div>
     </SettingsSection>
@@ -750,19 +823,23 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       subtitle="奶茶店铺收益领取、制作加工、雇佣员工与活动礼包"
       icon="i-carbon-cafe"
       tone="amber"
+      collapsible
+      :default-collapsed="countOn(milkTeaKeys) === 0"
+      :active="countOn(milkTeaKeys) > 0"
+      :badge="countBadge(milkTeaKeys)"
     >
       <div class="space-y-3">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
           <div
             v-for="setting in milkTeaSettings"
             :key="setting.key"
-            class="min-w-0 flex items-center justify-between gap-4 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35"
+            class="min-w-0 flex items-center justify-between gap-4 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35"
           >
             <div class="min-w-0">
               <div :id="`milk-tea-setting-${setting.key}`" class="text-sm text-gray-800 font-medium leading-5 dark:text-gray-200">
                 {{ setting.label }}
               </div>
-              <p class="mt-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
+              <p class="mt-0.5 text-xs text-gray-500 leading-5 dark:text-gray-400">
                 {{ setting.detail }}
               </p>
             </div>
@@ -805,48 +882,52 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       subtitle="比熊养成、爪印手记、宝藏护送与节令赠礼"
       icon="i-carbon-favorite"
       tone="violet"
+      collapsible
+      :default-collapsed="countOn(petDiaryKeys) === 0"
+      :active="countOn(petDiaryKeys) > 0"
+      :badge="countBadge(petDiaryKeys)"
     >
       <div class="space-y-3">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">领养并领取比熊</span>
-            <BaseSwitch v-model="automation.automation.pet_diary_adopt" aria-label="领养并领取比熊" />
+        <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">领养并领取比熊</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_adopt" class="shrink-0" aria-label="领养并领取比熊" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动投喂（每日 16 次）</span>
-            <BaseSwitch v-model="automation.automation.pet_diary_feed" aria-label="自动投喂（每日 16 次）" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动投喂（每日 16 次）</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_feed" class="shrink-0" aria-label="自动投喂（每日 16 次）" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动寻宝（每日 10 次）</span>
-            <BaseSwitch v-model="automation.automation.pet_diary_draw" aria-label="自动寻宝（每日 10 次）" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动寻宝（每日 10 次）</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_draw" class="shrink-0" aria-label="自动寻宝（每日 10 次）" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">领取爪印手记奖励</span>
-            <BaseSwitch v-model="automation.automation.pet_diary_story_claim" aria-label="领取爪印手记奖励" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">领取爪印手记奖励</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_story_claim" class="shrink-0" aria-label="领取爪印手记奖励" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">领取活动种子礼包</span>
-            <BaseSwitch v-model="automation.automation.pet_diary_seed_claim" aria-label="领取活动种子礼包" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">领取活动种子礼包</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_seed_claim" class="shrink-0" aria-label="领取活动种子礼包" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">领取节令赠礼</span>
-            <BaseSwitch v-model="automation.automation.pet_diary_solar_claim" aria-label="领取节令赠礼" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">领取节令赠礼</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_solar_claim" class="shrink-0" aria-label="领取节令赠礼" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">护送完成后开启宝藏</span>
-            <BaseSwitch v-model="automation.automation.pet_diary_treasure_open" aria-label="护送完成后开启宝藏" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">护送完成后开启宝藏</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_treasure_open" class="shrink-0" aria-label="护送完成后开启宝藏" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">领取夺宝补偿</span>
-            <BaseSwitch v-model="automation.automation.pet_diary_compensation_claim" aria-label="领取夺宝补偿" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">领取夺宝补偿</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_compensation_claim" class="shrink-0" aria-label="领取夺宝补偿" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动好友夺宝</span>
-            <BaseSwitch v-model="automation.automation.pet_diary_battle" aria-label="自动好友夺宝" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动好友夺宝</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_battle" class="shrink-0" aria-label="自动好友夺宝" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动选择锦囊（含免费刷新）</span>
-            <BaseSwitch v-model="automation.automation.pet_diary_charm_equip" aria-label="自动选择锦囊（含免费刷新）" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动选择锦囊（含免费刷新）</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_charm_equip" class="shrink-0" aria-label="自动选择锦囊（含免费刷新）" />
           </div>
         </div>
         <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">

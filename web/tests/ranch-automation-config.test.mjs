@@ -91,7 +91,7 @@ test('账号设置全部场景导航使用统一的 Carbon 图标与独立图标
   assert.match(settingsSource, /key: 'shop',[^\n]*icon: 'i-carbon-store'/)
   assert.match(settingsSource, /key: 'restaurant',[^\n]*icon: 'i-carbon-restaurant'/)
   assert.match(settingsSource, /:class="sceneToneClass\[scene\.tone\]"[\s\S]*?<span class="text-sm" :class="scene\.icon"/)
-  assert.match(settingsSource, /\{\{ activeSceneMeta\.title \}\}目录/)
+  assert.match(settingsSource, /sceneBadgeText\(activeScene\)/)
 })
 
 test('牧场开关清单与后端默认值逐 key、逐值一致', () => {

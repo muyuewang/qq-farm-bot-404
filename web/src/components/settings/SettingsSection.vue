@@ -1,16 +1,130 @@
 <script setup lang="ts">
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useAttrs, watch } from 'vue'
+import { SETTINGS_VIEW_CONTEXT_KEY } from '@/components/settings/settings-view-context'
+
 /**
- * 系统设置里的标准卡片：统一「图标 + 标题 + 说明 + 右侧操作」的头部。
+ * 系统设置与账号设置的标准卡片：统一「图标 + 标题 + 徽标 + 说明 + 右侧操作」头部。
  *
- * id / data-nav 由父级透传（用于左侧目录锚点与滚动高亮），
+ * id / data-nav 由父级透传（用于左侧目录锚点、ScrollSpy 与折叠联动），
  * 所以根元素不要自己写死 id。
  */
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   title: string
   subtitle?: string
   icon: string
   tone?: 'green' | 'lime' | 'amber' | 'orange' | 'blue' | 'violet' | 'sky' | 'rose'
-}>(), { tone: 'green' })
+  collapsible?: boolean
+  defaultCollapsed?: boolean
+  badge?: string
+  active?: boolean
+  alwaysVisible?: boolean
+}>(), {
+  tone: 'green',
+  collapsible: false,
+  defaultCollapsed: false,
+  active: undefined,
+  alwaysVisible: false,
+})
+
+const attrs = useAttrs()
+const ctx = inject(SETTINGS_VIEW_CONTEXT_KEY, null)
+
+const sectionRef = ref<HTMLElement | null>(null)
+// defaultCollapsed 仅在挂载初始化时生效，不 watch active 自动收起，避免用户刚点开关卡片就突然合上。
+const isCollapsed = ref(props.collapsible && props.defaultCollapsed)
+
+const sectionId = computed(() => {
+  const raw = attrs.id
+  return typeof raw === 'string' ? raw : ''
+})
+
+const normalizedQuery = computed(() => (ctx?.searchQuery.value || '').trim().toLowerCase())
+const isSearchActive = computed(() => normalizedQuery.value.length > 0)
+const isSearchMatched = ref(true)
+
+function evaluateSearchMatch() {
+  if (!isSearchActive.value) {
+    isSearchMatched.value = true
+    return
+  }
+  const text = (sectionRef.value?.textContent || '').toLowerCase()
+  isSearchMatched.value = text.includes(normalizedQuery.value)
+}
+
+const isExpanded = computed(() => {
+  if (!props.collapsible)
+    return true
+  if (isSearchActive.value && isSearchMatched.value)
+    return true
+  return !isCollapsed.value
+})
+
+const isVisible = computed(() => {
+  if (isSearchActive.value && !isSearchMatched.value)
+    return false
+  if (ctx?.onlyEnabled.value && props.active === false && !props.alwaysVisible)
+    return false
+  return true
+})
+
+function toggleCollapsed() {
+  if (!props.collapsible)
+    return
+  isCollapsed.value = !isCollapsed.value
+}
+
+function reportVisibility(visible: boolean) {
+  if (ctx?.setSectionVisible && sectionId.value)
+    ctx.setSectionVisible(sectionId.value, visible)
+}
+
+watch(
+  normalizedQuery,
+  async () => {
+    await nextTick()
+    evaluateSearchMatch()
+  },
+  { immediate: true },
+)
+
+watch(
+  () => ctx?.expandCommand.value,
+  (cmd) => {
+    if (!cmd)
+      return
+    if (cmd.mode === 'expand') {
+      isCollapsed.value = false
+    }
+    else if (cmd.mode === 'collapse') {
+      if (props.collapsible)
+        isCollapsed.value = true
+    }
+    else if (cmd.mode === 'expand-id') {
+      if (cmd.targetId && cmd.targetId === sectionId.value)
+        isCollapsed.value = false
+    }
+  },
+)
+
+watch(isVisible, (visible) => {
+  reportVisibility(visible)
+})
+
+onMounted(() => {
+  evaluateSearchMatch()
+  reportVisibility(isVisible.value)
+})
+
+onBeforeUnmount(() => {
+  if (ctx?.setSectionVisible && sectionId.value)
+    ctx.setSectionVisible(sectionId.value, true)
+})
+
+const badgeClass = computed(() => {
+  if (props.active === true)
+    return 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200/70 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-800/60'
+  return 'bg-gray-100 text-gray-500 dark:bg-gray-700/80 dark:text-gray-400'
+})
 
 const toneClass: Record<string, string> = {
   green: 'bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-200/70 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-800/60',
@@ -25,23 +139,83 @@ const toneClass: Record<string, string> = {
 </script>
 
 <template>
-  <section class="farm-card settings-section scroll-mt-24 border border-gray-200/80 rounded-xl bg-white p-4 sm:p-5 dark:border-gray-700/80 dark:bg-gray-800/80">
-    <div class="mb-4 flex flex-wrap gap-3 border-b border-gray-100 pb-3.5 dark:border-gray-700/70" :class="subtitle ? 'items-start' : 'items-center'">
-      <div class="h-9 w-9 flex shrink-0 items-center justify-center rounded-lg" :class="toneClass[tone]">
-        <span class="text-xl" :class="icon" aria-hidden="true" />
-      </div>
-      <div class="min-w-0 flex-1">
-        <h4 class="text-sm text-gray-900 font-semibold leading-5 sm:text-base dark:text-gray-100">
-          {{ title }}
-        </h4>
-        <p v-if="subtitle" class="mt-0.5 text-xs text-gray-500 leading-5 dark:text-gray-400">
-          {{ subtitle }}
-        </p>
-      </div>
+  <section
+    ref="sectionRef"
+    v-show="isVisible"
+    class="farm-card settings-section scroll-mt-24 border border-gray-200/80 rounded-xl bg-white p-4 transition-shadow sm:p-5 dark:border-gray-700/80 dark:bg-gray-800/80"
+    :class="isSearchActive && isSearchMatched ? 'ring-1 ring-[var(--theme-primary)]/40' : ''"
+  >
+    <div
+      class="flex flex-wrap gap-3"
+      :class="[
+        subtitle && isExpanded ? 'items-start' : 'items-center',
+        isExpanded ? 'mb-4 border-b border-gray-100 pb-3.5 dark:border-gray-700/70' : '',
+      ]"
+    >
+      <button
+        v-if="collapsible"
+        type="button"
+        :aria-expanded="isExpanded"
+        class="group min-w-0 flex flex-1 items-center gap-3 rounded-lg text-left transition -m-1 p-1 hover:bg-gray-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--theme-primary)]/40 dark:hover:bg-gray-700/35"
+        @click="toggleCollapsed"
+      >
+        <div class="h-9 w-9 flex shrink-0 items-center justify-center rounded-lg" :class="toneClass[tone]">
+          <span class="text-xl" :class="icon" aria-hidden="true" />
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h4 class="text-sm text-gray-900 font-semibold leading-5 sm:text-base dark:text-gray-100">
+              {{ title }}
+            </h4>
+            <span
+              v-if="badge"
+              class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium leading-4"
+              :class="badgeClass"
+            >
+              {{ badge }}
+            </span>
+          </div>
+          <p v-if="subtitle && isExpanded" class="mt-0.5 text-xs text-gray-500 leading-5 dark:text-gray-400">
+            {{ subtitle }}
+          </p>
+        </div>
+        <span
+          class="i-carbon-chevron-down shrink-0 text-base text-gray-400 transition-transform duration-200 group-hover:text-gray-600 dark:text-gray-500 dark:group-hover:text-gray-300"
+          :class="isExpanded ? 'rotate-180' : ''"
+          aria-hidden="true"
+        />
+      </button>
+
+      <template v-else>
+        <div class="h-9 w-9 flex shrink-0 items-center justify-center rounded-lg" :class="toneClass[tone]">
+          <span class="text-xl" :class="icon" aria-hidden="true" />
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h4 class="text-sm text-gray-900 font-semibold leading-5 sm:text-base dark:text-gray-100">
+              {{ title }}
+            </h4>
+            <span
+              v-if="badge"
+              class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium leading-4"
+              :class="badgeClass"
+            >
+              {{ badge }}
+            </span>
+          </div>
+          <p v-if="subtitle" class="mt-0.5 text-xs text-gray-500 leading-5 dark:text-gray-400">
+            {{ subtitle }}
+          </p>
+        </div>
+      </template>
+
       <div v-if="$slots.extra" class="flex shrink-0 items-center gap-2">
         <slot name="extra" />
       </div>
     </div>
-    <slot />
+
+    <div v-show="isExpanded">
+      <slot />
+    </div>
   </section>
 </template>

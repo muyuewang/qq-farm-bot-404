@@ -86,6 +86,12 @@ const ranchSwitchGroups = computed(() => RANCH_AUTOMATION_GROUPS.map((group) => 
   }
 }))
 
+function ranchGroupBadge(group: { allOn: boolean, savedCount: number, items: any[] }) {
+  if (group.allOn !== true)
+    return `已暂停 · ${group.savedCount} 项`
+  return group.savedCount > 0 ? `已开 ${group.savedCount}/${group.items.length} 项` : '未开启'
+}
+
 /** 时机说明随选择变化：只给选项名，用户没法判断哪种更省罐头。 */
 const feedStageHints = computed(() => {
   const hint = (value: unknown, fallback: 'longest' | 'near_harvest') =>
@@ -169,11 +175,11 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
       subtitle="管理栏舍养殖、牧草罐头、好友牧场、闪耀实验室与每日奖励"
       icon="i-carbon-wheat"
       tone="lime"
+      always-visible
+      :active="automation.automation.ranch_enabled === true"
+      :badge="automation.automation.ranch_enabled === true ? `生效 ${ranchEnabledCount}/${ranchKeys.length} 项` : '已暂停'"
     >
       <template #extra>
-        <span class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-          {{ automation.automation.ranch_enabled === true ? `生效 ${ranchEnabledCount}/${ranchKeys.length} 项` : '已暂停' }}
-        </span>
         <BaseSwitch
           aria-label="牧场自动化"
           :model-value="automation.automation.ranch_enabled === true"
@@ -200,6 +206,7 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
       subtitle="配置牧场巡查周期、牧草自动补充阈值与罐头使用时机"
       icon="i-carbon-time"
       tone="green"
+      always-visible
     >
       <div class="space-y-4">
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -268,11 +275,15 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
       :subtitle="group.detail"
       :icon="group.icon"
       :tone="group.tone"
+      collapsible
+      :default-collapsed="group.allOn !== true || group.savedCount === 0 || automation.automation.ranch_enabled !== true"
+      :active="automation.automation.ranch_enabled === true && group.allOn === true && group.savedCount > 0"
+      :badge="ranchGroupBadge(group)"
     >
       <template #extra>
         <span
           v-if="group.allOn !== true"
-          class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+          class="hidden rounded-full bg-amber-100 px-2.5 py-0.5 text-xs text-amber-700 sm:inline-block dark:bg-amber-900/40 dark:text-amber-300"
         >
           已暂停 · 保留 {{ group.savedCount }} 项配置
         </span>
@@ -285,18 +296,18 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
       </template>
 
       <div class="space-y-3">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
           <div
             v-for="setting in group.items"
             :key="setting.key"
-            class="min-w-0 flex items-center justify-between gap-4 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35"
+            class="min-w-0 flex items-center justify-between gap-4 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35"
             :class="{ 'opacity-60': group.allOn !== true || automation.automation.ranch_enabled !== true }"
           >
             <div class="min-w-0">
               <div :id="`ranch-setting-${setting.key}`" class="text-sm text-gray-800 font-medium leading-5 dark:text-gray-200">
                 {{ setting.label }}
               </div>
-              <p class="mt-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
+              <p class="mt-0.5 text-xs text-gray-500 leading-5 dark:text-gray-400">
                 {{ setting.desc }}
               </p>
             </div>
@@ -330,20 +341,18 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
       subtitle="目标：把选中的动物五色都培育到极曜。色系和档位要成熟收获后才揭晓，结果是随机的"
       icon="i-carbon-chemistry"
       tone="violet"
+      collapsible
+      :default-collapsed="automation.automation.ranch_enabled !== true || automation.automation.ranch_own_enabled !== true"
+      :active="automation.automation.ranch_enabled === true && automation.automation.ranch_own_enabled === true"
+      badge="Beta"
     >
-      <template #extra>
-        <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs text-amber-700 font-medium dark:bg-amber-900/40 dark:text-amber-300">
-          Beta
-        </span>
-      </template>
-
       <div class="space-y-4">
         <div class="border border-amber-200 rounded-lg bg-amber-50/80 px-3 py-2 text-xs text-amber-700 leading-5 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300">
           Beta 功能，仍需进一步测试。建议先观察几轮培育和放养结果，并确认松果、点券、金券消耗符合预期。
         </div>
 
         <!-- 子区块 1：培育方式区 -->
-        <div class="border border-gray-100 rounded-lg bg-gray-50/60 p-3.5 space-y-3.5 dark:border-gray-700/70 dark:bg-gray-900/30">
+        <div class="border-t border-gray-100 pt-3.5 space-y-3.5 dark:border-gray-700/60">
           <div class="text-xs text-gray-600 font-semibold tracking-wide dark:text-gray-300">
             培育方式
           </div>
@@ -378,7 +387,7 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
             </div>
           </div>
 
-          <div v-if="automation.automation.ranch_lab_plan === 'illustrated'" class="border-t border-gray-200/70 pt-3 space-y-2 dark:border-gray-700/60">
+          <div v-if="automation.automation.ranch_lab_plan === 'illustrated'" class="border-t border-gray-100 pt-3 space-y-2 dark:border-gray-700/60">
             <div class="text-xs text-gray-700 font-medium dark:text-gray-300">
               培育哪些动物
             </div>
@@ -386,7 +395,7 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
               <div
                 v-for="animal in ranchLabAnimalOptions"
                 :key="animal.value"
-                class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-white px-3 py-2 dark:border-gray-700 dark:bg-gray-800/80"
+                class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35"
               >
                 <div class="min-w-0">
                   <div class="truncate text-sm text-gray-800 font-medium dark:text-gray-200">
@@ -414,14 +423,14 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
           </div>
         </div>
 
-        <!-- 子区块 2：点券消耗区（独立铺满横条子卡片） -->
-        <div class="border border-gray-100 rounded-lg bg-gray-50/60 p-3.5 space-y-3 dark:border-gray-700/70 dark:bg-gray-900/30">
-          <div class="flex flex-wrap items-start justify-between gap-4">
+        <!-- 子区块 2：点券消耗区（独立铺满横条子区块） -->
+        <div class="border-t border-gray-100 pt-3.5 space-y-3 dark:border-gray-700/60">
+          <div class="flex flex-wrap items-start justify-between gap-4 rounded-lg px-2.5 py-2 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
             <div class="min-w-0 flex-1">
               <div class="text-sm text-gray-800 font-medium leading-5 dark:text-gray-200">
                 松果用完后允许用点券
               </div>
-              <p class="mt-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
+              <p class="mt-0.5 text-xs text-gray-500 leading-5 dark:text-gray-400">
                 每周一、周五刷新。每次先用松果（1000 个）；松果次数用完后，打开这里才会用点券（30 点券）。每次培育还要扣金券，不花钻石。
               </p>
             </div>
@@ -433,7 +442,7 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
             />
           </div>
 
-          <div class="grid grid-cols-1 items-end gap-3 border-t border-gray-200/70 pt-3 sm:grid-cols-2 dark:border-gray-700/60">
+          <div class="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
             <BaseInput
               v-model.number="automation.automation.ranch_lab_coupon_limit"
               label="每周最多用点券几次"
@@ -449,7 +458,7 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
           </div>
         </div>
 
-        <div class="border border-gray-100 rounded-lg bg-gray-50/70 p-3 text-xs text-gray-500 leading-5 space-y-1 dark:border-gray-700/70 dark:bg-gray-900/25 dark:text-gray-400">
+        <div class="border-t border-gray-100 pt-3 text-xs text-gray-500 leading-5 space-y-1 dark:border-gray-700/60 dark:text-gray-400">
           <p v-if="automation.automation.ranch_lab_plan === 'illustrated'">
             • 怎么选：每次培育后重新看图鉴，优先选离极曜最远的那只；一样远时先选便宜的。
           </p>
@@ -474,6 +483,10 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
       subtitle="仅在「自动购买幼崽」开启时参与选品；选定动物后先放养背包里的同种幼崽，缺额再在商店购买"
       icon="i-carbon-store"
       tone="amber"
+      collapsible
+      :default-collapsed="automation.automation.ranch_enabled !== true || automation.automation.ranch_own_enabled !== true"
+      :active="automation.automation.ranch_enabled === true && automation.automation.ranch_own_enabled === true"
+      :badge="automation.automation.ranch_enabled === true && automation.automation.ranch_own_enabled === true ? '生效中' : '已暂停'"
     >
       <div class="space-y-3">
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -492,7 +505,7 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
           动物清单未加载成功，当前只能保留「不指定」；保存时后端仍会按官方配置校验窝与棚的适用范围。
         </p>
         <!-- 背包优先策略下放养顺序由这份清单决定；原先只在独立策略页提供，菜单合并后收敛到这里。 -->
-        <div v-if="automation.automation.ranch_strategy === 'bag_priority'" class="border border-gray-100 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700/70 dark:bg-gray-900/25">
+        <div v-if="automation.automation.ranch_strategy === 'bag_priority'" class="border-t border-gray-100 pt-3 dark:border-gray-700/60">
           <RanchCubPriority
             v-model="automation.automation"
             :account-id="String(currentAccountId || '')"

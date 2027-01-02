@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { SettingsExpandCommand } from '@/components/settings/settings-view-context'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import ActivitySettingsPanel from '@/components/settings/panels/ActivitySettingsPanel.vue'
 import FarmSettingsPanel from '@/components/settings/panels/FarmSettingsPanel.vue'
 import FriendSettingsPanel from '@/components/settings/panels/FriendSettingsPanel.vue'
 import RanchSettingsPanel from '@/components/settings/panels/RanchSettingsPanel.vue'
 import ShopSettingsPanel from '@/components/settings/panels/ShopSettingsPanel.vue'
 import RestaurantStrategyPanel from '@/components/settings/RestaurantStrategyPanel.vue'
+import { SETTINGS_VIEW_CONTEXT_KEY } from '@/components/settings/settings-view-context'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSwitch from '@/components/ui/BaseSwitch.vue'
@@ -21,16 +23,10 @@ import {
   SHARE_REWARD_ACTIVITY_WINDOW,
   WISH_SIGN_ACTIVITY_WINDOW,
 } from '@/constants/activity-windows'
-import { isRanchActionActive, isRanchGroupOn, RANCH_AUTOMATION_SWITCHES } from '@/utils/ranch'
+import { isRanchActionActive, RANCH_AUTOMATION_SWITCHES } from '@/utils/ranch'
 import { RESTAURANT_AUTOMATION_SWITCH_KEYS } from '@/utils/restaurant-automation'
 
 export type SceneKey = 'farm' | 'friends' | 'ranch' | 'restaurant' | 'shop' | 'activity'
-
-interface TocItem {
-  id: string
-  label: string
-  enabled?: boolean
-}
 
 const SCENE_STORAGE_KEY = 'settings-account-scene'
 const SCENE_KEYS: SceneKey[] = ['farm', 'friends', 'ranch', 'restaurant', 'shop', 'activity']
@@ -58,6 +54,7 @@ const emit = defineEmits<{
 
 const strategy = defineModel<any>('strategy', { required: true })
 const automation = defineModel<any>('automation', { required: true })
+const rootRef = ref<HTMLElement | null>(null)
 const restaurantPanelRef = ref<InstanceType<typeof RestaurantStrategyPanel> | null>(null)
 
 function getInitialScene(): SceneKey {
@@ -72,11 +69,76 @@ function getInitialScene(): SceneKey {
 
 const activeScene = ref<SceneKey>(getInitialScene())
 
-watch(activeScene, (nextScene) => {
+// ==================== 搜索 / 仅看已开启 / 全部展开收起 ====================
+const searchQuery = ref('')
+const onlyEnabled = ref(false)
+const expandCommand = ref<SettingsExpandCommand>({ seq: 0, mode: 'expand' })
+const sectionVisibility = reactive<Record<string, boolean>>({})
+
+function setSectionVisible(id: string, visible: boolean) {
+  sectionVisibility[id] = visible
+}
+
+function sendExpandCommand(mode: SettingsExpandCommand['mode'], targetId?: string) {
+  expandCommand.value = {
+    seq: expandCommand.value.seq + 1,
+    mode,
+    targetId,
+  }
+}
+
+function clearFilters() {
+  searchQuery.value = ''
+  onlyEnabled.value = false
+}
+
+provide(SETTINGS_VIEW_CONTEXT_KEY, {
+  expandCommand,
+  searchQuery,
+  onlyEnabled,
+  setSectionVisible,
+})
+
+const SCENE_KEYWORDS: Record<SceneKey, string[]> = {
+  farm: ['农场', '种植', '选种', '巡田', '收获', '卖果实', '出售', '烟花', '黄金虫', '图鉴', '施肥', '化肥', '补肥', '升级土地', '有机肥', '无机肥', '2×2', '草虫'],
+  friends: ['好友', '偷菜', '不偷名单', '帮忙', '捣乱', '黄金虫', '密友', '互动道具', '好友申请', '自动通过', '帮收', '帮种', '巡查间隔'],
+  ranch: ['牧场', '牧草', '罐头', '闪耀', '幼崽', '补栏', '窝', '棚', '图鉴', '松果', '点券', '抚摸', '蚊子', '实验室', '奖励'],
+  restaurant: ['餐厅', '外卖', '菜谱', '研发', '补货', '厨房', '设施升级', '桌椅', '灶台', '偷师', '员工', '招聘', '裁员', '班次', '装修', '厨神券', '礼包商店', '限时商店', '垃圾'],
+  shop: ['商店', '神秘商人', '稀有商店', '自动刷新', '自动购买', '超变', '广告', '金币'],
+  activity: ['活动', '日常任务', '节令', '狗粮', '宠物', '看护', '旅行', '川蜀', '同游', '白名单', '明信片', '琼酿', '黑布林', '奶茶', '公益', '小红花', '秋祈', '快乐不独享', '雨落成诗', '萌宠', '比熊'],
+}
+
+const crossSceneMatches = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q)
+    return []
+  return scenes.filter(scene =>
+    scene.key !== activeScene.value
+    && SCENE_KEYWORDS[scene.key].some(word => word.toLowerCase().includes(q) || q.includes(word.toLowerCase())),
+  )
+})
+
+function jumpToScene(key: SceneKey) {
+  activeScene.value = key
+}
+
+function scrollToTop() {
+  const scrollParent = rootRef.value?.closest('.app-scroll') as HTMLElement | null
+  if (scrollParent)
+    scrollParent.scrollTo({ top: 0, behavior: 'auto' })
+  else if (typeof window !== 'undefined')
+    window.scrollTo({ top: 0, behavior: 'auto' })
+}
+
+watch(activeScene, async (nextScene) => {
   try {
     localStorage.setItem(SCENE_STORAGE_KEY, nextScene)
   }
   catch {}
+  for (const key of Object.keys(sectionVisibility))
+    delete sectionVisibility[key]
+  await nextTick()
+  scrollToTop()
 })
 
 type SceneTone = 'emerald' | 'sky' | 'lime' | 'orange' | 'amber' | 'violet'
@@ -238,161 +300,16 @@ function sceneStatusTitle(key: SceneKey): string {
   return count > 0 ? `当前有 ${count} 项自动功能开启` : '当前暂无自动功能开启'
 }
 
-const activeSceneMeta = computed<SceneMeta>(() => scenes.find(item => item.key === activeScene.value) ?? scenes[0]!)
+const isFiltering = computed(() => searchQuery.value.trim().length > 0 || onlyEnabled.value)
 
-// ==================== 左侧页内目录（ScrollSpy） ====================
-const tocItems = computed<TocItem[]>(() => {
-  const auto = automation.value?.automation || {}
-  const now = nowMs.value
-
-  if (activeScene.value === 'farm') {
-    return [
-      { id: 'farm-planting', label: '种植与选种策略', enabled: auto.farm === true },
-      { id: 'farm-harvest', label: '自动收获与出售', enabled: auto.sell === true || auto.farm_auto_clean_interaction_items === true || auto.farm_auto_ignite_fireworks === true || auto.farm_illustrated === true },
-      { id: 'farm-land', label: '土地升级与化肥', enabled: isFertilizerActive(auto) || auto.land_upgrade === true || auto.fertilizer_buy_organic === true || auto.fertilizer_buy_normal === true },
-    ]
-  }
-  if (activeScene.value === 'friends') {
-    const anyInteract = auto.friend_help === true
-      || auto.friend_bad === true
-      || auto.friend_golden_bug === true
-      || auto.friend_close_help_harvest === true
-      || auto.friend_close_help_plant === true
-    return [
-      { id: 'friend-master', label: '好友巡查总开关', enabled: auto.friend === true },
-      { id: 'friend-steal', label: '偷菜设置', enabled: auto.friend === true && auto.friend_steal === true },
-      { id: 'friend-interact', label: '好友帮助与捣乱', enabled: auto.friend === true && anyInteract },
-      { id: 'friend-close', label: '好友互动自动化', enabled: auto.close_friend_auto_enabled === true },
-      { id: 'friend-timing', label: '申请与巡查节奏', enabled: auto.friend_auto_accept === true },
-    ]
-  }
-  if (activeScene.value === 'ranch') {
-    const ranchOn = auto.ranch_enabled === true
-    const items: TocItem[] = [
-      { id: 'ranch-overview', label: '牧场总览', enabled: ranchOn },
-      { id: 'ranch-rhythm', label: '巡查节奏与牧草' },
-      { id: 'ranch-group-own', label: '自家牧场', enabled: ranchOn && isRanchGroupOn('own', auto) },
-      { id: 'ranch-group-friend', label: '好友牧场', enabled: ranchOn && isRanchGroupOn('friend', auto) },
-      { id: 'ranch-group-reward', label: '每日奖励', enabled: ranchOn && isRanchGroupOn('reward', auto) },
-    ]
-    if (auto.ranch_lab_auto === true)
-      items.push({ id: 'ranch-lab', label: '闪耀实验室', enabled: ranchOn && isRanchGroupOn('own', auto) })
-    if (auto.ranch_buy === true)
-      items.push({ id: 'ranch-buy', label: '补栏与商店策略', enabled: ranchOn && isRanchGroupOn('own', auto) })
-    return items
-  }
-  if (activeScene.value === 'restaurant') {
-    return [
-      { id: 'restaurant-master', label: '总开关', enabled: auto.restaurant_auto_enabled === true },
-      { id: 'restaurant-strategy', label: '餐厅策略设置' },
-      { id: 'restaurant-safety', label: '安全与预算' },
-      { id: 'restaurant-claim', label: '每日领取与福利', enabled: auto.restaurant_auto_task === true || auto.restaurant_auto_activity_claim === true || auto.restaurant_auto_mall_daily_welfare === true },
-      { id: 'restaurant-takeout', label: '外卖与道具', enabled: auto.restaurant_auto_use_items === true || auto.restaurant_auto_use_decor === true || auto.restaurant_auto_gift_decor === true },
-      { id: 'restaurant-mall-gift', label: '礼包商店', enabled: auto.restaurant_auto_buy_takeout_voucher === true || auto.restaurant_auto_buy_takeout_diamond === true },
-      { id: 'restaurant-mall-limited', label: '限时商店', enabled: auto.restaurant_auto_buy_takeout_limited_voucher === true || auto.restaurant_auto_buy_takeout_limited_diamond === true },
-      { id: 'restaurant-kitchen', label: '菜品与厨房', enabled: auto.restaurant_auto_select_dish === true || auto.restaurant_auto_restock === true },
-      { id: 'restaurant-facility', label: '基础设施升级', enabled: auto.restaurant_auto_upgrade_facilities === true },
-      { id: 'restaurant-study', label: '偷师学习', enabled: auto.restaurant_auto_study === true },
-      { id: 'restaurant-social', label: '巡查与清洁', enabled: auto.restaurant_auto_patrol === true || auto.restaurant_auto_clean_trash === true },
-      { id: 'restaurant-staff', label: '员工管理', enabled: auto.restaurant_auto_hire === true },
-      { id: 'restaurant-decor', label: '装修搭配建议' },
-    ]
-  }
-  if (activeScene.value === 'shop') {
-    return [
-      { id: 'shop-merchant', label: '神秘商人', enabled: auto.mystery_shop_auto_buy === true },
-      { id: 'shop-rare', label: '稀有商店', enabled: auto.rare_shop_auto_refresh === true },
-    ]
-  }
-  const activityItems: TocItem[] = [
-    { id: 'activity-daily', label: '日常任务', enabled: auto.task === true || auto.star_solar_claim === true },
-    { id: 'activity-pet', label: '宠物看护', enabled: auto.pet_auto_feed === true },
-  ]
-  if (isWithinActivityWindowMs(QINGMEI_ACTIVITY_WINDOW, now))
-    activityItems.push({ id: 'activity-qingmei', label: '琼酿换万金', enabled: countEnabledKeys(auto, QINGMEI_KEYS) > 0 })
-  if (isWithinActivityWindowMs(CHUANSHU_ACTIVITY_WINDOW, now))
-    activityItems.push({ id: 'activity-chuanshu', label: '川蜀纪行 · 旅行', enabled: auto.travel_auto_enabled === true })
-  if (isWithinActivityWindowMs(RAIN_POEM_ACTIVITY_WINDOW, now))
-    activityItems.push({ id: 'activity-rain-poem', label: '雨落成诗', enabled: countEnabledKeys(auto, RAIN_POEM_KEYS) > 0 })
-  if (isWithinActivityWindowMs(CHARITY_FLOWER_ACTIVITY_WINDOW, now))
-    activityItems.push({ id: 'activity-charity-flower', label: '公益小红花', enabled: countEnabledKeys(auto, CHARITY_FLOWER_KEYS) > 0 })
-  if (isWithinActivityWindowMs(WISH_SIGN_ACTIVITY_WINDOW, now))
-    activityItems.push({ id: 'activity-wish-sign', label: '秋祈良愿', enabled: countEnabledKeys(auto, WISH_SIGN_KEYS) > 0 })
-  if (isWithinActivityWindowMs(SHARE_REWARD_ACTIVITY_WINDOW, now))
-    activityItems.push({ id: 'activity-share-reward', label: '快乐不独享', enabled: countEnabledKeys(auto, SHARE_REWARD_KEYS) > 0 })
-  if (isWithinActivityWindowMs(MILK_TEA_ACTIVITY_WINDOW, now)) {
-    const milkTeaOn = countEnabledKeys(auto, MILK_TEA_BASE_KEYS) > 0
-      || (isWithinActivityWindowMs(MILK_TEA_BUSINESS_WINDOW, now) && countEnabledKeys(auto, MILK_TEA_BUSINESS_KEYS) > 0)
-    activityItems.push({ id: 'activity-milk-tea', label: '奶茶热销中', enabled: milkTeaOn })
-  }
-  if (isWithinActivityWindowMs(PET_DIARY_ACTIVITY_WINDOW, now))
-    activityItems.push({ id: 'activity-pet-diary', label: '萌宠成长日记', enabled: countEnabledKeys(auto, PET_DIARY_KEYS) > 0 })
-  return activityItems
+const hasAnyVisibleSection = computed(() => {
+  if (!isFiltering.value)
+    return true
+  const entries = Object.values(sectionVisibility)
+  if (!entries.length)
+    return true
+  return entries.some(visible => visible !== false)
 })
-
-const activeAnchorId = ref('')
-let sectionObserver: IntersectionObserver | null = null
-
-function setupScrollSpy() {
-  if (sectionObserver) {
-    sectionObserver.disconnect()
-    sectionObserver = null
-  }
-  const items = tocItems.value
-  if (!items.length) {
-    activeAnchorId.value = ''
-    return
-  }
-  if (!items.some(item => item.id === activeAnchorId.value))
-    activeAnchorId.value = items[0]?.id || ''
-
-  if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined')
-    return
-
-  const intersectingIds = new Set<string>()
-  sectionObserver = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        const id = entry.target.id
-        if (entry.isIntersecting)
-          intersectingIds.add(id)
-        else
-          intersectingIds.delete(id)
-      }
-      const firstVisible = tocItems.value.find(item => intersectingIds.has(item.id))
-      if (firstVisible)
-        activeAnchorId.value = firstVisible.id
-    },
-    {
-      rootMargin: '-96px 0px -65% 0px',
-      threshold: 0,
-    },
-  )
-
-  for (const item of items) {
-    const el = document.getElementById(item.id)
-    if (el)
-      sectionObserver.observe(el)
-  }
-}
-
-function scrollToSection(id: string) {
-  activeAnchorId.value = id
-  const el = document.getElementById(id)
-  if (el)
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
-watch(
-  [activeScene, () => tocItems.value.map(item => item.id).join(','), () => props.loading],
-  async () => {
-    if (props.loading)
-      return
-    await nextTick()
-    setupScrollSpy()
-  },
-  { immediate: true },
-)
 
 // ==================== 底部保存条：脏状态检测与还原 ====================
 const baselineSnapshot = ref('')
@@ -458,10 +375,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if (sectionObserver) {
-    sectionObserver.disconnect()
-    sectionObserver = null
-  }
   if (nowTimer)
     window.clearInterval(nowTimer)
 })
@@ -477,7 +390,7 @@ function setRestaurantEnabled(enabled: boolean) {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div ref="rootRef" class="space-y-4">
     <div v-if="loading" class="py-12 text-center text-gray-500">
       <span class="i-svg-spinners-ring-resize mb-2 inline-block text-2xl" />
       <div>加载中...</div>
@@ -523,66 +436,98 @@ function setRestaurantEnabled(enabled: boolean) {
           </div>
         </div>
 
-        <!-- 移动端（< lg）页内快捷跳转胶囊（分区数 >= 3 时显示） -->
+        <!-- 统一顶部轻量搜索与筛选工具行（桌面端与移动端一致） -->
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 py-2 dark:border-gray-800">
+          <div class="relative min-w-[160px] flex-1 sm:max-w-xs">
+            <span class="i-carbon-search pointer-events-none absolute left-2.5 top-1/2 text-xs text-gray-400 -translate-y-1/2" aria-hidden="true" />
+            <input
+              v-model="searchQuery"
+              type="search"
+              placeholder="搜索设置项…"
+              aria-label="搜索设置项"
+              class="w-full border border-gray-200 rounded-lg bg-white py-1.5 pl-7 pr-7 text-xs text-gray-800 transition dark:border-gray-700 dark:bg-gray-800/80 dark:text-gray-100 focus:border-[var(--theme-primary)] focus:outline-none"
+            >
+            <button
+              v-if="searchQuery"
+              type="button"
+              aria-label="清除搜索"
+              class="absolute right-2 top-1/2 text-xs text-gray-400 -translate-y-1/2 hover:text-gray-600 dark:hover:text-gray-200"
+              @click="searchQuery = ''"
+            >
+              ×
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="hidden rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] text-gray-500 sm:inline-flex dark:bg-gray-800 dark:text-gray-400">
+              {{ sceneBadgeText(activeScene) }}
+            </span>
+            <button
+              type="button"
+              class="shrink-0 flex items-center gap-1.5 border rounded-lg px-2.5 py-1.5 text-xs transition"
+              :class="onlyEnabled
+                ? 'border-[var(--theme-primary)] bg-[color-mix(in_srgb,var(--theme-primary)_12%,transparent)] text-[var(--theme-primary)] font-medium'
+                : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700/60'"
+              @click="onlyEnabled = !onlyEnabled"
+            >
+              <span
+                class="h-1.5 w-1.5 rounded-full"
+                :class="onlyEnabled ? 'bg-[var(--theme-primary)]' : 'bg-gray-300 dark:bg-gray-600'"
+              />
+              <span>仅看已开启</span>
+            </button>
+            <button
+              type="button"
+              class="shrink-0 border border-gray-200 rounded-lg bg-white px-2.5 py-1.5 text-xs text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700/60"
+              @click="sendExpandCommand('expand')"
+            >
+              全部展开
+            </button>
+            <button
+              type="button"
+              class="shrink-0 border border-gray-200 rounded-lg bg-white px-2.5 py-1.5 text-xs text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700/60"
+              @click="sendExpandCommand('collapse')"
+            >
+              全部收起
+            </button>
+          </div>
+        </div>
+
+        <!-- 跨场景匹配提示 -->
         <div
-          v-if="tocItems.length >= 3"
-          class="flex items-center gap-1.5 overflow-x-auto border-t border-gray-100 py-2 lg:hidden dark:border-gray-800"
+          v-if="crossSceneMatches.length"
+          class="flex flex-wrap items-center gap-1.5 pb-2"
         >
+          <span class="text-[11px] text-gray-400 dark:text-gray-500">其他场景：</span>
           <button
-            v-for="item in tocItems"
-            :key="item.id"
+            v-for="scene in crossSceneMatches"
+            :key="scene.key"
             type="button"
-            class="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition"
-            :class="activeAnchorId === item.id
-              ? 'bg-[color-mix(in_srgb,var(--theme-primary)_14%,transparent)] text-[var(--theme-primary)] font-medium'
-              : 'bg-gray-100/80 text-gray-600 hover:bg-gray-200/70 dark:bg-gray-800 dark:text-gray-300'"
-            @click="scrollToSection(item.id)"
+            class="rounded-full bg-[color-mix(in_srgb,var(--theme-primary)_10%,transparent)] px-2.5 py-0.5 text-[11px] text-[var(--theme-primary)] transition hover:bg-[color-mix(in_srgb,var(--theme-primary)_18%,transparent)]"
+            @click="jumpToScene(scene.key)"
           >
-            <span
-              v-if="item.enabled !== undefined"
-              class="h-1.5 w-1.5 shrink-0 rounded-full"
-              :title="item.enabled ? '已开启' : '未开启'"
-              :class="item.enabled ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-600'"
-            />
-            <span class="whitespace-nowrap">{{ item.label }}</span>
+            在「{{ scene.title }}」找到 →
           </button>
         </div>
       </div>
 
-      <!-- 主体：桌面端左侧固定 188px ScrollSpy 锚点目录 + 右侧平铺卡片内容 -->
-      <div class="grid grid-cols-1 gap-5 lg:grid-cols-[188px_minmax(0,1fr)]">
-        <aside class="hidden lg:block">
-          <nav
-            aria-label="页内目录"
-            class="sticky top-[64px] max-h-[calc(100vh-148px)] overflow-y-auto pr-1 space-y-1"
-          >
-            <div class="mb-2 flex items-center justify-between px-2.5">
-              <span class="text-xs text-gray-400 font-medium dark:text-gray-500">{{ activeSceneMeta.title }}目录</span>
-              <span class="text-[11px] text-gray-400 dark:text-gray-500">{{ sceneBadgeText(activeScene) }}</span>
-            </div>
-            <button
-              v-for="item in tocItems"
-              :key="item.id"
-              type="button"
-              :aria-current="activeAnchorId === item.id ? 'location' : undefined"
-              class="w-full flex items-center justify-between gap-2 border-l-2 rounded-r-lg px-2.5 py-1.5 text-left text-xs transition"
-              :class="activeAnchorId === item.id
-                ? 'border-[var(--theme-primary)] bg-[color-mix(in_srgb,var(--theme-primary)_10%,transparent)] text-[var(--theme-primary)] font-medium'
-                : 'border-transparent text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800/70 dark:hover:text-gray-200'"
-              @click="scrollToSection(item.id)"
-            >
-              <span class="truncate">{{ item.label }}</span>
-              <span
-                v-if="item.enabled !== undefined"
-                class="h-1.5 w-1.5 shrink-0 rounded-full"
-                :title="item.enabled ? '已开启' : '未开启'"
-                :class="item.enabled ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-600'"
-              />
-            </button>
-          </nav>
-        </aside>
+      <!-- 主体：单栏宽敞平铺卡片内容（已去掉冗余左侧目录） -->
+      <div class="min-w-0 space-y-4">
+        <div
+          v-if="isFiltering && !hasAnyVisibleSection"
+          class="border border-gray-200/80 rounded-xl bg-white px-5 py-10 text-center dark:border-gray-700/80 dark:bg-gray-800/80"
+        >
+          <p class="text-sm text-gray-600 dark:text-gray-300">
+            当前场景没有匹配的设置项
+          </p>
+          <p v-if="crossSceneMatches.length" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            你可以点击上方「在『{{ crossSceneMatches[0]?.title }}』找到 →」跳转查看。
+          </p>
+          <BaseButton class="mt-3" variant="secondary" size="sm" @click="clearFilters">
+            清除筛选
+          </BaseButton>
+        </div>
 
-        <div class="min-w-0 space-y-4">
           <FarmSettingsPanel
             v-if="activeScene === 'farm'"
             v-model:strategy="strategy"
@@ -619,11 +564,11 @@ function setRestaurantEnabled(enabled: boolean) {
               subtitle="总开关仅负责暂停/恢复，关闭后下方子项配置原样保留"
               icon="i-carbon-restaurant"
               tone="orange"
+              always-visible
+              :active="automation.automation.restaurant_auto_enabled === true"
+              :badge="automation.automation.restaurant_auto_enabled === true ? `生效 ${restaurantEnabledCount}/${RESTAURANT_AUTOMATION_SWITCH_KEYS.length} 项` : '总开关已关闭'"
             >
               <template #extra>
-                <span class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-                  {{ automation.automation.restaurant_auto_enabled === true ? `生效 ${restaurantEnabledCount}/${RESTAURANT_AUTOMATION_SWITCH_KEYS.length} 项` : '总开关已关闭' }}
-                </span>
                 <BaseSwitch
                   aria-label="餐厅自动化"
                   :model-value="automation.automation.restaurant_auto_enabled === true"
@@ -713,7 +658,6 @@ function setRestaurantEnabled(enabled: boolean) {
             </div>
           </div>
         </div>
-      </div>
     </template>
   </div>
 </template>

@@ -46,6 +46,9 @@ const rareShopTags = computed(() => {
       subtitle="配置自动购买的商品类型、种子要求和允许使用的货币范围"
       icon="i-carbon-store"
       tone="amber"
+      collapsible
+      :active="automation.automation.mystery_shop_auto_buy === true"
+      :badge="automation.automation.mystery_shop_auto_buy === true ? '已开启' : '未开启'"
     >
       <template #extra>
         <BaseSwitch
@@ -68,11 +71,11 @@ const rareShopTags = computed(() => {
 
         <MysteryShopAutomationFields v-model="automation.automation" />
 
-        <div class="flex flex-wrap items-center justify-between gap-2 border border-sky-200 rounded-lg bg-sky-50/70 px-3 py-2.5 text-xs text-sky-700 leading-5 dark:border-sky-900/40 dark:bg-sky-950/20 dark:text-sky-300">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-gray-500 leading-5 dark:border-gray-700/60 dark:text-gray-400">
           <span>到货、购买等提醒已统一移到「设置 → 通知与离线 → 通知提醒」。</span>
           <button
             type="button"
-            class="cursor-pointer font-medium underline underline-offset-2"
+            class="cursor-pointer text-[var(--theme-primary)] font-medium underline underline-offset-2"
             @click="emit('openNotificationSettings')"
           >
             前往通知提醒
@@ -88,6 +91,9 @@ const rareShopTags = computed(() => {
       subtitle="自动购买稀有种子并看广告刷新货架"
       icon="i-carbon-flash"
       tone="violet"
+      collapsible
+      :active="automation.automation.rare_shop_auto_refresh === true"
+      :badge="automation.automation.rare_shop_auto_refresh === true ? '已开启' : '未开启'"
     >
       <template #extra>
         <BaseSwitch
@@ -112,33 +118,45 @@ const rareShopTags = computed(() => {
           自动流程：到点后会先购买当前货架的可用稀有种子，再看广告刷新，并购买新货架；每个货架轮次只刷新一次，广告次数用完、暂不可用或无法完成广告观看后本轮次不再重试。
         </p>
 
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div class="min-w-0 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 space-y-1.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+        <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+          <div class="min-w-0 flex items-start justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <div class="min-w-0">
+              <div class="text-sm text-gray-800 font-medium dark:text-gray-200">
+                只购买未解锁超变图鉴的作物
+              </div>
+              <p class="mt-0.5 text-xs text-gray-500 leading-5 dark:text-gray-400">
+                开启后只购买至少还有一项超变图鉴未解锁的作物；全部解锁或读取图鉴失败时本轮跳过。
+              </p>
+            </div>
             <BaseSwitch
               v-model="automation.automation.rare_shop_only_locked_mutant_illustrated"
-              label="只购买未解锁超变图鉴的作物"
+              class="mt-0.5 shrink-0"
+              aria-label="只购买未解锁超变图鉴的作物"
             />
-            <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
-              开启后只购买至少还有一项超变图鉴未解锁的作物；全部解锁或读取图鉴失败时本轮跳过。
-            </p>
           </div>
 
-          <div class="min-w-0 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 space-y-1.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+          <div class="min-w-0 flex items-start justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <div class="min-w-0">
+              <div class="text-sm text-gray-800 font-medium dark:text-gray-200">
+                金币
+              </div>
+              <p class="mt-0.5 text-xs text-gray-500 leading-5 dark:text-gray-400">
+                自动购买只使用金币，且只买余额足够的货架；关闭总开关后不会自动购买或刷新。
+              </p>
+            </div>
             <BaseSwitch
               v-model="automation.automation.rare_shop_allow_gold"
-              label="金币"
+              class="mt-0.5 shrink-0"
+              aria-label="金币"
             />
-            <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
-              自动购买只使用金币，且只买余额足够的货架；关闭总开关后不会自动购买或刷新。
-            </p>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-2 border border-sky-200 rounded-lg bg-sky-50/70 px-3 py-2.5 text-xs text-sky-700 leading-5 dark:border-sky-900/40 dark:bg-sky-950/20 dark:text-sky-300">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-gray-500 leading-5 dark:border-gray-700/60 dark:text-gray-400">
           <span>购买提醒已统一移到「设置 → 通知与离线 → 通知提醒」。</span>
           <button
             type="button"
-            class="cursor-pointer font-medium underline underline-offset-2"
+            class="cursor-pointer text-[var(--theme-primary)] font-medium underline underline-offset-2"
             @click="emit('openNotificationSettings')"
           >
             前往通知提醒

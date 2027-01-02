@@ -13,6 +13,7 @@ const exists = relative => fs.existsSync(path.join(ROOT, relative))
 const REFACTORED_PATHS = [
   'web/src/views/Settings.vue',
   'web/src/components/settings/SettingsSection.vue',
+  'web/src/components/settings/settings-view-context.ts',
   'web/src/components/settings/AccountFeatureSettings.vue',
   'web/src/components/settings/RestaurantStrategyPanel.vue',
   'web/src/components/settings/panels/FarmSettingsPanel.vue',
@@ -54,7 +55,7 @@ test('Settings.vue 顶层收拢为 5 个标签页，并在通知与离线内提�
   assert.match(settings, /:saved-version="accountSettingsSavedVersion"/)
 })
 
-test('AccountFeatureSettings.vue 提供顶部 6 场景横向吸顶栏、左侧 ScrollSpy 目录与底部粘性保存条', () => {
+test('AccountFeatureSettings.vue 提供顶部 6 场景横向吸顶栏、统一工具栏、切场景自动回顶与底部粘性保存条', () => {
   const shell = read('web/src/components/settings/AccountFeatureSettings.vue')
 
   assert.doesNotMatch(shell, /<Teleport\b/, '账号设置不应再使用 Teleport 全屏弹窗')
@@ -78,15 +79,13 @@ test('AccountFeatureSettings.vue 提供顶部 6 场景横向吸顶栏、左侧 S
   for (const [key, title] of expectedScenes)
     assert.match(shell, new RegExp(`key: '${key}', title: '${title}'`), `缺少场景导航 ${key} (${title})`)
 
-  // 左侧固定 188px ScrollSpy 锚点目录 + 移动端快捷胶囊
-  // 网格容器不得加 lg:items-start，否则 <aside> 收缩到自身高度后内部 sticky 无法随滚动固定。
-  assert.match(shell, /grid-cols-1 gap-5 lg:grid-cols-\[188px_minmax\(0,1fr\)\]"/)
-  assert.doesNotMatch(shell, /lg:grid-cols-\[188px_minmax\(0,1fr\)\] lg:items-start/)
-  assert.match(shell, /aria-label="页内目录"/)
-  assert.match(shell, /sticky top-\[64px\] max-h-\[calc\(100vh-148px\)\] overflow-y-auto/)
-  assert.match(shell, /new IntersectionObserver/)
-  assert.match(shell, /scrollIntoView\(\{ behavior: 'smooth', block: 'start' \}\)/)
-  assert.match(shell, /tocItems\.length >= 3/)
+  // 去掉折叠后冗余的左侧 ScrollSpy 目录，改用单栏宽敞布局 + 切场景自动回顶
+  assert.doesNotMatch(shell, /<aside\b/, '不应保留冗余的左侧目录栏')
+  assert.doesNotMatch(shell, /aria-label="页内目录"/, '不应保留旧页内目录')
+  assert.doesNotMatch(shell, /IntersectionObserver/, '去掉左侧 ScrollSpy 后不应残留 IntersectionObserver')
+  assert.match(shell, /function scrollToTop\(/)
+  assert.match(shell, /\.closest\('\.app-scroll'\)/)
+  assert.match(shell, /watch\(activeScene,[\s\S]*?scrollToTop\(\)/)
 
   // 底部保存条：脏状态检测、粘性浮起与还原按钮
   assert.match(shell, /hasUnsavedChanges/)
@@ -189,4 +188,58 @@ test('保存设置不置位整页 loading 防乱跳，好友偷菜与自动施�
   assert.equal((shell.match(/auto\.fertilizer !== 'none'/g) || []).length, 1, 'auto.fertilizer !== "none" 仅应出现在 isFertilizerActive 保护函数内')
   assert.match(shell, /function getSceneActiveCount\(/)
   assert.match(shell, /:title="sceneStatusTitle\(scene\.key\)"/)
+})
+
+test('A+B+C 升级：可折叠分组、去框中框轻列表行、搜索筛选与跨场景跳转', () => {
+  const ctxPath = 'web/src/components/settings/settings-view-context.ts'
+  assert.ok(exists(ctxPath), '缺少 settings-view-context.ts')
+  const ctxSrc = read(ctxPath)
+  assert.match(ctxSrc, /InjectionKey/)
+  assert.match(ctxSrc, /SETTINGS_VIEW_CONTEXT_KEY/)
+  assert.match(ctxSrc, /expandCommand/)
+  assert.match(ctxSrc, /searchQuery/)
+  assert.match(ctxSrc, /onlyEnabled/)
+  assert.match(ctxSrc, /setSectionVisible/)
+
+  const section = read('web/src/components/settings/SettingsSection.vue')
+  assert.match(section, /SETTINGS_VIEW_CONTEXT_KEY/)
+  assert.match(section, /collapsible\?: boolean/)
+  assert.match(section, /defaultCollapsed\?: boolean/)
+  assert.match(section, /badge\?: string/)
+  assert.match(section, /active\?: boolean/)
+  assert.match(section, /alwaysVisible\?: boolean/)
+  assert.match(section, /v-show="isVisible"/)
+  assert.match(section, /v-show="isExpanded"/)
+  assert.match(section, /i-carbon-chevron-down/)
+  assert.match(section, /ring-1 ring-\[var\(--theme-primary\)\]\/40/)
+
+  const shell = read('web/src/components/settings/AccountFeatureSettings.vue')
+  assert.match(shell, /provide\(SETTINGS_VIEW_CONTEXT_KEY/)
+  assert.match(shell, /placeholder="搜索设置项…"/)
+  assert.match(shell, /仅看已开启/)
+  assert.match(shell, /全部展开/)
+  assert.match(shell, /全部收起/)
+  assert.match(shell, /crossSceneMatches/)
+  assert.match(shell, /在「\{\{ scene\.title \}\}」找到 →/)
+  assert.match(shell, /清除筛选/)
+  assert.match(shell, /sendExpandCommand\('expand'\)/)
+  assert.match(shell, /sendExpandCommand\('collapse'\)/)
+  assert.match(shell, /showChuanshuActivity\s*\?\s*\['travel_auto_enabled'/)
+
+  const collapsiblePanels = [
+    'web/src/components/settings/RestaurantStrategyPanel.vue',
+    'web/src/components/settings/panels/FarmSettingsPanel.vue',
+    'web/src/components/settings/panels/FriendSettingsPanel.vue',
+    'web/src/components/settings/panels/RanchSettingsPanel.vue',
+    'web/src/components/settings/panels/ShopSettingsPanel.vue',
+    'web/src/components/settings/panels/ActivitySettingsPanel.vue',
+  ]
+  for (const file of collapsiblePanels) {
+    const src = read(file)
+    assert.match(src, /\bcollapsible\b/, `${file} 应接入 collapsible`)
+    assert.doesNotMatch(src, /border border-gray-100 rounded-lg bg-gray-50\/70 px-3 py-2\.5/, `${file} 不应保留厚重灰底实线开关小方框`)
+  }
+
+  const restaurant = read('web/src/components/settings/RestaurantStrategyPanel.vue')
+  assert.doesNotMatch(restaurant, /border:\s*1px solid var\(--ui-border\);\s*border-radius:\s*var\(--ui-radius-control\);/, 'RestaurantStrategyPanel 不应保留 .automation-setting-item 独立边框框中框')
 })

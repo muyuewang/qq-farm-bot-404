@@ -185,6 +185,16 @@ const GROUPS: SwitchGroup[] = [
   },
 ]
 
+function groupEnabledCount(group: SwitchGroup): number {
+  const auto = automation.value || {}
+  return group.items.filter(([key]) => auto[key] === true).length
+}
+
+function groupBadge(group: SwitchGroup): string {
+  const count = groupEnabledCount(group)
+  return count > 0 ? `已开 ${count}/${group.items.length} 项` : '未开启'
+}
+
 const numeric = {
   restaurant_interval_minutes: ['巡查间隔（分钟）', 1, 60],
   restaurant_max_actions: ['每轮最多操作次数', 1, 30],
@@ -288,7 +298,6 @@ defineExpose({
   running,
   canRunAutomation,
 })
-
 </script>
 
 <template>
@@ -315,6 +324,7 @@ defineExpose({
         subtitle="巡查周期与全局金币边界；总开关与手动执行位于上方「餐厅自动化总开关」"
         icon="i-carbon-settings-adjust"
         tone="amber"
+        always-visible
       >
         <div class="policy-fields policy-fields--master">
           <BaseInput
@@ -334,6 +344,7 @@ defineExpose({
         subtitle="单轮操作限制与每日支出保护；补货阈值与每槽上限在下方「菜品与厨房」设置，额度为 0 表示禁止相应货币自动支出"
         icon="i-carbon-security"
         tone="amber"
+        always-visible
       >
         <div class="policy-fields">
           <BaseInput
@@ -349,11 +360,24 @@ defineExpose({
 
       <RestaurantGuardPanel :account-id="currentAccountId" :connected="connected" :revision="revision" :dirty="dirty" />
       <SettingsSection
-        v-for="group in GROUPS" :id="group.id" :key="group.id" :title="group.title"
-        :subtitle="group.subtitle" :icon="group.icon" :tone="group.tone"
+        v-for="group in GROUPS"
+        :id="group.id"
+        :key="group.id"
+        :title="group.title"
+        :subtitle="group.subtitle"
+        :icon="group.icon"
+        :tone="group.tone"
+        collapsible
+        :default-collapsed="groupEnabledCount(group) === 0"
+        :active="groupEnabledCount(group) > 0"
+        :badge="groupBadge(group)"
       >
         <div class="automation-grid">
-          <div v-for="[key, label] in group.items" :key="key" class="automation-setting-item">
+          <div
+            v-for="[key, label] in group.items"
+            :key="key"
+            class="automation-setting-item rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35"
+          >
             <BaseSwitch
               v-model="automation[key]"
               :label="label"
@@ -442,7 +466,17 @@ defineExpose({
           </p>
         </template>
       </SettingsSection>
-      <SettingsSection id="restaurant-decor" title="装修搭配建议" subtitle="优先使用闲置家具，只估算费用和评分，不自动购买或摆放" icon="i-carbon-paint-brush" tone="violet">
+      <SettingsSection
+        id="restaurant-decor"
+        title="装修搭配建议"
+        subtitle="优先使用闲置家具，只估算费用和评分，不自动购买或摆放"
+        icon="i-carbon-paint-brush"
+        tone="violet"
+        collapsible
+        default-collapsed
+        :active="false"
+        badge="只读建议"
+      >
         <BaseInput v-model="automation.restaurant_decor_budget" class="max-w-sm" label="装修预算（0 只用已有家具）" type="number" :min="0" :max="1000000000" :precision="0" :disabled="busy" />
         <DecorSuggestions :account-id="currentAccountId" :connected="connected" :budget="automation.restaurant_decor_budget || 0" />
       </SettingsSection>
@@ -455,15 +489,11 @@ defineExpose({
 .automation-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
-  gap: 10px;
-  align-items: end;
+  gap: 4px 20px;
+  align-items: start;
 }
 .automation-setting-item {
   min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-control);
-  background: var(--ui-surface-strong);
 }
 .policy-help {
   color: var(--ui-muted);

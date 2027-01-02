@@ -20,6 +20,18 @@ const stealBlacklistCount = computed(() =>
   Array.isArray(automation.value.stealBlacklist) ? automation.value.stealBlacklist.length : 0,
 )
 
+const interactEnabledCount = computed(() => {
+  const auto = automation.value?.automation || {}
+  return [
+    auto.friend_help === true,
+    auto.friend_bad === true,
+    auto.friend_golden_bug === true,
+    auto.friend_help_exp_limit === true,
+    auto.friend_close_help_harvest === true,
+    auto.friend_close_help_plant === true,
+  ].filter(Boolean).length
+})
+
 // ==================== 好友互动自动化（密友玩法） ====================
 // 放道具的目标从好友列表勾选，普通好友即可，不必先成为密友；密友关系只影响亲密度额度查询。
 const friendStore = useFriendStore()
@@ -84,11 +96,11 @@ onMounted(() => {
       subtitle="控制是否执行好友巡查循环（偷菜、帮忙、捣乱、密友帮收帮种）；关闭后下方子项配置原样保留"
       icon="i-carbon-user-activity"
       tone="blue"
+      always-visible
+      :active="automation.automation.friend === true"
+      :badge="automation.automation.friend === true ? '已开启' : '已暂停'"
     >
       <template #extra>
-        <span class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-          {{ automation.automation.friend === true ? '已开启' : '已暂停' }}
-        </span>
         <BaseSwitch
           v-model="automation.automation.friend"
           aria-label="好友巡查总开关"
@@ -114,12 +126,12 @@ onMounted(() => {
       subtitle="决定自动偷谁、成熟后延迟与同轮好友之间的偷菜间隔"
       icon="i-carbon-shopping-bag"
       tone="sky"
+      collapsible
+      :active="automation.automation.friend === true && automation.automation.friend_steal === true"
+      :badge="automation.automation.friend_steal === true ? `不偷 ${stealBlacklistCount} 位` : '未开启'"
       :class="{ 'opacity-65': automation.automation.friend !== true }"
     >
       <template #extra>
-        <span class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-          不偷名单 {{ stealBlacklistCount }} 位
-        </span>
         <BaseSwitch
           v-model="automation.automation.friend_steal"
           label="自动偷菜"
@@ -162,33 +174,36 @@ onMounted(() => {
       subtitle="控制帮忙、捣乱、黄金虫策略及密友帮收帮种（需开启上方好友巡查总开关）"
       icon="i-carbon-user-multiple"
       tone="blue"
+      collapsible
+      :active="automation.automation.friend === true && interactEnabledCount > 0"
+      :badge="interactEnabledCount > 0 ? `已开 ${interactEnabledCount}/6 项` : '未开启'"
       :class="{ 'opacity-65': automation.automation.friend !== true }"
     >
       <div class="space-y-4">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">帮助好友</span>
-            <BaseSwitch v-model="automation.automation.friend_help" aria-label="帮助好友" />
+        <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">帮助好友</span>
+            <BaseSwitch v-model="automation.automation.friend_help" class="shrink-0" aria-label="帮助好友" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">好友捣乱</span>
-            <BaseSwitch v-model="automation.automation.friend_bad" aria-label="好友捣乱" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">好友捣乱</span>
+            <BaseSwitch v-model="automation.automation.friend_bad" class="shrink-0" aria-label="好友捣乱" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">放黄金虫</span>
-            <BaseSwitch v-model="automation.automation.friend_golden_bug" aria-label="放黄金虫" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">放黄金虫</span>
+            <BaseSwitch v-model="automation.automation.friend_golden_bug" class="shrink-0" aria-label="放黄金虫" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">经验满只帮护主犬</span>
-            <BaseSwitch v-model="automation.automation.friend_help_exp_limit" aria-label="经验满只帮护主犬" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">经验满只帮护主犬</span>
+            <BaseSwitch v-model="automation.automation.friend_help_exp_limit" class="shrink-0" aria-label="经验满只帮护主犬" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">密友4级自动帮收</span>
-            <BaseSwitch v-model="automation.automation.friend_close_help_harvest" aria-label="密友4级自动帮收" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">密友4级自动帮收</span>
+            <BaseSwitch v-model="automation.automation.friend_close_help_harvest" class="shrink-0" aria-label="密友4级自动帮收" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">密友4级自动帮种（用背包种子）</span>
-            <BaseSwitch v-model="automation.automation.friend_close_help_plant" aria-label="密友4级自动帮种（用背包种子）" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">密友4级自动帮种（用背包种子）</span>
+            <BaseSwitch v-model="automation.automation.friend_close_help_plant" class="shrink-0" aria-label="密友4级自动帮种（用背包种子）" />
           </div>
         </div>
 
@@ -211,20 +226,24 @@ onMounted(() => {
       subtitle="对选定好友放农场级互动道具，并领取密友互动与等级提升奖励"
       icon="i-carbon-favorite"
       tone="rose"
+      collapsible
+      :default-collapsed="!automation.automation.close_friend_auto_enabled"
+      :active="automation.automation.close_friend_auto_enabled === true"
+      :badge="automation.automation.close_friend_auto_enabled === true ? '已开启' : '未开启'"
     >
       <template #extra>
         <BaseSwitch v-model="automation.automation.close_friend_auto_enabled" label="开启" :disabled="saving" />
       </template>
 
       <div v-if="automation.automation.close_friend_auto_enabled" class="space-y-4">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动对选定好友放互动道具</span>
-            <BaseSwitch v-model="automation.automation.close_friend_auto_place_item" aria-label="自动对选定好友放互动道具" />
+        <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动对选定好友放互动道具</span>
+            <BaseSwitch v-model="automation.automation.close_friend_auto_place_item" class="shrink-0" aria-label="自动对选定好友放互动道具" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取互动 / 等级提升奖励</span>
-            <BaseSwitch v-model="automation.automation.close_friend_auto_claim_reward" aria-label="自动领取互动 / 等级提升奖励" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动领取互动 / 等级提升奖励</span>
+            <BaseSwitch v-model="automation.automation.close_friend_auto_claim_reward" class="shrink-0" aria-label="自动领取互动 / 等级提升奖励" />
           </div>
         </div>
 
@@ -293,6 +312,10 @@ onMounted(() => {
       subtitle="设置自动通过好友申请的等级门槛、好友巡查间隔与静默时段"
       icon="i-carbon-time"
       tone="green"
+      collapsible
+      always-visible
+      :active="automation.automation.friend_auto_accept === true"
+      :badge="automation.automation.friend_auto_accept === true ? '自动通过' : '手动通过'"
     >
       <template #extra>
         <BaseSwitch

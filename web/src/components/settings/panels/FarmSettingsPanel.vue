@@ -45,6 +45,33 @@ const fertilizerEnabled = computed({
   },
 })
 
+const harvestEnabledCount = computed(() => {
+  const auto = automation.value?.automation || {}
+  return [
+    auto.sell === true,
+    strategy.value?.prioritize2x2Crops === true,
+    auto.golden_bug_clear === true,
+    auto.farm_auto_clean_interaction_items === true,
+    auto.farm_auto_ignite_fireworks === true,
+    auto.farm_push === true,
+    auto.farm_illustrated === true,
+    auto.skip_own_weed_bug === true,
+  ].filter(Boolean).length
+})
+
+const landEnabledCount = computed(() => {
+  const auto = automation.value?.automation || {}
+  return [
+    fertilizerEnabled.value,
+    auto.land_upgrade === true,
+    auto.fertilizer_gift === true,
+    auto.open_companion_gift === true,
+    auto.fertilizer_buy_organic === true,
+    auto.fertilizer_buy_normal === true,
+    auto.fertilizer_multi_season === true,
+  ].filter(Boolean).length
+})
+
 function isFertilizerLandSelected(value: string | number) {
   return Array.isArray(automation.value.automation.fertilizer_land_types)
     && automation.value.automation.fertilizer_land_types.includes(value)
@@ -69,6 +96,9 @@ function toggleFertilizerLand(value: string | number) {
       subtitle="控制农场自动种植总开关、选种优先级与巡田频率"
       icon="i-carbon-sprout"
       tone="green"
+      collapsible
+      :active="automation.automation.farm === true"
+      :badge="automation.automation.farm === true ? '已开启' : '未开启'"
     >
       <template #extra>
         <BaseSwitch
@@ -100,6 +130,9 @@ function toggleFertilizerLand(value: string | number) {
       subtitle="管理 2×2 优先、果实出售、除虫清理、烟花与图鉴领奖"
       icon="i-carbon-shopping-bag"
       tone="amber"
+      collapsible
+      :active="harvestEnabledCount > 0"
+      :badge="harvestEnabledCount > 0 ? `已开 ${harvestEnabledCount}/8 项` : '未开启'"
     >
       <template #extra>
         <BaseSwitch
@@ -110,37 +143,37 @@ function toggleFertilizerLand(value: string | number) {
       </template>
 
       <div class="space-y-3">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">优先种植 2×2 作物</span>
-            <BaseSwitch v-model="strategy.prioritize2x2Crops" aria-label="优先种植 2×2 作物" />
+        <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">优先种植 2×2 作物</span>
+            <BaseSwitch v-model="strategy.prioritize2x2Crops" class="shrink-0" aria-label="优先种植 2×2 作物" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">祛除黄金虫</span>
-            <BaseSwitch v-model="automation.automation.golden_bug_clear" aria-label="祛除黄金虫" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">祛除黄金虫</span>
+            <BaseSwitch v-model="automation.automation.golden_bug_clear" class="shrink-0" aria-label="祛除黄金虫" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动清理自家农场互动道具</span>
-            <BaseSwitch v-model="automation.automation.farm_auto_clean_interaction_items" aria-label="自动清理自家农场互动道具" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动清理自家农场互动道具</span>
+            <BaseSwitch v-model="automation.automation.farm_auto_clean_interaction_items" class="shrink-0" aria-label="自动清理自家农场互动道具" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动点燃自家农场烟花</span>
-            <BaseSwitch v-model="automation.automation.farm_auto_ignite_fireworks" aria-label="自动点燃自家农场烟花" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动点燃自家农场烟花</span>
+            <BaseSwitch v-model="automation.automation.farm_auto_ignite_fireworks" class="shrink-0" aria-label="自动点燃自家农场烟花" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">推送触发巡田</span>
-            <BaseSwitch v-model="automation.automation.farm_push" aria-label="推送触发巡田" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">推送触发巡田</span>
+            <BaseSwitch v-model="automation.automation.farm_push" class="shrink-0" aria-label="推送触发巡田" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">图鉴自动领奖（普通/超变）</span>
-            <BaseSwitch v-model="automation.automation.farm_illustrated" aria-label="图鉴自动领奖（普通/超变）" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">图鉴自动领奖（普通/超变）</span>
+            <BaseSwitch v-model="automation.automation.farm_illustrated" class="shrink-0" aria-label="图鉴自动领奖（普通/超变）" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">保留自己农场的草虫</span>
-            <BaseSwitch v-model="automation.automation.skip_own_weed_bug" aria-label="保留自己农场的草虫" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">保留自己农场的草虫</span>
+            <BaseSwitch v-model="automation.automation.skip_own_weed_bug" class="shrink-0" aria-label="保留自己农场的草虫" />
           </div>
         </div>
-        <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+        <p class="mt-0.5 text-xs text-gray-500 leading-5 dark:text-gray-400">
           自动清理与自动点燃烟花各自独立控制，按约 10 分钟周期巡检自家农场；静默时段不运行，不消耗背包库存。烟花（6001/6002）仅受「自动点燃自家农场烟花」控制。
         </p>
       </div>
@@ -153,6 +186,9 @@ function toggleFertilizerLand(value: string | number) {
       subtitle="配置土地升级、施肥范围、施肥策略及化肥自动补充"
       icon="i-carbon-layers"
       tone="sky"
+      collapsible
+      :active="landEnabledCount > 0"
+      :badge="landEnabledCount > 0 ? `已开 ${landEnabledCount}/7 项` : '未开启'"
     >
       <template #extra>
         <BaseSwitch
@@ -163,34 +199,34 @@ function toggleFertilizerLand(value: string | number) {
       </template>
 
       <div class="space-y-4">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">升级土地</span>
-            <BaseSwitch v-model="automation.automation.land_upgrade" aria-label="升级土地" />
+        <div class="grid grid-cols-1 gap-x-6 gap-y-0.5 divide-y divide-gray-100 md:grid-cols-2 md:divide-y-0 dark:divide-gray-700/60">
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">升级土地</span>
+            <BaseSwitch v-model="automation.automation.land_upgrade" class="shrink-0" aria-label="升级土地" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">填充化肥</span>
-            <BaseSwitch v-model="automation.automation.fertilizer_gift" aria-label="填充化肥" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">填充化肥</span>
+            <BaseSwitch v-model="automation.automation.fertilizer_gift" class="shrink-0" aria-label="填充化肥" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">自动打开同气连枝礼包</span>
-            <BaseSwitch v-model="automation.automation.open_companion_gift" aria-label="自动打开同气连枝礼包" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">自动打开同气连枝礼包</span>
+            <BaseSwitch v-model="automation.automation.open_companion_gift" class="shrink-0" aria-label="自动打开同气连枝礼包" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">购买有机肥</span>
-            <BaseSwitch v-model="automation.automation.fertilizer_buy_organic" aria-label="购买有机肥" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">购买有机肥</span>
+            <BaseSwitch v-model="automation.automation.fertilizer_buy_organic" class="shrink-0" aria-label="购买有机肥" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">购买无机肥</span>
-            <BaseSwitch v-model="automation.automation.fertilizer_buy_normal" aria-label="购买无机肥" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">购买无机肥</span>
+            <BaseSwitch v-model="automation.automation.fertilizer_buy_normal" class="shrink-0" aria-label="购买无机肥" />
           </div>
-          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
-            <span class="text-sm text-gray-800 dark:text-gray-200">多季补肥</span>
-            <BaseSwitch v-model="automation.automation.fertilizer_multi_season" aria-label="多季补肥" />
+          <div class="min-w-0 flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-gray-50/80 dark:hover:bg-gray-700/35">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">多季补肥</span>
+            <BaseSwitch v-model="automation.automation.fertilizer_multi_season" class="shrink-0" aria-label="多季补肥" />
           </div>
         </div>
 
-        <div class="space-y-2.5">
+        <div class="space-y-2.5 border-t border-gray-100 pt-3.5 dark:border-gray-700/60">
           <div class="flex items-center justify-between gap-3">
             <div class="text-sm text-gray-700 font-medium dark:text-gray-300">
               施肥范围
