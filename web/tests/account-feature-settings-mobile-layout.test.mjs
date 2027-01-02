@@ -1,26 +1,25 @@
-import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const source = fs.readFileSync(path.join(ROOT, 'web/src/components/settings/AccountFeatureSettings.vue'), 'utf8')
-const gridStart = source.indexOf('<div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">')
-const cardMatch = source.match(/<article\s+v-for="\(\[key, info\]\) in visibleModules"[\s\S]*?>/)
 
-test('窄屏账号设置卡片显式占满一列且允许收缩，避免列宽被长标签撑出容器', () => {
-  assert.ok(gridStart >= 0, '模块卡片网格应显式声明窄屏单列')
-  assert.ok(cardMatch, '应能找到模块卡片')
-  assert.match(cardMatch[0], /\bmin-w-0\b/, '卡片作为网格项必须允许收缩到可用宽度')
+test('窄屏账号设置采用单列布局且导航与内容区均允许收缩，避免长文案撑出容器', () => {
+  assert.match(source, /grid grid-cols-1 gap-4 lg:grid-cols-\[224px_minmax\(0,1fr\)\]/, '主布局应声明窄屏单列与桌面双栏')
+  assert.match(source, /<nav[\s\S]*?min-w-0 flex gap-2 overflow-x-auto[\s\S]*?lg:flex-col/, '场景导航在窄屏横向滚动、桌面端左侧垂直排列')
+  assert.match(source, /<div class="min-w-0 space-y-4">/, '内容区网格项必须声明 min-w-0 防止溢出')
 })
 
-test('模块卡片的配置按钮位于卡片自身的自适应底部行内，而不是随标签撑开的区域', () => {
-  const footerStart = source.indexOf('<div class="mt-auto flex items-center justify-between pt-4">')
-  const footerEnd = source.indexOf('</article>', footerStart)
-  assert.ok(footerStart >= 0 && footerEnd > footerStart, '应能定位卡片底部行')
-  const footer = source.slice(footerStart, footerEnd)
-  assert.match(footer, /moduleStateLabel\(key as ModuleKey\)/, '底部行保留模块状态文案')
-  assert.match(footer, /@click="openModule\(key as ModuleKey\)"/, '底部行保留配置按钮的入口')
-  assert.match(footer, /<BaseButton/, '配置按钮复用统一按钮组件')
+test('顶部操作条支持窄屏换行，保存与批量保存按钮复用统一按钮组件', () => {
+  const headerStart = source.indexOf('<!-- 顶部账号与保存操作条 -->')
+  const headerEnd = source.indexOf('<!-- 主体：', headerStart)
+  assert.ok(headerStart >= 0 && headerEnd > headerStart, '应能定位顶部操作条')
+  const header = source.slice(headerStart, headerEnd)
+  assert.match(header, /flex-wrap/, '顶部操作条在窄屏应允许换行避免挤压')
+  assert.match(header, /<BaseButton/, '保存动作复用统一按钮组件')
+  assert.match(header, /保存设置/)
+  assert.match(header, /一键保存到所有账号/)
 })

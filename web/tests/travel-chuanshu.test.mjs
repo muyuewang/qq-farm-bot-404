@@ -37,6 +37,7 @@ const PATHS = [
   'web/src/components/activity/gameplays/chuanshu/ChuanshuMemoryTab.vue',
   'web/src/components/pet/',
   'web/src/components/settings/AccountFeatureSettings.vue',
+  'web/src/components/settings/panels/ActivitySettingsPanel.vue',
   'web/src/constants/activity-windows.ts',
   'web/src/stores/travel.ts',
   'web/src/styles/tokens.css',
@@ -97,7 +98,8 @@ test('自动化开关在类型、默认配置、设置页三处口径一致', ()
   ]
   const types = source('core/src/types/config.ts')
   const defaults = source('core/src/config/account-config-rules.ts')
-  const settings = source('web/src/components/settings/AccountFeatureSettings.vue')
+  const settings = source('web/src/components/settings/panels/ActivitySettingsPanel.vue')
+  const shell = source('web/src/components/settings/AccountFeatureSettings.vue')
   for (const key of keys) {
     assert.match(types, new RegExp(`${key}: boolean`), `配置类型缺少 ${key}`)
     assert.match(defaults, new RegExp(`${key}:`), `默认配置缺少 ${key}`)
@@ -131,7 +133,7 @@ test('自动化开关在类型、默认配置、设置页三处口径一致', ()
   assert.match(settings, /travel_auto_start_trip === false \? '川蜀纪行·宠物旅行（仅接受同游邀请）'/)
   // 活动有效期外不显示自动化卡片，也不计入已开启开关数。
   assert.match(settings, /<section v-if="showChuanshuActivity"/)
-  assert.match(settings, /showChuanshuActivity\.value\s*\?\s*\['travel_auto_enabled'/)
+  assert.match(shell, /showChuanshuActivity\s*\?\s*\['travel_auto_enabled'/)
   assert.match(source('core/src/services/travel-auto.ts'), /TRAVEL_ACTIVITY_END_SEC/)
   assert.match(source('core/src/config/account-config-rules.ts'), /normalizeTravelSwitches/)
   assert.ok(existsSync(resolve(repo, 'core/src/config/travel-activity-window.ts')))
@@ -256,7 +258,7 @@ test('出发页行囊规则：玩具可带多份且不超过食物份数；被�
 })
 
 test('同游白名单：计数只算当前好友且非自己，失效条目单独提示并可清理，好友列表按账号隔离', () => {
-  const settings = source('web/src/components/settings/AccountFeatureSettings.vue')
+  const settings = source('web/src/components/settings/panels/ActivitySettingsPanel.vue')
   // 纯逻辑工具（web/src/utils/travel-whitelist.mjs）被设置页引用
   assert.match(settings, /from '@\/utils\/travel-whitelist\.mjs'/)
   assert.ok(existsSync(resolve(repo, 'web/src/utils/travel-whitelist.mjs')))
@@ -309,7 +311,7 @@ test('明信片碎片文案说清「通用碎片」与解锁成本', () => {
 
 test('宠物犬出行顺序组件：列出全部官方宠物犬并可上移/下移调整顺序', () => {
   const component = source('web/src/components/settings/TravelDogPriority.vue')
-  const settings = source('web/src/components/settings/AccountFeatureSettings.vue')
+  const settings = source('web/src/components/settings/panels/ActivitySettingsPanel.vue')
   // 与官方 TravelPetDog 配置逐一对齐（dog_id 与图标）
   for (const id of ['90001', '90002', '90003', '90011', '90021', '90031'])
     assert.ok(component.includes(`id: '${id}'`), `缺少宠物犬 ${id}`)

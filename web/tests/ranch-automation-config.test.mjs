@@ -29,6 +29,7 @@ const read = relative => readFileSync(new URL(relative, import.meta.url), 'utf8'
 const configSource = read('../../core/src/config/ranch-automation.ts')
 const serviceSource = read('../../core/src/services/ranch/automation.ts')
 const settingsSource = read('../src/components/settings/AccountFeatureSettings.vue')
+const ranchPanelSource = read('../src/components/settings/panels/RanchSettingsPanel.vue')
 const automationComposable = read('../src/composables/settings/useAutomationSettings.ts')
 const bulkSettingsSource = read('../src/utils/bulk-account-settings.mjs')
 
@@ -78,19 +79,19 @@ const MASTER_KEYS = ['ranch_enabled', 'ranch_own_enabled', 'ranch_friend_enabled
 const OPTION_KEYS = ['ranch_lab_allow_coupon']
 const actionSwitchKeys = backendSwitchKeys.filter(key => ![...LEGACY_KEYS, ...MASTER_KEYS, ...OPTION_KEYS].includes(key))
 
-test('账号设置全部模块卡片使用统一的 Carbon 图标与独立图标容器', () => {
-  const infoBlock = settingsSource.match(/const moduleInfo:[\s\S]*?\n\}/)
-  assert.ok(infoBlock, '应能定位 moduleInfo 定义')
+test('账号设置全部场景导航使用统一的 Carbon 图标与独立图标容器', () => {
+  const infoBlock = settingsSource.match(/const scenes: SceneMeta\[\] = \[[\s\S]*?\n\]/)
+  assert.ok(infoBlock, '应能定位 scenes 定义')
   const iconMatches = [...infoBlock[0].matchAll(/icon:\s*'i-carbon-([a-z0-9-]+)'/g)]
-  assert.equal(iconMatches.length, 9, '全部 9 个模块卡片都应声明 i-carbon-* 图标')
+  assert.equal(iconMatches.length, 6, '全部 6 个场景导航都应声明 i-carbon-* 图标')
   const carbonJson = JSON.parse(readFileSync(new URL('../node_modules/@iconify-json/carbon/icons.json', import.meta.url), 'utf8'))
   for (const [, name] of iconMatches)
     assert.ok(carbonJson.icons[name], `图标 i-carbon-${name} 在 @iconify-json/carbon 中不存在`)
-  assert.match(settingsSource, /ranch:\s*\{[^\n]*icon:\s*'i-carbon-wheat'/)
-  assert.match(settingsSource, /rare_shop:\s*\{[^\n]*icon:\s*'i-carbon-flash'/)
-  assert.match(settingsSource, /restaurant:\s*\{[^\n]*icon:\s*'i-carbon-restaurant'/)
-  assert.match(settingsSource, /:class="moduleToneClass\[info\.tone\]"[\s\S]*?<span class="text-xl" :class="info\.icon"/)
-  assert.match(settingsSource, /:class="moduleToneClass\[activeInfo\.tone\]"[\s\S]*?<span class="text-2xl" :class="activeInfo\.icon"/)
+  assert.match(settingsSource, /key: 'ranch',[^\n]*icon: 'i-carbon-wheat'/)
+  assert.match(settingsSource, /key: 'shop',[^\n]*icon: 'i-carbon-store'/)
+  assert.match(settingsSource, /key: 'restaurant',[^\n]*icon: 'i-carbon-restaurant'/)
+  assert.match(settingsSource, /:class="sceneToneClass\[scene\.tone\]"[\s\S]*?<span class="text-lg" :class="scene\.icon"/)
+  assert.match(settingsSource, /:class="sceneToneClass\[activeSceneMeta\.tone\]"[\s\S]*?<span class="text-xl" :class="activeSceneMeta\.icon"/)
 })
 
 test('牧场开关清单与后端默认值逐 key、逐值一致', () => {
@@ -174,8 +175,8 @@ test('策略选项与巡查区间边界取自后端校验规则', () => {
   assert.deepEqual(RANCH_STRATEGY_OPTIONS.map(item => item.value), values(strategies))
   assert.deepEqual(RANCH_BAG_FALLBACK_OPTIONS.map(item => item.value), values(fallbacks))
   assert.deepEqual(RANCH_GIANT_BOOK_FALLBACK_OPTIONS.map(item => item.value), values(fallbacks))
-  assert.match(settingsSource, /ranch_strategy === 'giant_book'/)
-  assert.match(settingsSource, /v-model="automation\.automation\.ranch_giant_book_fallback"/)
+  assert.match(ranchPanelSource, /ranch_strategy === 'giant_book'/)
+  assert.match(ranchPanelSource, /v-model="automation\.automation\.ranch_giant_book_fallback"/)
   assert.match(bulkSettingsSource, /'ranch_giant_book_fallback'/, '批量复制牧场设置时应包含巨大图鉴回退字段')
 
   const range = configSource.match(/number\s*<\s*(\d+)\s*\|\|\s*number\s*>\s*(\d+)/)
@@ -201,11 +202,11 @@ test('窝与棚的指定动物按后端 kind 判定，仅 preferred 路径真正
 
 test('设置页与默认值来自同一份清单，避免新增开关漏挂卡片', () => {
   assert.match(automationComposable, /\.\.\.RANCH_AUTOMATION_DEFAULTS/)
-  assert.match(settingsSource, /RANCH_AUTOMATION_SWITCHES/)
-  assert.match(settingsSource, /RANCH_AUTOMATION_GROUPS/)
-  // 卡片总开关只切换牧场总开关，不再清空子项或恢复默认动作。
-  assert.match(settingsSource, /automation\.value\.automation\.ranch_enabled = enabled/)
-  assert.doesNotMatch(settingsSource, /ranchKeys\.forEach|isRanchSwitchDefaultOn/)
+  assert.match(ranchPanelSource, /RANCH_AUTOMATION_SWITCHES/)
+  assert.match(ranchPanelSource, /RANCH_AUTOMATION_GROUPS/)
+  // 面板总开关只切换牧场总开关，不再清空子项或恢复默认动作。
+  assert.match(ranchPanelSource, /automation\.value\.automation\.ranch_enabled = enabled/)
+  assert.doesNotMatch(ranchPanelSource, /ranchKeys\.forEach|isRanchSwitchDefaultOn/)
   // 旧配置缺少牧场总开关/分组总开关时，前端同样按已有动作推导，不能合并默认值后误关。
   assert.match(automationComposable, /migrateRanchMasterFields\(merged\)/)
 })
@@ -288,13 +289,13 @@ test('牧场模块与三组分组总开关独立于子动作：关闭保留配�
 })
 
 test('牧场设置页总开关接入：三组统一读独立字段，暂停时禁用子项但保留显示', () => {
-  assert.match(settingsSource, /isRanchGroupOn\(group\.key, automation\.value\.automation\)/)
-  assert.match(settingsSource, /setRanchGroupEnabled\(group\.key, automation\.value\.automation, enabled\)/)
-  assert.match(settingsSource, /:aria-label="`\$\{group\.title\}总开关`"/)
-  assert.match(settingsSource, /group\.allOn !== true \|\| automation\.automation\.ranch_enabled !== true/)
-  assert.match(settingsSource, /已暂停 · 保留 \{\{ group\.savedCount \}\} 项配置/)
-  assert.match(settingsSource, /牧场总开关已暂停/)
-  assert.doesNotMatch(settingsSource, /automation\.value\.automation\.ranch_friend_enabled = false/)
+  assert.match(ranchPanelSource, /isRanchGroupOn\(group\.key, automation\.value\.automation\)/)
+  assert.match(ranchPanelSource, /setRanchGroupEnabled\(group\.key, automation\.value\.automation, enabled\)/)
+  assert.match(ranchPanelSource, /:aria-label="`\$\{group\.title\}总开关`"/)
+  assert.match(ranchPanelSource, /group\.allOn !== true \|\| automation\.automation\.ranch_enabled !== true/)
+  assert.match(ranchPanelSource, /已暂停 · 保留 \{\{ group\.savedCount \}\} 项配置/)
+  assert.match(ranchPanelSource, /牧场总开关已暂停/)
+  assert.doesNotMatch(ranchPanelSource, /automation\.value\.automation\.ranch_friend_enabled = false/)
 })
 
 test('自动培育方案与全极曜目标选项与后端枚举、默认值、界面说明及批量复制一致', () => {
@@ -312,14 +313,14 @@ test('自动培育方案与全极曜目标选项与后端枚举、默认值、�
   assert.deepEqual(RANCH_AUTOMATION_DEFAULTS.ranch_lab_animals, [])
   assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_lab_animal, 0)
   assert.equal(RANCH_AUTOMATION_DEFAULTS.ranch_shine_stock, false)
-  assert.match(settingsSource, /v-model="automation\.automation\.ranch_lab_allow_coupon"/)
-  assert.match(settingsSource, /v-model="automation\.automation\.ranch_lab_plan"/)
-  assert.match(settingsSource, /v-model\.number="automation\.automation\.ranch_lab_coupon_limit"/)
-  assert.match(settingsSource, /v-model="automation\.automation\.ranch_lab_animal"/)
-  assert.match(settingsSource, /setRanchLabAnimal\(animal\.value/)
-  assert.match(settingsSource, /勾选的动物五色都极曜后，自动培育才会停止/)
-  assert.match(settingsSource, /改了方案、动物或点券设置会马上按新设置重新判断/)
-  assert.match(settingsSource, /Beta 功能，仍需进一步测试/)
+  assert.match(ranchPanelSource, /v-model="automation\.automation\.ranch_lab_allow_coupon"/)
+  assert.match(ranchPanelSource, /v-model="automation\.automation\.ranch_lab_plan"/)
+  assert.match(ranchPanelSource, /v-model\.number="automation\.automation\.ranch_lab_coupon_limit"/)
+  assert.match(ranchPanelSource, /v-model="automation\.automation\.ranch_lab_animal"/)
+  assert.match(ranchPanelSource, /setRanchLabAnimal\(animal\.value/)
+  assert.match(ranchPanelSource, /勾选的动物五色都极曜后，自动培育才会停止/)
+  assert.match(ranchPanelSource, /改了方案、动物或点券设置会马上按新设置重新判断/)
+  assert.match(ranchPanelSource, /Beta 功能，仍需进一步测试/)
   for (const key of ['ranch_lab_allow_coupon', 'ranch_lab_coupon_limit', 'ranch_lab_plan', 'ranch_lab_animals', 'ranch_lab_animal', 'ranch_shine_stock'])
     assert.ok(bulkSettingsSource.includes(`'${key}'`), `批量复制牧场设置缺少 ${key}`)
   const book = read('../src/stores/ranch.ts')

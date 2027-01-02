@@ -11,17 +11,20 @@ function read(relative) {
   return fs.readFileSync(path.join(ROOT, relative), 'utf8')
 }
 
-test('设置页保留离线设置并在其右侧新增通知提醒，顺序与错误状态接线完整', () => {
+test('设置页合并通知与离线标签页并内置推送与离线和通知提醒子标签，顺序与错误状态接线完整', () => {
   const settings = read('web/src/views/Settings.vue')
-  assert.match(settings, /label:\s*'离线设置'/)
+  assert.match(settings, /label:\s*'通知与离线'/)
+  assert.match(settings, /label:\s*'推送与离线'/)
   assert.match(settings, /label:\s*'通知提醒'/)
   assert.match(settings, /NotificationSettingsCard/)
   assert.match(settings, /OfflineNotificationCard/)
   assert.match(settings, /wxKickoutReloginError/)
-  const offlineTab = settings.indexOf("label: '离线设置'")
-  const reminderTab = settings.indexOf("label: '通知提醒'")
+  const notificationTab = settings.indexOf("label: '通知与离线'")
   const systemTab = settings.indexOf("label: '系统配置'")
-  assert.ok(offlineTab >= 0 && reminderTab > offlineTab && systemTab > reminderTab, '离线设置、通知提醒与系统配置顺序不正确')
+  assert.ok(notificationTab >= 0 && systemTab > notificationTab, '通知与离线与系统配置顺序不正确')
+  const offlineSubTab = settings.indexOf("label: '推送与离线'")
+  const reminderSubTab = settings.indexOf("label: '通知提醒'")
+  assert.ok(offlineSubTab >= 0 && reminderSubTab > offlineSubTab, '推送与离线与通知提醒子标签顺序不正确')
   const channel = settings.indexOf('<OfflineReminderCard')
   const offline = settings.indexOf('<OfflineNotificationCard')
   const relogin = settings.indexOf('<WxKickoutReloginCard')

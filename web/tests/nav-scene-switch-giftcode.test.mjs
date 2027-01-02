@@ -171,11 +171,11 @@ test('口令兑换从个人页移出，设置里单列一个分区', () => {
   assert.match(settings, /key: 'giftcode', label: '口令兑换'/)
   assert.match(settings, /<GiftCodeRedeemPanel v-else-if="activeTab === 'giftcode'" \/>/)
 
-  // 分区顺序：口令兑换排在账号相关之后、离线与系统配置之前，不再跟着「我的农场」页签走。
-  const order = ['account', 'account-config', 'giftcode', 'notification', 'system']
+  // 分区顺序：账号管理 → 账号设置 → 通知与离线 → 口令兑换 → 系统配置。
+  const order = ['account', 'account-config', 'notification', 'giftcode', 'system']
     .map(key => settings.indexOf(`{ key: '${key}'`))
   assert.ok(order.every(index => index >= 0), '设置分区顺序不完整')
-  assert.deepEqual([...order].sort((a, b) => a - b), order, '设置分区顺序必须是账号 → 账号设置 → 口令兑换 → 离线 → 系统')
+  assert.deepEqual([...order].sort((a, b) => a - b), order, '设置分区顺序必须是账号 → 账号设置 → 通知与离线 → 口令兑换 → 系统')
 })
 
 test('口令兑换面板按令牌体系重排，仍复用同一个兑换接口', () => {
