@@ -6,6 +6,12 @@ export {};
 const fs = require('node:fs');
 const path = require('node:path');
 const catalog = require('./catalog');
+const { getServerTimeSec } = require('../../utils/utils');
+
+function currentServerMs(): number {
+    const sec = typeof getServerTimeSec === 'function' ? Number(getServerTimeSec()) : 0;
+    return Number.isFinite(sec) && sec > 0 ? sec * 1000 : Date.now();
+}
 
 function num(value: any): number {
     if (value === null || value === undefined) return 0;
@@ -54,7 +60,7 @@ const FURNITURE: Record<string, any> = catalog.furniture || {};
 const ROLE_NAMES: Record<number, string> = { 1: '厨师', 2: '服务员', 3: '安保' };
 const RECIPE_STATUS_NAMES: Record<number, string> = { 0: '未掌握', 1: '待研发', 2: '已掌握', 3: '等级不足', 4: '研发中' };
 const SOURCE_NAMES: Record<number, string> = { 1: '系统员工', 2: '好友候选', 3: '陌生人' };
-const STAFF_STATE_NAMES: Record<number, string> = { 0: '未知', 1: '可雇佣', 2: '工作中', 3: '冷却中' };
+const STAFF_STATE_NAMES: Record<number, string> = { 0: '未知', 1: '可雇佣', 2: '打工中', 3: '休息中' };
 const HIRE_STATE_NAMES: Record<number, string> = { 0: '未知', 1: '可求职' };
 const STUDY_STATUS_NAMES: Record<number, string> = { 0: '未知', 1: '偷师中', 2: '已完成', 3: '已结算' };
 const STUDY_END_NAMES: Record<number, string> = {
@@ -436,7 +442,7 @@ function mapEmployee(e: any): any {
         roleName: roleName(e.job),
         expireAt,
         expireAtMs: tsMs(expireAt),
-        expired: expireAt > 0 && tsMs(expireAt) < Date.now(),
+        expired: expireAt > 0 && tsMs(expireAt) < currentServerMs(),
         option: 0,
         staffCfgId: num(e.cfg_id),
         instanceId: str(e.staff_id),
