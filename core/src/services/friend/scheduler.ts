@@ -11,10 +11,13 @@ const { getDataFile } = require('../../config/runtime-paths');
 const { createScheduler } = require('../scheduler');
 const { runExclusiveAutomationTask } = require('../automation-lock');
 const { readJsonFile, writeJsonFileAtomic } = require('../json-db');
+const { runWithRequestClass } = require('../../utils/request-context');
+const { recordOperation } = require('../stats');
 const { setOperationLimitsCallback } = require('../farm');
 const {
     isAutomationOn,
     getFriendBlacklist,
+    getPlantBlacklist,
     getStealDelaySeconds,
     getStealBlacklist,
     getStealMatureDelayMinutes,
@@ -31,6 +34,8 @@ const {
     acceptFriends,
     rejectFriends,
     getApplications,
+    enterFriendFarm,
+    leaveFriendFarm,
 } = require('./api');
 const {
     isHarvestStealFilterEnabled,
@@ -39,10 +44,13 @@ const {
 } = require('./application-filter');
 const {
     extractReplyFriends,
+    postToMaster,
     clearAllInvalidKnownFriendGidCooldowns,
 } = require('./gid-manager');
 const {
     visitFriend,
+    analyzeFriendLands,
+    runStealWithFallback,
     inFriendQuietHours,
     cacheFriendsListFromReply,
     clearFriendsListCache,
@@ -776,5 +784,151 @@ async function acceptFriendsWithRetry(gids: number[]): Promise<void> {
 // 检查帮助经验是否已达上限（用于外部判断是否需要执行帮助巡查）
 export function isHelpExpLimitReached(): boolean {
     return helpAutoDisabledByLimit;
+}
+
+// ============ 大小号联动：优先偷取绑定小号 ============
+
+let priorityAltStealQueue: Promise<void> = Promise.resolve();
+const priorityAltStealActiveKeys = new Set<string>();
+
+function reportAltStealDone(payload: {
+    altAccountId: string;
+    altGid: number;
+    batchKey: string;
+    landIds: number[];
+    stolenCount: number;
+    result: 'stolen' | 'nothing_to_steal' | 'skipped' | 'failed';
+}): void {
+    postToMaster({
+        type: 'alt_steal_done',
+        altAccountId: payload.altAccountId,
+        altGid: payload.altGid,
+        batchKey: payload.batchKey,
+        landIds: payload.landIds,
+        stolenCount: Math.max(0, Number(payload.stolenCount) || 0),
+        result: payload.result,
+    });
+}
+
+export function enqueuePriorityAltSteal(msg: any): void {
+    const altAccountId = String(msg?.altAccountId || '').trim();
+    const altGid = toNum(msg?.altGid);
+    const altName = String(msg?.altName || (altGid > 0 ? `GID:${altGid}` : altAccountId)).trim();
+    const batchKey = String(msg?.batchKey || '').trim();
+    const landIds: number[] = Array.isArray(msg?.landIds)
+        ? msg.landIds.map((id: any) => toNum(id)).filter((id: number) => id > 0)
+        : [];
+
+    if (!altAccountId || altGid <= 0) {
+        if (altAccountId) {
+            reportAltStealDone({ altAccountId, altGid, batchKey, landIds, stolenCount: 0, result: 'skipped' });
+        }
+        return;
+    }
+
+    const dedupeKey = `${altAccountId}::${batchKey}`;
+    if (priorityAltStealActiveKeys.has(dedupeKey)) {
+        return;
+    }
+    priorityAltStealActiveKeys.add(dedupeKey);
+
+    priorityAltStealQueue = priorityAltStealQueue
+        .then(() => runExclusiveAutomationTask('priority_steal_alt', async () => {
+            await runWithRequestClass('friend', async () => {
+                const state: any = getUserState();
+                const myGid = toNum(state?.gid);
+                const accountId = String(state?.accountId || process.env.FARM_ACCOUNT_ID || '').trim();
+
+                if (!myGid || myGid === altGid) {
+                    reportAltStealDone({ altAccountId, altGid, batchKey, landIds, stolenCount: 0, result: 'skipped' });
+                    return;
+                }
+                if (!isAutomationOn('friend') || !isAutomationOn('friend_steal')) {
+                    reportAltStealDone({ altAccountId, altGid, batchKey, landIds, stolenCount: 0, result: 'skipped' });
+                    return;
+                }
+                if (inFriendQuietHours() || !isGatewayHealthyForBusiness(getGatewayLoad())) {
+                    reportAltStealDone({ altAccountId, altGid, batchKey, landIds, stolenCount: 0, result: 'skipped' });
+                    return;
+                }
+                if (getFriendBlacklist(accountId).includes(altGid) || getStealBlacklist(accountId).includes(altGid)) {
+                    reportAltStealDone({ altAccountId, altGid, batchKey, landIds, stolenCount: 0, result: 'skipped' });
+                    return;
+                }
+
+                let entered = false;
+                try {
+                    const enterReply: any = await enterFriendFarm(altGid);
+                    entered = true;
+                    const lands: any[] = Array.isArray(enterReply?.lands) ? enterReply.lands : [];
+                    const plantBlacklist: number[] = getPlantBlacklist(accountId);
+                    // 对绑定小号绕过 stealMatureDelayMinutes 延迟，直接分析可偷地块。
+                    const analyzed: any = analyzeFriendLands(lands, myGid, altName, { plantBlacklist });
+                    const stealable: number[] = Array.isArray(analyzed?.stealable) ? analyzed.stealable : [];
+                    const requestedSet = new Set<number>(landIds);
+                    const matched = requestedSet.size > 0
+                        ? stealable.filter((id: number) => requestedSet.has(id))
+                        : stealable;
+                    const targetLandIds = matched.length > 0 ? matched : stealable;
+                    if (targetLandIds.length === 0) {
+                        reportAltStealDone({ altAccountId, altGid, batchKey, landIds, stolenCount: 0, result: 'nothing_to_steal' });
+                        return;
+                    }
+                    const plantIdByLand = new Map<number, number>(
+                        (analyzed?.stealableInfo || []).map((info: any) => [toNum(info.landId), toNum(info.plantId)]),
+                    );
+                    const outcome = await runStealWithFallback(altGid, targetLandIds, plantIdByLand);
+                    const stolenCount = Math.max(0, Number(outcome?.ok) || 0);
+                    if (stolenCount > 0) {
+                        recordOperation('steal', stolenCount);
+                        log('好友', `优先偷取绑定小号 ${altName} 完成：偷 ${stolenCount} 块`, {
+                            module: 'friend',
+                            event: '优先偷取小号',
+                            result: 'ok',
+                            friendName: altName,
+                            friendGid: altGid,
+                            altAccountId,
+                            batchKey,
+                            count: stolenCount,
+                        });
+                        if (isAutomationOn('sell')) {
+                            try {
+                                await sellAllFruits();
+                            } catch { /* ignore sell error */ }
+                        }
+                    }
+                    reportAltStealDone({
+                        altAccountId,
+                        altGid,
+                        batchKey,
+                        landIds,
+                        stolenCount,
+                        result: stolenCount > 0 ? 'stolen' : 'nothing_to_steal',
+                    });
+                } catch (e: any) {
+                    logWarn('好友', `优先偷取绑定小号 ${altName} 失败: ${e?.message || e}`, {
+                        module: 'friend',
+                        event: '优先偷取小号',
+                        result: 'error',
+                        friendName: altName,
+                        friendGid: altGid,
+                        altAccountId,
+                        batchKey,
+                    });
+                    reportAltStealDone({ altAccountId, altGid, batchKey, landIds, stolenCount: 0, result: 'failed' });
+                } finally {
+                    if (entered) {
+                        try { await leaveFriendFarm(altGid); } catch { /* ignore */ }
+                    }
+                }
+            });
+        }, { detached: true }))
+        .catch((e: any) => {
+            logWarn('好友', `优先偷取队列异常: ${e?.message || e}`);
+            reportAltStealDone({ altAccountId, altGid, batchKey, landIds, stolenCount: 0, result: 'failed' });
+        })
+        .finally(() => {
+            priorityAltStealActiveKeys.delete(dedupeKey);
+        });
 }
 

@@ -23,6 +23,8 @@ import {
     normalizeAutoAcceptFriendMinLevel,
     normalizeAutoAcceptHarvestStealHarvest,
     normalizeAutoAcceptHarvestStealSteal,
+    normalizeAltBindMainAccountId,
+    normalizeAltWaitStealTimeoutMinutes,
     cloneAccountConfig,
     normalizeAccountConfig as normalizeWithFallback,
 } from '../../config/account-config-rules';
@@ -242,6 +244,8 @@ module.exports = {
     normalizeAutoAcceptFriendMinLevel,
     normalizeAutoAcceptHarvestStealHarvest,
     normalizeAutoAcceptHarvestStealSteal,
+    normalizeAltBindMainAccountId,
+    normalizeAltWaitStealTimeoutMinutes,
     normalizeAccountConfig,
     cloneAccountConfig,
     resolveAccountId,

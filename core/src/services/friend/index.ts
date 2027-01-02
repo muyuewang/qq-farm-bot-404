@@ -22,6 +22,7 @@ export {
 
 export {
     checkFriends,
+    enqueuePriorityAltSteal,
     getOperationLimits,
     isFriendCheckRunning,
     isHelpExpLimitReached,

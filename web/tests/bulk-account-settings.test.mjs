@@ -151,3 +151,34 @@ test('保存响应与接口回读不一致时报告字段', async () => {
     /保存后回读字段不一致：plantingStrategy、automation\.farm/,
   )
 })
+
+test('批量保存不复制大小号绑定字段，保留目标账号原有绑定关系', async () => {
+  const initial = {
+    plantingStrategy: 'level',
+    altBindMainAccountId: 'main-acc-1',
+    altWaitStealEnabled: true,
+    altWaitStealTimeoutMinutes: 30,
+    automation: { farm: true },
+  }
+  const source = {
+    plantingStrategy: 'max_exp',
+    altBindMainAccountId: 'main-acc-2',
+    altWaitStealEnabled: false,
+    altWaitStealTimeoutMinutes: 5,
+    automation: { farm: true },
+  }
+  const api = createMockApi(initial)
+
+  const result = await saveBulkAccountSettings(api, 'alt-acc-1', source)
+  assert.equal(result.status, 'confirmed')
+
+  const saveCall = api.calls.find(call => call.method === 'POST')
+  assert.equal(Object.hasOwn(saveCall.payload, 'altBindMainAccountId'), false)
+  assert.equal(Object.hasOwn(saveCall.payload, 'altWaitStealEnabled'), false)
+  assert.equal(Object.hasOwn(saveCall.payload, 'altWaitStealTimeoutMinutes'), false)
+
+  const readback = await api.get('/api/settings', { headers: { 'x-account-id': 'alt-acc-1' } })
+  assert.equal(readback.data.data.altBindMainAccountId, 'main-acc-1')
+  assert.equal(readback.data.data.altWaitStealEnabled, true)
+  assert.equal(readback.data.data.altWaitStealTimeoutMinutes, 30)
+})

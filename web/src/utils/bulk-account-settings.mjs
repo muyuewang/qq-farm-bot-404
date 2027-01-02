@@ -19,6 +19,7 @@ const rootKeys = [
   'goldenBugRoundLimit',
   'stealDelaySeconds',
   'stealMatureDelayMinutes',
+  // 大小号绑定属于逐账号独立关系，严禁批量复制覆盖目标账号（altBindMainAccountId / altWaitStealEnabled / altWaitStealTimeoutMinutes）
 ]
 
 const automationKeys = [

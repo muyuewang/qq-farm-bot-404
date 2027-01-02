@@ -313,6 +313,12 @@ export interface AccountConfig {
   autoAcceptHarvestStealEnabled: boolean;
   autoAcceptHarvestStealHarvest: number;
   autoAcceptHarvestStealSteal: number;
+  /** 绑定的大号账号 ID（空字符串表示未绑定）。 */
+  altBindMainAccountId: string;
+  /** 是否启用小号成熟等待大号偷取后再自动收获。 */
+  altWaitStealEnabled: boolean;
+  /** 等待大号偷取的最长分钟数（1..240，默认 15），超时自动放行收获。 */
+  altWaitStealTimeoutMinutes: number;
 }
 
 export interface OfflineReminder {

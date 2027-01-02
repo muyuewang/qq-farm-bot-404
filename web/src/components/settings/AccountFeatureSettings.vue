@@ -241,6 +241,7 @@ function summaryTags(key: ModuleKey) {
       hasFallback ? `第二策略：${props.strategyPreviewLabel || '等待选种'}` : props.strategyPreviewLabel || '等待选种',
       automation.value.automation.sell ? '卖果实' : '不卖果实',
       strategy.value.prioritize2x2Crops ? '优先 2x2' : '常规占地',
+      ...(automation.value.altWaitStealEnabled && automation.value.altBindMainAccountId ? ['等大号偷取'] : []),
       `巡田 ${intervalTag(strategy.value.intervals.farmMin, strategy.value.intervals.farmMax)}`,
     ]
   }
@@ -492,6 +493,23 @@ const travelFriendLoading = ref(false)
 const travelFriendError = ref('')
 const travelAvatarErrors = ref<Set<string>>(new Set())
 const accountStore = useAccountStore()
+const altMainAccountOptions = computed(() => {
+  const currentId = String(props.currentAccountId ?? '').trim()
+  return [
+    { label: '不绑定大号', value: '' },
+    ...(accountStore.accounts || [])
+      .filter(acc => String(acc?.id ?? '').trim() && String(acc.id).trim() !== currentId)
+      .map(acc => ({
+        label: `${acc.name || acc.nick || acc.id}${acc.running ? '' : '（未运行）'}`,
+        value: String(acc.id),
+      })),
+  ]
+})
+watch(() => automation.value?.altBindMainAccountId, (nextMainId) => {
+  if (!String(nextMainId || '').trim() && automation.value?.altWaitStealEnabled) {
+    automation.value.altWaitStealEnabled = false
+  }
+})
 const travelFriendAccountId = computed(() => String(props.currentAccountId || ''))
 /** 只认属于当前账号的好友列表：friendStore 是全局单例，切号后旧账号的列表不能拿来给新账号勾选/审计。 */
 const travelFriendsForAccount = computed(() => (
@@ -770,6 +788,41 @@ watch([travelFriendAccountId, activeModule, () => automation.value?.automation?.
                 </div>
                 <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
                   自动清理与自动点燃烟花各自独立控制，按约 10 分钟周期巡检自家农场；静默时段不运行，不消耗背包库存。烟花（6001/6002）仅受「自动点燃自家农场烟花」控制。
+                </p>
+              </section>
+
+              <section class="border border-gray-100 rounded-lg p-4 space-y-3 dark:border-gray-700">
+                <div>
+                  <div class="text-sm text-gray-700 font-medium dark:text-gray-300">
+                    大小号绑定（等待大号偷取后收获）
+                  </div>
+                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    将当前小号绑定到指定大号；支持多个小号绑定同一个大号。
+                  </p>
+                </div>
+                <div class="grid gap-3 sm:grid-cols-2">
+                  <BaseSelect
+                    v-model="automation.altBindMainAccountId"
+                    label="绑定大号"
+                    :options="altMainAccountOptions"
+                    :disabled="saving"
+                  />
+                  <BaseInput
+                    v-model.number="automation.altWaitStealTimeoutMinutes"
+                    label="最大等待时长（分钟）"
+                    type="number"
+                    min="1"
+                    max="240"
+                    :disabled="saving || !automation.altBindMainAccountId || !automation.altWaitStealEnabled"
+                  />
+                </div>
+                <BaseSwitch
+                  v-model="automation.altWaitStealEnabled"
+                  label="成熟后等待大号偷取再自动收获"
+                  :disabled="saving || !automation.altBindMainAccountId"
+                />
+                <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+                  开启后，小号作物成熟时仅暂缓自动收获并通知大号优先偷取，手动收获不受影响；若大号未运行、掉线、未开启自动偷菜或超过最大等待时长，小号会自动放行收获。
                 </p>
               </section>
 

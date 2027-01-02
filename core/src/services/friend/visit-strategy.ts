@@ -726,7 +726,7 @@ export interface StealRunResult {
  * 不再原样重试：命中的地块记进短冷却，下一轮巡查连请求都不发，
  * 避免快照仍写 `stealable = true` 时每 12~15 秒重发一次注定失败的 Harvest。
  */
-async function runStealWithFallback(
+export async function runStealWithFallback(
     friendGid: number,
     landIds: number[],
     plantIdByLand: Map<number, number> | null = null,

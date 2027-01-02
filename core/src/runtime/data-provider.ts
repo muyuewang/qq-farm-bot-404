@@ -568,6 +568,9 @@ function createDataProvider(options: DataProviderOptions) {
                 'autoAcceptHarvestStealEnabled',
                 'autoAcceptHarvestStealHarvest',
                 'autoAcceptHarvestStealSteal',
+                'altBindMainAccountId',
+                'altWaitStealEnabled',
+                'altWaitStealTimeoutMinutes',
             ]) {
                 copyIfPresent(key);
             }
@@ -665,6 +668,12 @@ function createDataProvider(options: DataProviderOptions) {
                 if (worker && worker.status && worker.status.status && Number(worker.status.status.gid) > 0) {
                     a.gid = worker.status.status.gid;
                 }
+                a.altBindMainAccountId = typeof store.getAltBindMainAccountId === 'function'
+                    ? store.getAltBindMainAccountId(a.id)
+                    : '';
+                a.altWaitStealEnabled = typeof store.isAltWaitStealEnabled === 'function'
+                    ? store.isAltWaitStealEnabled(a.id)
+                    : false;
             });
             return data;
         },
