@@ -61,7 +61,7 @@ const validation = computed(() => {
   return ''
 })
 
-const MASTER: [string, string] = ['restaurant_auto_enabled', '启用餐厅日常自动化']
+// 餐厅总开关由顶部「餐厅自动化总开关」卡片统一控制，此处不再重复渲染。
 interface SwitchGroup {
   id: string
   title: string
@@ -306,14 +306,11 @@ async function runAutomation() {
       <SettingsSection
         id="restaurant-strategy"
         title="餐厅策略设置"
-        subtitle="总开关与执行入口；按下方业务分组启用具体自动化"
+        subtitle="巡查周期、全局金币边界与手动执行入口；总开关位于上方「餐厅自动化总开关」"
         icon="i-carbon-settings-adjust"
         tone="amber"
       >
         <div class="policy-fields policy-fields--master">
-          <div class="automation-setting-item">
-            <BaseSwitch v-model="automation[MASTER[0]]" :label="MASTER[1]" :disabled="busy" />
-          </div>
           <BaseInput
             v-for="key in mainFields" :id="key" :key="key" v-model="automation[key]" :label="numeric[key][0]"
             type="number" :min="numeric[key][1]" :max="numeric[key][2]" :precision="0" :disabled="busy"
@@ -447,7 +444,7 @@ async function runAutomation() {
           </p>
         </template>
       </SettingsSection>
-      <SettingsSection title="装修搭配建议" subtitle="优先使用闲置家具，只估算费用和评分，不自动购买或摆放" icon="i-carbon-paint-brush" tone="violet">
+      <SettingsSection id="restaurant-decor" title="装修搭配建议" subtitle="优先使用闲置家具，只估算费用和评分，不自动购买或摆放" icon="i-carbon-paint-brush" tone="violet">
         <BaseInput v-model="automation.restaurant_decor_budget" class="max-w-sm" label="装修预算（0 只用已有家具）" type="number" :min="0" :max="1000000000" :precision="0" :disabled="busy" />
         <DecorSuggestions :account-id="currentAccountId" :connected="connected" :budget="automation.restaurant_decor_budget || 0" />
       </SettingsSection>
@@ -486,9 +483,9 @@ async function runAutomation() {
   line-height: 1.7;
   margin-top: 12px;
 }
-@media (min-width: 1280px) {
+@media (min-width: 1024px) {
   .policy-fields--master {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 </style>

@@ -241,6 +241,7 @@ const {
 })
 
 const accountSettingsSaving = ref(false)
+const accountSettingsSavedVersion = ref(0)
 const bulkAccountSettingsSaving = ref(false)
 const systemSettingsSaving = ref(false)
 const anySystemSaving = computed(() => systemSettingsSaving.value || systemConfigSaving.value)
@@ -267,6 +268,7 @@ async function saveCurrentAccountSettings(_module?: string, quiet = false) {
       }
       throw new Error(result.error || '保存失败')
     }
+    accountSettingsSavedVersion.value++
     if (!quiet)
       showAlert('账号设置已保存')
   }
@@ -349,6 +351,7 @@ watch(currentAccountId, async () => {
     await loadStrategyData()
     syncLocalAutomationSettings()
     syncLocalOfflineSettings()
+    accountSettingsSavedVersion.value++
   }
 })
 
@@ -362,6 +365,7 @@ onMounted(async () => {
     await loadStrategyData()
     syncLocalAutomationSettings()
     syncLocalOfflineSettings()
+    accountSettingsSavedVersion.value++
   }
 })
 </script>
@@ -374,7 +378,7 @@ onMounted(async () => {
       aria-label="设置分区"
     />
 
-    <div class="ui-card overflow-hidden">
+    <div class="ui-card overflow-x-clip">
       <div class="p-4 sm:p-5">
         <!-- 账号管理 -->
         <AccountSettingsTab
@@ -419,6 +423,7 @@ onMounted(async () => {
           :current-account-id="currentAccountId"
           :loading="settingsLoading"
           :saving="accountSettingsSaving"
+          :saved-version="accountSettingsSavedVersion"
           :bulk-saving="bulkAccountSettingsSaving"
           :bulk-disabled="accountSettingsSaving || accounts.length === 0"
           :planting-strategy-options="plantingStrategyOptions"

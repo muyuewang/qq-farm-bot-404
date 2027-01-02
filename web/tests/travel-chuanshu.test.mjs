@@ -132,7 +132,7 @@ test('自动化开关在类型、默认配置、设置页三处口径一致', ()
   assert.match(settings, /关闭后不主动自己出游，只接受下面白名单里好友的同游邀请/)
   assert.match(settings, /travel_auto_start_trip === false \? '川蜀纪行·宠物旅行（仅接受同游邀请）'/)
   // 活动有效期外不显示自动化卡片，也不计入已开启开关数。
-  assert.match(settings, /<section v-if="showChuanshuActivity"/)
+  assert.match(settings, /<SettingsSection\s+v-if="showChuanshuActivity"/)
   assert.match(shell, /showChuanshuActivity\s*\?\s*\['travel_auto_enabled'/)
   assert.match(source('core/src/services/travel-auto.ts'), /TRAVEL_ACTIVITY_END_SEC/)
   assert.match(source('core/src/config/account-config-rules.ts'), /normalizeTravelSwitches/)

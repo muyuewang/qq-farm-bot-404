@@ -9,10 +9,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const read = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8')
 const exists = relative => fs.existsSync(path.join(ROOT, relative))
 
-// 显式列出本次重构涉及的所有源码路径，满足改动覆盖契约。
+// 显式列出本次重构与打磨涉及的所有源码路径，满足改动覆盖契约。
 const REFACTORED_PATHS = [
   'web/src/views/Settings.vue',
+  'web/src/components/settings/SettingsSection.vue',
   'web/src/components/settings/AccountFeatureSettings.vue',
+  'web/src/components/settings/RestaurantStrategyPanel.vue',
   'web/src/components/settings/panels/FarmSettingsPanel.vue',
   'web/src/components/settings/panels/FriendSettingsPanel.vue',
   'web/src/components/settings/panels/RanchSettingsPanel.vue',
@@ -23,7 +25,6 @@ const REFACTORED_PATHS = [
 test('Settings.vue 顶层收拢为 5 个标签页，并在通知与离线内提供二级切换与旧链接兼容', () => {
   const settings = read('web/src/views/Settings.vue')
 
-  // 顶层 5 个 tab 顺序与 key
   assert.match(settings, /const SETTINGS_TAB_KEYS: SettingsTabKey\[\] = \['account', 'account-config', 'notification', 'giftcode', 'system'\]/)
   const expectedTabs = [
     ['account', '账号管理'],
@@ -40,29 +41,32 @@ test('Settings.vue 顶层收拢为 5 个标签页，并在通知与离线内提�
   assert.deepEqual([...tabIndices].sort((a, b) => a - b), tabIndices, '顶层 5 个标签页顺序应严格一致')
   assert.doesNotMatch(settings, /\{\s*key:\s*'notification-reminder'/, '顶层标签页不应再单列 notification-reminder')
 
-  // 二级切换：推送与离线 / 通知提醒 + localStorage 持久化
   assert.match(settings, /settings-notification-subtab/)
   assert.match(settings, /value: 'offline', label: '推送与离线'/)
   assert.match(settings, /value: 'reminders', label: '通知提醒'/)
 
-  // 旧 ?tab=notification-reminder 与历史本地缓存自动回落到 notification + reminders
   assert.match(settings, /'notification-reminder': 'notification'/)
   assert.match(settings, /requested === 'notification-reminder'/)
   assert.match(settings, /notificationSubTab\.value = 'reminders'/)
   assert.match(settings, /function openNotificationReminders\(\)/)
   assert.match(settings, /function openOfflineSettings\(\)/)
+  assert.match(settings, /overflow-x-clip/, '外层卡片应使用 overflow-x-clip 以允许内部 sticky 吸顶/吸底')
+  assert.match(settings, /:saved-version="accountSettingsSavedVersion"/)
 })
 
-test('AccountFeatureSettings.vue 移除 Teleport 弹窗，改为 6 个平铺场景导航与顶部保存条', () => {
+test('AccountFeatureSettings.vue 提供顶部 6 场景横向吸顶栏、左侧 ScrollSpy 目录与底部粘性保存条', () => {
   const shell = read('web/src/components/settings/AccountFeatureSettings.vue')
 
   assert.doesNotMatch(shell, /<Teleport\b/, '账号设置不应再使用 Teleport 全屏弹窗')
   assert.doesNotMatch(shell, /activeModule/, '不应残留旧弹窗 activeModule 状态')
+  assert.doesNotMatch(shell, /backdrop-blur/, '不添加全屏 backdrop-filter')
   assert.match(shell, /settings-account-scene/)
   assert.match(shell, /const SCENE_KEYS: SceneKey\[\] = \['farm', 'friends', 'ranch', 'restaurant', 'shop', 'activity'\]/)
-  assert.match(shell, /保存设置/)
-  assert.match(shell, /一键保存到所有账号/)
 
+  // 顶部 6 场景轻量横向吸顶导航条
+  assert.match(shell, /sticky top-0 z-20/)
+  assert.match(shell, /border-b-2/)
+  assert.match(shell, /正在配置：/)
   const expectedScenes = [
     ['farm', '农场'],
     ['friends', '好友与偷菜'],
@@ -73,26 +77,80 @@ test('AccountFeatureSettings.vue 移除 Teleport 弹窗，改为 6 个平铺场�
   ]
   for (const [key, title] of expectedScenes)
     assert.match(shell, new RegExp(`key: '${key}', title: '${title}'`), `缺少场景导航 ${key} (${title})`)
+
+  // 左侧固定 188px ScrollSpy 锚点目录 + 移动端快捷胶囊
+  // 网格容器不得加 lg:items-start，否则 <aside> 收缩到自身高度后内部 sticky 无法随滚动固定。
+  assert.match(shell, /grid-cols-1 gap-5 lg:grid-cols-\[188px_minmax\(0,1fr\)\]"/)
+  assert.doesNotMatch(shell, /lg:grid-cols-\[188px_minmax\(0,1fr\)\] lg:items-start/)
+  assert.match(shell, /aria-label="页内目录"/)
+  assert.match(shell, /sticky top-\[64px\] max-h-\[calc\(100vh-148px\)\] overflow-y-auto/)
+  assert.match(shell, /new IntersectionObserver/)
+  assert.match(shell, /scrollIntoView\(\{ behavior: 'smooth', block: 'start' \}\)/)
+  assert.match(shell, /tocItems\.length >= 3/)
+
+  // 底部保存条：脏状态检测、粘性浮起与还原按钮
+  assert.match(shell, /hasUnsavedChanges/)
+  assert.match(shell, /sticky bottom-0 z-20/)
+  assert.match(shell, /有未保存的更改/)
+  assert.match(shell, /还原更改/)
+  assert.match(shell, /revertChanges/)
+  assert.match(shell, /保存设置/)
+  assert.match(shell, /一键保存到所有账号/)
 })
 
-test('5 个拆分后的独立面板组件均存在且被 AccountFeatureSettings.vue 引入，餐厅复用 RestaurantStrategyPanel.vue', () => {
+test('全部 6 个场景面板均统一使用 SettingsSection 卡片风格，且 SettingsSection 支持圆角与锚点偏移', () => {
   for (const rel of REFACTORED_PATHS)
     assert.ok(exists(rel), `缺少重构文件 ${rel}`)
 
-  const shell = read('web/src/components/settings/AccountFeatureSettings.vue')
-  const panels = [
-    'FarmSettingsPanel',
-    'FriendSettingsPanel',
-    'RanchSettingsPanel',
-    'ShopSettingsPanel',
-    'ActivitySettingsPanel',
+  const section = read('web/src/components/settings/SettingsSection.vue')
+  assert.match(section, /rounded-xl/)
+  assert.match(section, /scroll-mt-24/)
+  assert.match(section, /<slot name="extra" \/>/)
+
+  const panelFiles = [
+    'web/src/components/settings/panels/FarmSettingsPanel.vue',
+    'web/src/components/settings/panels/FriendSettingsPanel.vue',
+    'web/src/components/settings/panels/RanchSettingsPanel.vue',
+    'web/src/components/settings/panels/ShopSettingsPanel.vue',
+    'web/src/components/settings/panels/ActivitySettingsPanel.vue',
+    'web/src/components/settings/RestaurantStrategyPanel.vue',
   ]
-  for (const name of panels) {
-    assert.match(shell, new RegExp(`import ${name} from '@/components/settings/panels/${name}\\.vue'`), `AccountFeatureSettings.vue 应引入 ${name}`)
-    assert.match(shell, new RegExp(`<${name}\\b`), `AccountFeatureSettings.vue 应挂载 ${name}`)
+  for (const file of panelFiles) {
+    const src = read(file)
+    assert.match(src, /import SettingsSection from '@\/components\/settings\/SettingsSection\.vue'/, `${file} 应引入 SettingsSection`)
+    assert.match(src, /<SettingsSection\b/, `${file} 应使用 SettingsSection 作为一级卡片`)
   }
 
-  assert.ok(exists('web/src/components/settings/RestaurantStrategyPanel.vue'), '餐厅面板应复用现有 RestaurantStrategyPanel.vue')
+  // ActivitySettingsPanel 不再残留杂色边框或底色
+  const activityPanel = read('web/src/components/settings/panels/ActivitySettingsPanel.vue')
+  assert.doesNotMatch(activityPanel, /border-rose-100|border-amber-200|bg-amber-50\/40|border-violet-100|border-orange-100/)
+
+  const shell = read('web/src/components/settings/AccountFeatureSettings.vue')
+  for (const name of ['FarmSettingsPanel', 'FriendSettingsPanel', 'RanchSettingsPanel', 'ShopSettingsPanel', 'ActivitySettingsPanel']) {
+    assert.match(shell, new RegExp(`import ${name} from '@/components/settings/panels/${name}\\.vue'`))
+    assert.match(shell, new RegExp(`<${name}\\b`))
+  }
   assert.match(shell, /import RestaurantStrategyPanel from '@\/components\/settings\/RestaurantStrategyPanel\.vue'/)
   assert.match(shell, /<RestaurantStrategyPanel\b/)
+})
+
+test('RestaurantStrategyPanel 移除重复的「启用餐厅日常自动化」总开关并保持三列均衡排版', () => {
+  const panel = read('web/src/components/settings/RestaurantStrategyPanel.vue')
+  assert.doesNotMatch(panel, /启用餐厅日常自动化/, '餐厅策略设置中不应重复渲染启用餐厅日常自动化开关')
+  assert.doesNotMatch(panel, /MASTER\[0\]/, '不应再绑定重复的 MASTER 总开关')
+  assert.match(panel, /id="restaurant-strategy"/)
+  assert.match(panel, /id="restaurant-decor"/)
+  assert.match(panel, /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/, '剩余 3 个数字输入框应自然三列均衡对齐')
+  assert.match(panel, /立即执行一轮自动化/)
+  assert.match(panel, /restaurant_auto_enabled/)
+})
+
+test('RanchSettingsPanel 闪耀幼崽自动培育拆分为培育方式与点券消耗两个均衡横向子区块', () => {
+  const panel = read('web/src/components/settings/panels/RanchSettingsPanel.vue')
+  assert.match(panel, /id="ranch-lab"/)
+  assert.match(panel, /培育方式/)
+  assert.match(panel, /ranchLabNeedsAnimal \? 'sm:grid-cols-2' : ''/)
+  assert.match(panel, /grid-cols-1 gap-2\.5 sm:grid-cols-2 xl:grid-cols-3/)
+  assert.match(panel, /松果用完后允许用点券/)
+  assert.match(panel, /每周最多用点券几次/)
 })

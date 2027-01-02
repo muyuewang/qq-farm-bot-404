@@ -2,6 +2,7 @@
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import api from '@/api'
+import SettingsSection from '@/components/settings/SettingsSection.vue'
 import TravelDogPriority from '@/components/settings/TravelDogPriority.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
@@ -102,11 +103,6 @@ async function loadQixiFriends() {
 }
 
 // ==================== 同游白名单（宠物旅行） ====================
-// 存的是好友 uid（与密友自动化同一套 id）。空列表 = 谁都不邀请 / 不接受，
-// 后端也这么判；界面必须把这点写清楚，避免误以为「不勾 = 全部好友」。
-// 白名单是持久化的 uid 数组，不会随好友列表变化自动清理：界面上只渲染「当前账号好友列表」里的人，
-// 但数组里可能残留自己或早已不是好友的 uid。计数只报当前好友里真正会生效的条目，
-// 失效条目单独提示并可一键清理（后端 travelWhiteList 也会剔除自己）。
 const friendStore = useFriendStore()
 const { friends: friendList } = storeToRefs(friendStore)
 const travelFriendFilter = ref('')
@@ -226,8 +222,6 @@ onUnmounted(() => {
     window.clearInterval(nowTimer)
 })
 watch(() => props.currentAccountId, loadQixiFriends)
-// 同游白名单按「当前账号的好友列表」审计有效条目：进入日常与活动面板（或切号）后，
-// 若好友列表还不是当前账号的，先读一次（缓存优先，不强制同步）；读取失败时只剔自己、不误判非好友。
 watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_enabled], () => {
   if (!automation.value?.automation?.travel_auto_enabled)
     return
@@ -238,473 +232,638 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
 
 <template>
   <div class="space-y-4">
-    <section class="border border-gray-200 rounded-xl bg-white p-4 space-y-3 dark:border-gray-700 dark:bg-gray-800/80">
-      <div class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-        日常任务
+    <!-- 日常任务 -->
+    <SettingsSection
+      id="activity-daily"
+      title="日常任务"
+      subtitle="自动完成并领取每日日常任务奖励"
+      icon="i-carbon-task"
+      tone="green"
+    >
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+          <span class="text-sm text-gray-800 dark:text-gray-200">自动完成日常任务</span>
+          <BaseSwitch v-model="automation.automation.task" :disabled="saving" aria-label="自动完成日常任务" />
+        </div>
+        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+          <span class="text-sm text-gray-800 dark:text-gray-200">自动领取节令小札奖励</span>
+          <BaseSwitch v-model="automation.automation.star_solar_claim" :disabled="saving" aria-label="自动领取节令小札奖励" />
+        </div>
       </div>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <BaseSwitch v-model="automation.automation.task" label="自动完成日常任务" :disabled="saving" />
-      </div>
-    </section>
+    </SettingsSection>
 
-    <section class="border border-gray-200 rounded-xl bg-white p-4 space-y-3 dark:border-gray-700 dark:bg-gray-800/80">
-      <div>
-        <h4 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-          宠物看护
-        </h4>
-        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          看护剩余时长不足目标天数时自动补狗粮：背包优先，不足时按允许的币种买 1 份；点券开关打开时组合包会一次全喂完
+    <!-- 宠物看护 -->
+    <SettingsSection
+      id="activity-pet"
+      title="宠物看护"
+      subtitle="看护剩余时长不足目标天数时自动补狗粮：背包优先，不足时按允许的币种买 1 份"
+      icon="i-carbon-favorite"
+      tone="amber"
+    >
+      <div class="space-y-3">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">看护不足时自动买狗粮并喂食</span>
+            <BaseSwitch v-model="automation.automation.pet_auto_feed" aria-label="看护不足时自动买狗粮并喂食" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">允许用点券购买狗粮</span>
+            <BaseSwitch v-model="automation.automation.pet_auto_feed_use_coupon" aria-label="允许用点券购买狗粮" />
+          </div>
+        </div>
+        <div v-if="automation.automation.pet_auto_feed" class="border border-gray-100 rounded-lg bg-gray-50/70 p-3 space-y-2 dark:border-gray-700/70 dark:bg-gray-900/25">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <BaseInput
+              v-model.number="automation.automation.pet_auto_feed_target_days"
+              label="目标看护时长（天）"
+              type="number"
+              min="1"
+              max="30"
+              step="1"
+            />
+          </div>
+          <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+            默认只使用金币购买狗粮。打开「允许用点券购买狗粮」后才会花点券（1002），同档次优先点券；点券买的是 1/3/5 天组合包（共 9 天），触发时会把背包里可用狗粮一次全部喂完（不按缺口截断，仍受 30 天上限约束）。钻石与币种未确认的商品一律不买，余额不足直接跳过。没有上场犬只时不喂食。
+          </p>
         </div>
       </div>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <BaseSwitch v-model="automation.automation.pet_auto_feed" label="看护不足时自动买狗粮并喂食" />
-        <BaseSwitch v-model="automation.automation.pet_auto_feed_use_coupon" label="允许用点券购买狗粮" />
-      </div>
-      <div v-if="automation.automation.pet_auto_feed" class="border border-gray-100 rounded-lg bg-gray-50/70 p-3 space-y-2 dark:border-gray-700 dark:bg-gray-900/25">
-        <div class="grid gap-3 sm:grid-cols-2">
-          <BaseInput
-            v-model.number="automation.automation.pet_auto_feed_target_days"
-            label="目标看护时长（天）"
-            type="number"
-            min="1"
-            max="30"
-            step="1"
-          />
+    </SettingsSection>
+
+    <!-- 琼酿换万金 -->
+    <SettingsSection
+      v-if="showQingMeiActivity"
+      id="activity-qingmei"
+      title="琼酿换万金"
+      subtitle="每日领取黑布林种子，自动投入全部黑布林酿制紫琼酿并分享出售；仅在活动有效期内显示"
+      icon="i-carbon-gift"
+      tone="violet"
+    >
+      <div class="space-y-3">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取每日黑布林种子</span>
+            <BaseSwitch v-model="automation.automation.qingmei_auto_claim_seed" aria-label="自动领取每日黑布林种子" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动酿造并分享出售</span>
+            <BaseSwitch v-model="automation.automation.qingmei_auto_brew_sell" aria-label="自动酿造并分享出售" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动用点券购买每日限购黑布林礼包</span>
+            <BaseSwitch v-model="automation.automation.qingmei_auto_buy_coupon" aria-label="自动用点券购买每日限购黑布林礼包" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动用钻石购买永久限购黑布林礼包</span>
+            <BaseSwitch v-model="automation.automation.qingmei_auto_buy_diamond" aria-label="自动用钻石购买永久限购黑布林礼包" />
+          </div>
         </div>
-        <p class="text-xs text-gray-500 dark:text-gray-400">
-          默认只使用金币购买狗粮。打开「允许用点券购买狗粮」后才会花点券（1002），同档次优先点券；点券买的是 1/3/5 天组合包（共 9 天），触发时会把背包里可用狗粮一次全部喂完（不按缺口截断，仍受 30 天上限约束）。钻石与币种未确认的商品一律不买，余额不足直接跳过。没有上场犬只时不喂食。
+        <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+          特惠商城活动礼包：点券礼包每份 60 点券（每日限购 1 次）、钻石礼包每份 60 钻石（永久限购 6 次），每份含黑布林种子 ×12。两项都会消耗付费货币，默认关闭；只购买实时目录显示可购且限购未满的礼包，价格、余额与限购以后端实时校验为准，失败当天不再重试，活动结束后自动关闭。
         </p>
       </div>
-    </section>
+    </SettingsSection>
 
-    <section class="border border-gray-200 rounded-xl bg-white p-4 space-y-3 dark:border-gray-700 dark:bg-gray-800/80">
-      <h4 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-        节令小札
-      </h4>
-      <BaseSwitch v-model="automation.automation.star_solar_claim" label="自动领取节令奖励" />
-    </section>
-
-    <section v-if="showQingMeiActivity" class="border border-gray-200 rounded-xl bg-white p-4 space-y-3 dark:border-gray-700 dark:bg-gray-800/80">
-      <div>
-        <div class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-          琼酿换万金
-        </div>
-        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          每日领取黑布林种子，自动投入全部黑布林酿制紫琼酿并分享出售；仅在活动有效期内显示，活动结束后不再排程
-        </div>
-      </div>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <BaseSwitch v-model="automation.automation.qingmei_auto_claim_seed" label="自动领取每日黑布林种子" />
-        <BaseSwitch v-model="automation.automation.qingmei_auto_brew_sell" label="自动酿造并分享出售" />
-        <BaseSwitch v-model="automation.automation.qingmei_auto_buy_coupon" label="自动用点券购买每日限购黑布林礼包" />
-        <BaseSwitch v-model="automation.automation.qingmei_auto_buy_diamond" label="自动用钻石购买永久限购黑布林礼包" />
-      </div>
-      <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
-        特惠商城活动礼包：点券礼包每份 60 点券（每日限购 1 次）、钻石礼包每份 60 钻石（永久限购 6 次），每份含黑布林种子 ×12。两项都会消耗付费货币，默认关闭；只购买实时目录显示可购且限购未满的礼包，价格、余额与限购以后端实时校验为准，失败当天不再重试，活动结束后自动关闭。
-      </p>
-    </section>
-
-    <section v-if="showChuanshuActivity" class="border border-gray-200 rounded-xl bg-white p-4 space-y-3 dark:border-gray-700 dark:bg-gray-800/80">
-      <div class="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <div class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-            川蜀纪行 · 宠物旅行
-          </div>
-          <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            领奖、出游与看护换岗；仅在活动有效期内显示，活动结束后不再排程
-          </div>
-        </div>
+    <!-- 川蜀纪行 · 宠物旅行 -->
+    <SettingsSection
+      v-if="showChuanshuActivity"
+      id="activity-chuanshu"
+      title="川蜀纪行 · 宠物旅行"
+      subtitle="领奖、出游与看护换岗；仅在活动有效期内显示，活动结束后不再排程"
+      icon="i-carbon-events"
+      tone="violet"
+    >
+      <template #extra>
         <span
           v-if="automation.automation.travel_auto_enabled"
-          class="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"
+          class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300"
         >
           {{ automation.automation.travel_auto_start_trip === false ? '川蜀纪行·宠物旅行（仅接受同游邀请）' : '川蜀纪行·宠物旅行' }}
         </span>
-      </div>
-      <BaseSwitch v-model="automation.automation.travel_auto_enabled" label="开启宠物旅行自动化" />
-      <div v-if="automation.automation.travel_auto_enabled" class="grid gap-3 sm:grid-cols-2">
-        <BaseSwitch v-model="automation.automation.travel_auto_claim_letter" label="自动领取信件奖励" />
-        <BaseSwitch v-model="automation.automation.travel_auto_claim_settle" label="自动领取游历结算" />
-        <BaseSwitch v-model="automation.automation.travel_auto_claim_pass" label="自动领取川蜀战令" />
-        <BaseSwitch v-model="automation.automation.travel_auto_claim_initial" label="自动领取初始道具（见面礼）" />
-        <BaseSwitch v-model="automation.automation.travel_auto_claim_card" label="自动收取好友赠送的明信片" />
-        <BaseSwitch v-model="automation.automation.travel_auto_claim_book_progress" label="自动领取图鉴进度奖励" />
-        <BaseSwitch v-model="automation.automation.travel_auto_activate_collection" label="自动激活收集到的文创藏品" />
-        <BaseSwitch v-model="automation.automation.travel_auto_claim_collection_score" label="自动领取藏品评分奖励" />
-      </div>
-      <div v-if="automation.automation.travel_auto_enabled" class="text-xs text-gray-500 dark:text-gray-400">
-        图鉴进度与藏品评分奖励每 30 分钟检查一次，达标就领、已领档位不重复领；文创藏品只点亮到 1 星，后续升星仍需在「个人 → 宠物 → 旅行 → 旅行纪念」手动确认材料。
-      </div>
-      <div v-if="automation.automation.travel_auto_enabled" class="border border-gray-100 rounded-lg bg-gray-50/70 p-3 space-y-3 dark:border-gray-700 dark:bg-gray-900/25">
-        <div>
-          <BaseSwitch v-model="automation.automation.travel_auto_start_trip" label="自动出发（自己带行囊出游）" />
-          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            关闭后不主动自己出游，只接受下面白名单里好友的同游邀请；需同时开启「自动接受指定好友的同游邀请」并勾选好友。关闭期间不会自动买食物，领取类动作照常执行。
+        <BaseSwitch v-model="automation.automation.travel_auto_enabled" label="开启宠物旅行自动化" />
+      </template>
+
+      <div v-if="automation.automation.travel_auto_enabled" class="space-y-4">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取信件奖励</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_claim_letter" aria-label="自动领取信件奖励" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取游历结算</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_claim_settle" aria-label="自动领取游历结算" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取川蜀战令</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_claim_pass" aria-label="自动领取川蜀战令" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取初始道具（见面礼）</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_claim_initial" aria-label="自动领取初始道具（见面礼）" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动收取好友赠送的明信片</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_claim_card" aria-label="自动收取好友赠送的明信片" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取图鉴进度奖励</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_claim_book_progress" aria-label="自动领取图鉴进度奖励" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动激活收集到的文创藏品</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_activate_collection" aria-label="自动激活收集到的文创藏品" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取藏品评分奖励</span>
+            <BaseSwitch v-model="automation.automation.travel_auto_claim_collection_score" aria-label="自动领取藏品评分奖励" />
+          </div>
+        </div>
+
+        <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+          图鉴进度与藏品评分奖励每 30 分钟检查一次，达标就领、已领档位不重复领；文创藏品只点亮到 1 星，后续升星仍需在「个人 → 宠物 → 旅行 → 旅行纪念」手动确认材料。
+        </p>
+
+        <div class="border border-gray-100 rounded-lg bg-gray-50/70 p-3.5 space-y-3 dark:border-gray-700/70 dark:bg-gray-900/25">
+          <div>
+            <BaseSwitch v-model="automation.automation.travel_auto_start_trip" label="自动出发（自己带行囊出游）" />
+            <p class="mt-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
+              关闭后不主动自己出游，只接受下面白名单里好友的同游邀请；需同时开启「自动接受指定好友的同游邀请」并勾选好友。关闭期间不会自动买食物，领取类动作照常执行。
+            </p>
+          </div>
+          <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <BaseSwitch v-model="automation.automation.travel_auto_guard_swap" label="看护换岗" />
+            <BaseSwitch v-model="automation.automation.travel_auto_buy_food" label="缺货时自动买食物" />
+          </div>
+          <div v-if="automation.automation.travel_auto_buy_food" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <BaseSwitch v-model="automation.automation.travel_auto_buy_allow_gold" label="允许金币" />
+            <BaseSwitch v-model="automation.automation.travel_auto_buy_allow_coupon" label="允许点券" />
+            <BaseSwitch v-model="automation.automation.travel_auto_buy_allow_diamond" label="允许钻石" />
+          </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <BaseInput
+              v-model.number="automation.automation.travel_auto_food_count"
+              label="每次携带食物份数（1~9）"
+              type="number"
+              min="1"
+              max="9"
+              hint="默认 1 份；实际不超过所选食物的可携带上限，库存不足且允许自动购买时按差额补买。"
+            />
+            <BaseInput
+              v-model.number="automation.automation.travel_auto_toy_count"
+              label="每次携带玩具份数（0~9）"
+              type="number"
+              min="0"
+              max="9"
+              hint="默认 1 份；0 表示不带玩具，实际不超过食物份数与玩具库存。"
+            />
+          </div>
+        </div>
+
+        <div class="border border-gray-100 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700/70 dark:bg-gray-900/25">
+          <TravelDogPriority v-model="automation.automation" />
+        </div>
+
+        <!-- 同游邀请：默认关，必须先勾好友，空列表谁都不处理 -->
+        <div class="travel-whitelist">
+          <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <BaseSwitch v-model="automation.automation.travel_auto_invite" label="自动邀请指定好友同游" />
+            <BaseSwitch v-model="automation.automation.travel_auto_accept_invite" label="自动接受指定好友的同游邀请" />
+          </div>
+          <div class="travel-whitelist__head">
+            <div class="travel-whitelist__title">
+              <span class="travel-whitelist__name">同游白名单</span>
+              <span class="travel-whitelist__hint">不勾 = 谁都不邀请 / 不接受</span>
+            </div>
+            <input v-model="travelFriendFilter" class="travel-whitelist__search" placeholder="搜昵称或 ID" type="search" aria-label="搜昵称或 ID">
+            <div class="travel-whitelist__tools">
+              <span class="travel-whitelist__count" title="只统计当前好友列表里、且不是自己的条目；失效条目不计入">邀请 {{ travelInviteAudit.valid.length }} · 接受 {{ travelAcceptAudit.valid.length }}</span>
+              <button type="button" class="travel-whitelist__link" :disabled="travelFriendLoading" @click="reloadTravelFriends(true)">
+                {{ travelFriendLoading ? '刷新中…' : '刷新好友' }}
+              </button>
+            </div>
+          </div>
+          <div v-if="travelInvalidCount > 0" class="travel-whitelist__stale">
+            <span class="travel-whitelist__stale-text">
+              白名单里另有 {{ travelInvalidCount }} 条不会生效：{{ travelStaleHint }}
+            </span>
+            <button type="button" class="travel-whitelist__link" @click="cleanInvalidWhitelist">
+              清理无效条目
+            </button>
+          </div>
+          <p v-if="travelFriendError" class="mt-2 text-xs text-rose-500 leading-5 dark:text-rose-400">
+            {{ travelFriendError }}
+          </p>
+          <p v-else-if="!travelFriendChoices.length" class="mt-2 text-xs text-gray-500 leading-5 dark:text-gray-400">
+            没有读到好友列表。确认该账号已连接后点「刷新好友」。
+          </p>
+          <div v-else class="travel-whitelist__table">
+            <div class="travel-whitelist__row travel-whitelist__row--head">
+              <span class="travel-whitelist__col-who">
+                <span>好友</span>
+                <em v-if="filteredTravelFriends.length !== travelFriendChoices.length">{{ filteredTravelFriends.length }} / {{ travelFriendChoices.length }}</em>
+              </span>
+              <span class="travel-whitelist__col-act" :class="{ 'is-on': automation.automation.travel_auto_invite }">邀请</span>
+              <span class="travel-whitelist__col-act" :class="{ 'is-on': automation.automation.travel_auto_accept_invite }">接受</span>
+            </div>
+            <div class="travel-whitelist__body">
+              <div
+                v-for="option in filteredTravelFriends"
+                :key="option.uid"
+                class="travel-whitelist__row"
+                :class="{ 'is-picked': isWhitelisted('invite', option.uid) || isWhitelisted('accept', option.uid) }"
+              >
+                <div class="travel-whitelist__who" :title="`${option.name}（${option.uid}）`">
+                  <img
+                    v-if="option.avatarUrl && !travelAvatarErrors.has(option.uid)"
+                    class="travel-whitelist__avatar"
+                    :src="option.avatarUrl"
+                    alt=""
+                    loading="lazy"
+                    @error="markTravelAvatarError(option.uid)"
+                  >
+                  <span v-else class="travel-whitelist__avatar is-empty">{{ option.name.slice(0, 1) }}</span>
+                  <span class="travel-whitelist__nick">{{ option.name }}</span>
+                  <span class="travel-whitelist__uid">{{ option.uid }}</span>
+                </div>
+                <span class="travel-whitelist__col-act">
+                  <input
+                    type="checkbox"
+                    :checked="isWhitelisted('invite', option.uid)"
+                    :aria-label="`邀请 ${option.name} 同游`"
+                    @change="toggleWhitelist('invite', option.uid, ($event.target as HTMLInputElement).checked)"
+                  >
+                </span>
+                <span class="travel-whitelist__col-act">
+                  <input
+                    type="checkbox"
+                    :checked="isWhitelisted('accept', option.uid)"
+                    :aria-label="`接受 ${option.name} 的同游邀请`"
+                    @change="toggleWhitelist('accept', option.uid, ($event.target as HTMLInputElement).checked)"
+                  >
+                </span>
+              </div>
+              <p v-if="!filteredTravelFriends.length" class="travel-whitelist__empty">
+                没有匹配「{{ travelFriendFilter }}」的好友
+              </p>
+            </div>
+          </div>
+          <div v-if="travelFriendChoices.length" class="travel-whitelist__bulk">
+            <span class="travel-whitelist__bulk-label">邀请</span>
+            <button type="button" class="travel-whitelist__link" @click="selectWhitelist('invite', true)">
+              全选
+            </button>
+            <button type="button" class="travel-whitelist__link" @click="selectWhitelist('invite', false)">
+              清空
+            </button>
+            <span class="travel-whitelist__bulk-label">接受</span>
+            <button type="button" class="travel-whitelist__link" @click="selectWhitelist('accept', true)">
+              全选
+            </button>
+            <button type="button" class="travel-whitelist__link" @click="selectWhitelist('accept', false)">
+              清空
+            </button>
+            <span class="travel-whitelist__hint">批量只作用于当前筛选结果</span>
+          </div>
+          <p class="travel-whitelist__note">
+            只有当前好友列表里、且不是自己的白名单条目会生效；邀请只在出发后 60 分钟内发出，且只发给「当前可邀请」的好友；已经发过、正在等对方响应的人不会重复邀请。接受邀请 = 带着邀请人的邀请码出发与好友结伴（游戏没有单独的「接受」接口），所以自己已经有宠物在旅行时不会接受。
           </p>
         </div>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <BaseSwitch v-model="automation.automation.travel_auto_guard_swap" label="看护换岗" />
-          <BaseSwitch v-model="automation.automation.travel_auto_buy_food" label="缺货时自动买食物" />
+      </div>
+      <p v-else class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+        开启后可配置旅行领奖、行囊携带、出行犬只优先级与同游白名单。
+      </p>
+    </SettingsSection>
+
+    <!-- 心许千灯星垂野 -->
+    <SettingsSection
+      v-if="SHOW_STAR_ACTIVITY"
+      id="activity-star"
+      title="心许千灯星垂野"
+      subtitle="千星游记与观星礼录领取"
+      icon="i-carbon-star"
+      tone="violet"
+    >
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+          <span class="text-sm text-gray-800 dark:text-gray-200">领取千星游记</span>
+          <BaseSwitch v-model="automation.automation.star_passport_claim" aria-label="领取千星游记" />
         </div>
-        <div v-if="automation.automation.travel_auto_buy_food" class="grid gap-3 sm:grid-cols-3">
-          <BaseSwitch v-model="automation.automation.travel_auto_buy_allow_gold" label="允许金币" />
-          <BaseSwitch v-model="automation.automation.travel_auto_buy_allow_coupon" label="允许点券" />
-          <BaseSwitch v-model="automation.automation.travel_auto_buy_allow_diamond" label="允许钻石" />
-        </div>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <BaseInput
-            v-model.number="automation.automation.travel_auto_food_count"
-            label="每次携带食物份数（1~9）"
-            type="number"
-            min="1"
-            max="9"
-            hint="默认 1 份；实际不超过所选食物的可携带上限，库存不足且允许自动购买时按差额补买。"
-          />
-          <BaseInput
-            v-model.number="automation.automation.travel_auto_toy_count"
-            label="每次携带玩具份数（0~9）"
-            type="number"
-            min="0"
-            max="9"
-            hint="默认 1 份；0 表示不带玩具，实际不超过食物份数与玩具库存。"
-          />
+        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+          <span class="text-sm text-gray-800 dark:text-gray-200">领取观星礼录</span>
+          <BaseSwitch v-model="automation.automation.star_record_claim" aria-label="领取观星礼录" />
         </div>
       </div>
+    </SettingsSection>
 
-      <div v-if="automation.automation.travel_auto_enabled" class="border border-gray-100 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700 dark:bg-gray-900/25">
-        <TravelDogPriority v-model="automation.automation" />
-      </div>
-
-      <!-- 同游邀请：默认关，必须先勾好友，空列表谁都不处理 -->
-      <div v-if="automation.automation.travel_auto_enabled" class="travel-whitelist">
-        <div class="grid gap-3 sm:grid-cols-2">
-          <BaseSwitch v-model="automation.automation.travel_auto_invite" label="自动邀请指定好友同游" />
-          <BaseSwitch v-model="automation.automation.travel_auto_accept_invite" label="自动接受指定好友的同游邀请" />
-        </div>
-        <div class="travel-whitelist__head">
-          <div class="travel-whitelist__title">
-            <span class="travel-whitelist__name">同游白名单</span>
-            <span class="travel-whitelist__hint">不勾 = 谁都不邀请 / 不接受</span>
+    <!-- 鹊桥寄情 -->
+    <SettingsSection
+      v-if="SHOW_QIXI_ACTIVITY"
+      id="activity-qixi"
+      title="鹊桥寄情"
+      subtitle="灵露、鹊桥与香囊赠送"
+      icon="i-carbon-favorite"
+      tone="rose"
+    >
+      <div class="space-y-3">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">使用鹊羽灵露</span>
+            <BaseSwitch v-model="automation.automation.qixi_dew_use" aria-label="使用鹊羽灵露" />
           </div>
-          <input v-model="travelFriendFilter" class="travel-whitelist__search" placeholder="搜昵称或 ID" type="search" aria-label="搜昵称或 ID">
-          <div class="travel-whitelist__tools">
-            <span class="travel-whitelist__count" title="只统计当前好友列表里、且不是自己的条目；失效条目不计入">邀请 {{ travelInviteAudit.valid.length }} · 接受 {{ travelAcceptAudit.valid.length }}</span>
-            <button type="button" class="travel-whitelist__link" :disabled="travelFriendLoading" @click="reloadTravelFriends(true)">
-              {{ travelFriendLoading ? '刷新中…' : '刷新好友' }}
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">驻建鹊桥</span>
+            <BaseSwitch v-model="automation.automation.qixi_bridge_build" aria-label="驻建鹊桥" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">赠送鹊羽香囊</span>
+            <BaseSwitch v-model="automation.automation.qixi_sachet_gift" aria-label="赠送鹊羽香囊" />
+          </div>
+        </div>
+
+        <div v-if="automation.automation.qixi_sachet_gift" class="border-t border-gray-100 pt-3 space-y-3 dark:border-gray-700/70">
+          <div class="text-sm font-medium">
+            香囊好友优先级
+          </div>
+          <div v-for="(gid, index) in qixiPriority()" :key="gid" class="flex items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-gray-900/40">
+            <span class="w-6 text-gray-400">{{ Number(index) + 1 }}</span>
+            <span class="flex-1">{{ friendName(Number(gid)) }}</span>
+            <button :disabled="Number(index) === 0" @click="moveQixiFriend(Number(index), -1)">
+              ↑
+            </button>
+            <button :disabled="Number(index) === qixiPriority().length - 1" @click="moveQixiFriend(Number(index), 1)">
+              ↓
+            </button>
+            <button class="text-red-500" @click="toggleQixiFriend(Number(gid))">
+              ×
+            </button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button v-for="friend in qixiFriends.filter(item => !qixiPriority().includes(item.gid))" :key="friend.gid" class="border rounded-full px-3 py-1.5 text-xs" @click="toggleQixiFriend(friend.gid)">
+              + {{ friend.name }}
             </button>
           </div>
         </div>
-        <div v-if="travelInvalidCount > 0" class="travel-whitelist__stale">
-          <span class="travel-whitelist__stale-text">
-            白名单里另有 {{ travelInvalidCount }} 条不会生效：{{ travelStaleHint }}
-          </span>
-          <button type="button" class="travel-whitelist__link" @click="cleanInvalidWhitelist">
-            清理无效条目
-          </button>
+      </div>
+    </SettingsSection>
+
+    <!-- 雨落成诗 -->
+    <SettingsSection
+      v-if="showRainPoemActivity"
+      id="activity-rain-poem"
+      title="雨落成诗"
+      subtitle="天气采集、雷雨召唤与气象研究"
+      icon="i-carbon-rain"
+      tone="sky"
+    >
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+          <span class="text-sm text-gray-800 dark:text-gray-200">购买天气采集瓶</span>
+          <BaseSwitch v-model="automation.automation.rain_poem_bottle_buy" aria-label="购买天气采集瓶" />
         </div>
-        <p v-if="travelFriendError" class="mt-2 text-xs text-rose-500 dark:text-rose-400">
-          {{ travelFriendError }}
-        </p>
-        <p v-else-if="!travelFriendChoices.length" class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-          没有读到好友列表。确认该账号已连接后点「刷新好友」。
-        </p>
-        <div v-else class="travel-whitelist__table">
-          <div class="travel-whitelist__row travel-whitelist__row--head">
-            <span class="travel-whitelist__col-who">
-              <span>好友</span>
-              <em v-if="filteredTravelFriends.length !== travelFriendChoices.length">{{ filteredTravelFriends.length }} / {{ travelFriendChoices.length }}</em>
-            </span>
-            <span class="travel-whitelist__col-act" :class="{ 'is-on': automation.automation.travel_auto_invite }">邀请</span>
-            <span class="travel-whitelist__col-act" :class="{ 'is-on': automation.automation.travel_auto_accept_invite }">接受</span>
+        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+          <span class="text-sm text-gray-800 dark:text-gray-200">采集好友雷雨</span>
+          <BaseSwitch v-model="automation.automation.rain_poem_weather_collect" aria-label="采集好友雷雨" />
+        </div>
+        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+          <span class="text-sm text-gray-800 dark:text-gray-200">使用雷雨召唤瓶</span>
+          <BaseSwitch v-model="automation.automation.rain_poem_summon_use" aria-label="使用雷雨召唤瓶" />
+        </div>
+        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+          <span class="text-sm text-gray-800 dark:text-gray-200">使用青蛙与乌云使坏瓶</span>
+          <BaseSwitch v-model="automation.automation.rain_poem_prank_use" aria-label="使用青蛙与乌云使坏瓶" />
+        </div>
+        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+          <span class="text-sm text-gray-800 dark:text-gray-200">解锁气象研究</span>
+          <BaseSwitch v-model="automation.automation.rain_poem_research_unlock" aria-label="解锁气象研究" />
+        </div>
+      </div>
+    </SettingsSection>
+
+    <!-- 公益小红花 -->
+    <SettingsSection
+      v-if="showCharityFlowerActivity"
+      id="activity-charity-flower"
+      title="公益小红花"
+      subtitle="分享奖励、爱心捐赠、档位奖励与公益金"
+      icon="i-carbon-favorite"
+      tone="rose"
+    >
+      <div class="space-y-3">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">领取每日分享奖励</span>
+            <BaseSwitch v-model="automation.automation.charity_flower_share_claim" aria-label="领取每日分享奖励" />
           </div>
-          <div class="travel-whitelist__body">
-            <div
-              v-for="option in filteredTravelFriends"
-              :key="option.uid"
-              class="travel-whitelist__row"
-              :class="{ 'is-picked': isWhitelisted('invite', option.uid) || isWhitelisted('accept', option.uid) }"
-            >
-              <div class="travel-whitelist__who" :title="`${option.name}（${option.uid}）`">
-                <img
-                  v-if="option.avatarUrl && !travelAvatarErrors.has(option.uid)"
-                  class="travel-whitelist__avatar"
-                  :src="option.avatarUrl"
-                  alt=""
-                  loading="lazy"
-                  @error="markTravelAvatarError(option.uid)"
-                >
-                <span v-else class="travel-whitelist__avatar is-empty">{{ option.name.slice(0, 1) }}</span>
-                <span class="travel-whitelist__nick">{{ option.name }}</span>
-                <span class="travel-whitelist__uid">{{ option.uid }}</span>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">送出全部爱心</span>
+            <BaseSwitch v-model="automation.automation.charity_flower_donate" aria-label="送出全部爱心" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">领取爱心档位奖励</span>
+            <BaseSwitch v-model="automation.automation.charity_flower_reward_claim" aria-label="领取爱心档位奖励" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">领取并送出 1 元公益金</span>
+            <BaseSwitch v-model="automation.automation.charity_flower_public_fund_claim" aria-label="领取并送出 1 元公益金" />
+          </div>
+        </div>
+        <p class="text-xs text-amber-600 leading-5 dark:text-amber-400">
+          该开关会执行真实的 1 元公益助力，每个角色活动期仅一次；仅在官方状态可领取且账号已同意腾讯公益平台协议时执行。
+        </p>
+      </div>
+    </SettingsSection>
+
+    <!-- 秋祈良愿 -->
+    <SettingsSection
+      v-if="showWishSignActivity"
+      id="activity-wish-sign"
+      title="秋祈良愿"
+      subtitle="每日祈愿和领取好运奖励。烟花可在个人背包使用"
+      icon="i-carbon-star"
+      tone="amber"
+    >
+      <template #extra>
+        <span class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+          2026-09-24 00:00 — 2026-10-07 23:59
+        </span>
+      </template>
+
+      <div class="space-y-3">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动祈愿</span>
+            <BaseSwitch v-model="automation.automation.wish_sign_draw" aria-label="自动祈愿" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动领取祈愿奖励</span>
+            <BaseSwitch v-model="automation.automation.wish_sign_claim" aria-label="自动领取祈愿奖励" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <BaseSelect
+            v-model="automation.automation.wish_sign_choice"
+            label="自动祈愿方向"
+            :options="[
+              { label: '财运', value: 1 }, { label: '感情', value: 2 }, { label: '前程', value: 3 },
+              { label: '生活', value: 4 }, { label: '农耕', value: 5 }, { label: '人际', value: 6 },
+            ]"
+          />
+        </div>
+      </div>
+    </SettingsSection>
+
+    <!-- 快乐不独享 -->
+    <SettingsSection
+      v-if="showShareRewardActivity"
+      id="activity-share-reward"
+      title="快乐不独享"
+      subtitle="自动分享领取首次分享快乐值，无需好友点击；自动领取每日快乐值和已达成的档位奖励"
+      icon="i-carbon-share"
+      tone="orange"
+    >
+      <template #extra>
+        <span class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+          2026-09-24 00:00 — 2026-10-12 23:59
+        </span>
+      </template>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+          <span class="text-sm text-gray-800 dark:text-gray-200">自动分享</span>
+          <BaseSwitch v-model="automation.automation.share_reward_share" aria-label="自动分享" />
+        </div>
+        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+          <span class="text-sm text-gray-800 dark:text-gray-200">自动领取每日快乐值</span>
+          <BaseSwitch v-model="automation.automation.share_reward_daily" aria-label="自动领取每日快乐值" />
+        </div>
+        <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+          <span class="text-sm text-gray-800 dark:text-gray-200">自动领取档位奖励</span>
+          <BaseSwitch v-model="automation.automation.share_reward_milestones" aria-label="自动领取档位奖励" />
+        </div>
+      </div>
+    </SettingsSection>
+
+    <!-- 奶茶热销中 -->
+    <SettingsSection
+      v-if="showMilkTeaActivity"
+      id="activity-milk-tea"
+      title="奶茶热销中"
+      subtitle="奶茶店铺收益领取、制作加工、雇佣员工与活动礼包"
+      icon="i-carbon-cafe"
+      tone="amber"
+    >
+      <div class="space-y-3">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div
+            v-for="setting in milkTeaSettings"
+            :key="setting.key"
+            class="min-w-0 flex items-center justify-between gap-4 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35"
+          >
+            <div class="min-w-0">
+              <div :id="`milk-tea-setting-${setting.key}`" class="text-sm text-gray-800 font-medium leading-5 dark:text-gray-200">
+                {{ setting.label }}
               </div>
-              <span class="travel-whitelist__col-act">
-                <input
-                  type="checkbox"
-                  :checked="isWhitelisted('invite', option.uid)"
-                  :aria-label="`邀请 ${option.name} 同游`"
-                  @change="toggleWhitelist('invite', option.uid, ($event.target as HTMLInputElement).checked)"
-                >
-              </span>
-              <span class="travel-whitelist__col-act">
-                <input
-                  type="checkbox"
-                  :checked="isWhitelisted('accept', option.uid)"
-                  :aria-label="`接受 ${option.name} 的同游邀请`"
-                  @change="toggleWhitelist('accept', option.uid, ($event.target as HTMLInputElement).checked)"
-                >
-              </span>
+              <p class="mt-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
+                {{ setting.detail }}
+              </p>
             </div>
-            <p v-if="!filteredTravelFriends.length" class="travel-whitelist__empty">
-              没有匹配「{{ travelFriendFilter }}」的好友
-            </p>
+            <BaseSwitch v-model="automation.automation[setting.key]" class="shrink-0" :aria-labelledby="`milk-tea-setting-${setting.key}`" />
           </div>
         </div>
-        <div v-if="travelFriendChoices.length" class="travel-whitelist__bulk">
-          <span class="travel-whitelist__bulk-label">邀请</span>
-          <button type="button" class="travel-whitelist__link" @click="selectWhitelist('invite', true)">
-            全选
-          </button>
-          <button type="button" class="travel-whitelist__link" @click="selectWhitelist('invite', false)">
-            清空
-          </button>
-          <span class="travel-whitelist__bulk-label">接受</span>
-          <button type="button" class="travel-whitelist__link" @click="selectWhitelist('accept', true)">
-            全选
-          </button>
-          <button type="button" class="travel-whitelist__link" @click="selectWhitelist('accept', false)">
-            清空
-          </button>
-          <span class="travel-whitelist__hint">批量只作用于当前筛选结果</span>
+        <div v-if="showMilkTeaBusiness" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <BaseSelect
+            v-model="automation.automation.milk_tea_hire_duration"
+            label="雇佣时长"
+            :options="[
+              { label: '4 小时', value: 1 },
+              { label: '12 小时', value: 2 },
+              { label: '24 小时', value: 3 },
+            ]"
+          />
+          <BaseSelect
+            v-model="automation.automation.milk_tea_hire_talent"
+            label="雇佣类型"
+            :options="[
+              { label: '任意好友', value: 0 },
+              { label: '金牌销售', value: 9001 },
+              { label: '金牌宣传', value: 9002 },
+              { label: '金牌服务', value: 9003 },
+              { label: '实习员工（默默搬砖）', value: 9004 },
+            ]"
+          />
         </div>
-        <p class="travel-whitelist__note">
-          只有当前好友列表里、且不是自己的白名单条目会生效；邀请只在出发后 60 分钟内发出，且只发给「当前可邀请」的好友；已经发过、正在等对方响应的人不会重复邀请。接受邀请 = 带着邀请人的邀请码出发与好友结伴（游戏没有单独的「接受」接口），所以自己已经有宠物在旅行时不会接受。
+        <p v-if="showMilkTeaBusiness" class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+          指定类型无空闲好友时，依次选择其他空闲好友、实习员工；均不可用则等待下次检查。时长或奶茶券不足时跳过。
         </p>
       </div>
-    </section>
+    </SettingsSection>
 
-    <section v-if="SHOW_STAR_ACTIVITY" class="border border-gray-200 rounded-xl bg-white p-4 space-y-3 dark:border-gray-700 dark:bg-gray-800/80">
-      <div>
-        <div class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-          心许千灯星垂野
-        </div>
-        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          千星游记与观星礼录领取
-        </div>
-      </div>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <BaseSwitch v-model="automation.automation.star_passport_claim" label="领取千星游记" />
-        <BaseSwitch v-model="automation.automation.star_record_claim" label="领取观星礼录" />
-      </div>
-    </section>
-
-    <section v-if="SHOW_QIXI_ACTIVITY" class="border border-gray-200 rounded-xl bg-white p-4 space-y-3 dark:border-gray-700 dark:bg-gray-800/80">
-      <div>
-        <div class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-          鹊桥寄情
-        </div>
-        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          灵露、鹊桥与香囊赠送
-        </div>
-      </div>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <BaseSwitch v-model="automation.automation.qixi_dew_use" label="使用鹊羽灵露" />
-        <BaseSwitch v-model="automation.automation.qixi_bridge_build" label="驻建鹊桥" />
-        <BaseSwitch v-model="automation.automation.qixi_sachet_gift" label="赠送鹊羽香囊" />
-      </div>
-
-      <div v-if="automation.automation.qixi_sachet_gift" class="border-t border-gray-100 pt-3 space-y-3 dark:border-gray-700">
-        <div class="text-sm font-medium">
-          香囊好友优先级
-        </div>
-        <div v-for="(gid, index) in qixiPriority()" :key="gid" class="flex items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-gray-900/40">
-          <span class="w-6 text-gray-400">{{ Number(index) + 1 }}</span>
-          <span class="flex-1">{{ friendName(Number(gid)) }}</span>
-          <button :disabled="Number(index) === 0" @click="moveQixiFriend(Number(index), -1)">
-            ↑
-          </button>
-          <button :disabled="Number(index) === qixiPriority().length - 1" @click="moveQixiFriend(Number(index), 1)">
-            ↓
-          </button>
-          <button class="text-red-500" @click="toggleQixiFriend(Number(gid))">
-            ×
-          </button>
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <button v-for="friend in qixiFriends.filter(item => !qixiPriority().includes(item.gid))" :key="friend.gid" class="border rounded-full px-3 py-1.5 text-xs" @click="toggleQixiFriend(friend.gid)">
-            + {{ friend.name }}
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <section v-if="showRainPoemActivity" class="border border-gray-200 rounded-xl bg-white p-4 space-y-3 dark:border-gray-700 dark:bg-gray-800/80">
-      <div>
-        <div class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-          雨落成诗
-        </div>
-        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          天气采集、雷雨召唤与气象研究
-        </div>
-      </div>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <BaseSwitch v-model="automation.automation.rain_poem_bottle_buy" label="购买天气采集瓶" />
-        <BaseSwitch v-model="automation.automation.rain_poem_weather_collect" label="采集好友雷雨" />
-        <BaseSwitch v-model="automation.automation.rain_poem_summon_use" label="使用雷雨召唤瓶" />
-        <BaseSwitch v-model="automation.automation.rain_poem_prank_use" label="使用青蛙与乌云使坏瓶" />
-        <BaseSwitch v-model="automation.automation.rain_poem_research_unlock" label="解锁气象研究" />
-      </div>
-    </section>
-
-    <section v-if="showCharityFlowerActivity" class="border border-rose-100 rounded-xl bg-white p-4 space-y-3 dark:border-rose-900/40 dark:bg-gray-800/80">
-      <div>
-        <div class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-          公益小红花
-        </div>
-        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          分享奖励、爱心捐赠、档位奖励与公益金
-        </div>
-      </div>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <BaseSwitch v-model="automation.automation.charity_flower_share_claim" label="领取每日分享奖励" />
-        <BaseSwitch v-model="automation.automation.charity_flower_donate" label="送出全部爱心" />
-        <BaseSwitch v-model="automation.automation.charity_flower_reward_claim" label="领取爱心档位奖励" />
-        <BaseSwitch v-model="automation.automation.charity_flower_public_fund_claim" label="领取并送出 1 元公益金" />
-      </div>
-      <p class="text-xs text-amber-600 dark:text-amber-400">
-        该开关会执行真实的 1 元公益助力，每个角色活动期仅一次；仅在官方状态可领取且账号已同意腾讯公益平台协议时执行。
-      </p>
-    </section>
-
-    <section v-if="showWishSignActivity" class="border border-amber-100 rounded-xl bg-white p-4 space-y-3 dark:border-amber-900/40 dark:bg-gray-800/80">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <div class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-            秋祈良愿
+    <!-- 萌宠成长日记 -->
+    <SettingsSection
+      v-if="showPetDiaryActivity"
+      id="activity-pet-diary"
+      title="萌宠成长日记"
+      subtitle="比熊养成、爪印手记、宝藏护送与节令赠礼"
+      icon="i-carbon-favorite"
+      tone="violet"
+    >
+      <div class="space-y-3">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">领养并领取比熊</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_adopt" aria-label="领养并领取比熊" />
           </div>
-          <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            每日祈愿和领取好运奖励。烟花可在个人背包使用。
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动投喂（每日 16 次）</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_feed" aria-label="自动投喂（每日 16 次）" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动寻宝（每日 10 次）</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_draw" aria-label="自动寻宝（每日 10 次）" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">领取爪印手记奖励</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_story_claim" aria-label="领取爪印手记奖励" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">领取活动种子礼包</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_seed_claim" aria-label="领取活动种子礼包" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">领取节令赠礼</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_solar_claim" aria-label="领取节令赠礼" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">护送完成后开启宝藏</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_treasure_open" aria-label="护送完成后开启宝藏" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">领取夺宝补偿</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_compensation_claim" aria-label="领取夺宝补偿" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动好友夺宝</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_battle" aria-label="自动好友夺宝" />
+          </div>
+          <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">
+            <span class="text-sm text-gray-800 dark:text-gray-200">自动选择锦囊（含免费刷新）</span>
+            <BaseSwitch v-model="automation.automation.pet_diary_charm_equip" aria-label="自动选择锦囊（含免费刷新）" />
           </div>
         </div>
-        <span class="rounded-full bg-amber-100 px-2 py-1 text-xs text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">2026-09-24 00:00 — 2026-10-07 23:59</span>
+        <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+          投喂与寻宝消耗萌宠元气糕，元气糕来自收获活动作物，元气糕不足时自动跳过。锦囊只使用每日免费刷新额度，不消耗点券或钻石。
+        </p>
+        <p class="text-xs text-amber-600 leading-5 dark:text-amber-400">
+          自动夺宝轮转检查好友并跳过好友黑名单，按初级、中级、高级顺序使用宝藏允许的已有挑战书，不自动购买。拾物小铺兑换仍需手动选择商品。
+        </p>
       </div>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <BaseSwitch v-model="automation.automation.wish_sign_draw" label="自动祈愿" />
-        <BaseSwitch v-model="automation.automation.wish_sign_claim" label="自动领取祈愿奖励" />
-      </div>
-      <BaseSelect
-        v-model="automation.automation.wish_sign_choice"
-        label="自动祈愿方向"
-        :options="[
-          { label: '财运', value: 1 }, { label: '感情', value: 2 }, { label: '前程', value: 3 },
-          { label: '生活', value: 4 }, { label: '农耕', value: 5 }, { label: '人际', value: 6 },
-        ]"
-      />
-    </section>
-
-    <section v-if="showShareRewardActivity" class="border border-orange-100 rounded-xl bg-white p-4 space-y-3 dark:border-orange-900/40 dark:bg-gray-800/80">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <div class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-            快乐不独享
-          </div>
-          <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            自动分享领取首次分享快乐值，无需好友点击；自动领取每日快乐值和已达成的档位奖励。
-          </div>
-        </div>
-        <span class="rounded-full bg-orange-100 px-2 py-1 text-xs text-orange-700 dark:bg-orange-900/40 dark:text-orange-300">2026-09-24 00:00 — 2026-10-12 23:59</span>
-      </div>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <BaseSwitch v-model="automation.automation.share_reward_share" label="自动分享" />
-        <BaseSwitch v-model="automation.automation.share_reward_daily" label="自动领取每日快乐值" />
-        <BaseSwitch v-model="automation.automation.share_reward_milestones" label="自动领取档位奖励" />
-      </div>
-    </section>
-
-    <section v-if="showMilkTeaActivity" class="border border-amber-200 rounded-xl bg-amber-50/40 p-4 dark:border-amber-900/40 dark:bg-amber-950/10">
-      <h4 class="mb-4 text-sm text-gray-900 font-semibold dark:text-gray-100">
-        奶茶热销中
-      </h4>
-      <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <div
-          v-for="setting in milkTeaSettings"
-          :key="setting.key"
-          class="min-w-0 flex items-center justify-between gap-4 border border-amber-100 rounded-lg bg-white/80 px-3 py-2.5 dark:border-gray-700 dark:bg-gray-900/40"
-        >
-          <div class="min-w-0">
-            <div :id="`milk-tea-setting-${setting.key}`" class="text-sm text-gray-800 font-medium leading-5 dark:text-gray-200">
-              {{ setting.label }}
-            </div>
-            <p class="mt-1 text-xs text-gray-500 leading-5 dark:text-gray-400">
-              {{ setting.detail }}
-            </p>
-          </div>
-          <BaseSwitch v-model="automation.automation[setting.key]" class="shrink-0" :aria-labelledby="`milk-tea-setting-${setting.key}`" />
-        </div>
-      </div>
-      <div v-if="showMilkTeaBusiness" class="grid mt-3 gap-3 sm:grid-cols-2">
-        <BaseSelect
-          v-model="automation.automation.milk_tea_hire_duration"
-          label="雇佣时长"
-          :options="[
-            { label: '4 小时', value: 1 },
-            { label: '12 小时', value: 2 },
-            { label: '24 小时', value: 3 },
-          ]"
-        />
-        <BaseSelect
-          v-model="automation.automation.milk_tea_hire_talent"
-          label="雇佣类型"
-          :options="[
-            { label: '任意好友', value: 0 },
-            { label: '金牌销售', value: 9001 },
-            { label: '金牌宣传', value: 9002 },
-            { label: '金牌服务', value: 9003 },
-            { label: '实习员工（默默搬砖）', value: 9004 },
-          ]"
-        />
-      </div>
-      <p v-if="showMilkTeaBusiness" class="mt-2 text-xs text-gray-500">
-        指定类型无空闲好友时，依次选择其他空闲好友、实习员工；均不可用则等待下次检查。时长或奶茶券不足时跳过。
-      </p>
-    </section>
-
-    <section v-if="showPetDiaryActivity" class="border border-violet-100 rounded-xl bg-white p-4 space-y-3 dark:border-violet-900/40 dark:bg-gray-800/80">
-      <div>
-        <div class="text-sm text-gray-900 font-semibold dark:text-gray-100">
-          萌宠成长日记
-        </div>
-        <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          比熊养成、爪印手记、宝藏护送与节令赠礼
-        </div>
-      </div>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <BaseSwitch v-model="automation.automation.pet_diary_adopt" label="领养并领取比熊" />
-        <BaseSwitch v-model="automation.automation.pet_diary_feed" label="自动投喂（每日 16 次）" />
-        <BaseSwitch v-model="automation.automation.pet_diary_draw" label="自动寻宝（每日 10 次）" />
-        <BaseSwitch v-model="automation.automation.pet_diary_story_claim" label="领取爪印手记奖励" />
-        <BaseSwitch v-model="automation.automation.pet_diary_seed_claim" label="领取活动种子礼包" />
-        <BaseSwitch v-model="automation.automation.pet_diary_solar_claim" label="领取节令赠礼" />
-        <BaseSwitch v-model="automation.automation.pet_diary_treasure_open" label="护送完成后开启宝藏" />
-        <BaseSwitch v-model="automation.automation.pet_diary_compensation_claim" label="领取夺宝补偿" />
-        <BaseSwitch v-model="automation.automation.pet_diary_battle" label="自动好友夺宝" />
-        <BaseSwitch v-model="automation.automation.pet_diary_charm_equip" label="自动选择锦囊（含免费刷新）" />
-      </div>
-      <p class="text-xs text-gray-500 dark:text-gray-400">
-        投喂与寻宝消耗萌宠元气糕，元气糕来自收获活动作物，元气糕不足时自动跳过。锦囊只使用每日免费刷新额度，不消耗点券或钻石。
-      </p>
-      <p class="text-xs text-amber-600 dark:text-amber-400">
-        自动夺宝轮转检查好友并跳过好友黑名单，按初级、中级、高级顺序使用宝藏允许的已有挑战书，不自动购买。拾物小铺兑换仍需手动选择商品。
-      </p>
-    </section>
+    </SettingsSection>
   </div>
 </template>
 
 <style scoped>
-/* 同游白名单：一个好友一行、邀请 / 接受两列并排勾选。
-   昵称长短不一时只截断昵称，右侧 uid 与勾选框位置固定，行高不随名字变化。 */
+/* 同游白名单：一个好友一行、邀请 / 接受两列并排勾选。 */
 .travel-whitelist {
   display: flex;
-  margin-top: 16px;
   flex-direction: column;
   padding: 12px;
   border: 1px solid var(--ui-border);
@@ -775,7 +934,6 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
   overflow: hidden;
   border: 1px solid var(--ui-border);
   border-radius: 8px;
-  /* 用比卡片高一级的表面色：深色主题下才和卡片分得开。 */
   background: var(--ui-surface-strong);
 }
 
@@ -823,7 +981,6 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
   justify-content: center;
 }
 
-/* 列头跟着开关状态变色，省掉「生效中 / 未开启」这类占字的说明。 */
 .travel-whitelist__row--head .travel-whitelist__col-act.is-on {
   color: var(--ui-primary);
 }
