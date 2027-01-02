@@ -1,95 +1,78 @@
 # QQ 农场多账号挂机 + Web 面板
 
-基于 Node.js 的 QQ 农场自动化工具，提供多账号挂机、农场与好友自动化、独立图鉴与藏品、活动中心、商城、数据分析和 Web 控制面板。当前项目版本为 `20261102`，QQ 与微信游戏协议版本均为 `1.19.0.2_20261228`，两端独立维护版本配置和 TSDK/WASM。
+基于 Node.js 与 Vue 3 的 QQ 农场自动化工具，覆盖**农场、牧场、餐厅**三场景自动化与动态实景，提供多账号独立运行、大小号绑定联动、好友与密友互动、宠物旅行、图鉴与藏品、活动中心、商城、数据分析、多渠道推送提醒及现代 Web 控制面板。
+
+当前项目版本为 `20261116`，QQ 与微信默认游戏协议版本均为 `1.19.0.2_20261228`，两端独立维护版本配置与 TSDK/WASM。
 
 感谢近期提交 PR 的伙伴：[@jooeora](https://github.com/jooeora)、[@ZEEYOOJUU](https://github.com/ZEEYOOJUU)、[@shaopyu](https://github.com/shaopyu)、[@SkyeBeFreeman](https://github.com/SkyeBeFreeman)、[@xiaoyuup1](https://github.com/xiaoyuup1)。
 
 > [!IMPORTANT]
-> 首次启动会创建默认管理员 `admin` / `admin`，Web 面板默认端口为 `3007`。对外部署后请立即修改密码，并避免将未加防护的管理端口直接暴露到公网。
+> 首次启动会创建默认管理员 `admin` / `admin`，Web 面板默认端口为 `3007`。对外部署后请立即修改管理员密码，并避免将未加防护的管理端口直接暴露到公网。
 
 ## 项目截图
-|  |  |
-| --- | --- |
-| ![项目截图 1](https://free.picui.cn/free/2026/08/21/6a87f4e28ce59.jpg) | ![项目截图 2](https://free.picui.cn/free/2026/08/21/6a87f4e2e5557.jpg) |
-| ![项目截图 3](https://free.picui.cn/free/2026/08/21/6a87f4e3780bb.jpg) | ![项目截图 4](https://free.picui.cn/free/2026/08/21/6a87f4e398c30.jpg) |
-| ![项目截图 5](https://free.picui.cn/free/2026/08/21/6a87f4e8bbbce.jpg) | ![项目截图 6](https://free.picui.cn/free/2026/08/21/6a87f4e90d06c.jpg) |
-| ![项目截图 7](https://free.picui.cn/free/2026/08/21/6a87f4e95678d.jpg) | ![项目截图 8](https://free.picui.cn/free/2026/08/21/6a87f4e958eae.jpg) |
-| ![项目截图 9](https://free.picui.cn/free/2026/08/21/6a87f4e91bccb.jpg) | ![项目截图 10](https://free.picui.cn/free/2026/08/21/6a87f4e355da8.jpg) |
+
+以下截图使用本地模拟数据渲染（不包含任何真实账号信息）：
+
+| 农场总览（亮色模式） | 农场管理 |
+| :---: | :---: |
+| ![农场总览](docs/images/showcase/01-farm-overview.png) | ![农场管理](docs/images/showcase/02-farm-personal.png) |
+| **牧场场景** | **餐厅场景** |
+| ![牧场场景](docs/images/showcase/03-ranch-scene.png) | ![餐厅场景](docs/images/showcase/04-restaurant-scene.png) |
+| **账号配置（大小号绑定）** | **多账号管理（暗黑模式）** |
+| ![账号配置](docs/images/showcase/05-settings-account.png) | ![多账号管理](docs/images/showcase/06-settings-accounts-dark.png) |
 
 ## 功能概览
 
 ### 账号与登录
 
-- 游戏账号可无限添加并独立运行，每个账号可单独配置种植、好友、自动化和执行间隔策略
-- 支持抓包 Code 登录、微信扫码登录（应用宝 / 应用宝2）和 QQ扫码登录
-- 支持账号启停、状态监控、实时日志和离线提醒
-- Web 面板只保留一个超级管理员，不提供注册、普通用户和租户隔离
+- **多账号独立运行**：游戏账号可无限添加并隔离运行，每个账号独立维护种植、好友、牧场、餐厅与执行间隔策略
+- **多种登录方式**：支持抓包 Code 登录、微信扫码登录（应用宝 / 应用宝2，支持长凭据自动续期与被顶下线自动连回）及 QQ 扫码登录
+- **配置归档与自动恢复**：删除或清理账号时支持配置归档，同游戏身份重新登录后可自动恢复历史配置
+- **单管理员架构**：Web 面板仅保留单一超级管理员（`admin.json`），不提供注册、普通用户或多租户隔离
 
 ### 农场自动化
 
-- 自动收获、种植、浇水、除草、除虫、铲除和土地升级
-- 自动施肥、多季作物补肥、指定土地类型施肥和化肥自动购买
-- 支持一键务农、一键种植、一键收获、一键铲除和一键全收等面板操作
-- 支持多种种植策略、背包种子优先级、作物黑名单和执行间隔配置
-- 汇总任务、免费礼包、分享奖励、会员礼包、月卡礼包和图鉴奖励等每日状态，并按天自动处理支持的领取项
+- **全流程巡田**：自动收获、种植、浇水、除草、除虫、铲除、土地升级、自动施肥、多季作物补肥、指定土地类型施肥与化肥自动购买
+- **大小号绑定联动**：支持将多个小号绑定至指定大号；小号作物成熟时若大号在线则即刻通知优先偷取并放行收获，大号未启动或离线时按等待时长等待上线或超时自动放行（手动收获不受拦截）
+- **进阶种植与施肥**：支持 2×2 作物优先、背包智能比较（`bag_smart`）、任务作物优先（`task_priority`）、临熟催熟施肥模式（`normal_ripen` / `organic_ripen`）、作物黑名单与一键务农操作
+- **每日与图鉴领奖**：自动处理任务、免费礼包、分享/会员/月卡礼包以及普通与超变图鉴奖励
 
-### 图鉴
+### 牧场自动化
 
-- 农场和牧场可分别开启“自动领取图鉴奖励”，按账号保存，默认开启。农场覆盖普通／超变图鉴，牧场覆盖普通／巨大图鉴。
-- 农场在线时每五分钟检查一次可领等级；领取与手动操作串行，关闭开关会取消尚未发出的自动领奖。结果未知或回读失败会按账号持久保留待核对记录，后续仅在服务端确认这些等级已领取后解除保护，重启不会盲目重领。
-- 在“个人 → 图鉴”中查看作物图鉴和超变图鉴的等级、进度及果实收藏状态
-- 作物图鉴按游戏配置排序展示作物，收藏奖励统一放在详情弹窗中查看
-- 超变图鉴依据 `Illustrated.json` 的 `param` 和 `type` 字段区分黄金果实、活动果实与装扮果实，不依赖果实名或协议奖励分类字段推断
-- 超变属性弹窗顶部汇总当前生效加成，等级列表展示属性名称、触发概率或数量，以及已达成状态或所需进度
-- 移动端图鉴使用四列果实布局，等级进度和弹窗样式与现有面板保持一致
+- **栏舍与饲养**：支持栏舍管理、幼崽放养/收获、牧草机与牧草罐头自动补给、设施升级
+- **闪耀培育与图鉴**：支持闪耀幼崽自动培育、全极曜图鉴追踪及普通/巨大图鉴自动领奖
+- **好友牧场与实景**：支持好友牧场巡查（偷取产物、帮忙生产、清理、互动）及牧场动态实景画面展示
 
-### 好友互动
+### 餐厅自动化
 
-- 自动访问好友、偷菜、帮忙浇水、除草除虫及放草放虫
-- 支持好友黑名单、安静时段和互动经验上限
-- 支持已知好友 GID 的批量维护、同步参数和互动记录查询
-- 好友巡查合并为单次访问：每位好友只进一次农场，一次做完帮忙（除草/除虫/浇水）、偷菜和捣乱（放草/放虫）
-- 好友上场宠物按天缓存：进好友农场时顺手记录，另有后台分批的每日补齐，“护主犬经验满仍帮忙”不再每轮逐个进农场试探
-- 面板可对指定好友执行单次访问或农场操作
+- **经营与订单**：支持菜谱研发与厨房选菜、外卖订单三态展示、最近离线结算摘要与库存低位自动补货
+- **装修与设施**：支持官方多方向家具装修可视化编辑与保存预览，以及桌椅/灶台设施自动升级
+- **员工与偷师**：支持在岗员工倒计时、特长品阶智能雇佣与占位替换、好友偷师/极速偷师及餐厅动态实景画面展示
 
-### 背包与交易
+### 好友与密友、宠物与旅行、图鉴与藏品、商店与活动
 
-- 查看背包，使用、出售或批量出售物品
-- 根据游戏配置判断活动区间外、活动结束后和道具过期后的物品可售状态
-- 查看神秘商人活动商品及购买状态
-- 浏览游戏商城商品、价格、折扣和限购信息，并执行购买
-- 查询种子、果实、道具和作物收益数据
+- **好友与密友**：好友单次访问合并完成帮忙/偷菜/捣乱、好友上场宠物按天缓存、好友/偷菜黑名单、安静时段与密友自动互动
+- **宠物与旅行**：宠物看护自动喂食与狗粮购买；宠物旅行（川蜀纪行）自动出发、行囊配置、同游白名单邀请/接受、明信片与图鉴/藏品奖励领取
+- **图鉴与藏品**：独立展示作物普通/超变图鉴、牧场普通/巨大图鉴、变异宝典与文创藏品，依据官方游戏配置精确区分分类与属性加成
+- **商店与商城**：支持背包查看与批量出售、游戏商城限购与道具购买、神秘商人按类型/品阶/货币自动购买、稀有商店自动刷新与定向购买
+- **活动中心与口令兑换**：按活动有效期统一管理并展示活动状态（进行中/已结束），支持千星游记、观星礼录、星砂商店、节令活动、鹊桥寄情、雨落成诗等玩法及口令码批量兑换
 
-### 活动中心
+### Web 控制面板与设置体验
 
-- 通过活动列表协议统一展示当前活动和已结束活动；未实现详情页的活动仍会显示，但不可进入玩法页面
-- 千星游记：查看赛季与通行证进度，领取可用奖励
-- 观星礼录：查看星座进度、点亮星座并领取奖励
-- 星砂商店：查看星砂余额和活动商品，执行兑换
-- 节令活动：查看当前节令并领取开放奖励
-- 鹊桥寄情：查看筑桥阶段、领取鹊桥奖励，并向好友赠送鹊羽香囊
-- 雨落成诗：查看雷雨剩余时间和闪电变异配置，兑换或使用天气瓶，并推进气象研究节点
-- 活动快照请求采用串行和重复请求合并，避免登录或切换账号时占满游戏网关请求队列
-- 青梅酿酒活动已下线，前端不再提供入口；相关协议和实现暂时保留用于兼容
-
-### Web 控制面板
-
-- 概览、个人、活动、好友、分析、神秘商人、游戏商城和设置页面
-- Socket.IO 实时状态与日志，全局使用单一暖白液态玻璃界面
-- PC 端使用固定侧栏，移动端使用顶部栏和底部导航，并针对常用操作完成响应式适配
-- 作物收益分析、策略预览、批量维护作物黑名单
-- 设置页统一管理游戏账号、自动化策略、运行环境、管理员密码、离线设置与通知提醒
-- 实例级推送提醒：在「设置 → 离线设置」配置推送方式（保留现有渠道并新增 Gotify、Ntfy、PushMe、WxPusher 极简、WPush、Opush、OpeniLink、Synology Chat、微加机器人、智能微秘书、Chronocat、企业微信应用消息、喵Push 等 qinglong 渠道）、下线提醒与被顶下线自动连回；在「设置 → 通知提醒」按全局、农场、牧场、餐厅四个板块管理运行日报、活动下线提醒及商人到货、商人购买、稀有商店购买等通知，修改即时保存；牧场、餐厅分类预留。所有通知串行排队发送并带间隔抖动，避免同一时刻触发推送渠道限频
-- 检测上游新版本：侧栏徽标 + 更新弹窗 + 一键更新（需安装可选的宿主机更新器，见 [docs/updater.md](docs/updater.md)）
+- **现代自研界面**：基于设计令牌系统构建，支持 8 套主题配色 × 亮色 / 暗色 / 跟随系统三态切换，PC 端固定侧栏、移动端响应式顶栏与底栏
+- **设置页 5 分区**：统一划分为「账号管理」「账号设置」「通知与离线」「口令兑换」「系统设置」五大板块
+- **高效配置导航**：账号设置顶部提供 6 场景吸顶导航、可折叠功能卡片及统一搜索与筛选；支持多账号配置对比与批量同步（大小号绑定关系独立保护不覆盖）
+- **实例级多渠道推送提醒**：在「设置 → 通知与离线」配置推送方式（支持 SMTP、Webhook、钉钉、企业微信、Bark、Telegram、飞书、WxPusher 及 Gotify、Ntfy、PushMe、WPush、Opush、OpeniLink、Synology Chat、微加机器人、智能微秘书、Chronocat、企业微信应用消息、喵Push 等渠道）、下线提醒与通知提醒（全局运行日报、活动下线提醒及农场商人/稀有商店通知）；未配置推送渠道时默认设为「不推送」并静默跳过，避免误报错误日志
+- **面板内更新**：支持检测上游新版本、侧栏徽标提示与一键更新回滚（需安装可选宿主机更新器，见 [docs/updater.md](docs/updater.md)）
 
 ## 技术栈
 
 | 模块 | 技术 |
 | --- | --- |
 | 后端 | Node.js 20、Express 4、Socket.IO 4、TypeScript 5.9 |
-| 前端 | Vue 3.5、Naive UI 2、Vue Router 5、Pinia 3、Vite 7、UnoCSS 66 |
+| 前端 | Vue 3.5、自研 UI 组件 + 设计令牌（8 套主题 × 亮/暗/跟随系统三态）、Vue Router 5、Pinia 3、Vite 7、UnoCSS 66 |
 | 工程 | pnpm 10.30.2、ESLint 9、Docker Compose |
-| 协议 | WebSocket、Protocol Buffers、TSDK WASM |
+| 协议 | WebSocket、Protocol Buffers（protobufjs 8）、TSDK WASM |
 
 ## 快速开始
 
@@ -113,8 +96,8 @@ pnpm --version
 Windows、Linux 和 macOS 均可使用以下方式：
 
 ```bash
-git clone https://github.com/liyangpengs/qq-farm-bot.git
-cd qq-farm-bot
+git clone https://github.com/muyuewang/qq-farm-bot-404.git
+cd qq-farm-bot-404
 pnpm install
 pnpm dev
 ```
@@ -139,8 +122,8 @@ pnpm dev:core
 ### Linux 后台脚本
 
 ```bash
-git clone https://github.com/liyangpengs/qq-farm-bot.git
-cd qq-farm-bot
+git clone https://github.com/muyuewang/qq-farm-bot-404.git
+cd qq-farm-bot-404
 corepack enable
 bash ./start.sh
 
@@ -154,15 +137,15 @@ tail -f app_dev.log
 bash ./stop.sh
 ```
 
-`start.sh` 会在依赖缺失或依赖清单变化时执行 `pnpm install --frozen-lockfile`，并按文件更新时间分别判断 Web、Core 是否需要重建。源码和依赖均未变化时会直接复用现有产物；`--rebuild` 可强制完整重建。脚本随后以生产模式后台运行 `node core/client.js`，日志写入 `app_dev.log`，进程号记录在 `app_dev.pid`。`stop.sh` 会校验 PID 对应的工作目录和启动命令，再停止整个服务进程组。
+`start.sh` 会在依赖缺失或依赖清单变化时执行 `pnpm install --frozen-lockfile`，并按文件更新时间分别判断 Web、Core 是否需要重建；源码和依赖均未变化时直接复用现有产物，`--rebuild` 可强制完整重建。脚本以生产模式后台运行 `node core/client.js`，日志写入 `app_dev.log`，进程号记录在 `app_dev.pid`。`stop.sh` 会校验 PID 对应的工作目录与启动命令后停止整个进程组。
 
-前端类型检查已与生产构建拆分，需要单独检查时执行 `pnpm typecheck:web`。
+前端类型检查已与生产构建拆分，单独检查请执行 `pnpm typecheck:web`。
 
 ### Docker Compose
 
 ```bash
-git clone https://github.com/liyangpengs/qq-farm-bot.git
-cd qq-farm-bot
+git clone https://github.com/muyuewang/qq-farm-bot-404.git
+cd qq-farm-bot-404
 docker compose up -d --build
 
 # 仅重启现有容器，不触发镜像构建
@@ -179,41 +162,37 @@ docker compose config
 docker compose down
 ```
 
-默认访问 `http://<服务器 IP>:3007`。修改根目录 `.env` 中的 `PORT` 后，可调整宿主机映射端口：
+默认访问 `http://<服务器 IP>:3007`。修改根目录 `.env` 中的 `PORT` 可调整宿主机映射端口：
 
 ```dotenv
 PORT=3008
 TZ=Asia/Shanghai
 ```
 
-Docker 数据保存在 `qq-farm-data` 和 `qq-farm-logs` 命名卷中。执行 `docker compose down` 不会删除这些卷；不要使用 `docker compose down -v`，除非确认要删除运行数据。
+Docker 数据保存在 `qq-farm-data` 和 `qq-farm-logs` 命名卷中。执行 `docker compose down` 不会删除这些卷；除非明确要清空运行数据，否则不要使用 `docker compose down -v`。
 
-Compose 使用根目录作为构建上下文，Dockerfile 位于 `core/Dockerfile`。镜像构建阶段固定使用 Node `20.19.6` 和 pnpm `10.30.2`，通过 BuildKit 缓存 pnpm store，并在相互独立的阶段构建 Web、Core 和生产依赖；仅修改一侧源码时可直接复用另一侧缓存。运行阶段只保留生产依赖、编译产物、协议定义、游戏配置和 TSDK WASM。容器内部固定监听 `3007`，根目录 `.env` 中的 `PORT` 只用于宿主机端口映射。
-
-依赖源默认使用 npm 官方源；网络受限时可以在根目录 `.env` 中覆盖构建参数后重新构建：
+网络受限时可在根目录 `.env` 中覆盖依赖源后重新构建：
 
 ```dotenv
 NPM_REGISTRY=https://registry.npmmirror.com/
 ```
 
-如需显式指定基础镜像或 pnpm 版本，也可以配置 `NODE_IMAGE` 和 `PNPM_VERSION`。修改构建参数或排查旧缓存问题时请执行 `docker compose build --pull --no-cache`，确保重新拉取基础镜像并安装依赖。
+如需显式指定基础镜像或 pnpm 版本，也可配置 `NODE_IMAGE` 和 `PNPM_VERSION`；排查旧缓存问题时可执行 `docker compose build --pull --no-cache`。
 
 ### 面板内更新（可选）
 
-`tools/updater` 提供宿主机侧更新器：定时检查上游新提交并推送 Bark 通知，在面板侧栏显示「新版本」徽标，支持在更新弹窗里一键构建、重启、健康检查与失败回滚。安装与配置见 [docs/updater.md](docs/updater.md)。未安装时面板只提示「尚未检测到宿主机更新器」，其余功能不受影响。
+`tools/updater` 提供宿主机侧更新器：定时检查上游新提交并推送通知，在面板侧栏显示「新版本」徽标，支持一键构建、重启、健康检查与失败回滚。详见 [docs/updater.md](docs/updater.md)。
 
 ### 二进制发布版
 
-可从 [Releases](https://github.com/liyangpengs/qq-farm-bot/releases) 下载对应平台文件，也可以自行构建：
+可从 [Releases](https://github.com/muyuewang/qq-farm-bot-404/releases) 下载对应平台文件，也可自行构建：
 
 ```bash
 pnpm install
 pnpm package:release
 ```
 
-Windows x64、Linux x64、macOS Intel 和 macOS Apple Silicon 产物生成在 `core/dist/bin/`。运行后，程序会在可执行文件同级创建 `data/` 目录。
-
-Linux 和 macOS 首次运行可能需要添加执行权限：
+Windows x64、Linux x64、macOS Intel 和 macOS Apple Silicon 产物生成在 `core/dist/bin/`，运行后会在可执行文件同级创建 `data/` 目录。Linux/macOS 首次运行可能需要添加执行权限：
 
 ```bash
 chmod +x ./qq-farm-bot
@@ -223,15 +202,13 @@ chmod +x ./qq-farm-bot
 ## 首次使用
 
 1. 打开 Web 面板，使用 `admin` / `admin` 登录。
-2. 进入“设置 → 系统设置”修改管理员密码。
-3. 如需使用 QQ 扫码登录，先部署并启动 [qq-miniapp-auth](https://github.com/liyangpengs/qq-miniapp-auth) 服务，再在“设置 → 系统设置 → 登录设置”开启 QQ 扫码登录，并填写 NapCat 接口地址和接口签名。
-4. 在设置页添加游戏账号，可使用有效 Code、微信扫码或 QQ扫码登录。
-5. 为账号配置种植、自动化和好友策略，并按需在「设置 → 离线设置 / 通知提醒」设置实例级推送提醒。
-6. 启动账号，在概览页确认连接状态、农场数据和实时日志。
+2. 进入「设置 → 系统设置」修改管理员密码。
+3. 如需使用 QQ 扫码登录，先部署并启动 [qq-miniapp-auth](https://github.com/liyangpengs/qq-miniapp-auth) 服务，再在「设置 → 系统设置 → 登录设置」开启 QQ 扫码登录并填写 NapCat 接口地址和接口签名（与 `API_SIGNING_SECRET` 一致）。
+4. 在「设置 → 账号管理」添加游戏账号，可使用抓包 Code、微信扫码（应用宝 / 应用宝2）或 QQ 扫码登录。
+5. 在「设置 → 账号设置」配置农场、牧场、餐厅、好友等自动化策略，按需在「设置 → 通知与离线」配置推送方式、下线提醒与通知提醒。
+6. 启动账号，在概览页确认连接状态、场景数据与实时日志。
 
-Code 具有时效性；登录失败时应先重新获取 Code 或重新扫码。QQ 客户端被挤下线后，官方“重新登录”会签发新的 Code；可启动 QQFarmCodeHelper 的标准获取模式并开启自动同步，再点击官方“重新登录”，Helper 会更新匹配账号的 Code 并重新启动远程账号。协议监听模式只落盘抓包，永远不会自动上传 Code。
-
-QQ 扫码登录依赖外部 [qq-miniapp-auth](https://github.com/liyangpengs/qq-miniapp-auth) 服务。登录设置中的 NapCat 接口地址需填写该服务的可访问地址，NapCat 接口签名需与其 `API_SIGNING_SECRET` 配置一致；两者会保存在本机数据目录中，由后端调用外部服务时读取。QQ 扫码登录默认关闭，开启前必须同时配置接口地址和签名。
+> Code 具有时效性；登录失败时请先重新获取 Code 或重新扫码。微信扫码支持长凭据自动续期，QQ 扫码登录默认关闭且开启前必须同时配置接口地址与签名。
 
 ## 配置说明
 
@@ -245,31 +222,37 @@ QQ 扫码登录依赖外部 [qq-miniapp-auth](https://github.com/liyangpengs/qq-
 | `NODE_ENV` | `production` | Docker | Compose 当前固定为生产环境 |
 | `LOG_LEVEL` | `info` | 后端 | 服务端日志级别 |
 
-管理员账号不通过环境变量初始化。首次运行会自动创建 `admin` / `admin`，之后的管理员凭据保存在数据目录的 `admin.json` 中。项目不提供注册或新增管理员功能。
+管理员账号不通过环境变量初始化，首次运行自动创建 `admin` / `admin` 并落盘至数据目录 `admin.json`。
 
 ### 种植策略
 
 | 策略值 | 面板名称 | 行为 |
 | --- | --- | --- |
-| `preferred` | 优先种植种子 | 优先使用指定种子，不可用时自动回退 |
+| `bag_smart` | 背包智能比较（活动>经验>金币） | 优先活动种子；其余背包种子经验/时 ≥ 商店最佳才先种，否则买商店最佳（同经验比金币） |
+| `bag_priority` | 背包种子优先 | 先按优先级消耗背包种子，再用回退策略补种 |
+| `task_priority` | 任务作物优先 | 优先种植成长任务所需作物，再按回退策略补种 |
 | `level` | 最高等级作物 | 优先选择当前可种植的高等级作物 |
-| `max_exp` | 最大经验/时 | 按单位时间经验选择，默认策略 |
+| `max_exp` | 最大经验/时 | 按单位时间经验选择（默认策略） |
 | `max_fert_exp` | 最大普通肥经验/时 | 按普通肥条件下的单位时间经验选择 |
 | `max_profit` | 最大净利润/时 | 按单位时间净利润选择 |
 | `max_fert_profit` | 最大普通肥净利润/时 | 按普通肥条件下的单位时间净利润选择 |
-| `bag_priority` | 背包种子优先 | 先按优先级消耗背包种子，再使用回退策略 |
+| `preferred` | 优先种植种子（后端兼容） | 优先使用指定种子，不可用时自动回退 |
+
+此外支持独立的「优先种植 2×2 作物」开关（`prioritize2x2Crops`），可与上述任意种植策略叠加生效。
 
 ### 施肥模式
 
 | 模式值 | 面板名称 | 行为 |
 | --- | --- | --- |
-| `smart` | 普通 + 快成熟有机 | 默认模式，按成熟时间智能选择有机肥 |
 | `both` | 普通 + 有机 | 同时使用普通肥和有机肥 |
+| `smart` | 普通 + 临熟有机催熟 | 播种施普通肥，临熟阶段按阈值智能施加有机肥并触发单次追收 |
 | `normal` | 仅普通化肥 | 只使用普通化肥 |
 | `organic` | 仅有机化肥 | 只使用有机化肥 |
+| `normal_ripen` | 普通化肥催熟（只临熟） | 仅在临熟阶段使用普通化肥，播种与多季补肥不施肥 |
+| `organic_ripen` | 有机化肥催熟（只临熟） | 仅在临熟阶段使用有机化肥，播种与多季补肥不施肥 |
 | `none` | 不施肥 | 关闭自动施肥 |
 
-`smart` 模式施加有机肥后会重新检查一次自有土地，并立即收获本轮因施肥进入成熟状态的作物；该追收最多执行一次，不会形成循环请求。
+`smart`、`normal_ripen`、`organic_ripen` 在临熟催熟后最多触发一次追收，避免形成循环请求。
 
 ### 图鉴配置
 
@@ -278,15 +261,13 @@ QQ 扫码登录依赖外部 [qq-miniapp-auth](https://github.com/liyangpengs/qq-
 | 配置 | 字段 | 说明 |
 | --- | --- | --- |
 | `Illustrated.json` | `param` | 与图鉴协议返回的果实 ID 对应 |
-| `Illustrated.json` | `type` | 果实分类，包括普通果实、黄金果实、活动果实和装扮果实 |
-| `Illustrated.json` | `illustrated_type` | 区分普通图鉴和超变图鉴 |
+| `Illustrated.json` | `type` | 果实分类（普通果实、黄金果实、活动果实、装扮果实） |
+| `Illustrated.json` | `illustrated_type` | 区分普通图鉴与超变图鉴 |
 | `Illustrated.json` | `sort` | 图鉴中的展示顺序 |
-| `BuffCfg.json` | `source_type` | 超变图鉴只展示 `超变升级`，隐藏 `活动加成` |
+| `BuffCfg.json` | `source_type` | 超变图鉴仅展示 `超变升级`，隐藏 `活动加成` |
 | `BuffCfg.json` | `source_param` | 触发该属性加成的图鉴等级 |
 | `BuffCfg.json` | `attr_id` | 属性加成名称 |
-| `BuffCfg.json` | `attr_value` | 大于 `10` 时为触发概率，小于 `10` 时为数量 |
-
-概率值按千分值转换为百分比展示，例如 `100` 显示为 `10%`、`500` 显示为 `50%`；数量值直接展示，例如 `2` 显示为 `数量 +2`。当前加成会按属性名称取当前等级已生效的最新配置。
+| `BuffCfg.json` | `attr_value` | 大于 `10` 为千分制概率，小于 `10` 为数量 |
 
 ## 数据与备份
 
@@ -296,9 +277,9 @@ QQ 扫码登录依赖外部 [qq-miniapp-auth](https://github.com/liyangpengs/qq-
 | 二进制运行 | 可执行文件同级的 `data/` |
 | Docker | `/app/core/data`，映射到 `qq-farm-data` 命名卷 |
 
-管理员凭据、游戏账号、配置、活动状态和日志都属于运行数据。升级、迁移或重新部署前，建议先停止服务并备份整个数据目录或 Docker 命名卷，而不是只复制单个 JSON 文件。
+管理员凭据、游戏账号、配置、活动状态、账本流水和日志均位于运行数据目录中。升级、迁移或重新部署前，建议先停止服务并完整备份数据目录或 Docker 命名卷。
 
-游戏账号属于当前实例，不带用户归属字段，也没有数量上限。推送提醒同样是实例级配置：在「设置 → 离线设置」完成推送方式设置（保存后自动折叠）并管理下线提醒与自动连回；在「设置 → 通知提醒」的全局板块管理运行日报（可设置每日时间，默认 20:00，可选是否包含牧场/餐厅数据）与活动下线提醒（可设置最后一天时间，默认 20:00，晚于结束前 30 分钟时自动提前，仅提醒已适配且在进行的活动，错过会补发一次），农场板块管理商人到货、商人购买、稀有商店购买，牧场与餐厅为预留分类。通知页修改即时保存；尚未配置推送方式时只显示提示，不阻止编辑。所有通知进入同一串行发送队列，间隔 4–6 秒随机抖动。下线标题留空时默认使用账号备注 +「已下线」，内容留空时默认包含下线时间与下线原因；接口地址仅 Webhook 渠道需要填写。
+推送提醒属于实例级配置：在「设置 → 通知与离线」配置推送方式、下线提醒与通知提醒（运行日报、活动下线提醒、商人/稀有商店通知）；未选择或未配置渠道时默认为「不推送（未配置）」并静默跳过。所有通知共用串行发送队列并带 4–6 秒随机抖动，防止同时触发渠道限流。
 
 ## 项目结构
 
@@ -308,19 +289,20 @@ qq-farm-bot/
 │   ├── src/
 │   │   ├── controllers/   # Web API 与鉴权路由
 │   │   ├── core/          # 单账号 Worker 与任务调度
-│   │   ├── runtime/       # 多账号运行时和状态同步
-│   │   ├── services/      # 农场、好友、图鉴、活动、商城、微信登录等业务
+│   │   ├── runtime/       # 多账号运行时、大小号协调器与状态同步
+│   │   ├── services/      # 农场、牧场、餐厅、好友、图鉴、宠物旅行、活动、商城与登录服务
 │   │   ├── proto/         # Protocol Buffers 定义
-│   │   ├── gameConfig/    # 作物、道具、等级、图鉴与属性加成等游戏配置
+│   │   ├── gameConfig/    # 作物、牧场、餐厅、道具、图鉴与属性加成等游戏配置
 │   │   └── models/        # 超级管理员、游戏账号与配置持久化
 │   └── data/              # 源码模式运行数据
-├── web/                   # Vue 3 Web 面板
-│   ├── src/components/    # 农场、图鉴、背包、任务、活动与基础组件
+├── web/                   # Vue 3 Web 控制面板
+│   ├── src/components/    # 农场、牧场、餐厅、图鉴、活动、设置与自研基础组件
+│   ├── src/styles/        # 设计令牌（tokens.css）与主题样式
 │   ├── src/stores/        # Pinia 状态管理
 │   ├── src/views/         # 各功能页面
 │   └── dist/              # 前端构建产物
-├── docs/                  # 项目专题文档
-├── tools/                 # 配置下载、图片下载与协议分析工具
+├── docs/                  # 项目专题文档与变更记录
+├── tools/                 # 配置下载、协议分析与宿主机更新器
 ├── docker-compose.yml
 ├── pnpm-workspace.yaml
 └── package.json
@@ -336,30 +318,27 @@ qq-farm-bot/
 | `pnpm lint` | 检查并自动修复前后端代码风格 |
 | `pnpm -C core typecheck` | 执行后端 TypeScript 类型检查 |
 | `pnpm typecheck:web` | 执行前端 TypeScript 类型检查（不参与生产启动） |
+| `pnpm -C core test` | 编译 Core 并运行后端单元测试 |
+| `pnpm -C web test` | 运行前端单元测试 |
 | `pnpm build:web` | 构建 Web 面板到 `web/dist/` |
 | `pnpm -C web build:compressed` | 构建 Web 并额外生成预压缩 `.gz` 文件 |
 | `pnpm -C web build:analyze` | 构建 Web 并生成 bundle 分析报告 |
 | `pnpm build:core` | 编译后端 TypeScript |
 | `pnpm build` | 依次构建前端和后端 |
 | `pnpm package:release` | 构建四个平台的独立二进制文件 |
-| `pnpm -C core test` | 编译 Core 并运行抓包协议、活动和请求并发测试 |
 
 ### 清理构建产物
 
 ```bash
-# Linux/macOS
+# Linux/macOS（不可撤销：删除除 .git 外的全部文件，仅用于重新检出）
 bash ./clean.sh
 
 # Windows
 clean-for-pack.bat
 
-# 保留 core/data 运行数据
+# Windows 保留 core/data 运行数据
 clean-for-pack.bat --keep-data
 ```
-
-`clean.sh` 会停止当前服务，然后删除项目根目录下除 `.git` 以外的全部文件和目录，包括源码、依赖、构建产物、运行数据以及脚本自身。该操作不可撤销，只应用于准备通过 Git 重新检出工作区的场景。
-
-Windows 的 `clean-for-pack.bat` 会清理依赖、构建产物、覆盖率文件、日志以及 `core/data` 运行数据，适合生成不包含账号和凭据的发布目录。如需保留 `core/data`，必须显式传入 `--keep-data`。
 
 ### 抓包协议分析
 
@@ -373,33 +352,47 @@ pnpm -C core exec tsx ../tools/audit-capture-compatibility.js <capture-dir>
 
 ## 项目文档
 
-专题说明统一收录在 [`docs/`](docs/README.md)：
+专题说明与变更记录统一收录在 [`docs/`](docs/README.md)（完整更新日志见 [docs/CHANGELOG.md](docs/CHANGELOG.md)）：
 
-- [稀有商店自动购买：设置入口与执行流程](docs/rare-shop-auto-purchase.md)
-- [工具脚本](docs/tools.md)
-- [网络并发模型](docs/network-concurrency.md)
-- [TSDK Node.js 运行约定](docs/tsdk-runtime.md)
-- [系统配置客户端版本显示不一致与默认版本升级修复](docs/system-config-client-version-fix.md)
-- [货币流水请求级显式归因与活动文案修复](docs/currency-ledger-attribution-fix.md)
-- [配置存储、迁移与缓存](docs/config-storage.md)
-- [好友牧场总开关持久化修复](docs/ranch-friend-master-persist-fix.md)
-- [自动培育闪耀幼崽与全极曜图鉴方案](docs/ranch-lab-auto-plan.md)
-- [2026-10-22 游戏版本与资源对齐](docs/game-update-20261022.md)
-- [扫码登录后启动窗口误报 500 修复](docs/login-startup-500-fix.md)
-- [iOS Safari 移动端适配与交互修复记录](docs/ios-safari-mobile-fix.md)
-- [雨落成诗活动协议与实现](docs/weather-activity.md)
-- [神秘商人、游戏商城与购买协议](docs/shop-protocols.md)
-- [好友宠物缓存与每日同步](docs/friend-pet-cache.md)
-- [个人页宠物协议](docs/pet-protocols.md)
-- [口令码兑换协议与实现](docs/giftcode-20261201.md)
-- [应用宝2扫码与自动续期](docs/appstore2-implementation-outline.md)（[验收与回滚手册](docs/appstore2-acceptance.md)）
+- **运维与登录**
+  - [面板内更新器（tools/updater）](docs/updater.md)
+  - [微信连接与自动连回说明](docs/wechat-connection.md)
+  - [应用宝2扫码与自动续期实现](docs/appstore2-implementation-outline.md)（[验收与回滚手册](docs/appstore2-acceptance.md)）
+  - [扫码登录后启动窗口误报 500 修复](docs/login-startup-500-fix.md)
+  - [配置存储、迁移与缓存](docs/config-storage.md)
+  - [网络并发模型](docs/network-concurrency.md)
+  - [TSDK Node.js 运行约定](docs/tsdk-runtime.md)
+  - [工具脚本](docs/tools.md)
+- **农场、牧场、餐厅与图鉴**
+  - [图鉴、变异宝典与藏品](docs/collections-20261101.md)
+  - [自动培育闪耀幼崽与全极曜图鉴方案](docs/ranch-lab-auto-plan.md)
+  - [牧场巨大图鉴自动化](docs/ranch-giant-book-automation.md)
+  - [好友牧场总开关持久化修复](docs/ranch-friend-master-persist-fix.md)
+  - [餐厅员工休息与自动雇佣设计](docs/restaurant-staff-rest-auto-hire-design.md)
+  - [宠物旅行协议说明](docs/travel-protocols.md)
+  - [好友宠物缓存与每日同步](docs/friend-pet-cache.md)
+  - [个人页宠物协议](docs/pet-protocols.md)
+- **商城、活动与修复记录**
+  - [稀有商店自动购买：设置入口与执行流程](docs/rare-shop-auto-purchase.md)
+  - [神秘商人、游戏商城与购买协议](docs/shop-protocols.md)
+  - [口令码兑换协议与实现](docs/giftcode-20261201.md)
+  - [雨落成诗活动协议与实现](docs/weather-activity.md)
+  - [货币流水请求级显式归因与活动文案修复](docs/currency-ledger-attribution-fix.md)
+  - [系统配置客户端版本显示不一致与默认版本升级修复](docs/system-config-client-version-fix.md)
+  - [iOS Safari 移动端适配与交互修复记录](docs/ios-safari-mobile-fix.md)
+  - [2026-10-22 游戏版本与资源对齐](docs/game-update-20261022.md)
 
 ## 免责声明
 
-本项目仅供学习与研究用途。使用本工具可能违反游戏服务条款，由此产生的一切后果由使用者自行承担。
+使用、复制、修改或部署本项目前，请仔细阅读并充分理解以下条款：
+
+1. **学习与研究用途**：本项目仅用于 Node.js、Vue 3、Protobuf 通信协议与自动化架构的学习、研究及个人技术交流，不针对任何特定主体提供生产级代管或运营承诺。
+2. **禁止商业与违规用途**：严禁将本项目（含任何衍生或二次修改版本）用于商业盈利、付费代挂、租号服务、批量刷量或其他违反国家法律法规及公序良俗的用途。
+3. **游戏条款与账号风险**：使用自动化工具可能违反目标游戏的服务协议、用户行为规范或触发风控检测机制，进而导致账号受限、收益异常、功能封禁甚至永久封号等后果。因使用本项目产生的一切风险与损失均由使用者自行承担，项目作者与贡献者不承担任何直接或连带责任。
+4. **凭据与数据安全**：登录凭据、账号运行数据、流水记录与推送配置仅保存在使用者本地或自托管环境中，本项目不会主动向第三方上报个人凭据。请妥善保管管理员密码、`.env` 及 `core/data/` 数据目录，切勿将未加访问防护的服务端口直接暴露于公网，也勿向他人泄露敏感凭据。
+5. **无担保与第三方风险**：本项目按“现状（AS IS）”提供，不作任何明示或暗示的适用性、稳定性、持续可用性或无缺陷担保。涉及外部依赖或第三方服务（包括但不限于第三方扫码认证服务、各推送通知渠道及网络代理）的可用性、隐私策略与合规性，由对应服务提供方及使用者自行评估并承担责任。
+6. **版权与合规处理**：项目中提及的游戏名称、玩法术语、素材路径及通信结构等相关知识产权均归原权利方所有。如相关权利方认为本项目内容存在侵权、不当或需要调整之处，请通过仓库 Issue 或公开联系渠道告知，核实后将及时配合修改或下架处理。
 
 <div align="center">
   <p>如果觉得项目有用，欢迎点一个 Star。</p>
 </div>
-
-- [图鉴、变异宝典与藏品](docs/collections-20261101.md)
