@@ -3008,14 +3008,6 @@ function markImageFailed(key: string) {
                       </div>
                     </div>
 
-                    <div v-if="career.nextDecorLevelScore || state.decor.nextLevelScore" class="career-progress">
-                      <div class="ov-exp__labels">
-                        <span>装潢进度 · {{ state.layout?.placements?.length || 0 }} 件家具</span>
-                        <span class="ov-exp__value">{{ fmt(career.decorScore || state.decor.score) }} / {{ fmt(career.nextDecorLevelScore || state.decor.nextLevelScore) }}<b>{{ careerDecorPercent }}%</b></span>
-                      </div>
-                      <div class="ov-exp__track"><div class="ov-exp__bar" :style="{ width: `${careerDecorPercent}%` }" /></div>
-                    </div>
-
                     <div v-if="career.decorBuffs?.length" class="career-section">
                       <h4 class="career-section__title self-sub-title">
                         <span class="i-carbon-star self-sub-title__icon" aria-hidden="true" />
@@ -3038,6 +3030,14 @@ function markImageFailed(key: string) {
                           <strong class="career-buff-badge__val tabular-nums">{{ decorBuffDisplay(b).valueText }}</strong>
                         </div>
                       </div>
+                    </div>
+
+                    <div v-if="career.nextDecorLevelScore || state.decor.nextLevelScore" class="career-progress">
+                      <div class="ov-exp__labels">
+                        <span>装潢进度 · {{ state.layout?.placements?.length || 0 }} 件家具</span>
+                        <span class="ov-exp__value">{{ fmt(career.decorScore || state.decor.score) }} / {{ fmt(career.nextDecorLevelScore || state.decor.nextLevelScore) }}<b>{{ careerDecorPercent }}%</b></span>
+                      </div>
+                      <div class="ov-exp__track"><div class="ov-exp__bar" :style="{ width: `${careerDecorPercent}%` }" /></div>
                     </div>
                   </template>
                 </div>
@@ -3123,7 +3123,7 @@ function markImageFailed(key: string) {
             </div>
 
             <div class="self-scene-extras">
-              <div v-if="career?.soldDishes?.length" class="self-scene-extra-card">
+              <div v-if="career?.soldDishes?.length" class="self-scene-extra-card self-scene-extra-card--hot">
                 <h4 class="career-section__title self-sub-title">
                   <span class="i-carbon-fire self-sub-title__icon" aria-hidden="true" />
                   <span>热销菜品</span>
@@ -3163,7 +3163,7 @@ function markImageFailed(key: string) {
                 </div>
               </div>
 
-              <div class="career-learners-card">
+              <div class="career-learners-card" :class="{ 'self-scene-extra-span-full': !state.hostTuition?.cap }">
                 <div class="career-learners-card__head">
                   <span class="career-learners-card__title">
                     <span class="career-learners-card__icon" aria-hidden="true">
@@ -3206,44 +3206,6 @@ function markImageFailed(key: string) {
               </div>
             </div>
           </section>
-
-          <section class="rest-grid">
-            <div class="rest-card">
-              <div class="rest-kicker">餐厅档案</div>
-              <h2 class="rest-card__heading">{{ state.info.name }}</h2>
-              <div class="info-list">
-                <div><span>餐厅等级</span><b>Lv.{{ state.info.level }}</b></div>
-                <div><span>当前经验</span><b>{{ fmt(state.info.exp) }}</b></div>
-                <div><span>主菜系</span><b>{{ state.cuisineName }}</b></div>
-                <div><span>开店时间</span><b>{{ state.info.createdAtMs ? new Date(state.info.createdAtMs).toLocaleString('zh-CN') : '—' }}</b></div>
-              </div>
-            </div>
-            <div class="rest-card">
-              <div class="rest-kicker">装修评分</div>
-              <div class="decor-number">{{ fmt(state.decor.score) }}</div>
-              <div class="decor-progress__bar"><div :style="{ width: `${decorPercent}%` }" /></div>
-              <div class="info-list info-list--compact">
-                <div><span>装修等级</span><b>{{ state.decor.level }}</b></div>
-                <div><span>下一等级评分</span><b>{{ fmt(state.decor.nextLevelScore) }}</b></div>
-                <div><span>已摆放家具</span><b>{{ state.layout?.placements?.length || 0 }} 件</b></div>
-              </div>
-            </div>
-          </section>
-
-          <!-- 当前布局 -->
-          <section class="rest-card">
-            <h3 class="rest-card__title">当前餐厅布局 <small>{{ state.layout?.placements?.length || 0 }} 件家具</small></h3>
-            <div v-if="!state.layout?.placements?.length" class="rest-empty">还没有读取到装修布局</div>
-            <div v-else class="layout-grid">
-              <div v-for="p in state.layout.placements.slice(0, 18)" :key="p.instanceId" class="layout-item" :title="`${p.furnitureName || p.furnitureType} (${p.pos.x},${p.pos.y})`">
-                <img v-if="p.hasIcon && !failedImages[`layout-${p.furnitureCfgId}`]" :src="p.furnitureIcon" :alt="p.furnitureName || p.furnitureType" @error="failedImages[`layout-${p.furnitureCfgId}`] = true">
-                <div v-else class="layout-item__fallback">🪑</div>
-                <span>{{ p.furnitureName || p.furnitureType }}</span>
-              </div>
-            </div>
-            <div v-if="state.layout?.placements?.length > 18" class="rest-muted-text">已展示前 18 件，共 {{ state.layout.placements.length }} 件</div>
-          </section>
-
         </template>
 
         <!-- 菜谱 -->
@@ -5513,13 +5475,13 @@ function markImageFailed(key: string) {
 .self-scene-layout__panel {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   height: auto;
   min-height: 0;
   overflow: visible;
   box-sizing: border-box;
-  padding: 10px;
+  padding: 10px 11px;
   border-radius: 16px;
   background: var(--surface-1);
   border: 1px solid var(--rest-line-strong);
@@ -5534,50 +5496,95 @@ function markImageFailed(key: string) {
   }
   .self-scene-layout__panel {
     height: 100%;
+    min-height: 460px;
     align-self: stretch;
     overflow: hidden;
-    justify-content: space-between;
+  }
+  .self-scene-layout__panel > .self-career-block {
+    flex: 4 1 auto;
+    min-height: 0;
+  }
+  .self-scene-layout__panel > .self-dish-panel {
+    flex: 3 1 auto;
+    min-height: 0;
+  }
+  .self-scene-layout__panel .career-grid {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+  }
+  .self-scene-layout__panel .self-dish-grid {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+  }
+  .self-scene-layout__panel .career-stat,
+  .self-scene-layout__panel .self-dish-slot {
+    height: 100%;
+    box-sizing: border-box;
+    align-items: center;
   }
 }
 .self-scene-extras {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: minmax(280px, 1fr) minmax(0, 1.6fr);
   gap: 12px;
   margin-top: 12px;
-  align-items: start;
+  align-items: stretch;
 }
 .self-scene-extra-card {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 11px 13px;
   border-radius: 14px;
   background: var(--rest-card-soft);
   border: 1px solid var(--rest-line);
   min-width: 0;
 }
+.self-scene-extra-card--hot,
+.self-scene-extra-span-full {
+  grid-column: 1 / -1;
+}
 .self-scene-extras .career-dish-grid {
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
 }
 .self-scene-extras .career-dish {
-  padding: 6px 8px;
-  gap: 2px 6px;
+  padding: 7px 10px;
+  gap: 2px 8px;
 }
 .self-scene-extras .career-dish img {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
 }
 .self-scene-extras .career-dish__name {
-  font-size: 12px;
+  font-size: 12.5px;
+}
+.self-scene-extras .career-tuition-card {
+  padding: 11px 13px;
+  border-radius: 14px;
+  justify-content: center;
+  gap: 9px;
+}
+.self-scene-extras .career-learners-card {
+  padding: 11px 13px;
+  border-radius: 14px;
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .self-scene-extras {
+    grid-template-columns: 1fr;
+  }
 }
 .self-career-block {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
 }
 .self-career-block__head {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -5608,111 +5615,126 @@ function markImageFailed(key: string) {
 }
 .self-scene-layout__panel .career-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
+  gap: 6px;
 }
 .self-scene-layout__panel .career-stat {
-  gap: 6px;
-  padding: 5px 7px;
-  border-radius: 10px;
+  gap: 7px;
+  padding: clamp(4px, 0.7vh, 10px) 8px;
+  border-radius: 11px;
+  min-width: 0;
+}
+.self-scene-layout__panel .career-stat__body {
+  min-width: 0;
 }
 .self-scene-layout__panel .career-stat__icon {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 24px;
-  border-radius: 7px;
-  font-size: 13px;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  border-radius: 8px;
+  font-size: 14px;
 }
 .self-scene-layout__panel .career-stat__icon img {
-  width: 17px;
-  height: 17px;
+  width: 19px;
+  height: 19px;
 }
 .self-scene-layout__panel .career-stat__label {
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .self-scene-layout__panel .career-stat__value {
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .self-scene-layout__panel .career-stat__value small {
-  font-size: 10.5px;
+  font-size: 11px;
 }
 .self-scene-layout__panel .career-stat__sub {
-  font-size: 10px;
+  font-size: 10.5px;
   line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .self-scene-layout__panel .career-rename-btn {
-  padding: 0 4px;
-  font-size: 10px;
+  padding: 1px 5px;
+  font-size: 10.5px;
+  flex: 0 0 auto;
 }
 .self-scene-layout__panel .career-progress {
-  padding: 5px 8px;
-  border-radius: 9px;
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border-radius: 10px;
   gap: 4px;
 }
 .self-scene-layout__panel .career-progress .ov-exp__labels {
   font-size: 11px;
 }
 .self-scene-layout__panel .career-section {
+  flex: 0 0 auto;
   margin-top: 0;
-  gap: 4px;
+  gap: 5px;
 }
 .self-scene-layout__panel .career-section__title {
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .self-scene-layout__panel .career-buff-list {
-  gap: 4px;
+  gap: 5px;
 }
 .self-scene-layout__panel .career-buff-badge {
-  padding: 3px 7px;
+  padding: 4px 8px;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 11.5px;
   gap: 4px;
 }
 .self-scene-layout__panel .career-buff-badge__icon {
-  width: 15px;
-  height: 15px;
-  flex: 0 0 15px;
-  font-size: 10px;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  font-size: 10.5px;
 }
 .self-scene-layout__panel .self-dish-panel {
-  gap: 5px;
-  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
   border-radius: 12px;
 }
 .self-scene-layout__panel .self-dish-panel__title {
-  font-size: 12px;
+  font-size: 12.5px;
 }
 .self-scene-layout__panel .self-dish-panel__title-icon {
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  font-size: 12px;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  font-size: 13px;
 }
 .self-scene-layout__panel .self-dish-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
+  gap: 6px;
 }
 .self-scene-layout__panel .self-dish-slot {
-  gap: 6px;
-  padding: 4px 6px;
-  border-radius: 9px;
+  gap: 7px;
+  padding: clamp(4px, 0.7vh, 10px) 8px;
+  border-radius: 10px;
 }
 .self-scene-layout__panel .self-dish-slot__icon {
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
-  border-radius: 7px;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 8px;
 }
 .self-scene-layout__panel .self-dish-slot__name {
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .self-scene-layout__panel .self-dish-slot__meta,
 .self-scene-layout__panel .self-dish-slot__empty-hint {
-  font-size: 10px;
+  font-size: 10.5px;
 }
 .self-sub-title {
   display: inline-flex;
