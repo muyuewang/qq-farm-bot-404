@@ -270,8 +270,13 @@ async function saveCurrentAccountSettings(_module?: string, quiet = false) {
       }
       throw new Error(result.error || '保存失败')
     }
+    localAutomationSettings.value.altBindMainAccountId = typeof settingStore.settings.altBindMainAccountId === 'string'
+      ? settingStore.settings.altBindMainAccountId
+      : ''
+    localAutomationSettings.value.altWaitStealEnabled = settingStore.settings.altWaitStealEnabled === true
+    localAutomationSettings.value.altWaitStealTimeoutMinutes = settingStore.settings.altWaitStealTimeoutMinutes ?? 15
     accountSettingsSavedVersion.value++
-    if (_module === 'planting')
+    if (_module === 'farm' || _module === 'planting')
       void fetchAccounts()
     if (!quiet)
       showAlert('账号设置已保存')

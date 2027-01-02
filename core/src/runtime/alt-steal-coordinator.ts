@@ -133,10 +133,57 @@ function createAltStealCoordinator(options: AltStealCoordinatorOptions) {
             return { action: 'released', reason: 'disabled' };
         }
 
-        if (!isMainWorkerReady(mainAccountId, altGid)) {
+        const mainReady = isMainWorkerReady(mainAccountId, altGid);
+        const altWorker = workers[altId];
+        const altName = String(payload?.altName || altWorker?.nick || altWorker?.name || altId).trim();
+        const currentNow = now();
+        const existing = pending.get(altId);
+        const timeoutMs = timeoutMinutes * 60_000;
+
+        const createPendingEntry = (notifiedMainAt: number): AltStealPendingEntry => {
+            const entry: AltStealPendingEntry = {
+                altAccountId: altId,
+                altGid,
+                altName,
+                mainAccountId,
+                landIds,
+                batchKey,
+                requestedAt: currentNow,
+                deadlineAt: currentNow + timeoutMs,
+                notifiedMainAt,
+                timer: null,
+            };
+
+            entry.timer = setTimer(() => {
+                const current = pending.get(altId);
+                if (!current || current !== entry) return;
+                pending.delete(altId);
+                releaseAlt(altId, entry.batchKey, entry.landIds, 'timeout', 0);
+                if (typeof log === 'function') {
+                    log('农场', `小号 ${entry.altName} 等待大号启动并偷取超时（${timeoutMinutes}分钟），已自动放行收获`, {
+                        accountId: altId,
+                        mainAccountId: entry.mainAccountId,
+                        batchKey: entry.batchKey,
+                    });
+                }
+            }, timeoutMs);
+
+            pending.set(altId, entry);
+            return entry;
+        };
+
+        // 大号未启动/离线时保留等待，不立刻放行；大号上线时会由 handleWorkerReady 立即补发偷取，超时再放行。
+        if (!mainReady) {
+            if (existing && existing.batchKey === batchKey && existing.mainAccountId === mainAccountId) {
+                existing.landIds = landIds;
+                if (altGid > 0) existing.altGid = altGid;
+                if (altName) existing.altName = altName;
+                existing.notifiedMainAt = 0;
+                return { action: 'waiting_main', batchKey, mainAccountId };
+            }
             clearPendingEntry(altId);
-            releaseAlt(altId, batchKey, landIds, 'main_offline', 0);
-            return { action: 'released', reason: 'main_offline' };
+            createPendingEntry(0);
+            return { action: 'waiting_main', batchKey, mainAccountId };
         }
 
         const mainConfig = typeof getAccountConfig === 'function' ? getAccountConfig(mainAccountId) : null;
@@ -146,19 +193,15 @@ function createAltStealCoordinator(options: AltStealCoordinatorOptions) {
             return { action: 'released', reason: 'main_steal_disabled' };
         }
 
-        const altWorker = workers[altId];
-        const altName = String(payload?.altName || altWorker?.nick || altWorker?.name || altId).trim();
-        const currentNow = now();
-        const existing = pending.get(altId);
-
         // 同一个小号的同一批成熟作物且绑定大号未变：按 (altAccountId, batchKey) 去重/节流。
         if (existing && existing.batchKey === batchKey && existing.mainAccountId === mainAccountId) {
             existing.landIds = landIds;
             if (altGid > 0) existing.altGid = altGid;
             if (altName) existing.altName = altName;
-            if (currentNow - existing.notifiedMainAt < notifyThrottleMs) {
+            if (existing.notifiedMainAt > 0 && currentNow - existing.notifiedMainAt < notifyThrottleMs) {
                 return { action: 'throttled', batchKey, mainAccountId };
             }
+            const wasWaiting = existing.notifiedMainAt === 0;
             const sent = safeSend(mainAccountId, {
                 type: 'priority_steal_alt',
                 altAccountId: altId,
@@ -168,45 +211,15 @@ function createAltStealCoordinator(options: AltStealCoordinatorOptions) {
                 landIds,
             });
             if (!sent) {
-                clearPendingEntry(altId);
-                releaseAlt(altId, batchKey, landIds, 'main_offline', 0);
-                return { action: 'released', reason: 'main_offline' };
+                existing.notifiedMainAt = 0;
+                return { action: 'waiting_main', batchKey, mainAccountId };
             }
             existing.notifiedMainAt = currentNow;
-            return { action: 'renotified', batchKey, mainAccountId };
+            return { action: wasWaiting ? 'notified' : 'renotified', batchKey, mainAccountId };
         }
 
         clearPendingEntry(altId);
-
-        const timeoutMs = timeoutMinutes * 60_000;
-        const entry: AltStealPendingEntry = {
-            altAccountId: altId,
-            altGid,
-            altName,
-            mainAccountId,
-            landIds,
-            batchKey,
-            requestedAt: currentNow,
-            deadlineAt: currentNow + timeoutMs,
-            notifiedMainAt: currentNow,
-            timer: null,
-        };
-
-        entry.timer = setTimer(() => {
-            const current = pending.get(altId);
-            if (!current || current !== entry) return;
-            pending.delete(altId);
-            releaseAlt(altId, entry.batchKey, entry.landIds, 'timeout', 0);
-            if (typeof log === 'function') {
-                log('农场', `小号 ${entry.altName} 等待大号偷取超时（${timeoutMinutes}分钟），已自动放行收获`, {
-                    accountId: altId,
-                    mainAccountId: entry.mainAccountId,
-                    batchKey: entry.batchKey,
-                });
-            }
-        }, timeoutMs);
-
-        pending.set(altId, entry);
+        const entry = createPendingEntry(currentNow);
 
         const sent = safeSend(mainAccountId, {
             type: 'priority_steal_alt',
@@ -217,12 +230,49 @@ function createAltStealCoordinator(options: AltStealCoordinatorOptions) {
             landIds,
         });
         if (!sent) {
-            clearPendingEntry(altId);
-            releaseAlt(altId, batchKey, landIds, 'main_offline', 0);
-            return { action: 'released', reason: 'main_offline' };
+            entry.notifiedMainAt = 0;
+            return { action: 'waiting_main', batchKey, mainAccountId };
         }
 
         return { action: 'notified', batchKey, mainAccountId };
+    }
+
+    function handleWorkerReady(accountId: string) {
+        const accId = String(accountId || '').trim();
+        if (!accId) return { notifiedAlts: [] as string[], releasedAlts: [] as string[] };
+
+        const notifiedAlts: string[] = [];
+        const releasedAlts: string[] = [];
+
+        for (const [altId, entry] of [...pending.entries()]) {
+            if (entry.mainAccountId !== accId) continue;
+            if (!isMainWorkerReady(accId, entry.altGid)) continue;
+
+            const mainConfig = typeof getAccountConfig === 'function' ? getAccountConfig(accId) : null;
+            if (!mainConfig?.automation?.friend || !mainConfig?.automation?.friend_steal) {
+                clearPendingEntry(altId);
+                releaseAlt(altId, entry.batchKey, entry.landIds, 'main_steal_disabled', 0);
+                releasedAlts.push(altId);
+                continue;
+            }
+
+            if (entry.notifiedMainAt > 0) continue;
+
+            const sent = safeSend(accId, {
+                type: 'priority_steal_alt',
+                altAccountId: altId,
+                altGid: entry.altGid,
+                altName: entry.altName,
+                batchKey: entry.batchKey,
+                landIds: entry.landIds,
+            });
+            if (sent) {
+                entry.notifiedMainAt = now();
+                notifiedAlts.push(altId);
+            }
+        }
+
+        return { notifiedAlts, releasedAlts };
     }
 
     function handleAltStealDone(mainAccountId: string, payload: any = {}) {
@@ -236,11 +286,16 @@ function createAltStealCoordinator(options: AltStealCoordinatorOptions) {
             return { action: 'stale' };
         }
 
+        const rawResult = String(payload?.result || '').trim();
+        if (rawResult === 'main_not_ready' && existing && existing.mainAccountId === mainAccountId) {
+            existing.notifiedMainAt = 0;
+            return { action: 'waiting_main', altAccountId: altId, mainAccountId };
+        }
+
         const cleared = clearPendingEntry(altId);
         const batchKey = cleared?.batchKey || payloadBatchKey;
         const landIds = cleared?.landIds || normalizeLandIds(payload?.landIds);
         const stolenCount = Math.max(0, Number(payload?.stolenCount) || 0);
-        const rawResult = String(payload?.result || '').trim();
         const reason = rawResult === 'stolen' ? 'main_stolen' : (rawResult || 'main_done');
 
         releaseAlt(altId, batchKey, landIds, reason, stolenCount);
@@ -249,19 +304,19 @@ function createAltStealCoordinator(options: AltStealCoordinatorOptions) {
 
     function handleWorkerUnavailable(accountId: string) {
         const accId = String(accountId || '').trim();
-        if (!accId) return { clearedAlt: false, releasedAlts: [] as string[] };
+        if (!accId) return { clearedAlt: false, waitingAlts: [] as string[], releasedAlts: [] as string[] };
 
         const clearedAlt = !!clearPendingEntry(accId);
-        const releasedAlts: string[] = [];
+        const waitingAlts: string[] = [];
 
         for (const [altId, entry] of [...pending.entries()]) {
             if (entry.mainAccountId !== accId) continue;
-            clearPendingEntry(altId);
-            releaseAlt(altId, entry.batchKey, entry.landIds, 'main_offline', 0);
-            releasedAlts.push(altId);
+            // 大号下线/重启时保留原有 deadlineAt 等待定时器，待重连后由 handleWorkerReady 补发偷取。
+            entry.notifiedMainAt = 0;
+            waitingAlts.push(altId);
         }
 
-        return { clearedAlt, releasedAlts };
+        return { clearedAlt, waitingAlts, releasedAlts: [] as string[] };
     }
 
     function shutdown(): void {
@@ -279,6 +334,7 @@ function createAltStealCoordinator(options: AltStealCoordinatorOptions) {
 
     return {
         handleAltHarvestReady,
+        handleWorkerReady,
         handleAltStealDone,
         handleWorkerUnavailable,
         shutdown,

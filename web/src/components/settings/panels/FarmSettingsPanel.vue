@@ -174,7 +174,7 @@ function toggleFertilizerLand(value: string | number) {
           />
           <BaseInput
             v-model.number="automation.altWaitStealTimeoutMinutes"
-            label="最大等待时长（分钟）"
+            label="大号未启动时等待时长（分钟）"
             type="number"
             min="1"
             max="240"
@@ -191,7 +191,7 @@ function toggleFertilizerLand(value: string | number) {
           />
         </div>
         <p class="text-xs text-gray-500 leading-5 dark:text-gray-400">
-          开启后，小号作物成熟时仅暂缓自动收获并通知大号优先偷取，手动收获不受影响；若大号未运行、掉线、未开启自动偷菜或超过最大等待时长，小号会自动放行收获。
+          开启后，小号作物成熟时会立即通知已启动的大号直接偷取，偷完后即刻通知小号收获（手动收获不受影响）；若大号未启动或离线，将按上方等待时长等待大号上线并偷取，超时或大号未开启自动偷菜时小号会自动放行收获。
         </p>
       </div>
     </SettingsSection>

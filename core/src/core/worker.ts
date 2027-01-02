@@ -1184,7 +1184,7 @@ onMasterMessage(async (msg: any) => {
                     batchKey: msg.batchKey,
                     landIds: Array.isArray(msg.landIds) ? msg.landIds : [],
                     stolenCount: 0,
-                    result: 'skipped',
+                    result: 'main_not_ready',
                 });
             }
         }

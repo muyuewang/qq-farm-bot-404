@@ -61,6 +61,7 @@ interface WorkerManagerOptions {
     canAutoReloginAccount?: (accountId: string) => boolean;
     altStealCoordinator?: {
         handleAltHarvestReady: (altAccountId: string, payload: any) => any;
+        handleWorkerReady?: (accountId: string) => any;
         handleAltStealDone: (mainAccountId: string, payload: any) => any;
         handleWorkerUnavailable: (accountId: string) => any;
     };
@@ -370,6 +371,9 @@ function createWorkerManager(options: WorkerManagerOptions) {
                 worker.disconnectedSince = 0;
                 worker.autoDeleteTriggered = false;
                 worker.wsError = null;
+                if (Number(worker.status?.status?.gid) > 0) {
+                    altStealCoordinator?.handleWorkerReady?.(accountId);
+                }
             } else if (!worker.stopping) {
                 const now = Date.now();
                 if (!worker.disconnectedSince) worker.disconnectedSince = now;

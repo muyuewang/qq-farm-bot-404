@@ -274,3 +274,11 @@ test('A+B+C 升级：可折叠分组、去框中框轻列表行、搜索筛选�
   assert.match(farmPanel, /<StrategySettingsTab[\s\S]*?:show-header="false"/)
   assert.doesNotMatch(farmPanel, /title="选种策略与巡田频率"/)
 })
+
+test('Settings.vue 保存农场设置后同步回填大小号绑定字段并刷新账号列表徽标', () => {
+  const settings = read('web/src/views/Settings.vue')
+  assert.match(settings, /localAutomationSettings\.value\.altBindMainAccountId\s*=/)
+  assert.match(settings, /localAutomationSettings\.value\.altWaitStealEnabled\s*=/)
+  assert.match(settings, /localAutomationSettings\.value\.altWaitStealTimeoutMinutes\s*=/)
+  assert.match(settings, /if \(_module === 'farm' \|\| _module === 'planting'\)\s*void fetchAccounts\(\)/)
+})

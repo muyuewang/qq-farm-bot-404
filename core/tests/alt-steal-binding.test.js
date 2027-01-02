@@ -326,7 +326,8 @@ test('Master 协调器：小号成熟 -> 通知大号 -> 大号完成 -> 放行�
     assert.equal(coord.getPendingSnapshot().length, 0);
 });
 
-test('Master 协调器：大号离线 / 偷菜关闭 -> 立即放行小号', () => {
+test('Master 协调器：大号未启动时等待并在上线后立刻偷取，关闭偷菜则立即放行，main_not_ready 不误放行', () => {
+    const timers = [];
     const workers = {
         main1: createMockWorker('main1', { connected: false, gid: 10001 }),
         alt1: createMockWorker('alt1', { connected: true, gid: 20001 }),
@@ -338,25 +339,63 @@ test('Master 协调器：大号离线 / 偷菜关闭 -> 立即放行小号', () 
     const coord = createAltStealCoordinator({
         workers,
         getAccountConfig: (id) => configs[id],
+        setTimer: (fn, ms) => {
+            const handle = { fn, ms, cleared: false };
+            timers.push(handle);
+            return handle;
+        },
+        clearTimer: (h) => { h.cleared = true; },
     });
 
-    // 大号未连接
+    // 大号未启动/未连接 -> 保留等待并启动超时定时器，不立刻放行
     const rOffline = coord.handleAltHarvestReady('alt1', { altGid: 20001, landIds: [1], batchKey: '1:101' });
-    assert.equal(rOffline.action, 'released');
-    assert.equal(rOffline.reason, 'main_offline');
-    assert.equal(workers.alt1.sent[0].type, 'alt_harvest_release');
-    assert.equal(workers.alt1.sent[0].reason, 'main_offline');
+    assert.equal(rOffline.action, 'waiting_main');
+    assert.equal(workers.alt1.sent.length, 0);
+    assert.equal(workers.main1.sent.length, 0);
+    assert.equal(timers.length, 1);
+    assert.equal(timers[0].ms, 10 * 60_000);
+    assert.equal(coord.getPendingSnapshot().length, 1);
 
-    // 大号在线但关闭偷菜
+    // 大号在等待期间启动上线 -> handleWorkerReady 立刻补发 priority_steal_alt
     workers.main1.status.connection.connected = true;
+    const readyRes = coord.handleWorkerReady('main1');
+    assert.deepEqual(readyRes.notifiedAlts, ['alt1']);
+    assert.equal(workers.main1.sent.length, 1);
+    assert.equal(workers.main1.sent[0].type, 'priority_steal_alt');
+
+    // 若大号刚连上尚未 loginReady，回报 main_not_ready 不误放行小号，保留等待
+    const notReadyRes = coord.handleAltStealDone('main1', {
+        altAccountId: 'alt1',
+        batchKey: '1:101',
+        result: 'main_not_ready',
+    });
+    assert.equal(notReadyRes.action, 'waiting_main');
+    assert.equal(workers.alt1.sent.length, 0);
+    assert.equal(coord.getPendingSnapshot().length, 1);
+
+    // 大号再次 ready 补发后完成偷取 -> 立刻放行小号
+    const readyAgain = coord.handleWorkerReady('main1');
+    assert.deepEqual(readyAgain.notifiedAlts, ['alt1']);
+    const doneRes = coord.handleAltStealDone('main1', {
+        altAccountId: 'alt1',
+        batchKey: '1:101',
+        result: 'stolen',
+        stolenCount: 1,
+    });
+    assert.equal(doneRes.action, 'released');
+    assert.equal(doneRes.reason, 'main_stolen');
+    assert.equal(timers[0].cleared, true);
+    assert.equal(workers.alt1.sent[0].type, 'alt_harvest_release');
+
+    // 大号在线但关闭偷菜 -> 立即放行
     configs.main1.automation.friend_steal = false;
-    const rDisabled = coord.handleAltHarvestReady('alt1', { altGid: 20001, landIds: [1], batchKey: '1:101' });
+    const rDisabled = coord.handleAltHarvestReady('alt1', { altGid: 20001, landIds: [2], batchKey: '2:202' });
     assert.equal(rDisabled.action, 'released');
     assert.equal(rDisabled.reason, 'main_steal_disabled');
     assert.equal(workers.alt1.sent[1].reason, 'main_steal_disabled');
 });
 
-test('Master 协调器：1 大号多小号独立追踪、大号下线全部放行、超时兜底放行', () => {
+test('Master 协调器：1 大号多小号独立追踪、大号下线保留等待并在重连后补发、超时兜底放行', () => {
     const timers = [];
     const workers = {
         main1: createMockWorker('main1', { connected: true, gid: 10001 }),
@@ -384,15 +423,23 @@ test('Master 协调器：1 大号多小号独立追踪、大号下线全部放�
     assert.equal(coord.getPendingSnapshot().length, 2);
     assert.equal(workers.main1.sent.length, 2);
 
-    // 大号离线 -> 同时放行 alt1 与 alt2
+    // 大号中途掉线 -> 保留 alt1 与 alt2 等待与定时器，不立刻放行
     const unavail = coord.handleWorkerUnavailable('main1');
-    assert.deepEqual(unavail.releasedAlts.sort(), ['alt1', 'alt2']);
-    assert.equal(workers.alt1.sent[0].reason, 'main_offline');
-    assert.equal(workers.alt2.sent[0].reason, 'main_offline');
-    assert.equal(coord.getPendingSnapshot().length, 0);
+    assert.deepEqual(unavail.waitingAlts.sort(), ['alt1', 'alt2']);
+    assert.deepEqual(unavail.releasedAlts, []);
+    assert.equal(workers.alt1.sent.length, 0);
+    assert.equal(workers.alt2.sent.length, 0);
+    assert.equal(coord.getPendingSnapshot().length, 2);
 
-    // 超时兜底测试
+    // 大号重连上线 -> 立刻为仍在等待的 alt1、alt2 补发偷取
+    const reconnected = coord.handleWorkerReady('main1');
+    assert.deepEqual(reconnected.notifiedAlts.sort(), ['alt1', 'alt2']);
+    assert.equal(workers.main1.sent.length, 4);
+
+    // 清理后测试一直未启动到期超时兜底放行
+    coord.shutdown();
     timers.length = 0;
+    workers.main1.status.connection.connected = false;
     coord.handleAltHarvestReady('alt1', { altGid: 20001, landIds: [3], batchKey: '3:303' });
     assert.equal(timers.length, 1);
     assert.equal(timers[0].ms, 10 * 60_000);
@@ -449,8 +496,8 @@ test('Issue #233 所有前后端改动源码文件存在且包含核心接线符
         ['core/src/models/store/index.ts', 'getAltBindMainAccountId'],
         ['core/src/runtime/data-provider.ts', 'altWaitStealTimeoutMinutes'],
         ['core/src/controllers/admin/account-routes.ts', '不能形成循环绑定关系'],
-        ['core/src/runtime/alt-steal-coordinator.ts', 'createAltStealCoordinator'],
-        ['core/src/runtime/worker-manager.ts', 'alt_harvest_ready'],
+        ['core/src/runtime/alt-steal-coordinator.ts', 'handleWorkerReady'],
+        ['core/src/runtime/worker-manager.ts', 'handleWorkerReady'],
         ['core/src/runtime/runtime-engine.ts', 'createAltStealCoordinator'],
         ['core/src/services/farm/alt-harvest-wait.ts', 'evaluateAltHarvestDeferral'],
         ['core/src/services/farm/scheduler.ts', 'applyAltHarvestDeferral'],
