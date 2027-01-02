@@ -259,8 +259,9 @@ test('A+B+C 升级：可折叠分组、去框中框轻列表行、搜索筛选�
     assert.doesNotMatch(src, /:default-collapsed=/, `${file} 应统一使用无条件 default-collapsed`)
   }
 
-  // 凹陷底色画布 + 阴影边框 + 左侧状态色条，强化卡片与背景层次
-  assert.match(shell, /bg-\[var\(--surface-inset\)\]/)
+  // 外层沿用白色主表面，顶部吸顶导航条补齐顶部圆角以贴合外层 .ui-card 边框，同时保留卡片阴影/边框/左侧状态色条
+  assert.doesNotMatch(shell, /bg-\[var\(--surface-inset\)\]/)
+  assert.match(shell, /sticky top-0 z-20[^\n]*rounded-t-\[var\(--r-lg\)\]/)
   assert.match(section, /shadow-\[var\(--shadow-1\)\]/)
   assert.match(section, /border-\[var\(--surface-border\)\]/)
   assert.match(section, /border-l-\[3px\]/)
