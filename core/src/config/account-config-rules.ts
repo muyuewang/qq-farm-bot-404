@@ -198,6 +198,7 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_auto_claim_reward: false,
         restaurant_auto_patrol: false,
         restaurant_auto_mooch: false,
+        restaurant_auto_mooch_dish: false,
         restaurant_auto_place_items: false,
         restaurant_auto_upgrade_facilities: false,
         // 默认跟随一键务农清理别人放置的道具（点燃烟花还能拿经验）；

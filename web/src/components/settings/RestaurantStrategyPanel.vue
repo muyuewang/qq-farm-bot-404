@@ -161,6 +161,7 @@ const GROUPS: SwitchGroup[] = [
     items: [
       ['restaurant_auto_patrol', '轮流拜访白名单好友'],
       ['restaurant_auto_mooch', '帮好友清理垃圾'],
+      ['restaurant_auto_mooch_dish', '自动去好友餐厅蹭饭（白名单全部，遇保安不跳过）'],
       ['restaurant_auto_place_items', '允许在好友餐厅放置垃圾'],
       ['restaurant_auto_clean_social_items', '清理自家餐厅的社交物品'],
       ['restaurant_auto_clean_trash', '自动打扫餐厅垃圾'],

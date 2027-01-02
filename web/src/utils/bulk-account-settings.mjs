@@ -32,7 +32,7 @@ const automationKeys = [
   'restaurant_auto_mall_daily_welfare', 'restaurant_auto_mall_opening_share', 'restaurant_auto_use_items', 'restaurant_auto_gift_decor',
   'restaurant_auto_research_recipe', 'restaurant_auto_select_dish', 'restaurant_auto_restock',
   'restaurant_auto_study', 'restaurant_auto_study_fast', 'restaurant_auto_recall_study', 'restaurant_auto_patrol',
-  'restaurant_auto_mooch', 'restaurant_auto_friend_clean', 'restaurant_auto_place_items', 'restaurant_auto_clean_social_items',
+  'restaurant_auto_mooch', 'restaurant_auto_mooch_dish', 'restaurant_auto_friend_clean', 'restaurant_auto_place_items', 'restaurant_auto_clean_social_items',
   'restaurant_auto_clean_trash', 'restaurant_auto_hire', 'restaurant_hire_allow_no_buff',
   'restaurant_hire_duration_by_grade', 'restaurant_hire_hours', 'restaurant_hire_hours_grade0',
   'restaurant_hire_hours_grade1', 'restaurant_hire_hours_grade2', 'restaurant_hire_hours_grade3',

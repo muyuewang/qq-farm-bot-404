@@ -970,3 +970,28 @@ message GetBagTabReply {
     repeated BagTabInfo tabs = 1;
     int32 global_scene_id = 2;
 }
+
+// ==== 蹭饭（RestaurantSocialService.MoochDish）====
+message MoochDishRequest {
+    int64 host_gid = 1;
+}
+
+message MoochedDish {
+    int64 dish_id = 1;
+    int64 count = 2;
+}
+
+message MoochGuardResult {
+    bool is_moocher_guard = 1;
+    int64 guard_tier_id = 2;
+}
+
+message MoochDishReply {
+    repeated MoochedDish dishes = 1;
+    DishSlots dish_slots = 2;
+    int64 coin = 3;
+    repeated corepb.Item lost_items = 4;
+    MoochGuardResult guard_catch = 8;
+    int64 exp = 9;
+    int64 weight_id = 10;
+}

@@ -252,6 +252,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
             restaurantName: '',
             trashCount: 0,
             canStudy: true,
+            canMooch: false,
             canCleanTrash: false,
             hostType,
             virtual: true,

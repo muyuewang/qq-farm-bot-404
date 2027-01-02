@@ -80,6 +80,7 @@ message FriendRestaurantStatus {
 }
 
 message FriendRestaurantInteract {
+    bool can_mooch = 1;
     bool can_clean_trash = 2;
 }
 
