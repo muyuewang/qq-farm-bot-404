@@ -65,7 +65,11 @@ test('通知提醒页包含全局/农场/牧场/餐厅四个板块与即时保�
     assert.match(card, /去配置推送方式/)
     assert.match(card, /已适配活动进行中才提醒：雪乡围炉、川蜀纪行、节令小札、开业大吉、爆单计划/)
     assert.match(card, /预留分类，暂未开放细分提醒/)
-    assert.equal((card.match(/预留分类，暂未开放细分提醒/g) || []).length, 2)
+    for (const label of ['员工自动雇佣 / 替换', '员工雇佣异常 / 阻断'])
+        assert.ok(card.includes("label: '" + label + "'"), '缺少餐厅提醒名称 ' + label)
+    for (const key of ['restaurant_staff_hired', 'restaurant_staff_blocked'])
+        assert.ok(card.includes("key: '" + key + "'"), '缺少餐厅提醒 ' + key)
+    assert.equal((card.match(/预留分类，暂未开放细分提醒/g) || []).length, 1)
     assert.doesNotMatch(card, /v-model="config\.notificationTypes\.offline"/)
 })
 

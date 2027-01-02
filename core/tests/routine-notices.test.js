@@ -39,6 +39,8 @@ test('通知默认值与分组：全局、农场、牧场、餐厅', () => {
         mysteryArrival: false,
         mysteryPurchase: false,
         rareShopPurchase: false,
+        restaurant_staff_hired: false,
+        restaurant_staff_blocked: false,
     });
     assert.deepEqual(DEFAULT_NOTIFICATION_SETTINGS, {
         dailyReportTime: '20:00',
@@ -49,7 +51,7 @@ test('通知默认值与分组：全局、农场、牧场、餐厅', () => {
     assert.deepEqual(NOTIFICATION_TYPE_GROUPS.global, ['dailyReport', 'activityEndReminder']);
     assert.deepEqual(NOTIFICATION_TYPE_GROUPS.farm, ['mysteryArrival', 'mysteryPurchase', 'rareShopPurchase']);
     assert.deepEqual(NOTIFICATION_TYPE_GROUPS.ranch, []);
-    assert.deepEqual(NOTIFICATION_TYPE_GROUPS.restaurant, []);
+    assert.deepEqual(NOTIFICATION_TYPE_GROUPS.restaurant, ['restaurant_staff_hired', 'restaurant_staff_blocked']);
     assert.equal(normalizeNotificationTypes({ dailyReport: true }).dailyReport, true);
     assert.equal(normalizeNotificationTypes({}).dailyReport, false);
 });

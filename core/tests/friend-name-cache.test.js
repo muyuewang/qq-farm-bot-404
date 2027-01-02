@@ -120,7 +120,7 @@ test('餐厅 getState 通过餐厅专属好友名册解析偷师主机昵称，�
         'restaurant/round': { currentRound: () => null, stopOnGatewayYield: () => false },
         career: { getRestaurantCareerInfo: async () => null },
         '../utils/network': { getUserState: () => ({ gid: 100001 }) },
-        '../utils/utils': { logWarn: () => {} },
+        '../utils/utils': { logWarn: () => {}, getServerTimeSec: () => 1700000000 },
         friend: {
             getFriendsListCacheOnly: () => [],
             getFriendsList: async () => {

@@ -66,6 +66,8 @@ test('通知类型默认只有下线通知开启，其余新增提醒默认关�
         mysteryArrival: false,
         mysteryPurchase: false,
         rareShopPurchase: false,
+        restaurant_staff_hired: false,
+        restaurant_staff_blocked: false,
     });
     assert.equal(normalizeNotificationTypes({ offline: false, mysteryArrival: true }).offline, false);
     assert.equal(normalizeNotificationTypes({ mysteryArrival: true }).mysteryArrival, true);
