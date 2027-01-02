@@ -196,6 +196,8 @@ const items = ref<LocalPlacement[]>([])
 const selectedKey = ref('')
 const showStreetBg = ref(true)
 const showGrid = ref(false)
+const editCarpets = ref(false)
+const showLabels = ref(false)
 const viewport = ref<StageViewport>({ zoom: 1, panX: 0, panY: 0 })
 const panDrag = ref<{ startX: number, startY: number, startPanX: number, startPanY: number, moved: boolean } | null>(null)
 const pendingDirection = ref<number | null>(null)
@@ -206,7 +208,7 @@ const schemeStatus = ref('')
 const failedIcons = ref<Record<string, boolean>>({})
 const failedCatalogKeys = ref<Record<string, boolean>>({})
 const stageRef = ref<HTMLElement | null>(null)
-const drag = ref<{ key: string, startX: number, startY: number, moved: boolean } | null>(null)
+const drag = ref<{ key: string, startX: number, startY: number, moved: boolean, origPos: { zoneId: number, x: number, y: number, direction: number } } | null>(null)
 const hoverCell = ref<{ zoneId: number, x: number, y: number, w: number, h: number, valid: boolean } | null>(null)
 const ghostPos = ref<{ zoneId: number, x: number, y: number, direction: number } | null>(null)
 let keySeq = 0
@@ -1413,6 +1415,8 @@ function notifyDirty() {
 function onItemPointerDown(event: PointerEvent, item: LocalPlacement) {
   if (props.busy) return
   if (event.button !== undefined && event.button !== 0) return
+  // 默认锁定地毯点击，防止大面积地毯热区抢走桌椅选中/拖拽；切到「选地毯」或换肤时仍可操作。
+  if (!pendingIsSkin.value && !editCarpets.value && isCarpetItem(item)) return
   event.stopPropagation()
   if (pendingIsSkin.value) {
     event.preventDefault()
@@ -1423,7 +1427,18 @@ function onItemPointerDown(event: PointerEvent, item: LocalPlacement) {
   selectedKey.value = item._key
   if (!canDragItem(item)) return
   const fp = itemFootprint(item, item.pos.direction)
-  drag.value = { key: item._key, startX: event.clientX, startY: event.clientY, moved: false }
+  drag.value = {
+    key: item._key,
+    startX: event.clientX,
+    startY: event.clientY,
+    moved: false,
+    origPos: {
+      zoneId: Number(item.pos.zoneId),
+      x: Number(item.pos.x),
+      y: Number(item.pos.y),
+      direction: Number(item.pos.direction),
+    },
+  }
   hoverCell.value = {
     zoneId: Number(item.pos.zoneId),
     x: Number(item.pos.x),
@@ -1438,6 +1453,7 @@ function onItemPointerDown(event: PointerEvent, item: LocalPlacement) {
 }
 
 function onItemClick(event: MouseEvent, item: LocalPlacement) {
+  if (!pendingIsSkin.value && !editCarpets.value && isCarpetItem(item)) return
   event.stopPropagation()
   if (props.busy) return
   if (pendingIsSkin.value) {
@@ -1531,6 +1547,14 @@ function onWindowPointerUp() {
   window.removeEventListener('pointermove', onWindowPointerMove)
   window.removeEventListener('pointerup', onWindowPointerUp)
   window.removeEventListener('pointercancel', onWindowPointerUp)
+  const currentDrag = drag.value
+  if (currentDrag?.moved) {
+    const item = items.value.find(i => i._key === currentDrag.key)
+    if (item && !isPlacementValid(item, item.pos, item._key)) {
+      item.pos = { ...item.pos, ...currentDrag.origPos }
+      schemeStatus.value = '目标位置已被占用或不可放置，已退回原位'
+    }
+  }
   lastItemPointerUpAt = performance.now()
   drag.value = null
   hoverCell.value = null
@@ -1594,12 +1618,28 @@ function onStageClick(event: MouseEvent) {
   }
   const remainingBefore = pendingQuota.value.remaining
   if (remainingBefore !== null && remainingBefore <= 0) {
+    schemeStatus.value = `已达「${pending.name || pending.furnitureType || '该家具'}」摆放上限（${pendingQuota.value.placed}/${pendingQuota.value.limit}），无法继续放置`
     cancelPending()
     return
   }
   const dummy = pendingAsItem()
   if (!dummy) return
   const cell = resolveCell(event, dummy)
+  if (!isPlacementValid(dummy, cell)) {
+    const fp = itemFootprint(dummy, cell.direction)
+    ghostPos.value = cell
+    hoverCell.value = {
+      zoneId: cell.zoneId,
+      x: cell.x,
+      y: cell.y,
+      w: fp.w,
+      h: fp.h,
+      valid: false,
+    }
+    schemeStatus.value = `无法放置到 ${zoneDisplayName(cell.zoneId)} (${cell.x}, ${cell.y})：该格位已被占用或超出区域`
+    return
+  }
+  schemeStatus.value = ''
   const keepPlacing = remainingBefore === null || remainingBefore > 1
   pushHistorySnapshot()
   const revived = items.value.find(i => i._removed && Number(i.furnitureCfgId) === Number(pending.furnitureCfgId))
@@ -2098,6 +2138,26 @@ function zoneDisplayName(zoneId: number): string {
         >
           网格
         </button>
+        <button
+          type="button"
+          class="decor-bar-chip"
+          :class="{ 'decor-bar-chip--active': editCarpets }"
+          :aria-pressed="editCarpets"
+          title="关闭时地毯自动穿透，防止摆放或移动桌椅误点地毯"
+          @click="editCarpets = !editCarpets"
+        >
+          选地毯
+        </button>
+        <button
+          type="button"
+          class="decor-bar-chip"
+          :class="{ 'decor-bar-chip--active': showLabels }"
+          :aria-pressed="showLabels"
+          title="切换是否显示全部家具等级与主题标签（默认仅选中项显示，避免画面杂乱）"
+          @click="showLabels = !showLabels"
+        >
+          标签
+        </button>
         <BaseButton size="sm" :disabled="busy || !placements.length" @click="recycleAll">一键回收</BaseButton>
         <BaseButton size="sm" :disabled="busy || !dirty" @click="resetAll">还原</BaseButton>
       </div>
@@ -2112,6 +2172,7 @@ function zoneDisplayName(zoneId: number): string {
         'decor-stage--pannable': viewport.zoom > 1 && !drag,
         'decor-stage--panning': !!panDrag?.moved,
         'decor-stage--placing': !!pendingItem && !pendingIsSkin,
+        'decor-stage--lock-carpets': !editCarpets && !pendingIsSkin,
         'decor-stage--skinning': pendingIsSkin && skinTargets.length > 0,
       }"
       @wheel="onStageWheel"
@@ -2313,9 +2374,9 @@ function zoneDisplayName(zoneId: number): string {
           @error="handleSpriteIconError(item, `i-${item._key}`)"
         >
         <span v-else class="decor-sprite__fallback">{{ (item.furnitureType || '家具').slice(0, 1) }}</span>
-        <span v-if="Number(item.level || 1) > 1" class="decor-sprite__level">Lv.{{ item.level }}</span>
+        <span v-if="Number(item.level || 1) > 1 && (showLabels || selectedKey === item._key)" class="decor-sprite__level">Lv.{{ item.level }}</span>
         <span v-if="selectedKey === item._key && canRotateItem(item)" class="decor-sprite__dir" :title="directionLabel(item.pos.direction)">{{ directionArrow(item.pos.direction) }}</span>
-        <span v-if="item.iconFallback && item.skinTheme" class="decor-sprite__theme">{{ item.skinTheme }}</span>
+        <span v-if="item.iconFallback && item.skinTheme && (showLabels || selectedKey === item._key)" class="decor-sprite__theme">{{ item.skinTheme }}</span>
         <span v-if="selectedKey === item._key && item._isNew" class="decor-sprite__badge">新</span>
       </div>
 
@@ -2773,6 +2834,12 @@ function zoneDisplayName(zoneId: number): string {
 .decor-sprite--carpet {
   filter: none;
 }
+.decor-stage--placing .decor-sprite {
+  pointer-events: none;
+}
+.decor-stage--lock-carpets .decor-sprite--carpet {
+  pointer-events: none !important;
+}
 .decor-sprite--door {
   filter: drop-shadow(0 4px 6px rgba(68, 42, 18, 0.26));
 }
@@ -2803,6 +2870,9 @@ function zoneDisplayName(zoneId: number): string {
 .decor-sprite--selected {
   filter: drop-shadow(0 0 0.5px #2f8a52) drop-shadow(0 0 6px rgba(63, 143, 91, 0.78));
   z-index: 220 !important;
+}
+.decor-sprite--carpet.decor-sprite--selected {
+  z-index: 12 !important;
 }
 .decor-sprite--dirty {
   filter: drop-shadow(0 0 5px rgba(217, 121, 50, 0.65));
@@ -2858,12 +2928,12 @@ function zoneDisplayName(zoneId: number): string {
   position: absolute;
   right: 0;
   bottom: 0;
-  padding: 0 4px;
+  padding: 0 3px;
   border-radius: 999px;
   background: rgba(34, 42, 36, 0.78);
   border: 1px solid rgba(255, 224, 150, 0.65);
   color: #ffe39b;
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 700;
   line-height: 13px;
   letter-spacing: 0.01em;
@@ -2894,11 +2964,11 @@ function zoneDisplayName(zoneId: number): string {
   left: 50%;
   bottom: -4px;
   transform: translateX(-50%);
-  padding: 0 5px;
+  padding: 0 3px;
   border-radius: 999px;
   background: rgba(179, 93, 31, 0.92);
   color: #fff;
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 700;
   line-height: 14px;
   white-space: nowrap;
