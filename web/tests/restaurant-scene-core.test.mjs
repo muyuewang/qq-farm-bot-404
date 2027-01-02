@@ -463,7 +463,7 @@ test('Restaurant.vue aligns self scene with decor grid, renders 4 polished statu
   assert.match(src, /selfSceneSummary/)
   assert.match(src, /selfSceneVisit/)
   assert.match(src, /mode="self"/)
-  assert.match(src, /@media \(min-width: 1200px\)\s*\{\s*\.self-scene-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(320px,\s*380px\)/)
+  assert.match(src, /@media \(min-width: 1200px\)\s*\{\s*\.self-scene-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+clamp\(380px,\s*35%,\s*470px\)/)
   assert.match(src, /\.self-scene-stage-wrap :deep\(\.rst-scene-stage\)\s*\{[^}]*aspect-ratio:\s*1000 \/ 700/)
   assert.match(src, /self-career-block/)
   assert.match(src, /self-dish-panel/)
@@ -706,4 +706,147 @@ test('RestaurantSceneCanvas renders slanted shop name on signboard, horizontal l
   assert.match(canvasSrc, /computeSignNameLayout/)
   assert.match(canvasSrc, /isSignFurniture/)
   assert.match(canvasSrc, /shop_sign_lintel_fallback/)
+})
+
+test('staff counts strictly follow explicit employees (0/expired) and fallback only when employees/staffs are omitted', () => {
+  // 显式空数组：0 厨师 / 0 服务员 / 0 保安
+  const emptySim = new RestaurantSceneSim(createSampleVisit({ employees: [] }))
+  const emptySnap = emptySim.getSnapshot()
+  assert.equal(emptySnap.actors.filter(a => a.kind === 'chef').length, 0)
+  assert.equal(emptySnap.actors.filter(a => a.kind === 'waiter').length, 0)
+  assert.equal(emptySnap.actors.filter(a => a.kind === 'guard').length, 0)
+
+  // 过期员工不计入在职人数
+  const expiredSim = new RestaurantSceneSim(createSampleVisit({
+    employees: [
+      { id: 'c1', name: '在职厨师', role: 1, roleName: '厨师', expired: false },
+      { id: 'c2', name: '过期厨师', role: 1, roleName: '厨师', expired: true },
+      { id: 'w1', name: '过期服务员', role: 2, roleName: '服务员', expired: true },
+      { id: 'g1', name: '在职保安', role: 3, roleName: '保安', expired: false },
+      { id: 'g2', name: '过期保安', role: 3, roleName: '安保', expired: true },
+    ],
+  }))
+  const expiredSnap = expiredSim.getSnapshot()
+  assert.equal(expiredSnap.actors.filter(a => a.kind === 'chef').length, 1)
+  assert.equal(expiredSnap.actors.filter(a => a.kind === 'waiter').length, 0)
+  assert.equal(expiredSnap.actors.filter(a => a.kind === 'guard').length, 1)
+
+  // 未提供 employees 与 staffs 字段：兜底 1 厨师 + 1 服务员 + 0 保安
+  const omittedVisit = createSampleVisit()
+  delete omittedVisit.employees
+  const fallbackSim = new RestaurantSceneSim(omittedVisit)
+  const fallbackSnap = fallbackSim.getSnapshot()
+  assert.equal(fallbackSnap.actors.filter(a => a.kind === 'chef').length, 1)
+  assert.equal(fallbackSnap.actors.filter(a => a.kind === 'waiter').length, 1)
+  assert.equal(fallbackSnap.actors.filter(a => a.kind === 'guard').length, 0)
+})
+
+test('2 chefs + 3 waiters + 3 guards spawn exact counts, avoid overlap, guards stay outdoors, waiters carry & serve', () => {
+  const sim = new RestaurantSceneSim(createSampleVisit({
+    employees: [
+      { id: 'c1', name: '厨师1', role: 1, roleName: '厨师', expired: false },
+      { id: 'c2', name: '厨师2', role: 1, roleName: '厨师', expired: false },
+      { id: 'w1', name: '服务员1', role: 2, roleName: '服务员', expired: false },
+      { id: 'w2', name: '服务员2', role: 2, roleName: '服务员', expired: false },
+      { id: 'w3', name: '服务员3', role: 2, roleName: '服务员', expired: false },
+      { id: 'g1', name: '保安1', role: 3, roleName: '安保', expired: false },
+      { id: 'g2', name: '保安2', role: 3, roleName: '安保', expired: false },
+      { id: 'g3', name: '保安3', role: 3, roleName: '安保', expired: false },
+    ],
+  }))
+
+  const initial = sim.getSnapshot()
+  const initChefs = initial.actors.filter(a => a.kind === 'chef')
+  const initWaiters = initial.actors.filter(a => a.kind === 'waiter')
+  const initGuards = initial.actors.filter(a => a.kind === 'guard')
+  assert.equal(initChefs.length, 2)
+  assert.equal(initWaiters.length, 3)
+  assert.equal(initGuards.length, 3)
+
+  // 初始室内员工（厨师 + 服务员 + 偷师者）无同格重叠
+  const indoorStaffCells = new Set()
+  for (const a of initial.actors.filter(x => x.kind === 'chef' || x.kind === 'waiter' || x.kind === 'learner')) {
+    const key = `${Math.round(a.x)},${Math.round(a.y)}`
+    assert.ok(!indoorStaffCells.has(key), `duplicate initial cell ${key} for ${a.id}`)
+    indoorStaffCells.add(key)
+  }
+
+  // 初始保安位置互不重合
+  for (let i = 0; i < initGuards.length; i++) {
+    for (let j = i + 1; j < initGuards.length; j++) {
+      const dist = Math.hypot(initGuards[i].x - initGuards[j].x, initGuards[i].y - initGuards[j].y)
+      assert.ok(dist > 0.5, `guards ${initGuards[i].id} & ${initGuards[j].id} overlapped at spawn (dist=${dist})`)
+    }
+  }
+
+  const waiterStates = new Set()
+  for (let step = 0; step < 600; step++) {
+    sim.step(0.15)
+    const snap = sim.getSnapshot()
+    const chefs = snap.actors.filter(a => a.kind === 'chef')
+    const waiters = snap.actors.filter(a => a.kind === 'waiter')
+    const guards = snap.actors.filter(a => a.kind === 'guard')
+    assert.equal(chefs.length, 2)
+    assert.equal(waiters.length, 3)
+    assert.equal(guards.length, 3)
+    for (const w of waiters)
+      waiterStates.add(w.state)
+    for (const g of guards) {
+      assert.ok(
+        isOutsidePatrolRing(g.x, g.y, snap.bounds),
+        `guard ${g.id} (${g.x.toFixed(2)}, ${g.y.toFixed(2)}) entered indoor bounds`,
+      )
+    }
+  }
+  assert.ok(waiterStates.has('carry') && waiterStates.has('serve'), `waiters should carry & serve, saw: ${[...waiterStates].join(',')}`)
+})
+
+test('staff overflow beyond facility count (4 chefs on 1 stove, 5 waiters on 1 counter, 10 guards) spawns all without overlap', () => {
+  const sim = new RestaurantSceneSim(createSampleVisit({
+    employees: [
+      ...Array.from({ length: 4 }, (_, i) => ({ id: `c${i}`, name: `厨师${i + 1}`, role: 1, roleName: '厨师', expired: false })),
+      ...Array.from({ length: 5 }, (_, i) => ({ id: `w${i}`, name: `服务员${i + 1}`, role: 2, roleName: '服务员', expired: false })),
+      ...Array.from({ length: 10 }, (_, i) => ({ id: `g${i}`, name: `保安${i + 1}`, role: 3, roleName: '保安', expired: false })),
+    ],
+  }))
+
+  const snap = sim.getSnapshot()
+  const chefs = snap.actors.filter(a => a.kind === 'chef')
+  const waiters = snap.actors.filter(a => a.kind === 'waiter')
+  const guards = snap.actors.filter(a => a.kind === 'guard')
+  assert.equal(chefs.length, 4)
+  assert.equal(waiters.length, 5)
+  assert.equal(guards.length, 10)
+
+  // 4 名厨师全部站位互不重叠，仅 1 名在灶台 cook、3 名溢出待命 idle，且均保持正面朝向
+  const chefCells = new Set(chefs.map(c => `${Math.round(c.x)},${Math.round(c.y)}`))
+  assert.equal(chefCells.size, 4, 'all 4 chefs should occupy distinct cells')
+  assert.equal(chefs.filter(c => c.state === 'cook').length, 1, 'only 1 chef should cook on the single stove')
+  assert.equal(chefs.filter(c => c.state === 'idle').length, 3, '3 overflow chefs should stay idle without overlapping wok')
+  for (const c of chefs)
+    assert.ok(c.facingDir === 2 || c.facingDir === 3, `chef ${c.id} should keep front-facing dir, got ${c.facingDir}`)
+
+  // 5 名服务员初始站位互不重叠，且不与厨师重叠
+  const waiterCells = new Set(waiters.map(w => `${Math.round(w.x)},${Math.round(w.y)}`))
+  assert.equal(waiterCells.size, 5, 'all 5 waiters should occupy distinct initial cells')
+  for (const cell of waiterCells)
+    assert.ok(!chefCells.has(cell), `waiter initial cell ${cell} overlapped with chef`)
+
+  // 10 名保安沿外环等距分布、互不重合，连续运行 40s 均留在室外
+  for (let i = 0; i < guards.length; i++) {
+    for (let j = i + 1; j < guards.length; j++) {
+      const dist = Math.hypot(guards[i].x - guards[j].x, guards[i].y - guards[j].y)
+      assert.ok(dist > 0.5, `overflow guards ${guards[i].id} & ${guards[j].id} overlapped (dist=${dist})`)
+    }
+  }
+  for (let step = 0; step < 200; step++) {
+    sim.step(0.2)
+    const cur = sim.getSnapshot()
+    for (const g of cur.actors.filter(a => a.kind === 'guard')) {
+      assert.ok(
+        isOutsidePatrolRing(g.x, g.y, cur.bounds),
+        `overflow guard ${g.id} (${g.x.toFixed(2)}, ${g.y.toFixed(2)}) entered indoor bounds`,
+      )
+    }
+  }
 })

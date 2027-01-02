@@ -1038,7 +1038,7 @@ export class RestaurantSceneSim {
   private ownerLawnWaypoints: Point2D[] = []
 
   private owner: InternalOwner | null = null
-  private chefs: Array<{ id: string, role: string, name: string, x: number, y: number, stoveX: number, stoveY: number, facingDir: FacingDirection }> = []
+  private chefs: Array<{ id: string, role: string, name: string, x: number, y: number, stoveX: number, stoveY: number, facingDir: FacingDirection, atStove: boolean }> = []
   private waiters: InternalWaiter[] = []
   private guards: InternalGuard[] = []
   private learners: Array<{ id: string, role: string, skin: string, name: string, x: number, y: number, facingDir: FacingDirection }> = []
@@ -1608,34 +1608,88 @@ export class RestaurantSceneSim {
       }
     }
 
-    const chefCount = Math.min(Math.max(chefStaffs.length, 1), Math.max(1, this.stoveSpots.length), 3)
-    this.chefs = Array.from({ length: chefCount }, (_, idx) => {
+    // 明确提供 employees/staffs 数组时严格按实际在职人数生成（0 人即不生成、不设上限）；完全未提供时兜底 1 厨师 + 1 服务员 + 0 保安
+    const hasExplicitEmployees = Array.isArray(visit?.employees) || Array.isArray(visit?.staffs)
+    const inRoomBounds = (x: number, y: number) =>
+      x >= this.bounds.minX && x <= this.bounds.maxX && y >= this.bounds.minY && y <= this.bounds.maxY
+
+    const chefCount = hasExplicitEmployees ? chefStaffs.length : Math.max(chefStaffs.length, 1)
+    const usedChefCells = new Set<string>()
+    const studyCellSet = new Set(this.studySpots.map(s => cellKey(s.x, s.y)))
+    const pickOverflowChefCell = (anchorX: number, anchorY: number): [number, number] => {
+      const ax = clamp(Math.round(anchorX), this.bounds.minX, this.bounds.maxX)
+      const ay = clamp(Math.round(anchorY), this.bounds.minY, this.bounds.maxY)
+      const maxR = Math.max(6, this.bounds.cols + this.bounds.rows)
+      const passes: Array<{ kitchenOnly: boolean, avoidStudy: boolean }> = [
+        { kitchenOnly: true, avoidStudy: true },
+        { kitchenOnly: false, avoidStudy: true },
+        { kitchenOnly: false, avoidStudy: false },
+      ]
+      for (const pass of passes) {
+        for (let r = 0; r <= maxR; r++) {
+          const candidates: Array<[number, number]> = []
+          for (let dy = -r; dy <= r; dy++) {
+            for (let dx = -r; dx <= r; dx++) {
+              if (r > 0 && Math.max(Math.abs(dx), Math.abs(dy)) !== r)
+                continue
+              const nx = ax + dx
+              const ny = ay + dy
+              if (!inRoomBounds(nx, ny))
+                continue
+              const k = cellKey(nx, ny)
+              if (this.obstacles.has(k) || usedChefCells.has(k))
+                continue
+              if (pass.kitchenOnly && !this.nonChefForbiddenCells.has(k))
+                continue
+              if (pass.avoidStudy && studyCellSet.has(k))
+                continue
+              candidates.push([nx, ny])
+            }
+          }
+          if (candidates.length > 0) {
+            candidates.sort((a, b) => {
+              const da = Math.hypot(a[0] - ax, a[1] - ay)
+              const db = Math.hypot(b[0] - ax, b[1] - ay)
+              return da - db || a[1] - b[1] || a[0] - b[0]
+            })
+            return candidates[0]!
+          }
+        }
+      }
+      return [ax, ay]
+    }
+
+    this.chefs = []
+    for (let idx = 0; idx < chefCount; idx++) {
       const spot = this.stoveSpots[idx % this.stoveSpots.length]!
       const st = chefStaffs[idx]
       const safe = resolveSafeRoleAndSkin(CHEF_ROLES[idx % CHEF_ROLES.length]!, 'default', 'chef')
-      return {
+      const hasOwnStove = idx < this.stoveSpots.length && !usedChefCells.has(cellKey(spot.x, spot.y))
+      const [cx, cy] = hasOwnStove ? [spot.x, spot.y] : pickOverflowChefCell(spot.x, spot.y)
+      usedChefCells.add(cellKey(cx, cy))
+      this.chefs.push({
         id: `chef_${idx}`,
         role: safe.role,
         name: String(st?.name || `厨师${idx + 1}`),
-        x: spot.x,
-        y: spot.y,
+        x: cx,
+        y: cy,
         stoveX: spot.stoveX,
         stoveY: spot.stoveY,
         facingDir: spot.facing,
-      }
-    })
+        atStove: hasOwnStove,
+      })
+    }
 
-    // 仅在存在在岗服务员时生成服务员（若 visit 未提供员工列表且非明确空数组，兜底 1 名；明确空数组则 0 名以便测试无服务员兜底）
-    const hasExplicitEmployees = Array.isArray(visit?.employees) || Array.isArray(visit?.staffs)
-    const waiterCount = Math.min(waiterStaffs.length > 0 ? waiterStaffs.length : (hasExplicitEmployees ? 0 : 1), 2)
+    const waiterCount = hasExplicitEmployees ? waiterStaffs.length : Math.max(waiterStaffs.length, 1)
     if (this.waiters.length !== waiterCount) {
-      this.waiters = Array.from({ length: waiterCount }, (_, idx) => {
+      this.waiters = []
+      for (let idx = 0; idx < waiterCount; idx++) {
         const rawStart = this.counterSpots[idx % this.counterSpots.length] || { id: '', x: Math.round(this.diningCenter.x), y: Math.round(this.diningCenter.y), fx: Math.round(this.diningCenter.x), fy: Math.round(this.diningCenter.y), facing: 4 as FacingDirection }
         const waiterId = `waiter_${idx}`
         const [wx, wy] = this.pickUnreservedWalkable(rawStart.x, rawStart.y, waiterId, this.waiterForbiddenCells)
         const st = waiterStaffs[idx]
         const safe = resolveSafeRoleAndSkin(WAITER_ROLES[idx % WAITER_ROLES.length]!, 'default', 'waiter')
-        return {
+        this.waiters.push({
           id: waiterId,
           role: safe.role,
           name: String(st?.name || `服务员${idx + 1}`),
@@ -1644,7 +1698,7 @@ export class RestaurantSceneSim {
           facingDir: rawStart.facing,
           phase: 'idle',
           path: [],
-          timer: 0.2 + idx * 0.25,
+          timer: 0.2 + (idx % 6) * 0.25,
           targetTableId: '',
           targetCounterIndex: idx % Math.max(1, this.counterSpots.length),
           reservedTableId: '',
@@ -1653,27 +1707,57 @@ export class RestaurantSceneSim {
           carryDrink: null,
           targetCounterFacing: rawStart.facing,
           targetServeFacing: 2,
-        }
-      })
+        })
+      }
     }
 
-    const guardCount = Math.min(guardStaffs.length, 2)
+    const guardCount = guardStaffs.length
     if (this.guards.length !== guardCount) {
+      const wps = this.patrolWaypoints
+      const segLengths: number[] = []
+      let totalPerimeter = 0
+      for (let i = 0; i < wps.length; i++) {
+        const a = wps[i]!
+        const b = wps[(i + 1) % wps.length]!
+        const len = Math.hypot(b.x - a.x, b.y - a.y)
+        segLengths.push(len)
+        totalPerimeter += len
+      }
       this.guards = Array.from({ length: guardCount }, (_, idx) => {
-        const wp = this.patrolWaypoints[idx % this.patrolWaypoints.length]!
         const st = guardStaffs[idx]
         const safe = resolveSafeRoleAndSkin(GUARD_ROLES[idx % GUARD_ROLES.length]!, 'default', 'guard')
+        let gx = wps[0]?.x ?? 0
+        let gy = wps[0]?.y ?? 0
+        let nextWpIdx = wps.length > 1 ? 1 : 0
+        let guardFacing: FacingDirection = 3
+        if (wps.length > 0 && totalPerimeter > 0) {
+          let remain = (idx / Math.max(1, guardCount)) * totalPerimeter
+          for (let s = 0; s < wps.length; s++) {
+            const segLen = segLengths[s] || 0
+            if (remain <= segLen || s === wps.length - 1) {
+              const a = wps[s]!
+              const b = wps[(s + 1) % wps.length]!
+              const t = segLen > 0 ? clamp(remain / segLen, 0, 1) : 0
+              gx = a.x + (b.x - a.x) * t
+              gy = a.y + (b.y - a.y) * t
+              nextWpIdx = (s + 1) % wps.length
+              guardFacing = directionFromDelta(b.x - a.x, b.y - a.y, 3)
+              break
+            }
+            remain -= segLen
+          }
+        }
         return {
           id: `guard_${idx}`,
           role: safe.role,
           name: String(st?.name || `保安${idx + 1}`),
-          x: wp.x,
-          y: wp.y,
-          facingDir: 3,
+          x: gx,
+          y: gy,
+          facingDir: guardFacing,
           phase: 'idle',
-          waypointIndex: (idx + 1) % this.patrolWaypoints.length,
+          waypointIndex: nextWpIdx,
           path: [],
-          timer: 1.2 + idx * 0.8,
+          timer: 0.8 + (idx % 5) * 0.45,
         }
       })
     }
@@ -1682,8 +1766,6 @@ export class RestaurantSceneSim {
     const rawLearners = Array.isArray(visit?.learners) ? visit.learners : []
     const occupiedLearnerCells = new Set<string>()
     const chefCells = new Set(this.chefs.map(c => cellKey(c.x, c.y)))
-    const inRoomBounds = (x: number, y: number) =>
-      x >= this.bounds.minX && x <= this.bounds.maxX && y >= this.bounds.minY && y <= this.bounds.maxY
 
     const pickDistinctLearnerCell = (anchorX: number, anchorY: number): [number, number] => {
       const ax = clamp(Math.round(anchorX), this.bounds.minX, this.bounds.maxX)
@@ -2546,7 +2628,8 @@ export class RestaurantSceneSim {
     }
 
     for (const c of this.chefs) {
-      const mapped = resolveAnimationForState('chef', 'cook', c.facingDir)
+      const chefState: SimActorState = c.atStove ? 'cook' : 'idle'
+      const mapped = resolveAnimationForState('chef', chefState, c.facingDir)
       actors.push({
         id: c.id,
         kind: 'chef',
@@ -2559,7 +2642,7 @@ export class RestaurantSceneSim {
         stoveY: c.stoveY,
         facingDir: c.facingDir,
         flipX: mapped.flipX,
-        state: 'cook',
+        state: chefState,
       })
       posByActorId.set(c.id, { x: c.x, y: c.y })
     }
