@@ -42,6 +42,18 @@ function isRawRobotCandidate(c: any): boolean {
     return positive(Number(c?.cfg_id));
 }
 
+/** 判断原始 RPC 候选人是否为可雇佣好友（兼容 target.source 缺省为 0 但携带 shop 信息）。 */
+function isRawFriendCandidate(c: any, targetGid?: string): boolean {
+    const gid = employmentId(c?.target?.gid);
+    if (!gid) return false;
+    if (targetGid && gid !== targetGid) return false;
+    const src = c?.target?.source;
+    const rawSource = src == null ? 0 : Number(src);
+    if (rawSource !== 2 && !(rawSource === 0 && hasBrief(c?.shop))) return false;
+    if (hasBrief(c?.employer_shop)) return false;
+    return true;
+}
+
 /** 判断在岗员工是否为系统机器人。 */
 function isRobotEmployee(emp: any): boolean {
     const rawSource = Number(emp?.type ?? emp?.source ?? emp?.person?.source ?? 0);
@@ -425,29 +437,35 @@ export async function verifyManualHire(target: any, rpc: any) {
 
 // Re-read raw candidates: the public DTO maps absent wages to 0 and can infer an NPC source.
 export async function verifyOffer(target: any, policy: any, rpc: any) {
+    const offerError = (detail: string) =>
+        Object.assign(Error(`员工报价或候选已变化（${detail}）`), { code: 'RESTAURANT_OFFER_CHANGED' });
+    const vacancyError = () =>
+        Object.assign(Error('员工名额已变化'), { code: 'RESTAURANT_VACANCY_CHANGED' });
     const source = Number(target.source ?? 1);
     const employer = (await rpc('employOverview'))?.employer_state;
-    if (!vacancy(employer?.staffs, Number(employer?.max_staffs), employer?.quotas, target.job)) throw Error('员工名额已变化');
+    if (!vacancy(employer?.staffs, Number(employer?.max_staffs), employer?.quotas, target.job)) throw vacancyError();
     const candidates = (await rpc('candidates'))?.candidates || [];
     let matches: any[] = [];
     if (source === 1) {
-        if (employer.staffs.some((s: any) => Number(s.cfg_id) === Number(target.cfg_id))) throw Error('员工名额已变化');
+        if (employer.staffs.some((s: any) => Number(s.cfg_id) === Number(target.cfg_id))) throw vacancyError();
         matches = candidates.filter((c: any) => Number(c.cfg_id) === Number(target.cfg_id) &&
             isRawRobotCandidate(c) &&
             (Number(c.working_job) === 0 || Number(c.working_job) === Number(target.job)) && Number(c.state) === 1);
     } else if (source === 2) {
         const targetGid = employmentId(target.target_id);
-        if (!targetGid || employer.staffs.some((s: any) => employmentId(s.profile?.gid) === targetGid)) throw Error('员工名额已变化');
-        matches = candidates.filter((c: any) => Number(c.target?.source) === 2 &&
-            employmentId(c.target?.gid) === targetGid && !hasBrief(c.employer_shop) &&
+        if (!targetGid || employer.staffs.some((s: any) => employmentId(s.profile?.gid) === targetGid)) throw vacancyError();
+        matches = candidates.filter((c: any) => isRawFriendCandidate(c, targetGid) &&
             (Number(c.working_job) === 0 || Number(c.working_job) === Number(target.job)) && Number(c.state) === 1);
     } else {
-        throw Error('员工报价或候选已变化');
+        throw offerError('来源不支持');
     }
+    if (matches.length === 0) throw offerError('候选已不可雇佣');
+    if (matches.length > 1) throw offerError('候选重复');
     const costs = matches[0]?.hire_costs?.filter((t: any) => Number(t.tier_id) === Number(target.tier_id)) || [];
-    if (matches.length !== 1 || costs.length !== 1 || !Object.hasOwn(costs[0], 'wage') ||
-        String(costs[0].wage) !== String(policy.wage) || Number(costs[0].hire_sec) !== policy.seconds ||
-        employmentId(getUserState().gid) !== policy.gid) throw Error('员工报价或候选已变化');
+    if (costs.length !== 1) throw offerError('档位已变更');
+    if (!Object.hasOwn(costs[0], 'wage') || String(costs[0].wage) !== String(policy.wage)) throw offerError('报价已变更');
+    if (Number(costs[0].hire_sec) !== policy.seconds) throw offerError('时长已变更');
+    if (employmentId(getUserState().gid) !== policy.gid) throw offerError('账号已变更');
 }
 
 export function confirmHire(target: any, reply: any, policy: any) {
@@ -1834,8 +1852,7 @@ export async function verifyDismissStaff(staffId: string, policy: any, rpc: any)
                 (Number(c.working_job) === 0 || Number(c.working_job) === Number(rep.role)) && Number(c.state) === 1);
         } else if (Number(rep.source) === 2) {
             const targetGid = employmentId(rep.targetId);
-            matches = candidates.filter((c: any) => Number(c.target?.source) === 2 &&
-                employmentId(c.target?.gid) === targetGid && !hasBrief(c.employer_shop) &&
+            matches = candidates.filter((c: any) => isRawFriendCandidate(c, targetGid) &&
                 (Number(c.working_job) === 0 || Number(c.working_job) === Number(rep.role)) && Number(c.state) === 1);
         }
         const costs = matches[0]?.hire_costs?.filter((t: any) => Number(t.tier_id) === Number(rep.optionId)) || [];
@@ -1902,6 +1919,9 @@ export async function autoHire(auto: any, guard: any) {
     let lastAction: StaffAutoStatus['lastAction'] = null;
     let rebalanced = false;
     let dismissCount = 0;
+    let offerChangeRetries = 0;
+    let lastOfferChangeReason = '';
+    const MAX_OFFER_CHANGE_RETRIES = 3;
     let lastState: any = null;
     let lastAvailableCoins: number | undefined = undefined;
 
@@ -2159,6 +2179,11 @@ export async function autoHire(auto: any, guard: any) {
                             content: explicitReasonText,
                         });
                     }
+                } else if (offerChangeRetries > 0 && lastOfferChangeReason) {
+                    explicitStatus = 'watching';
+                    explicitReasonCode = 'candidate_refresh_delayed';
+                    explicitReasonText = `复核时${lastOfferChangeReason}，将在下次巡检继续复核。`;
+                    lastSkip = explicitReasonText;
                 } else {
                     explicitStatus = 'blocked';
                     explicitReasonCode = 'budget_insufficient';
@@ -2283,6 +2308,23 @@ export async function autoHire(auto: any, guard: any) {
                         });
                     }
                 }
+                break;
+            }
+            const errMsg = String(err?.message || err || '');
+            const isVacancyChanged = err?.code === 'RESTAURANT_VACANCY_CHANGED' || errMsg.includes('员工名额已变化');
+            const isOfferChanged = err?.code === 'RESTAURANT_OFFER_CHANGED' || errMsg.includes('员工报价或候选已变化');
+            if (isVacancyChanged || isOfferChanged) {
+                if (isVacancyChanged) inFlightTargets.delete(candKey);
+                // 报价或候选变化时保持 candKey 在 inFlightTargets 内，本轮跳过该失效候选、直接刷新市场顺位尝试下一位
+                offerChangeRetries += 1;
+                lastOfferChangeReason = errMsg || '候选或报价已变化';
+                if (offerChangeRetries <= MAX_OFFER_CHANGE_RETRIES) {
+                    lastSkip = `复核时${lastOfferChangeReason}，已重新拉取最新市场`;
+                    continue;
+                }
+                explicitReasonCode = 'candidate_refresh_delayed';
+                explicitReasonText = `复核时${lastOfferChangeReason}，将在下次巡检继续复核。`;
+                lastSkip = explicitReasonText;
                 break;
             }
             if (notices.length && (err?.code === 'BUDGET_EXHAUSTED' || err?.code === 'DEADLINE_EXCEEDED')) break;

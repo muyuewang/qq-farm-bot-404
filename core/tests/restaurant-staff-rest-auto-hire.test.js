@@ -555,3 +555,135 @@ test('autoHire 解雇占位成功但雇佣新候选失败时尝试补招或告�
     assert.ok(f.pushed.some(n => n.type === 'restaurant_staff_blocked' && /补招失败/.test(n.title)), '应派发补招失败告警通知');
     assert.equal(f.staff.getActiveTargetCooldowns(f.gid, nowSec * 1000).has('f:9601'), true, '失败目标应进入 3 分钟冷却');
 });
+
+test('autoHire 空岗雇佣时首位候选复核报价变化，跳过失效候选并顺位雇佣下一位', async t => {
+    const nowSec = 1800000000;
+    const f = fixture(t, {
+        restaurant_auto_hire: true,
+        restaurant_auto_dismiss: false,
+        restaurant_hire_allow_no_buff: true,
+        restaurant_hire_roles: [1, 2, 3],
+        restaurant_hire_hours: 6,
+        restaurant_hire_limit: 50000,
+        restaurant_coin_limit: 50000,
+        restaurant_coin_daily: 100000,
+        restaurant_coin_reserve: 1000,
+    }, { nowSec });
+
+    const employerState = {
+        max_staffs: 1,
+        staffs: [],
+        quotas: [{ job: 1, count: 0, max: 0 }, { job: 2, count: 0, max: 0 }, { job: 3, count: 0, max: 1 }],
+    };
+    let candidateCalls = 0;
+    f.handlers.employOverview = () => ({ employer_state: employerState, active_buffs: [] });
+    f.handlers.candidates = () => {
+        candidateCalls += 1;
+        // 首次快照返回高阶候选 9701（报价 1000），复核时 9701 报价跳变为 1200，应顺位雇佣 9702
+        const firstWage = candidateCalls === 1 ? 1000 : 1200;
+        return {
+            candidates: [
+                {
+                    cfg_id: 0,
+                    state: 1,
+                    working_job: 0,
+                    target: { gid: '9701', name: '报价波动好友', source: 2 },
+                    buffs: [{ type: 1, grade: 3, effect_value: 500, name: '日进斗金', scope_kind: 1, scope_role: 0 }],
+                    hire_costs: [{ tier_id: 1, wage: firstWage, hire_sec: 21600 }],
+                },
+                {
+                    cfg_id: 0,
+                    state: 1,
+                    working_job: 0,
+                    target: { gid: '9702', name: '顺位候选好友', source: 2 },
+                    buffs: [{ type: 2, grade: 2, effect_value: 300, name: '招财进宝', scope_kind: 1, scope_role: 0 }],
+                    hire_costs: [{ tier_id: 1, wage: 900, hire_sec: 21600 }],
+                },
+            ],
+        };
+    };
+    f.handlers.hire = ({ targets }) => {
+        const target = targets[0];
+        const hiredGid = String(target.target_id);
+        const hiredName = hiredGid === '9702' ? '顺位候选好友' : '报价波动好友';
+        employerState.staffs.push({
+            staff_id: 2,
+            employment_id: '902',
+            cfg_id: 0,
+            job: target.job,
+            can_change_job: true,
+            end_at: nowSec + 21600,
+            profile: { source: 2, gid: hiredGid, name: hiredName },
+            buffs: [],
+        });
+        employerState.quotas.find(q => q.job === target.job).count = 1;
+        return {
+            total_cost: { id: 1034, count: 900 },
+            results: [{
+                code: 0,
+                source: 2,
+                gid: hiredGid,
+                staff: {
+                    staff_id: 2,
+                    employment_id: '902',
+                    cfg_id: 0,
+                    job: target.job,
+                    end_at: nowSec + 21600,
+                    profile: { source: 2, gid: hiredGid, name: hiredName },
+                },
+            }],
+        };
+    };
+
+    const res = await f.run();
+    assert.equal(res.ok, true, '复核报价变化不应抛错触发退避');
+    assert.equal(f.sent('hire').length, 1, '仅应发送 1 次真实 hire RPC');
+    assert.equal(String(f.sent('hire')[0].targets[0].target_id), '9702', '应跳过 9701 并雇佣 9702');
+    assert.equal(f.staff.getStaffAutoStatus(f.gid).status, 'hired', '顺位雇佣成功后状态应为 hired');
+    assert.ok(f.logs.some(entry => entry.meta?.event === 'restaurant_auto_hire' && entry.meta?.result === 'ok'), '日志应记录自动雇佣完成');
+});
+
+test('autoHire 连续遇到报价或候选变化且无其他可雇候选时优雅返回 changed=false 不抛错', async t => {
+    const nowSec = 1800000000;
+    const f = fixture(t, {
+        restaurant_auto_hire: true,
+        restaurant_auto_dismiss: false,
+        restaurant_hire_allow_no_buff: true,
+        restaurant_hire_roles: [1, 2, 3],
+        restaurant_hire_hours: 6,
+        restaurant_hire_limit: 50000,
+        restaurant_coin_limit: 50000,
+        restaurant_coin_daily: 100000,
+        restaurant_coin_reserve: 1000,
+    }, { nowSec });
+
+    let candidateCalls = 0;
+    f.handlers.employOverview = () => ({
+        employer_state: {
+            max_staffs: 1,
+            staffs: [],
+            quotas: [{ job: 1, count: 0, max: 0 }, { job: 2, count: 0, max: 0 }, { job: 3, count: 0, max: 1 }],
+        },
+        active_buffs: [],
+    });
+    f.handlers.candidates = () => {
+        candidateCalls += 1;
+        // 每次选人后复核都看到候选已不可雇佣（state=2），形成报价/候选持续漂移
+        return {
+            candidates: [{
+                cfg_id: 0,
+                state: candidateCalls % 2 === 1 ? 1 : 2,
+                working_job: 0,
+                target: { gid: '9801', name: '持续波动好友', source: 2 },
+                buffs: [{ type: 1, grade: 2, effect_value: 200, name: '招财进宝', scope_kind: 1, scope_role: 0 }],
+                hire_costs: [{ tier_id: 1, wage: 800, hire_sec: 21600 }],
+            }],
+        };
+    };
+
+    const res = await f.run();
+    assert.equal(res.ok, true, '候选持续漂移不应抛错触发巡查退避');
+    assert.equal(f.sent('hire').length, 0, '复核未通过时不得发送 hire RPC');
+    assert.ok(f.logs.some(entry => entry.meta?.event === 'restaurant_auto_hire' && entry.meta?.result === 'skipped' && /员工报价或候选已变化/.test(entry.msg)), '日志应记录跳过且包含明确原因');
+    assert.equal(f.logs.some(entry => entry.meta?.result === 'error'), false, '不应记为失败或触发巡查退避');
+});

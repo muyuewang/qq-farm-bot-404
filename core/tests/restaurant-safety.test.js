@@ -218,7 +218,25 @@ test('员工兼职编号保留完整精度，员工报价或岗位变化时拒�
     await verifyOffer({ source: 2, target_id: '1284555326', job: 3, tier_id: 1 }, { wage: 759, seconds: 21600, gid: '1' }, friendRpc);
     await assert.rejects(
         verifyOffer({ source: 2, target_id: '1284555326', job: 3, tier_id: 1 }, { wage: 800, seconds: 21600, gid: '1' }, friendRpc),
-        /报价或候选已变化/,
+        err => err?.code === 'RESTAURANT_OFFER_CHANGED' && /报价或候选已变化/.test(err.message),
+    );
+
+    // 好友候选 target.source 缺省或为 0，但携带 shop 信息时应与 mapCandidate 判定一致通过校验
+    const omittedSourceFriendCandidates = [{
+        cfg_id: 0,
+        target: { gid: '1284555327', name: '缺省来源好友' },
+        shop: { name: '好友小馆', level: 10 },
+        working_job: 0,
+        state: 1,
+        hire_costs: [{ tier_id: 1, hire_sec: 21600, wage: 900 }],
+    }];
+    const omittedSourceFriendRpc = async method => method === 'employOverview'
+        ? { employer_state: { staffs: [], max_staffs: 4, quotas: [{ job: 3, count: 0, max: 1 }] } }
+        : { candidates: omittedSourceFriendCandidates };
+    await verifyOffer(
+        { source: 2, target_id: '1284555327', job: 3, tier_id: 1 },
+        { wage: 900, seconds: 21600, gid: '1' },
+        omittedSourceFriendRpc,
     );
 });
 
