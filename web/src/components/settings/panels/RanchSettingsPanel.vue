@@ -138,8 +138,11 @@ const ranchLabFixedOptions = computed(() => [
   { label: '请选择可培育的闪耀动物', value: 0 },
   ...ranchLabAnimalOptions.value.map(item => ({ label: item.label, value: item.value })),
 ])
-const ranchLabControlsDisabled = computed(() =>
+const ranchLabToggleDisabled = computed(() =>
   props.saving || automation.value.automation.ranch_enabled !== true || automation.value.automation.ranch_own_enabled !== true,
+)
+const ranchLabControlsDisabled = computed(() =>
+  ranchLabToggleDisabled.value || automation.value.automation.ranch_lab_auto !== true,
 )
 const ranchLabPlanHint = computed(() =>
   RANCH_LAB_PLAN_OPTIONS.find(item => item.value === automation.value.automation.ranch_lab_plan)?.desc
@@ -206,7 +209,10 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
       subtitle="配置牧场巡查周期、牧草自动补充阈值与罐头使用时机"
       icon="i-carbon-time"
       tone="green"
+      collapsible
+      default-collapsed
       always-visible
+      :badge="`每 ${automation.automation.ranch_check_minutes ?? 10} 分钟`"
     >
       <div class="space-y-4">
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -276,7 +282,7 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
       :icon="group.icon"
       :tone="group.tone"
       collapsible
-      :default-collapsed="group.allOn !== true || group.savedCount === 0 || automation.automation.ranch_enabled !== true"
+      default-collapsed
       :active="automation.automation.ranch_enabled === true && group.allOn === true && group.savedCount > 0"
       :badge="ranchGroupBadge(group)"
     >
@@ -335,18 +341,31 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
 
     <!-- 闪耀实验室：自动培育闪耀幼崽（均衡横向子区块，无大片空白） -->
     <SettingsSection
-      v-if="automation.automation.ranch_lab_auto === true"
       id="ranch-lab"
       title="自动培育闪耀幼崽"
       subtitle="目标：把选中的动物五色都培育到极曜。色系和档位要成熟收获后才揭晓，结果是随机的"
       icon="i-carbon-chemistry"
       tone="violet"
       collapsible
-      :default-collapsed="automation.automation.ranch_enabled !== true || automation.automation.ranch_own_enabled !== true"
-      :active="automation.automation.ranch_enabled === true && automation.automation.ranch_own_enabled === true"
-      badge="Beta"
+      default-collapsed
+      :active="automation.automation.ranch_enabled === true && automation.automation.ranch_own_enabled === true && automation.automation.ranch_lab_auto === true"
+      :badge="automation.automation.ranch_lab_auto === true ? (automation.automation.ranch_enabled === true && automation.automation.ranch_own_enabled === true ? 'Beta · 已开启' : 'Beta · 已暂停') : 'Beta · 未开启'"
     >
+      <template #extra>
+        <BaseSwitch
+          v-model="automation.automation.ranch_lab_auto"
+          aria-label="自动培育闪耀幼崽"
+          :disabled="ranchLabToggleDisabled"
+        />
+      </template>
+
       <div class="space-y-4">
+        <div
+          v-if="automation.automation.ranch_lab_auto !== true"
+          class="border border-gray-200 rounded-lg bg-gray-50/80 px-3 py-2 text-xs text-gray-600 leading-5 dark:border-gray-700 dark:bg-gray-800/60 dark:text-gray-300"
+        >
+          当前未开启自动培育闪耀幼崽，打开右上角开关（或「自家牧场」中的同名开关）后生效。
+        </div>
         <div class="border border-amber-200 rounded-lg bg-amber-50/80 px-3 py-2 text-xs text-amber-700 leading-5 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300">
           Beta 功能，仍需进一步测试。建议先观察几轮培育和放养结果，并确认松果、点券、金券消耗符合预期。
         </div>
@@ -484,7 +503,7 @@ function setRanchLabAnimal(id: number, enabled: boolean) {
       icon="i-carbon-store"
       tone="amber"
       collapsible
-      :default-collapsed="automation.automation.ranch_enabled !== true || automation.automation.ranch_own_enabled !== true"
+      default-collapsed
       :active="automation.automation.ranch_enabled === true && automation.automation.ranch_own_enabled === true"
       :badge="automation.automation.ranch_enabled === true && automation.automation.ranch_own_enabled === true ? '生效中' : '已暂停'"
     >

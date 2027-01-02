@@ -123,6 +123,11 @@ onBeforeUnmount(reset)
     subtitle="按当前账号显示今日自动化记录。刷新报告不会进入餐厅。"
     icon="i-carbon-chart-line"
     tone="blue"
+    collapsible
+    default-collapsed
+    always-visible
+    :active="Boolean(report?.paused || report?.pending.length)"
+    :badge="report ? (report.pending.length ? `今日 ${fmt(report.runs)} 次 · 待核对 ${report.pending.length}` : `今日 ${fmt(report.runs)} 次`) : undefined"
   >
     <div class="flex flex-wrap items-center gap-2 text-xs">
       <BaseButton size="sm" variant="secondary" :loading="busy === 'report'" :disabled="!!busy || !connected || !accountId" @click="request('report')">

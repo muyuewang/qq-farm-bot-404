@@ -324,7 +324,10 @@ defineExpose({
         subtitle="巡查周期与全局金币边界；总开关与手动执行位于上方「餐厅自动化总开关」"
         icon="i-carbon-settings-adjust"
         tone="amber"
+        collapsible
+        default-collapsed
         always-visible
+        :badge="`每 ${automation.restaurant_check_minutes ?? 30} 分钟`"
       >
         <div class="policy-fields policy-fields--master">
           <BaseInput
@@ -344,6 +347,8 @@ defineExpose({
         subtitle="单轮操作限制与每日支出保护；补货阈值与每槽上限在下方「菜品与厨房」设置，额度为 0 表示禁止相应货币自动支出"
         icon="i-carbon-security"
         tone="amber"
+        collapsible
+        default-collapsed
         always-visible
       >
         <div class="policy-fields">
@@ -368,7 +373,7 @@ defineExpose({
         :icon="group.icon"
         :tone="group.tone"
         collapsible
-        :default-collapsed="groupEnabledCount(group) === 0"
+        default-collapsed
         :active="groupEnabledCount(group) > 0"
         :badge="groupBadge(group)"
       >

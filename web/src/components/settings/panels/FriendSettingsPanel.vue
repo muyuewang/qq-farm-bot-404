@@ -127,6 +127,7 @@ onMounted(() => {
       icon="i-carbon-shopping-bag"
       tone="sky"
       collapsible
+      default-collapsed
       :active="automation.automation.friend === true && automation.automation.friend_steal === true"
       :badge="automation.automation.friend_steal === true ? `不偷 ${stealBlacklistCount} 位` : '未开启'"
       :class="{ 'opacity-65': automation.automation.friend !== true }"
@@ -175,6 +176,7 @@ onMounted(() => {
       icon="i-carbon-user-multiple"
       tone="blue"
       collapsible
+      default-collapsed
       :active="automation.automation.friend === true && interactEnabledCount > 0"
       :badge="interactEnabledCount > 0 ? `已开 ${interactEnabledCount}/6 项` : '未开启'"
       :class="{ 'opacity-65': automation.automation.friend !== true }"
@@ -227,7 +229,7 @@ onMounted(() => {
       icon="i-carbon-favorite"
       tone="rose"
       collapsible
-      :default-collapsed="!automation.automation.close_friend_auto_enabled"
+      default-collapsed
       :active="automation.automation.close_friend_auto_enabled === true"
       :badge="automation.automation.close_friend_auto_enabled === true ? '已开启' : '未开启'"
     >
@@ -313,6 +315,7 @@ onMounted(() => {
       icon="i-carbon-time"
       tone="green"
       collapsible
+      default-collapsed
       always-visible
       :active="automation.automation.friend_auto_accept === true"
       :badge="automation.automation.friend_auto_accept === true ? '自动通过' : '手动通过'"

@@ -273,6 +273,7 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       icon="i-carbon-task"
       tone="green"
       collapsible
+      default-collapsed
       always-visible
       :active="countOn(dailyKeys) > 0"
       :badge="countBadge(dailyKeys)"
@@ -297,7 +298,7 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       icon="i-carbon-favorite"
       tone="amber"
       collapsible
-      :default-collapsed="countOn(petKeys) === 0"
+      default-collapsed
       :active="countOn(petKeys) > 0"
       :badge="countBadge(petKeys)"
     >
@@ -339,7 +340,7 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       icon="i-carbon-gift"
       tone="violet"
       collapsible
-      :default-collapsed="countOn(qingmeiKeys) === 0"
+      default-collapsed
       :active="countOn(qingmeiKeys) > 0"
       :badge="countBadge(qingmeiKeys)"
     >
@@ -377,7 +378,7 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       icon="i-carbon-events"
       tone="violet"
       collapsible
-      :default-collapsed="automation.automation.travel_auto_enabled !== true"
+      default-collapsed
       :active="automation.automation.travel_auto_enabled === true"
       :badge="automation.automation.travel_auto_enabled === true ? '已开启' : '未开启'"
     >
@@ -591,7 +592,7 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       icon="i-carbon-star"
       tone="violet"
       collapsible
-      :default-collapsed="countOn(starKeys) === 0"
+      default-collapsed
       :active="countOn(starKeys) > 0"
       :badge="countBadge(starKeys)"
     >
@@ -616,7 +617,7 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       icon="i-carbon-favorite"
       tone="rose"
       collapsible
-      :default-collapsed="countOn(qixiKeys) === 0"
+      default-collapsed
       :active="countOn(qixiKeys) > 0"
       :badge="countBadge(qixiKeys)"
     >
@@ -671,7 +672,7 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       icon="i-carbon-rain"
       tone="sky"
       collapsible
-      :default-collapsed="countOn(rainPoemKeys) === 0"
+      default-collapsed
       :active="countOn(rainPoemKeys) > 0"
       :badge="countBadge(rainPoemKeys)"
     >
@@ -708,7 +709,7 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       icon="i-carbon-favorite"
       tone="rose"
       collapsible
-      :default-collapsed="countOn(charityKeys) === 0"
+      default-collapsed
       :active="countOn(charityKeys) > 0"
       :badge="countBadge(charityKeys)"
     >
@@ -746,7 +747,7 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       icon="i-carbon-star"
       tone="amber"
       collapsible
-      :default-collapsed="countOn(wishSignKeys) === 0"
+      default-collapsed
       :active="countOn(wishSignKeys) > 0"
       :badge="countBadge(wishSignKeys)"
     >
@@ -789,7 +790,7 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       icon="i-carbon-share"
       tone="orange"
       collapsible
-      :default-collapsed="countOn(shareRewardKeys) === 0"
+      default-collapsed
       :active="countOn(shareRewardKeys) > 0"
       :badge="countBadge(shareRewardKeys)"
     >
@@ -824,7 +825,7 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       icon="i-carbon-cafe"
       tone="amber"
       collapsible
-      :default-collapsed="countOn(milkTeaKeys) === 0"
+      default-collapsed
       :active="countOn(milkTeaKeys) > 0"
       :badge="countBadge(milkTeaKeys)"
     >
@@ -883,7 +884,7 @@ watch([travelFriendAccountId, () => automation.value?.automation?.travel_auto_en
       icon="i-carbon-favorite"
       tone="violet"
       collapsible
-      :default-collapsed="countOn(petDiaryKeys) === 0"
+      default-collapsed
       :active="countOn(petDiaryKeys) > 0"
       :badge="countBadge(petDiaryKeys)"
     >

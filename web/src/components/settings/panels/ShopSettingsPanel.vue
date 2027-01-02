@@ -47,6 +47,7 @@ const rareShopTags = computed(() => {
       icon="i-carbon-store"
       tone="amber"
       collapsible
+      default-collapsed
       :active="automation.automation.mystery_shop_auto_buy === true"
       :badge="automation.automation.mystery_shop_auto_buy === true ? '已开启' : '未开启'"
     >
@@ -92,6 +93,7 @@ const rareShopTags = computed(() => {
       icon="i-carbon-flash"
       tone="violet"
       collapsible
+      default-collapsed
       :active="automation.automation.rare_shop_auto_refresh === true"
       :badge="automation.automation.rare_shop_auto_refresh === true ? '已开启' : '未开启'"
     >

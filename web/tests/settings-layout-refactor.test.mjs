@@ -157,6 +157,9 @@ test('RestaurantStrategyPanel 移除重复总开关与无效保存按钮，并�
 test('RanchSettingsPanel 闪耀幼崽自动培育拆分为培育方式与点券消耗两个均衡横向子区块', () => {
   const panel = read('web/src/components/settings/panels/RanchSettingsPanel.vue')
   assert.match(panel, /id="ranch-lab"/)
+  assert.doesNotMatch(panel, /v-if="automation\.automation\.ranch_lab_auto === true"\s+id="ranch-lab"/, 'ranch-lab 卡片应常驻显示，不再因开关关闭而隐藏')
+  assert.match(panel, /ranchLabToggleDisabled/)
+  assert.match(panel, /v-model="automation\.automation\.ranch_lab_auto"/)
   assert.match(panel, /培育方式/)
   assert.match(panel, /ranchLabNeedsAnimal \? 'sm:grid-cols-2' : ''/)
   assert.match(panel, /grid-cols-1 gap-2\.5 sm:grid-cols-2 xl:grid-cols-3/)
@@ -242,4 +245,23 @@ test('A+B+C 升级：可折叠分组、去框中框轻列表行、搜索筛选�
 
   const restaurant = read('web/src/components/settings/RestaurantStrategyPanel.vue')
   assert.doesNotMatch(restaurant, /border:\s*1px solid var\(--ui-border\);\s*border-radius:\s*var\(--ui-radius-control\);/, 'RestaurantStrategyPanel 不应保留 .automation-setting-item 独立边框框中框')
+
+  // 所有内容/策略/统计/活动分组默认收起，不再按条件自动展开
+  const guardPanel = read('web/src/components/restaurant/RestaurantGuardPanel.vue')
+  assert.match(restaurant, /id="restaurant-strategy"[\s\S]*?\bcollapsible\b[\s\S]*?\bdefault-collapsed\b/)
+  assert.match(restaurant, /id="restaurant-safety"[\s\S]*?\bcollapsible\b[\s\S]*?\bdefault-collapsed\b/)
+  assert.match(guardPanel, /id="restaurant-guard"[\s\S]*?\bcollapsible\b[\s\S]*?\bdefault-collapsed\b/)
+  const ranchPanel = read('web/src/components/settings/panels/RanchSettingsPanel.vue')
+  assert.match(ranchPanel, /id="ranch-rhythm"[\s\S]*?\bcollapsible\b[\s\S]*?\bdefault-collapsed\b/)
+
+  for (const file of collapsiblePanels) {
+    const src = read(file)
+    assert.doesNotMatch(src, /:default-collapsed=/, `${file} 应统一使用无条件 default-collapsed`)
+  }
+
+  // 凹陷底色画布 + 阴影边框 + 左侧状态色条，强化卡片与背景层次
+  assert.match(shell, /bg-\[var\(--surface-inset\)\]/)
+  assert.match(section, /shadow-\[var\(--shadow-1\)\]/)
+  assert.match(section, /border-\[var\(--surface-border\)\]/)
+  assert.match(section, /border-l-\[3px\]/)
 })

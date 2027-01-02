@@ -390,7 +390,7 @@ function setRestaurantEnabled(enabled: boolean) {
 </script>
 
 <template>
-  <div ref="rootRef" class="space-y-4">
+  <div ref="rootRef">
     <div v-if="loading" class="py-12 text-center text-gray-500">
       <span class="i-svg-spinners-ring-resize mb-2 inline-block text-2xl" />
       <div>加载中...</div>
@@ -400,7 +400,7 @@ function setRestaurantEnabled(enabled: boolean) {
     </div>
     <template v-else>
       <!-- 顶部 6 场景轻量横向吸顶导航条 -->
-      <div class="sticky top-0 z-20 -mx-4 border-b border-gray-200/80 bg-[var(--surface-1)]/95 px-4 sm:-mx-5 sm:px-5 dark:border-gray-700/80">
+      <div class="sticky top-0 z-20 -mx-4 -mt-4 border-b border-[var(--surface-border)] bg-[var(--surface-1)]/95 px-4 pt-1 shadow-[0_1px_3px_rgba(15,23,42,0.05)] sm:-mx-5 sm:-mt-5 sm:px-5 dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)]">
         <div class="flex items-center justify-between gap-3">
           <nav
             aria-label="账号设置场景"
@@ -445,7 +445,7 @@ function setRestaurantEnabled(enabled: boolean) {
               type="search"
               placeholder="搜索设置项…"
               aria-label="搜索设置项"
-              class="w-full border border-gray-200 rounded-lg bg-white py-1.5 pl-7 pr-7 text-xs text-gray-800 transition dark:border-gray-700 dark:bg-gray-800/80 dark:text-gray-100 focus:border-[var(--theme-primary)] focus:outline-none"
+              class="w-full border border-[var(--surface-border)] rounded-lg bg-[var(--surface-2)] py-1.5 pl-7 pr-7 text-xs text-gray-800 transition dark:text-gray-100 focus:border-[var(--theme-primary)] focus:bg-[var(--surface-1)] focus:outline-none"
             >
             <button
               v-if="searchQuery"
@@ -467,7 +467,7 @@ function setRestaurantEnabled(enabled: boolean) {
               class="shrink-0 flex items-center gap-1.5 border rounded-lg px-2.5 py-1.5 text-xs transition"
               :class="onlyEnabled
                 ? 'border-[var(--theme-primary)] bg-[color-mix(in_srgb,var(--theme-primary)_12%,transparent)] text-[var(--theme-primary)] font-medium'
-                : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700/60'"
+                : 'border-[var(--surface-border)] bg-[var(--surface-1)] text-gray-600 hover:bg-[var(--surface-2)] dark:text-gray-300'"
               @click="onlyEnabled = !onlyEnabled"
             >
               <span
@@ -478,14 +478,14 @@ function setRestaurantEnabled(enabled: boolean) {
             </button>
             <button
               type="button"
-              class="shrink-0 border border-gray-200 rounded-lg bg-white px-2.5 py-1.5 text-xs text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700/60"
+              class="shrink-0 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] px-2.5 py-1.5 text-xs text-gray-600 transition hover:bg-[var(--surface-2)] dark:text-gray-300"
               @click="sendExpandCommand('expand')"
             >
               全部展开
             </button>
             <button
               type="button"
-              class="shrink-0 border border-gray-200 rounded-lg bg-white px-2.5 py-1.5 text-xs text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700/60"
+              class="shrink-0 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] px-2.5 py-1.5 text-xs text-gray-600 transition hover:bg-[var(--surface-2)] dark:text-gray-300"
               @click="sendExpandCommand('collapse')"
             >
               全部收起
@@ -511,11 +511,12 @@ function setRestaurantEnabled(enabled: boolean) {
         </div>
       </div>
 
-      <!-- 主体：单栏宽敞平铺卡片内容（已去掉冗余左侧目录） -->
+      <!-- 主体：凹陷底色画布 + 单栏宽敞平铺卡片内容（已去掉冗余左侧目录） -->
+      <div class="-mx-4 -mb-4 rounded-b-[var(--r-lg)] bg-[var(--surface-inset)] px-4 pb-5 pt-4 sm:-mx-5 sm:-mb-5 sm:px-5 sm:pb-5 sm:pt-4">
       <div class="min-w-0 space-y-4">
         <div
           v-if="isFiltering && !hasAnyVisibleSection"
-          class="border border-gray-200/80 rounded-xl bg-white px-5 py-10 text-center dark:border-gray-700/80 dark:bg-gray-800/80"
+          class="border border-[var(--surface-border)] rounded-xl bg-[var(--surface-1)] px-5 py-10 text-center shadow-[var(--shadow-1)]"
         >
           <p class="text-sm text-gray-600 dark:text-gray-300">
             当前场景没有匹配的设置项
@@ -612,8 +613,8 @@ function setRestaurantEnabled(enabled: boolean) {
           <div
             class="flex flex-wrap items-center justify-between gap-3 border rounded-xl px-4 py-3 transition-shadow"
             :class="hasUnsavedChanges
-              ? 'sticky bottom-0 z-20 border-[var(--surface-border)] bg-[var(--surface-1)]/95 shadow-[0_-6px_20px_rgba(15,23,42,0.08)] dark:shadow-[0_-6px_20px_rgba(0,0,0,0.32)]'
-              : 'border-gray-200/80 bg-gray-50/70 dark:border-gray-700/80 dark:bg-gray-800/60'"
+              ? 'sticky bottom-0 z-20 border-[var(--theme-primary)]/45 bg-[var(--surface-1)]/95 shadow-[0_-6px_20px_rgba(15,23,42,0.10)] dark:shadow-[0_-6px_20px_rgba(0,0,0,0.38)]'
+              : 'border-[var(--surface-border)] bg-[var(--surface-1)] shadow-[var(--shadow-1)]'"
           >
             <div class="min-w-0 flex items-center gap-2 text-xs">
               <template v-if="hasUnsavedChanges">
@@ -658,6 +659,7 @@ function setRestaurantEnabled(enabled: boolean) {
             </div>
           </div>
         </div>
+      </div>
     </template>
   </div>
 </template>

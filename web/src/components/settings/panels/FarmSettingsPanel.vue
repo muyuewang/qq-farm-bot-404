@@ -97,6 +97,7 @@ function toggleFertilizerLand(value: string | number) {
       icon="i-carbon-sprout"
       tone="green"
       collapsible
+      default-collapsed
       :active="automation.automation.farm === true"
       :badge="automation.automation.farm === true ? '已开启' : '未开启'"
     >
@@ -131,6 +132,7 @@ function toggleFertilizerLand(value: string | number) {
       icon="i-carbon-shopping-bag"
       tone="amber"
       collapsible
+      default-collapsed
       :active="harvestEnabledCount > 0"
       :badge="harvestEnabledCount > 0 ? `已开 ${harvestEnabledCount}/8 项` : '未开启'"
     >
@@ -187,6 +189,7 @@ function toggleFertilizerLand(value: string | number) {
       icon="i-carbon-layers"
       tone="sky"
       collapsible
+      default-collapsed
       :active="landEnabledCount > 0"
       :badge="landEnabledCount > 0 ? `已开 ${landEnabledCount}/7 项` : '未开启'"
     >

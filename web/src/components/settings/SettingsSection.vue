@@ -123,8 +123,19 @@ onBeforeUnmount(() => {
 const badgeClass = computed(() => {
   if (props.active === true)
     return 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200/70 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-800/60'
-  return 'bg-gray-100 text-gray-500 dark:bg-gray-700/80 dark:text-gray-400'
+  return 'bg-[var(--surface-2)] text-[var(--text-2)] ring-1 ring-inset ring-[var(--surface-border)]'
 })
+
+const activeAccentClass: Record<string, string> = {
+  green: 'border-l-emerald-500',
+  lime: 'border-l-lime-500',
+  amber: 'border-l-amber-500',
+  orange: 'border-l-orange-500',
+  blue: 'border-l-blue-500',
+  violet: 'border-l-violet-500',
+  sky: 'border-l-sky-500',
+  rose: 'border-l-rose-500',
+}
 
 const toneClass: Record<string, string> = {
   green: 'bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-200/70 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-800/60',
@@ -142,14 +153,19 @@ const toneClass: Record<string, string> = {
   <section
     ref="sectionRef"
     v-show="isVisible"
-    class="farm-card settings-section scroll-mt-24 border border-gray-200/80 rounded-xl bg-white p-4 transition-shadow sm:p-5 dark:border-gray-700/80 dark:bg-gray-800/80"
-    :class="isSearchActive && isSearchMatched ? 'ring-1 ring-[var(--theme-primary)]/40' : ''"
+    class="farm-card settings-section scroll-mt-24 border border-l-[3px] border-[var(--surface-border)] rounded-xl bg-[var(--surface-1)] p-4 shadow-[var(--shadow-1)] transition-all duration-150 sm:p-5"
+    :class="[
+      active === true ? activeAccentClass[tone] : 'border-l-slate-300/80 dark:border-l-slate-600/80',
+      collapsible ? 'hover:border-[var(--surface-border-strong)] hover:shadow-[var(--shadow-2)]' : '',
+      collapsible && isExpanded ? 'border-[var(--surface-border-strong)]' : '',
+      isSearchActive && isSearchMatched ? 'ring-1 ring-[var(--theme-primary)]/40' : '',
+    ]"
   >
     <div
       class="flex flex-wrap gap-3"
       :class="[
         subtitle && isExpanded ? 'items-start' : 'items-center',
-        isExpanded ? 'mb-4 border-b border-gray-100 pb-3.5 dark:border-gray-700/70' : '',
+        isExpanded ? 'mb-4 border-b border-[var(--surface-border)] pb-3.5' : '',
       ]"
     >
       <button
@@ -179,11 +195,13 @@ const toneClass: Record<string, string> = {
             {{ subtitle }}
           </p>
         </div>
-        <span
-          class="i-carbon-chevron-down shrink-0 text-base text-gray-400 transition-transform duration-200 group-hover:text-gray-600 dark:text-gray-500 dark:group-hover:text-gray-300"
-          :class="isExpanded ? 'rotate-180' : ''"
-          aria-hidden="true"
-        />
+        <span class="h-7 w-7 flex shrink-0 items-center justify-center rounded-full bg-[var(--surface-2)] text-gray-500 transition-colors group-hover:bg-[var(--surface-3)] group-hover:text-gray-800 dark:text-gray-400 dark:group-hover:text-gray-100">
+          <span
+            class="i-carbon-chevron-down text-base transition-transform duration-200"
+            :class="isExpanded ? 'rotate-180' : ''"
+            aria-hidden="true"
+          />
+        </span>
       </button>
 
       <template v-else>
