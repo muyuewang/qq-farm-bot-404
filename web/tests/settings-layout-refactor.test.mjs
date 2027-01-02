@@ -164,3 +164,23 @@ test('RanchSettingsPanel 闪耀幼崽自动培育拆分为培育方式与点券�
   assert.match(panel, /松果用完后允许用点券/)
   assert.match(panel, /每周最多用点券几次/)
 })
+
+test('保存设置不置位整页 loading 防乱跳，好友偷菜与自动施肥开关无误联动', () => {
+  const settingStore = read('web/src/stores/setting.ts')
+  const saveBlockStart = settingStore.indexOf('async function saveSettings(')
+  const saveBlockEnd = settingStore.indexOf('async function saveOfflineConfig(')
+  assert.ok(saveBlockStart >= 0 && saveBlockEnd > saveBlockStart)
+  const saveBlock = settingStore.slice(saveBlockStart, saveBlockEnd)
+  assert.doesNotMatch(saveBlock, /loading\.value\s*=\s*true/, 'saveSettings 不应置位页面级 loading')
+  assert.match(saveBlock, /fetchSettings\(accountId, \{ silent: true \}\)/, 'saveSettings 回读应使用 silent 模式')
+
+  const friendPanel = read('web/src/components/settings/panels/FriendSettingsPanel.vue')
+  assert.match(friendPanel, /id="friend-master"/, '好友巡查总开关应独立成顶部卡片')
+  assert.doesNotMatch(friendPanel, /const stealEnabled\s*=/, '不应再定义耦合 friend 与 friend_steal 的 stealEnabled')
+  assert.match(friendPanel, /v-model="automation\.automation\.friend_steal"/, '自动偷菜应直接绑定 friend_steal')
+
+  const farmPanel = read('web/src/components/settings/panels/FarmSettingsPanel.vue')
+  const fertMatch = farmPanel.match(/const fertilizerEnabled = computed\(\{[\s\S]*?\}\)/)
+  assert.ok(fertMatch, '应存在 fertilizerEnabled 计算属性')
+  assert.doesNotMatch(fertMatch[0], /land_upgrade/, '自动施肥开关不应与升级土地耦合')
+})

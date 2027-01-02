@@ -167,9 +167,15 @@ const tocItems = computed<TocItem[]>(() => {
     ]
   }
   if (activeScene.value === 'friends') {
+    const anyInteract = auto.friend_help === true
+      || auto.friend_bad === true
+      || auto.friend_golden_bug === true
+      || auto.friend_close_help_harvest === true
+      || auto.friend_close_help_plant === true
     return [
+      { id: 'friend-master', label: '好友巡查总开关', enabled: auto.friend === true },
       { id: 'friend-steal', label: '偷菜设置', enabled: auto.friend === true && auto.friend_steal === true },
-      { id: 'friend-interact', label: '好友帮助与捣乱', enabled: auto.friend === true },
+      { id: 'friend-interact', label: '好友帮助与捣乱', enabled: auto.friend === true && anyInteract },
       { id: 'friend-close', label: '好友互动自动化', enabled: auto.close_friend_auto_enabled === true },
       { id: 'friend-timing', label: '申请与巡查节奏', enabled: auto.friend_auto_accept === true },
     ]

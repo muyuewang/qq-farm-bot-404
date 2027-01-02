@@ -20,15 +20,6 @@ const stealBlacklistCount = computed(() =>
   Array.isArray(automation.value.stealBlacklist) ? automation.value.stealBlacklist.length : 0,
 )
 
-const stealEnabled = computed({
-  get: () => automation.value.automation.friend === true && automation.value.automation.friend_steal === true,
-  set: (enabled: boolean) => {
-    automation.value.automation.friend_steal = enabled
-    if (enabled)
-      automation.value.automation.friend = true
-  },
-})
-
 // ==================== 好友互动自动化（密友玩法） ====================
 // 放道具的目标从好友列表勾选，普通好友即可，不必先成为密友；密友关系只影响亲密度额度查询。
 const friendStore = useFriendStore()
@@ -86,6 +77,36 @@ onMounted(() => {
 
 <template>
   <div class="space-y-4">
+    <!-- 好友巡查总开关（独立于各个子动作开关，避免误联动） -->
+    <SettingsSection
+      id="friend-master"
+      title="好友巡查总开关"
+      subtitle="控制是否执行好友巡查循环（偷菜、帮忙、捣乱、密友帮收帮种）；关闭后下方子项配置原样保留"
+      icon="i-carbon-user-activity"
+      tone="blue"
+    >
+      <template #extra>
+        <span class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">
+          {{ automation.automation.friend === true ? '已开启' : '已暂停' }}
+        </span>
+        <BaseSwitch
+          v-model="automation.automation.friend"
+          aria-label="好友巡查总开关"
+          :disabled="saving"
+        />
+      </template>
+
+      <div
+        v-if="automation.automation.friend !== true"
+        class="border border-amber-200 rounded-lg bg-amber-50/80 p-3 text-xs text-amber-700 leading-5 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300"
+      >
+        好友巡查总开关已暂停：下方「自动偷菜」与各项好友互动子开关会保留各自配置但暂不执行，重新打开总开关即可恢复。
+      </div>
+      <p v-else class="text-xs text-gray-500 leading-5 dark:text-gray-400">
+        下方「自动偷菜」、帮助、捣乱与密友帮收帮种开关彼此独立配置，仅在总开关开启时生效。
+      </p>
+    </SettingsSection>
+
     <!-- 分区 1：偷菜设置 -->
     <SettingsSection
       id="friend-steal"
@@ -93,13 +114,14 @@ onMounted(() => {
       subtitle="决定自动偷谁、成熟后延迟与同轮好友之间的偷菜间隔"
       icon="i-carbon-shopping-bag"
       tone="sky"
+      :class="{ 'opacity-65': automation.automation.friend !== true }"
     >
       <template #extra>
         <span class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">
           不偷名单 {{ stealBlacklistCount }} 位
         </span>
         <BaseSwitch
-          v-model="stealEnabled"
+          v-model="automation.automation.friend_steal"
           label="自动偷菜"
           :disabled="saving"
         />
@@ -137,18 +159,11 @@ onMounted(() => {
     <SettingsSection
       id="friend-interact"
       title="好友帮助与捣乱"
-      subtitle="控制好友互动总开关、帮忙/捣乱、黄金虫策略及密友帮收帮种"
+      subtitle="控制帮忙、捣乱、黄金虫策略及密友帮收帮种（需开启上方好友巡查总开关）"
       icon="i-carbon-user-multiple"
       tone="blue"
+      :class="{ 'opacity-65': automation.automation.friend !== true }"
     >
-      <template #extra>
-        <BaseSwitch
-          v-model="automation.automation.friend"
-          label="好友自动化"
-          :disabled="saving"
-        />
-      </template>
-
       <div class="space-y-4">
         <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div class="min-w-0 flex items-center justify-between gap-3 border border-gray-100 rounded-lg bg-gray-50/70 px-3 py-2.5 dark:border-gray-700/70 dark:bg-gray-900/35">

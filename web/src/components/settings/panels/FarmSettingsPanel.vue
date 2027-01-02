@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
 import StrategySettingsTab from '@/components/settings/StrategySettingsTab.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -25,11 +25,22 @@ const selectedLandTypeCount = computed(() =>
     : 0,
 )
 
+const lastFertilizerMode = ref('normal')
+
+watch(
+  () => automation.value?.automation?.fertilizer,
+  (mode) => {
+    if (typeof mode === 'string' && mode && mode !== 'none')
+      lastFertilizerMode.value = mode
+  },
+  { immediate: true },
+)
+
 const fertilizerEnabled = computed({
-  get: () => automation.value.automation.fertilizer !== 'none' || automation.value.automation.land_upgrade === true,
+  get: () => automation.value.automation.fertilizer !== 'none',
   set: (enabled: boolean) => {
     automation.value.automation.fertilizer = enabled
-      ? (automation.value.automation.fertilizer === 'none' ? 'normal' : automation.value.automation.fertilizer)
+      ? (lastFertilizerMode.value || 'normal')
       : 'none'
   },
 })
