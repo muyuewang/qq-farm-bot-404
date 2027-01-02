@@ -328,7 +328,7 @@ test('活动面板与设置页接线：路由、store、面板开关与购买入
     assert.match(panel, /特惠商城礼包/);
     assert.match(panel, /estimatedGold/);
     assert.match(panel, /confirmBuyMallOffer/);
-    const settings = read('web/src/components/settings/AccountFeatureSettings.vue');
+    const settings = read('web/src/components/settings/panels/ActivitySettingsPanel.vue');
     assert.match(settings, /qingmei_auto_buy_coupon/);
     assert.match(settings, /qingmei_auto_buy_diamond/);
     const settingStore = read('web/src/stores/setting.ts');

@@ -26,13 +26,16 @@ import { saveBulkAccountSettings } from '@/utils/bulk-account-settings.mjs'
 const settingStore = useSettingStore()
 const route = useRoute()
 
-type SettingsTabKey = 'account' | 'account-config' | 'giftcode' | 'notification' | 'notification-reminder' | 'system'
+type SettingsTabKey = 'account' | 'account-config' | 'notification' | 'giftcode' | 'system'
+type NotificationSubTabKey = 'offline' | 'reminders'
 
-const SETTINGS_TAB_KEYS: SettingsTabKey[] = ['account', 'account-config', 'giftcode', 'notification', 'notification-reminder', 'system']
+const SETTINGS_TAB_KEYS: SettingsTabKey[] = ['account', 'account-config', 'notification', 'giftcode', 'system']
+const NOTIFICATION_SUBTAB_STORAGE_KEY = 'settings-notification-subtab'
 const LEGACY_SETTINGS_TABS: Record<string, SettingsTabKey> = {
-  strategy: 'account-config',
-  automation: 'account-config',
-  user: 'notification',
+  'strategy': 'account-config',
+  'automation': 'account-config',
+  'user': 'notification',
+  'notification-reminder': 'notification',
 }
 
 function getInitialSettingsTab(): SettingsTabKey {
@@ -49,21 +52,65 @@ function getInitialSettingsTab(): SettingsTabKey {
     : 'account'
 }
 
+function getInitialNotificationSubTab(): NotificationSubTabKey {
+  const requested = String(route.query.tab || '')
+  if (requested === 'notification-reminder')
+    return 'reminders'
+  if (!requested && localStorage.getItem('settings-active-tab') === 'notification-reminder')
+    return 'reminders'
+  const saved = localStorage.getItem(NOTIFICATION_SUBTAB_STORAGE_KEY)
+  return saved === 'reminders' ? 'reminders' : 'offline'
+}
+
 const activeTab = ref<SettingsTabKey>(getInitialSettingsTab())
+const notificationSubTab = ref<NotificationSubTabKey>(getInitialNotificationSubTab())
 
 watch(activeTab, (newTab) => {
   localStorage.setItem('settings-active-tab', newTab)
 })
 
+watch(notificationSubTab, (newSubTab) => {
+  localStorage.setItem(NOTIFICATION_SUBTAB_STORAGE_KEY, newSubTab)
+})
+
+watch(() => route.query.tab, (tab) => {
+  const requested = String(tab || '')
+  if (requested === 'notification-reminder') {
+    activeTab.value = 'notification'
+    notificationSubTab.value = 'reminders'
+    return
+  }
+  if (LEGACY_SETTINGS_TABS[requested]) {
+    activeTab.value = LEGACY_SETTINGS_TABS[requested]
+    return
+  }
+  if (SETTINGS_TAB_KEYS.includes(requested as SettingsTabKey))
+    activeTab.value = requested as SettingsTabKey
+})
+
+function openNotificationReminders() {
+  activeTab.value = 'notification'
+  notificationSubTab.value = 'reminders'
+}
+
+function openOfflineSettings() {
+  activeTab.value = 'notification'
+  notificationSubTab.value = 'offline'
+}
+
 const tabs = [
   { key: 'account', label: '账号管理', icon: 'i-carbon-user-settings' },
   { key: 'account-config', label: '账号设置', icon: 'i-carbon-settings-adjust' },
+  { key: 'notification', label: '通知与离线', icon: 'i-carbon-notification' },
   // 口令兑换不属于任何游戏场景，也不属于单个账号的存档配置：一次可以只兑一个账号，
   // 也可以全选所有账号，所以从个人页挪到设置里单列一个分区。
   { key: 'giftcode', label: '口令兑换', icon: 'i-carbon-gift' },
-  { key: 'notification', label: '离线设置', icon: 'i-carbon-notification' },
-  { key: 'notification-reminder', label: '通知提醒', icon: 'i-carbon-alarm' },
   { key: 'system', label: '系统配置', icon: 'i-carbon-settings-services' },
+] as const
+
+const notificationSubTabs = [
+  { value: 'offline', label: '推送与离线', icon: 'i-carbon-notification' },
+  { value: 'reminders', label: '通知提醒', icon: 'i-carbon-alarm' },
 ] as const
 
 const tabOptions = tabs.map(tab => ({ value: tab.key, label: tab.label, icon: tab.icon }))
@@ -71,6 +118,12 @@ const activeTabModel = computed({
   get: () => activeTab.value,
   set: (value: string | number) => {
     activeTab.value = value as SettingsTabKey
+  },
+})
+const notificationSubTabModel = computed({
+  get: () => notificationSubTab.value,
+  set: (value: string | number) => {
+    notificationSubTab.value = value as NotificationSubTabKey
   },
 })
 
@@ -190,6 +243,7 @@ const {
 })
 
 const accountSettingsSaving = ref(false)
+const accountSettingsSavedVersion = ref(0)
 const bulkAccountSettingsSaving = ref(false)
 const systemSettingsSaving = ref(false)
 const anySystemSaving = computed(() => systemSettingsSaving.value || systemConfigSaving.value)
@@ -216,6 +270,7 @@ async function saveCurrentAccountSettings(_module?: string, quiet = false) {
       }
       throw new Error(result.error || '保存失败')
     }
+    accountSettingsSavedVersion.value++
     if (!quiet)
       showAlert('账号设置已保存')
   }
@@ -298,6 +353,7 @@ watch(currentAccountId, async () => {
     await loadStrategyData()
     syncLocalAutomationSettings()
     syncLocalOfflineSettings()
+    accountSettingsSavedVersion.value++
   }
 })
 
@@ -311,6 +367,7 @@ onMounted(async () => {
     await loadStrategyData()
     syncLocalAutomationSettings()
     syncLocalOfflineSettings()
+    accountSettingsSavedVersion.value++
   }
 })
 </script>
@@ -323,7 +380,7 @@ onMounted(async () => {
       aria-label="设置分区"
     />
 
-    <div class="ui-card overflow-hidden">
+    <div class="ui-card overflow-x-clip">
       <div class="p-4 sm:p-5">
         <!-- 账号管理 -->
         <AccountSettingsTab
@@ -370,75 +427,77 @@ onMounted(async () => {
           :current-account-id="currentAccountId"
           :loading="settingsLoading"
           :saving="accountSettingsSaving"
+          :saved-version="accountSettingsSavedVersion"
+          :bulk-saving="bulkAccountSettingsSaving"
+          :bulk-disabled="accountSettingsSaving || accounts.length === 0"
           :planting-strategy-options="plantingStrategyOptions"
           :bag-fallback-strategy-options="bagFallbackStrategyOptions"
           :strategy-preview-label="strategyPreviewLabel"
           :fertilizer-land-type-options="fertilizerLandTypeOptions"
           :fertilizer-options="fertilizerOptions"
           @save="saveCurrentAccountSettings"
-          @open-notification-settings="activeTab = 'notification-reminder'"
+          @save-all="saveSettingsToAllAccounts"
+          @open-notification-settings="openNotificationReminders"
         />
-        <div v-if="activeTab === 'account-config'" class="mt-4 flex justify-end">
-          <BaseButton
-            variant="secondary"
-            size="sm"
-            :loading="bulkAccountSettingsSaving"
-            :disabled="accountSettingsSaving || accounts.length === 0"
-            @click="saveSettingsToAllAccounts"
-          >
-            一键保存到所有账号
-          </BaseButton>
+
+        <div v-else-if="activeTab === 'notification'" class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="t-section-title">
+                通知与离线
+              </h3>
+              <p class="mt-1 text-[var(--text-3)] text-[var(--text-meta)]">
+                统一管理全局推送方式、账号下线与自动连回，以及各场景通知提醒。
+              </p>
+            </div>
+            <SegmentedTabs
+              v-model="notificationSubTabModel"
+              :options="[...notificationSubTabs]"
+              aria-label="通知与离线子分区"
+            />
+          </div>
+
+          <div v-if="notificationSubTab === 'offline'" class="space-y-4">
+            <OfflineReminderCard
+              v-model:config="localOffline"
+              :channel-options="channelOptions"
+              :current-channel-doc-url="currentChannelDocUrl"
+              :saving="offlineSaving"
+              :testing="offlineTesting"
+              :configured="pushChannelConfigured"
+              :collapsed="pushMethodCollapsed"
+              @open-docs="openChannelDocs"
+              @test="handleTestOffline"
+              @save="handleSavePushChannel"
+              @toggle="togglePushMethodCollapse"
+            />
+
+            <OfflineNotificationCard
+              v-model:config="localOffline"
+              :saving="offlineNotificationSaving"
+              @save="handleSaveOfflineNotification"
+            />
+
+            <WxKickoutReloginCard
+              v-model:config="wxKickoutReloginConfig"
+              :status="wxKickoutReloginStatus"
+              :error="wxKickoutReloginError"
+              :saving="wxKickoutReloginSaving"
+              @save="saveWxKickoutRelogin"
+            />
+          </div>
+
+          <NotificationSettingsCard
+            v-else
+            v-model:config="localOffline"
+            :configured="pushChannelConfigured"
+            :saving="notificationSaving"
+            @save="handleSaveNotificationSettings"
+            @open-offline-settings="openOfflineSettings"
+          />
         </div>
 
         <GiftCodeRedeemPanel v-else-if="activeTab === 'giftcode'" />
-
-        <div v-else-if="activeTab === 'notification'" class="space-y-4">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 class="t-section-title">
-                离线设置
-              </h3>
-              <p class="mt-1 text-[var(--text-3)] text-[var(--text-meta)]">
-                配置全局推送方式、账号下线提醒与自动连回；其他通知开关在「通知提醒」页。
-              </p>
-            </div>
-          </div>
-          <OfflineReminderCard
-            v-model:config="localOffline"
-            :channel-options="channelOptions"
-            :current-channel-doc-url="currentChannelDocUrl"
-            :saving="offlineSaving"
-            :testing="offlineTesting"
-            :configured="pushChannelConfigured"
-            :collapsed="pushMethodCollapsed"
-            @open-docs="openChannelDocs"
-            @test="handleTestOffline"
-            @save="handleSavePushChannel"
-            @toggle="togglePushMethodCollapse"
-          />
-
-          <OfflineNotificationCard
-            v-model:config="localOffline"
-            :saving="offlineNotificationSaving"
-            @save="handleSaveOfflineNotification"
-          />
-          <WxKickoutReloginCard
-            v-model:config="wxKickoutReloginConfig"
-            :status="wxKickoutReloginStatus"
-            :error="wxKickoutReloginError"
-            :saving="wxKickoutReloginSaving"
-            @save="saveWxKickoutRelogin"
-          />
-        </div>
-
-        <NotificationSettingsCard
-          v-else-if="activeTab === 'notification-reminder'"
-          v-model:config="localOffline"
-          :configured="pushChannelConfigured"
-          :saving="notificationSaving"
-          @save="handleSaveNotificationSettings"
-          @open-offline-settings="activeTab = 'notification'"
-        />
 
         <div v-else-if="activeTab === 'system'" class="space-y-5">
           <div class="sticky top-0 z-10 flex items-center justify-between border border-[var(--surface-border)] rounded-xl bg-[var(--surface-1)] p-4 shadow-[var(--shadow-1)]">

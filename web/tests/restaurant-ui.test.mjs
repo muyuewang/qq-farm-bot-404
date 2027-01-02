@@ -294,9 +294,9 @@ test('餐厅后端协议、场景登录、只读接口白名单和路由接线�
   assert.doesNotMatch(strategyPanel, /manualAction/)
 
   const feature = read('web/src/components/settings/AccountFeatureSettings.vue')
-  assert.match(feature, /restaurant: \{ title: '餐厅'/)
+  assert.match(feature, /key: 'restaurant', title: '餐厅'/)
   assert.match(feature, /<RestaurantStrategyPanel[^>]*v-model="automation\.automation"/)
-  assert.match(feature, /key === 'restaurant'\)\s*return automation\.value\.automation\.restaurant_auto_enabled === true/)
+  assert.match(feature, /key === 'restaurant'\)\s*\n\s*return auto\.restaurant_auto_enabled === true/)
 
   const network = read('core/src/utils/network.ts')
   assert.match(network, /globalSceneId === 3 \? scene\.restaurant_scene_ext_data/)

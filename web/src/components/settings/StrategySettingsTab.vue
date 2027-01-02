@@ -40,11 +40,13 @@ withDefaults(defineProps<{
   bagFallbackStrategyOptions: SelectOption[]
   strategyPreviewLabel: string | null
   title?: string
+  showHeader?: boolean
   saveLabel?: string
   showActions?: boolean
   timingSection?: 'all' | 'planting' | 'friends'
 }>(), {
   title: '策略设置',
+  showHeader: true,
   saveLabel: '保存策略设置',
   showActions: true,
   timingSection: 'all',
@@ -75,7 +77,7 @@ function isBagFallbackStrategySelected(value: string | number) {
 
 <template>
   <div class="space-y-4">
-    <div class="flex items-center justify-between">
+    <div v-if="showHeader && title" class="flex items-center justify-between">
       <h3 class="flex items-center gap-2 text-lg text-gray-900 font-bold dark:text-gray-100">
         <div class="i-fas-cog text-lg" />
         {{ title }}

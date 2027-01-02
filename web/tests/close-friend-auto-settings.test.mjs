@@ -12,7 +12,7 @@ function read(relative) {
 }
 
 test('账号设置页提供好友互动自动化区块与选定好友勾选', () => {
-  const source = read('web/src/components/settings/AccountFeatureSettings.vue')
+  const source = read('web/src/components/settings/panels/FriendSettingsPanel.vue')
   assert.match(source, /好友互动自动化/)
   assert.match(source, /close_friend_auto_enabled/)
   assert.match(source, /close_friend_auto_place_item/)
@@ -23,7 +23,7 @@ test('账号设置页提供好友互动自动化区块与选定好友勾选', ()
 })
 
 test('「刷新好友」按钮走统一的账号来源并给出加载与失败反馈', () => {
-  const source = read('web/src/components/settings/AccountFeatureSettings.vue')
+  const source = read('web/src/components/settings/panels/FriendSettingsPanel.vue')
   // 账号来源必须优先取设置页传入的当前账号，避免父级没传时按钮点了没反应。
   assert.match(source, /const closeFriendAccountId = computed\(\(\) => String\(props\.currentAccountId \|\| ''\)\)/)
   assert.match(source, /@click="reloadCloseFriendFriends\(true\)"/)

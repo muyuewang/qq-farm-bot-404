@@ -1,26 +1,25 @@
-import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const source = fs.readFileSync(path.join(ROOT, 'web/src/components/settings/AccountFeatureSettings.vue'), 'utf8')
-const gridStart = source.indexOf('<div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">')
-const cardMatch = source.match(/<article\s+v-for="\(\[key, info\]\) in visibleModules"[\s\S]*?>/)
 
-test('窄屏账号设置卡片显式占满一列且允许收缩，避免列宽被长标签撑出容器', () => {
-  assert.ok(gridStart >= 0, '模块卡片网格应显式声明窄屏单列')
-  assert.ok(cardMatch, '应能找到模块卡片')
-  assert.match(cardMatch[0], /\bmin-w-0\b/, '卡片作为网格项必须允许收缩到可用宽度')
+test('账号设置采用单栏宽敞布局（无冗余左侧目录）且导航与内容区均允许收缩，避免长文案撑出容器', () => {
+  assert.doesNotMatch(source, /<aside\b/, '去掉折叠后冗余的左侧目录列')
+  assert.match(source, /<nav[\s\S]*?aria-label="账号设置场景"[\s\S]*?min-w-0 flex flex-1 items-center gap-1 overflow-x-auto/, '顶部 6 场景导航在窄屏横向滚动不挤压')
+  assert.match(source, /<div class="min-w-0 space-y-4">/, '内容区必须声明 min-w-0 防止溢出')
 })
 
-test('模块卡片的配置按钮位于卡片自身的自适应底部行内，而不是随标签撑开的区域', () => {
-  const footerStart = source.indexOf('<div class="mt-auto flex items-center justify-between pt-4">')
-  const footerEnd = source.indexOf('</article>', footerStart)
-  assert.ok(footerStart >= 0 && footerEnd > footerStart, '应能定位卡片底部行')
-  const footer = source.slice(footerStart, footerEnd)
-  assert.match(footer, /moduleStateLabel\(key as ModuleKey\)/, '底部行保留模块状态文案')
-  assert.match(footer, /@click="openModule\(key as ModuleKey\)"/, '底部行保留配置按钮的入口')
-  assert.match(footer, /<BaseButton/, '配置按钮复用统一按钮组件')
+test('底部保存条支持窄屏换行，保存、批量保存与还原按钮复用统一按钮组件', () => {
+  const footerStart = source.indexOf('<!-- 底部保存条')
+  assert.ok(footerStart >= 0, '应能定位底部保存条')
+  const footer = source.slice(footerStart)
+  assert.match(footer, /flex-wrap/, '底部保存条在窄屏应允许换行避免挤压')
+  assert.match(footer, /<BaseButton/, '保存动作复用统一按钮组件')
+  assert.match(footer, /保存设置/)
+  assert.match(footer, /一键保存到所有账号/)
+  assert.match(footer, /还原更改/)
 })

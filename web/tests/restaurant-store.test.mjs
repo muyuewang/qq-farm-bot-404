@@ -91,16 +91,19 @@ test('账号已切换但视图尚未重置时，读取和操作都能收尾且�
   assert.equal(store.state, null)
 })
 
-test('整页设置只提交一次自动化配置并保留 Worker 未确认提示', async () => {
+test('整页设置只提交一次自动化配置并保留 Worker 未确认提示，且保存不置位整页 loading', async () => {
   const { store, requests } = fixture('setting')
   const automation = { rare_shop_auto_refresh: true, mystery_shop_auto_buy: true }
   const saving = store.saveSettings('a', { automation, plantingStrategy: 'level' })
+  assert.equal(store.loading, false, 'saveSettings 不应置位页面级 loading，避免卸载整页导致滚动条跳回顶部')
   assert.equal(requests[0].args[0], '/api/settings/save')
   assert.deepEqual(requests[0].args[1].automation, automation)
   requests[0].reply({ ok: false, unconfirmed: true, error: '等待确认' })
   await new Promise(resolve => setImmediate(resolve))
+  assert.equal(store.loading, false, '保存后的静默 fetchSettings 也不应置位页面级 loading')
   assert.equal(requests[1].args[0], '/api/settings')
   requests[1].reply({ ok: true, data: { automation } })
   assert.equal((await saving).unconfirmed, true)
+  assert.equal(store.loading, false)
   assert.equal(requests.length, 2)
 })

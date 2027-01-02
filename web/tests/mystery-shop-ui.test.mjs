@@ -8,14 +8,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const read = relative => fs.readFileSync(path.join(ROOT, relative), 'utf8')
 
 test('当前账号设置页和旧自动控制弹窗共用神秘商人筛选组件', () => {
-    const panel = read('web/src/components/settings/AccountFeatureSettings.vue')
+    const panel = read('web/src/components/settings/panels/ShopSettingsPanel.vue')
     assert.match(panel, /import MysteryShopAutomationFields from '@\/components\/settings\/MysteryShopAutomationFields\.vue'/)
-    const merchantModal = panel.slice(
-        panel.indexOf(`v-else-if="activeModule === 'merchant'"`),
-        panel.indexOf(`v-else-if="activeModule === 'rare_shop'"`, panel.indexOf(`v-else-if="activeModule === 'merchant'"`)),
-    )
-    assert.match(merchantModal, /<MysteryShopAutomationFields v-model="automation\.automation" \/>/)
-    assert.doesNotMatch(merchantModal, /mystery_shop_allow_diamond/)
+    assert.match(panel, /<MysteryShopAutomationFields v-model="automation\.automation" \/>/)
+    assert.doesNotMatch(panel, /mystery_shop_allow_diamond/)
 
     const legacy = read('web/src/components/settings/AutomationSettingsTab.vue')
     assert.match(legacy, /import MysteryShopAutomationFields from '@\/components\/settings\/MysteryShopAutomationFields\.vue'/)
@@ -66,7 +62,7 @@ test('神秘商人筛选项、默认值和摘要与固定业务口径一致', ()
         assert.ok(store.includes(field), `设置 store 类型缺少 ${field}`)
     assert.doesNotMatch(store, /mystery_shop_allow_diamond/)
 
-    const panel = read('web/src/components/settings/AccountFeatureSettings.vue')
+    const panel = read('web/src/components/settings/panels/ShopSettingsPanel.vue')
     assert.match(panel, /mysteryShopSelectionSummary\(automation\.value\.automation\)/)
     assert.match(panel, /未选类型/)
     assert.match(panel, /未选种子要求/)
