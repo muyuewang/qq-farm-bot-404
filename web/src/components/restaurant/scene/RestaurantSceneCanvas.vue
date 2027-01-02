@@ -663,8 +663,8 @@ function renderFrame(dtSec: number) {
       const fallbackAnim = resolveAnimationForState(a.kind, a.state, a.facingDir)
       ensureSpineInstance(a.id, a.role, a.skin || 'default', a.kind, fallbackAnim.animName)
     }
-    // 为厨师同步维护配套的 chef_onlywok 锅/手/火焰骨骼实例
-    if (a.kind === 'chef') {
+    // 仅为处于灶台炒菜状态的厨师维护配套 chef_onlywok 锅/手/火焰骨骼实例（待命溢出厨师不叠锅）
+    if (a.kind === 'chef' && a.state === 'cook') {
       const wokKey = `${a.id}__wok`
       activeActorIds.add(wokKey)
       const wokInst = spineActorPool.get(wokKey)

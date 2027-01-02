@@ -5471,13 +5471,13 @@ function markImageFailed(key: string) {
 @media (min-width: 1200px) {
   .self-scene-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+    grid-template-columns: minmax(0, 1fr) clamp(380px, 35%, 470px);
     align-items: stretch;
     gap: 14px;
   }
   .self-scene-layout__panel {
     height: 100%;
-    min-height: 460px;
+    min-height: 430px;
     align-self: stretch;
     overflow: hidden;
   }
@@ -5604,8 +5604,8 @@ function markImageFailed(key: string) {
   gap: 6px;
 }
 .self-scene-layout__panel .career-stat {
-  gap: 7px;
-  padding: clamp(4px, 0.7vh, 10px) 8px;
+  gap: 6px;
+  padding: clamp(4px, 0.65vh, 9px) 7px;
   border-radius: 11px;
   min-width: 0;
 }
@@ -5613,15 +5613,15 @@ function markImageFailed(key: string) {
   min-width: 0;
 }
 .self-scene-layout__panel .career-stat__icon {
-  width: 26px;
-  height: 26px;
-  flex: 0 0 26px;
-  border-radius: 8px;
-  font-size: 14px;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 7px;
+  font-size: 13px;
 }
 .self-scene-layout__panel .career-stat__icon img {
-  width: 19px;
-  height: 19px;
+  width: 17px;
+  height: 17px;
 }
 .self-scene-layout__panel .career-stat__label {
   font-size: 11px;
@@ -5631,21 +5631,24 @@ function markImageFailed(key: string) {
   text-overflow: ellipsis;
 }
 .self-scene-layout__panel .career-stat__value {
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.25;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
 }
 .self-scene-layout__panel .career-stat__value small {
   font-size: 11px;
 }
 .self-scene-layout__panel .career-stat__sub {
   font-size: 10.5px;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.25;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
 }
 .self-scene-layout__panel .career-rename-btn {
   padding: 1px 5px;
@@ -5689,6 +5692,8 @@ function markImageFailed(key: string) {
 }
 .self-scene-layout__panel .career-tuition-card__cap {
   font-size: 11px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .self-scene-layout__panel .career-tuition-card__track {
   height: 7px;
@@ -5733,6 +5738,7 @@ function markImageFailed(key: string) {
 .self-scene-layout__panel .self-dish-slot__meta,
 .self-scene-layout__panel .self-dish-slot__empty-hint {
   font-size: 10.5px;
+  white-space: nowrap;
 }
 .self-sub-title {
   display: inline-flex;
