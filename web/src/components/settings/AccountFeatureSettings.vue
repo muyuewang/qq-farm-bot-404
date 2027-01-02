@@ -14,6 +14,7 @@ import {
   CHUANSHU_ACTIVITY_WINDOW,
   isWithinActivityWindowMs,
   MILK_TEA_ACTIVITY_WINDOW,
+  MILK_TEA_BUSINESS_WINDOW,
   PET_DIARY_ACTIVITY_WINDOW,
   QINGMEI_ACTIVITY_WINDOW,
   RAIN_POEM_ACTIVITY_WINDOW,
@@ -117,26 +118,94 @@ const restaurantEnabledCount = computed(() =>
 const nowMs = ref(Date.now())
 let nowTimer: ReturnType<typeof window.setInterval> | null = null
 
-function isSceneEnabled(key: SceneKey): boolean {
+function isFertilizerActive(auto: Record<string, any>): boolean {
+  return typeof auto.fertilizer === 'string' && auto.fertilizer.trim() !== '' && auto.fertilizer !== 'none'
+}
+
+const QINGMEI_KEYS = ['qingmei_auto_claim_seed', 'qingmei_auto_brew_sell', 'qingmei_auto_buy_coupon', 'qingmei_auto_buy_diamond'] as const
+const RAIN_POEM_KEYS = ['rain_poem_bottle_buy', 'rain_poem_weather_collect', 'rain_poem_summon_use', 'rain_poem_prank_use', 'rain_poem_research_unlock'] as const
+const CHARITY_FLOWER_KEYS = ['charity_flower_share_claim', 'charity_flower_donate', 'charity_flower_reward_claim', 'charity_flower_public_fund_claim'] as const
+const WISH_SIGN_KEYS = ['wish_sign_draw', 'wish_sign_claim'] as const
+const SHARE_REWARD_KEYS = ['share_reward_share', 'share_reward_daily', 'share_reward_milestones'] as const
+const MILK_TEA_BASE_KEYS = ['mall_coupon_gift_buy', 'milk_tea_cashier', 'milk_tea_wages', 'milk_tea_share_daily', 'milk_tea_share_rewards', 'milk_tea_fund_rewards'] as const
+const MILK_TEA_BUSINESS_KEYS = ['milk_tea_upgrade', 'milk_tea_craft', 'milk_tea_boost', 'milk_tea_hire', 'milk_tea_seed_buy'] as const
+const PET_DIARY_KEYS = ['pet_diary_adopt', 'pet_diary_feed', 'pet_diary_draw', 'pet_diary_story_claim', 'pet_diary_seed_claim', 'pet_diary_solar_claim', 'pet_diary_treasure_open', 'pet_diary_compensation_claim', 'pet_diary_charm_equip', 'pet_diary_battle'] as const
+
+function countEnabledKeys(auto: Record<string, any>, keys: readonly string[]): number {
+  return keys.filter(key => auto[key] === true).length
+}
+
+function getSceneActiveCount(key: SceneKey): number {
   const auto = automation.value?.automation || {}
-  if (key === 'farm')
-    return auto.farm === true || auto.fertilizer !== 'none' || auto.land_upgrade === true
-  if (key === 'friends')
-    return auto.friend === true
+  if (key === 'farm') {
+    return [
+      auto.farm === true,
+      auto.sell === true,
+      isFertilizerActive(auto),
+      auto.land_upgrade === true,
+      auto.fertilizer_buy_organic === true,
+      auto.fertilizer_buy_normal === true,
+      auto.farm_auto_clean_interaction_items === true,
+      auto.farm_auto_ignite_fireworks === true,
+      auto.farm_illustrated === true,
+    ].filter(Boolean).length
+  }
+  if (key === 'friends') {
+    let count = 0
+    if (auto.friend === true) {
+      count += countEnabledKeys(auto, [
+        'friend_steal',
+        'friend_help',
+        'friend_bad',
+        'friend_golden_bug',
+        'friend_close_help_harvest',
+        'friend_close_help_plant',
+      ])
+    }
+    if (auto.close_friend_auto_enabled === true)
+      count += 1
+    if (auto.friend_auto_accept === true)
+      count += 1
+    return count
+  }
   if (key === 'ranch')
-    return auto.ranch_enabled === true
+    return auto.ranch_enabled === true ? ranchEnabledCount.value : 0
   if (key === 'restaurant')
-    return auto.restaurant_auto_enabled === true
+    return auto.restaurant_auto_enabled === true ? restaurantEnabledCount.value : 0
   if (key === 'shop')
-    return auto.mystery_shop_auto_buy === true || auto.rare_shop_auto_refresh === true
-  const showChuanshuActivity = isWithinActivityWindowMs(CHUANSHU_ACTIVITY_WINDOW, nowMs.value)
-  const activityKeys = [
+    return (auto.mystery_shop_auto_buy === true ? 1 : 0) + (auto.rare_shop_auto_refresh === true ? 1 : 0)
+
+  const now = nowMs.value
+  const showChuanshuActivity = isWithinActivityWindowMs(CHUANSHU_ACTIVITY_WINDOW, now)
+  const baseActivityKeys = [
     'task',
-    'pet_auto_feed',
     'star_solar_claim',
+    'pet_auto_feed',
     ...(showChuanshuActivity ? ['travel_auto_enabled'] : []),
   ]
-  return activityKeys.some(activityKey => auto[activityKey] === true)
+  let count = countEnabledKeys(auto, baseActivityKeys)
+  if (isWithinActivityWindowMs(QINGMEI_ACTIVITY_WINDOW, now))
+    count += countEnabledKeys(auto, QINGMEI_KEYS)
+  if (isWithinActivityWindowMs(RAIN_POEM_ACTIVITY_WINDOW, now))
+    count += countEnabledKeys(auto, RAIN_POEM_KEYS)
+  if (isWithinActivityWindowMs(CHARITY_FLOWER_ACTIVITY_WINDOW, now))
+    count += countEnabledKeys(auto, CHARITY_FLOWER_KEYS)
+  if (isWithinActivityWindowMs(WISH_SIGN_ACTIVITY_WINDOW, now))
+    count += countEnabledKeys(auto, WISH_SIGN_KEYS)
+  if (isWithinActivityWindowMs(SHARE_REWARD_ACTIVITY_WINDOW, now))
+    count += countEnabledKeys(auto, SHARE_REWARD_KEYS)
+  if (isWithinActivityWindowMs(MILK_TEA_ACTIVITY_WINDOW, now)) {
+    count += countEnabledKeys(auto, MILK_TEA_BASE_KEYS)
+    if (isWithinActivityWindowMs(MILK_TEA_BUSINESS_WINDOW, now))
+      count += countEnabledKeys(auto, MILK_TEA_BUSINESS_KEYS)
+  }
+  if (isWithinActivityWindowMs(PET_DIARY_ACTIVITY_WINDOW, now))
+    count += countEnabledKeys(auto, PET_DIARY_KEYS)
+  return count
+}
+
+function isSceneEnabled(key: SceneKey): boolean {
+  return getSceneActiveCount(key) > 0
 }
 
 function sceneBadgeText(key: SceneKey): string {
@@ -146,10 +215,27 @@ function sceneBadgeText(key: SceneKey): string {
   if (key === 'restaurant')
     return auto.restaurant_auto_enabled === true ? `${restaurantEnabledCount.value}/${RESTAURANT_AUTOMATION_SWITCH_KEYS.length}` : '已关闭'
   if (key === 'shop') {
-    const count = (auto.mystery_shop_auto_buy === true ? 1 : 0) + (auto.rare_shop_auto_refresh === true ? 1 : 0)
+    const count = getSceneActiveCount('shop')
     return count > 0 ? `${count}/2` : '未开启'
   }
-  return isSceneEnabled(key) ? '已开启' : '未开启'
+  const count = getSceneActiveCount(key)
+  return count > 0 ? `已开 ${count} 项` : '未开启'
+}
+
+function sceneStatusTitle(key: SceneKey): string {
+  const auto = automation.value?.automation || {}
+  if (key === 'ranch') {
+    if (auto.ranch_enabled !== true)
+      return '牧场总开关已暂停'
+    return ranchEnabledCount.value > 0 ? `已生效 ${ranchEnabledCount.value}/${ranchKeys.length} 项` : '总开关已开，但暂无生效子项'
+  }
+  if (key === 'restaurant') {
+    if (auto.restaurant_auto_enabled !== true)
+      return '餐厅总开关已关闭'
+    return restaurantEnabledCount.value > 0 ? `已生效 ${restaurantEnabledCount.value}/${RESTAURANT_AUTOMATION_SWITCH_KEYS.length} 项` : '总开关已开，但暂无生效子项'
+  }
+  const count = getSceneActiveCount(key)
+  return count > 0 ? `当前有 ${count} 项自动功能开启` : '当前暂无自动功能开启'
 }
 
 const activeSceneMeta = computed<SceneMeta>(() => scenes.find(item => item.key === activeScene.value) ?? scenes[0]!)
@@ -162,8 +248,8 @@ const tocItems = computed<TocItem[]>(() => {
   if (activeScene.value === 'farm') {
     return [
       { id: 'farm-planting', label: '种植与选种策略', enabled: auto.farm === true },
-      { id: 'farm-harvest', label: '自动收获与出售', enabled: auto.sell === true },
-      { id: 'farm-land', label: '土地升级与化肥', enabled: auto.fertilizer !== 'none' || auto.land_upgrade === true },
+      { id: 'farm-harvest', label: '自动收获与出售', enabled: auto.sell === true || auto.farm_auto_clean_interaction_items === true || auto.farm_auto_ignite_fireworks === true || auto.farm_illustrated === true },
+      { id: 'farm-land', label: '土地升级与化肥', enabled: isFertilizerActive(auto) || auto.land_upgrade === true || auto.fertilizer_buy_organic === true || auto.fertilizer_buy_normal === true },
     ]
   }
   if (activeScene.value === 'friends') {
@@ -223,21 +309,24 @@ const tocItems = computed<TocItem[]>(() => {
     { id: 'activity-pet', label: '宠物看护', enabled: auto.pet_auto_feed === true },
   ]
   if (isWithinActivityWindowMs(QINGMEI_ACTIVITY_WINDOW, now))
-    activityItems.push({ id: 'activity-qingmei', label: '琼酿换万金', enabled: auto.qingmei_auto_claim_seed === true || auto.qingmei_auto_brew_sell === true })
+    activityItems.push({ id: 'activity-qingmei', label: '琼酿换万金', enabled: countEnabledKeys(auto, QINGMEI_KEYS) > 0 })
   if (isWithinActivityWindowMs(CHUANSHU_ACTIVITY_WINDOW, now))
     activityItems.push({ id: 'activity-chuanshu', label: '川蜀纪行 · 旅行', enabled: auto.travel_auto_enabled === true })
   if (isWithinActivityWindowMs(RAIN_POEM_ACTIVITY_WINDOW, now))
-    activityItems.push({ id: 'activity-rain-poem', label: '雨落成诗' })
+    activityItems.push({ id: 'activity-rain-poem', label: '雨落成诗', enabled: countEnabledKeys(auto, RAIN_POEM_KEYS) > 0 })
   if (isWithinActivityWindowMs(CHARITY_FLOWER_ACTIVITY_WINDOW, now))
-    activityItems.push({ id: 'activity-charity-flower', label: '公益小红花' })
+    activityItems.push({ id: 'activity-charity-flower', label: '公益小红花', enabled: countEnabledKeys(auto, CHARITY_FLOWER_KEYS) > 0 })
   if (isWithinActivityWindowMs(WISH_SIGN_ACTIVITY_WINDOW, now))
-    activityItems.push({ id: 'activity-wish-sign', label: '秋祈良愿' })
+    activityItems.push({ id: 'activity-wish-sign', label: '秋祈良愿', enabled: countEnabledKeys(auto, WISH_SIGN_KEYS) > 0 })
   if (isWithinActivityWindowMs(SHARE_REWARD_ACTIVITY_WINDOW, now))
-    activityItems.push({ id: 'activity-share-reward', label: '快乐不独享' })
-  if (isWithinActivityWindowMs(MILK_TEA_ACTIVITY_WINDOW, now))
-    activityItems.push({ id: 'activity-milk-tea', label: '奶茶热销中' })
+    activityItems.push({ id: 'activity-share-reward', label: '快乐不独享', enabled: countEnabledKeys(auto, SHARE_REWARD_KEYS) > 0 })
+  if (isWithinActivityWindowMs(MILK_TEA_ACTIVITY_WINDOW, now)) {
+    const milkTeaOn = countEnabledKeys(auto, MILK_TEA_BASE_KEYS) > 0
+      || (isWithinActivityWindowMs(MILK_TEA_BUSINESS_WINDOW, now) && countEnabledKeys(auto, MILK_TEA_BUSINESS_KEYS) > 0)
+    activityItems.push({ id: 'activity-milk-tea', label: '奶茶热销中', enabled: milkTeaOn })
+  }
   if (isWithinActivityWindowMs(PET_DIARY_ACTIVITY_WINDOW, now))
-    activityItems.push({ id: 'activity-pet-diary', label: '萌宠成长日记' })
+    activityItems.push({ id: 'activity-pet-diary', label: '萌宠成长日记', enabled: countEnabledKeys(auto, PET_DIARY_KEYS) > 0 })
   return activityItems
 })
 
@@ -409,6 +498,7 @@ function setRestaurantEnabled(enabled: boolean) {
               :key="scene.key"
               type="button"
               :aria-current="activeScene === scene.key ? 'page' : undefined"
+              :title="sceneStatusTitle(scene.key)"
               class="relative flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm transition"
               :class="activeScene === scene.key
                 ? 'border-[var(--theme-primary)] text-[var(--theme-primary)] font-semibold'
@@ -421,6 +511,7 @@ function setRestaurantEnabled(enabled: boolean) {
               <span class="whitespace-nowrap">{{ scene.title }}</span>
               <span
                 class="h-1.5 w-1.5 shrink-0 rounded-full"
+                :title="sceneStatusTitle(scene.key)"
                 :class="isSceneEnabled(scene.key) ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-600'"
               />
             </button>
@@ -450,6 +541,7 @@ function setRestaurantEnabled(enabled: boolean) {
             <span
               v-if="item.enabled !== undefined"
               class="h-1.5 w-1.5 shrink-0 rounded-full"
+              :title="item.enabled ? '已开启' : '未开启'"
               :class="item.enabled ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-600'"
             />
             <span class="whitespace-nowrap">{{ item.label }}</span>
@@ -483,6 +575,7 @@ function setRestaurantEnabled(enabled: boolean) {
               <span
                 v-if="item.enabled !== undefined"
                 class="h-1.5 w-1.5 shrink-0 rounded-full"
+                :title="item.enabled ? '已开启' : '未开启'"
                 :class="item.enabled ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-600'"
               />
             </button>

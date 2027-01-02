@@ -183,4 +183,10 @@ test('保存设置不置位整页 loading 防乱跳，好友偷菜与自动施�
   const fertMatch = farmPanel.match(/const fertilizerEnabled = computed\(\{[\s\S]*?\}\)/)
   assert.ok(fertMatch, '应存在 fertilizerEnabled 计算属性')
   assert.doesNotMatch(fertMatch[0], /land_upgrade/, '自动施肥开关不应与升级土地耦合')
+
+  const shell = read('web/src/components/settings/AccountFeatureSettings.vue')
+  assert.match(shell, /function isFertilizerActive\([\s\S]*?typeof auto\.fertilizer === 'string' && auto\.fertilizer\.trim\(\) !== '' && auto\.fertilizer !== 'none'/, '应使用 isFertilizerActive 避免 undefined !== "none" 误亮绿点')
+  assert.equal((shell.match(/auto\.fertilizer !== 'none'/g) || []).length, 1, 'auto.fertilizer !== "none" 仅应出现在 isFertilizerActive 保护函数内')
+  assert.match(shell, /function getSceneActiveCount\(/)
+  assert.match(shell, /:title="sceneStatusTitle\(scene\.key\)"/)
 })
