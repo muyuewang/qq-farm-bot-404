@@ -100,6 +100,30 @@ async function getFriend(hostGid: unknown): Promise<any> {
         const eligible = targets(ranches);
         const times = await getInteractionTimes();
         const machine = entry.homestead_cells.facilities.find((facility: any) => facility.module_type === 8 && facility.state === 1 && facility.feed_machine);
+        const animalExtras = new Map<string, { stroked: boolean; canStroke: boolean }>();
+        const mappedRanches = ranches.map(ranch => {
+            const rid = quantity(ranch.ranch_inst_id);
+            return {
+                id: rid,
+                name: ranch.husbandry_type === 1 ? '窝' : '棚',
+                ...mosquitoState(ranch),
+                animals: ranch.animals.map((animal: any) => {
+                    const extra = { stroked: hasStroked(animal), canStroke: times.stroke > 0 && canStroke(animal) };
+                    animalExtras.set(`${rid}:${animal.animal_inst_id}`, extra);
+                    return { ...animalDto(animal), ...extra };
+                }),
+                shelves: ranch.shelves.map((shelf: any) => ({ slot: shelf.slot_index,
+                    canSteal: eligible.some(target => target.ranchId === rid && target.slot === shelf.slot_index),
+                    products: shelf.lots.map((lot: any) => itemDto({ id: lot.item_id, count: lot.remain_num })) })),
+            };
+        });
+        const scene = require('./scene').buildRanchSceneDto(entry.homestead_cells, {
+            ranches,
+            eligibleSteal: eligible,
+            animalExtras,
+            animalDto,
+            ranchDecorSnapshot: entry.ranch_decor ?? null,
+        });
         return { gid: host, name: entry.basic.name, level: Number(entry.basic.big_farm_level),
             // 好友的牧场生涯统计随详情一起取；取不到就是 null，前端按「未开放」处理。
             career: await ranchCareer(Number(host)),
@@ -107,14 +131,8 @@ async function getFriend(hostGid: unknown): Promise<any> {
             canSteal: eligible.length > 0, stealableShelves: eligible.length,
             cleanableHazards: ranches.reduce((sum, ranch) => sum + cleanableHazards(ranch).length, 0),
             strokeRemaining: times.stroke, mosquitoRemaining: times.putMosquito,
-            ranches: ranches.map(ranch => ({ id: quantity(ranch.ranch_inst_id),
-                name: ranch.husbandry_type === 1 ? '窝' : '棚',
-                ...mosquitoState(ranch),
-                animals: ranch.animals.map((animal: any) => ({ ...animalDto(animal),
-                    stroked: hasStroked(animal), canStroke: times.stroke > 0 && canStroke(animal) })),
-                shelves: ranch.shelves.map((shelf: any) => ({ slot: shelf.slot_index,
-                    canSteal: eligible.some(target => target.ranchId === quantity(ranch.ranch_inst_id) && target.slot === shelf.slot_index),
-                    products: shelf.lots.map((lot: any) => itemDto({ id: lot.item_id, count: lot.remain_num })) })) })) };
+            ranches: mappedRanches,
+            scene };
     });
 }
 

@@ -1,0 +1,19 @@
+effect_mcaixin.png
+size: 334,214
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+aixin3
+  rotate: false
+  xy: 2, 2
+  size: 237, 210
+  orig: 330, 330
+  offset: 48, 58
+  index: -1
+icon_op_touch
+  rotate: false
+  xy: 241, 112
+  size: 91, 100
+  orig: 100, 100
+  offset: 5, 0
+  index: -1

@@ -1,0 +1,40 @@
+ranch_sheep.png
+size: 256,128
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+sheep1
+  rotate: true
+  xy: 146, 2
+  size: 51, 48
+  orig: 81, 48
+  offset: 16, 0
+  index: -1
+sheep2
+  rotate: false
+  xy: 146, 55
+  size: 70, 67
+  orig: 77, 67
+  offset: 4, 0
+  index: -1
+sheep3
+  rotate: true
+  xy: 2, 39
+  size: 83, 77
+  orig: 86, 77
+  offset: 0, 0
+  index: -1
+sheep4
+  rotate: true
+  xy: 81, 35
+  size: 87, 63
+  orig: 97, 63
+  offset: 6, 0
+  index: -1
+yy
+  rotate: false
+  xy: 2, 10
+  size: 57, 27
+  orig: 57, 28
+  offset: 0, 1
+  index: -1

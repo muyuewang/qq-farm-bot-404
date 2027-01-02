@@ -1,0 +1,362 @@
+70009.png
+size: 725,773
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+hungryline
+  rotate: false
+  xy: 403, 37
+  size: 65, 21
+  orig: 65, 21
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_0
+  rotate: true
+  xy: 618, 654
+  size: 117, 102
+  orig: 117, 102
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_1
+  rotate: false
+  xy: 470, 2
+  size: 64, 38
+  orig: 64, 38
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_10
+  rotate: false
+  xy: 545, 103
+  size: 80, 49
+  orig: 80, 49
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_11
+  rotate: true
+  xy: 619, 24
+  size: 65, 67
+  orig: 65, 67
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_12
+  rotate: false
+  xy: 688, 53
+  size: 35, 36
+  orig: 35, 36
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_13
+  rotate: false
+  xy: 225, 259
+  size: 27, 19
+  orig: 28, 20
+  offset: 0, 1
+  index: -1
+tuoniao_chengnian_14
+  rotate: false
+  xy: 463, 298
+  size: 69, 158
+  orig: 69, 158
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_15
+  rotate: false
+  xy: 430, 644
+  size: 186, 127
+  orig: 186, 127
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_16
+  rotate: false
+  xy: 163, 27
+  size: 122, 135
+  orig: 122, 135
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_17
+  rotate: false
+  xy: 610, 359
+  size: 66, 127
+  orig: 66, 127
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_2
+  rotate: true
+  xy: 678, 391
+  size: 36, 22
+  orig: 36, 22
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_3
+  rotate: true
+  xy: 610, 336
+  size: 21, 23
+  orig: 21, 23
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_4
+  rotate: false
+  xy: 72, 8
+  size: 68, 34
+  orig: 68, 34
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_5
+  rotate: true
+  xy: 688, 17
+  size: 34, 35
+  orig: 34, 35
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_6
+  rotate: false
+  xy: 442, 6
+  size: 24, 29
+  orig: 24, 29
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_7
+  rotate: false
+  xy: 459, 218
+  size: 86, 78
+  orig: 86, 78
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_8
+  rotate: true
+  xy: 635, 168
+  size: 86, 88
+  orig: 86, 88
+  offset: 0, 0
+  index: -1
+tuoniao_chengnian_9
+  rotate: true
+  xy: 330, 170
+  size: 58, 126
+  orig: 58, 126
+  offset: 0, 0
+  index: -1
+tuoniao_chengzhang_0
+  rotate: true
+  xy: 547, 217
+  size: 98, 86
+  orig: 98, 86
+  offset: 0, 0
+  index: -1
+tuoniao_chengzhang_1
+  rotate: true
+  xy: 225, 280
+  size: 63, 39
+  orig: 63, 39
+  offset: 0, 0
+  index: -1
+tuoniao_chengzhang_10
+  rotate: true
+  xy: 225, 169
+  size: 88, 103
+  orig: 88, 103
+  offset: 0, 0
+  index: -1
+tuoniao_chengzhang_11
+  rotate: false
+  xy: 534, 317
+  size: 74, 157
+  orig: 74, 157
+  offset: 0, 0
+  index: -1
+tuoniao_chengzhang_12
+  rotate: true
+  xy: 341, 230
+  size: 74, 116
+  orig: 74, 116
+  offset: 0, 0
+  index: -1
+tuoniao_chengzhang_2
+  rotate: false
+  xy: 2, 5
+  size: 68, 37
+  orig: 68, 37
+  offset: 0, 0
+  index: -1
+tuoniao_chengzhang_3
+  rotate: true
+  xy: 678, 466
+  size: 38, 29
+  orig: 38, 29
+  offset: 0, 0
+  index: -1
+tuoniao_chengzhang_4
+  rotate: true
+  xy: 536, 2
+  size: 20, 22
+  orig: 20, 22
+  offset: 0, 0
+  index: -1
+tuoniao_chengzhang_5
+  rotate: true
+  xy: 337, 4
+  size: 38, 42
+  orig: 38, 42
+  offset: 0, 0
+  index: -1
+tuoniao_chengzhang_6
+  rotate: false
+  xy: 413, 2
+  size: 27, 33
+  orig: 27, 33
+  offset: 0, 0
+  index: -1
+tuoniao_chengzhang_7
+  rotate: true
+  xy: 635, 256
+  size: 101, 88
+  orig: 101, 88
+  offset: 0, 0
+  index: -1
+tuoniao_chengzhang_8
+  rotate: false
+  xy: 515, 476
+  size: 73, 166
+  orig: 73, 166
+  offset: 0, 0
+  index: -1
+tuoniao_chengzhang_9
+  rotate: false
+  xy: 2, 44
+  size: 159, 118
+  orig: 159, 118
+  offset: 0, 0
+  index: -1
+tuoniao_shengchan_0
+  rotate: true
+  xy: 266, 259
+  size: 375, 73
+  orig: 375, 73
+  offset: 0, 0
+  index: -1
+tuoniao_shengchan_1
+  rotate: false
+  xy: 678, 429
+  size: 34, 35
+  orig: 34, 36
+  offset: 0, 0
+  index: -1
+tuoniao_shengchan_2
+  rotate: false
+  xy: 2, 345
+  size: 262, 289
+  orig: 262, 289
+  offset: 0, 0
+  index: -1
+tuoniao_shengchan_3
+  rotate: false
+  xy: 2, 636
+  size: 426, 135
+  orig: 427, 136
+  offset: 0, 1
+  index: -1
+tuoniao_youzai_0
+  rotate: true
+  xy: 287, 44
+  size: 123, 114
+  orig: 123, 114
+  offset: 0, 0
+  index: -1
+tuoniao_youzai_1
+  rotate: true
+  xy: 540, 25
+  size: 76, 77
+  orig: 76, 77
+  offset: 0, 0
+  index: -1
+tuoniao_youzai_10
+  rotate: false
+  xy: 403, 60
+  size: 65, 108
+  orig: 65, 108
+  offset: 0, 0
+  index: -1
+tuoniao_youzai_11
+  rotate: false
+  xy: 2, 164
+  size: 221, 179
+  orig: 221, 179
+  offset: 0, 0
+  index: -1
+tuoniao_youzai_12
+  rotate: false
+  xy: 341, 306
+  size: 120, 150
+  orig: 120, 150
+  offset: 0, 0
+  index: -1
+tuoniao_youzai_13
+  rotate: true
+  xy: 635, 91
+  size: 75, 77
+  orig: 75, 77
+  offset: 0, 0
+  index: -1
+tuoniao_youzai_2
+  rotate: true
+  xy: 666, 569
+  size: 83, 57
+  orig: 83, 57
+  offset: 0, 0
+  index: -1
+tuoniao_youzai_3
+  rotate: true
+  xy: 666, 506
+  size: 61, 43
+  orig: 61, 43
+  offset: 0, 0
+  index: -1
+tuoniao_youzai_4
+  rotate: true
+  xy: 381, 2
+  size: 33, 30
+  orig: 33, 30
+  offset: 0, 0
+  index: -1
+tuoniao_youzai_5
+  rotate: true
+  xy: 470, 42
+  size: 66, 68
+  orig: 66, 68
+  offset: 0, 0
+  index: -1
+tuoniao_youzai_6
+  rotate: true
+  xy: 287, 3
+  size: 39, 48
+  orig: 39, 48
+  offset: 0, 0
+  index: -1
+tuoniao_youzai_7
+  rotate: true
+  xy: 341, 458
+  size: 176, 172
+  orig: 176, 172
+  offset: 0, 0
+  index: -1
+tuoniao_youzai_8
+  rotate: true
+  xy: 470, 110
+  size: 106, 73
+  orig: 106, 73
+  offset: 0, 0
+  index: -1
+tuoniao_youzai_9
+  rotate: false
+  xy: 545, 154
+  size: 88, 61
+  orig: 88, 61
+  offset: 0, 0
+  index: -1
+yy
+  rotate: true
+  xy: 590, 488
+  size: 154, 74
+  orig: 154, 74
+  offset: 0, 0
+  index: -1

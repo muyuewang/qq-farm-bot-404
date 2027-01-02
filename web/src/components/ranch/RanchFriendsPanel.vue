@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RanchSceneCommand, RanchSceneFriendSummary } from '@/components/ranch/scene/types'
 import type { RanchDirectRequest, RanchFriendRanch, RanchItem, RanchRequest, RanchState } from '@/utils/ranch'
 import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
@@ -6,6 +7,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import api from '@/api'
 import FriendListToolbar from '@/components/friends/FriendListToolbar.vue'
 import FriendRowCard from '@/components/friends/FriendRowCard.vue'
+import RanchSceneCanvas from '@/components/ranch/scene/RanchSceneCanvas.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import { useAccountStore } from '@/stores/account'
@@ -334,6 +336,74 @@ function shelfText(shelf: { products: RanchItem[] }) {
   return shelf.products.length ? itemListLine(shelf.products) : '货架已空'
 }
 
+function friendSummaryOf(gid: string, canMidwife?: boolean): RanchSceneFriendSummary | null {
+  const detail = detailOf(gid)
+  if (!detail)
+    return null
+  return {
+    strokeRemaining: detail.strokeRemaining,
+    mosquitoRemaining: detail.mosquitoRemaining,
+    cleanableHazards: detail.cleanableHazards,
+    canSteal: detail.canSteal,
+    canMidwife: Boolean(canMidwife),
+    mosquitoRoomByRanch: Object.fromEntries(detail.ranches.map(row => [row.id, row.mosquitoRoom])),
+  }
+}
+
+function onCanvasCommand(gid: string, name: string, payload: RanchSceneCommand) {
+  const detail = detailOf(gid)
+  const friend = friends.value.find(item => String(item.gid) === String(gid))
+  if (!detail)
+    return
+  switch (payload.kind) {
+    case 'friend-stroke': {
+      const ranch = detail.ranches.find(row => row.id === payload.ranchId)
+      const animal = ranch?.animals.find(item => item.id === payload.animalId)
+      if (detail.strokeRemaining === 0 || (animal && (!animal.canStroke || animal.stroked))) {
+        toast.info('今日剩余次数不足或当前不可操作')
+        return
+      }
+      requestStroke(gid, name, payload.ranchId, payload.animalId, payload.animalName)
+      return
+    }
+    case 'friend-steal': {
+      if (!detail.canSteal) {
+        toast.info('今日剩余次数不足或当前不可操作')
+        return
+      }
+      requestSteal(gid, name)
+      return
+    }
+    case 'friend-clean': {
+      if (!detail.cleanableHazards) {
+        toast.info('今日剩余次数不足或当前不可操作')
+        return
+      }
+      requestClean(gid, name)
+      return
+    }
+    case 'friend-produce': {
+      if (!friend?.canMidwife) {
+        toast.info('今日剩余次数不足或当前不可操作')
+        return
+      }
+      requestProduce(gid, name)
+      return
+    }
+    case 'friend-mosquito': {
+      const ranch = detail.ranches.find(row => row.id === payload.ranchId)
+      if (detail.mosquitoRemaining === 0 || (ranch && ranch.mosquitoRoom <= 0)) {
+        toast.info('今日剩余次数不足或当前不可操作')
+        return
+      }
+      requestMosquito(gid, name, payload.ranchId, payload.ranchName)
+      return
+    }
+    default:
+      return
+  }
+}
+
 async function loadBlacklist() {
   const accountId = String(currentAccountId.value || '')
   if (!accountId || blacklistLoading.value)
@@ -624,6 +694,58 @@ watch(currentAccountId, () => {
                     今日放蚊剩余 {{ detailOf(friend.gid)!.mosquitoRemaining ?? '未下发' }} 次
                   </span>
                   <BaseButton variant="ghost" size="sm" :loading="loadingGid === friend.gid" @click="reloadDetail(friend.gid)">
+                    刷新
+                  </BaseButton>
+                </div>
+
+                <div
+                  v-if="detailOf(friend.gid)!.scene"
+                  class="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-1)] p-3 shadow-sm dark:bg-gray-800/80"
+                >
+                  <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex min-w-0 items-center gap-2">
+                      <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-300">
+                        <span class="i-carbon-sprout h-4 w-4" />
+                      </span>
+                      <div class="min-w-0">
+                        <p class="truncate text-sm font-semibold text-[var(--text-1)]">
+                          好友牧场实景
+                        </p>
+                        <p class="truncate text-[11px] text-[var(--text-3)]">
+                          {{ detailOf(friend.gid)?.name || friend.name }}的栏舍、动物状态与闪耀漫步
+                        </p>
+                      </div>
+                    </div>
+                    <BaseButton
+                      variant="secondary"
+                      size="sm"
+                      :loading="loadingGid === friend.gid"
+                      :disabled="loadingGid === friend.gid || ranchStore.acting"
+                      @click="reloadDetail(friend.gid)"
+                    >
+                      <span class="i-carbon-renew mr-1 h-3.5 w-3.5" />
+                      刷新画面
+                    </BaseButton>
+                  </div>
+                  <RanchSceneCanvas
+                    :scene="detailOf(friend.gid)!.scene"
+                    mode="friend"
+                    :friend-name="detailOf(friend.gid)?.name || friend.name"
+                    :loading="loadingGid === friend.gid"
+                    :acting="ranchStore.acting"
+                    :server-time="state?.serverTime || 0"
+                    :scope-key="`friend:${friend.gid}`"
+                    :friend-summary="friendSummaryOf(friend.gid, friend.canMidwife)"
+                    @command="onCanvasCommand(friend.gid, friend.name, $event)"
+                    @refresh="reloadDetail(friend.gid)"
+                  />
+                </div>
+                <div
+                  v-else
+                  class="flex flex-wrap items-center justify-between gap-2 border border-amber-200 rounded-lg bg-amber-50/70 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200"
+                >
+                  <span>重启后端后刷新可查看好友牧场实景</span>
+                  <BaseButton variant="secondary" size="sm" :loading="loadingGid === friend.gid" @click="reloadDetail(friend.gid)">
                     刷新
                   </BaseButton>
                 </div>

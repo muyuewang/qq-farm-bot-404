@@ -89,5 +89,7 @@ message RanchShineMutationData {
 
 message RanchMutationPayload {
     int32 mutation_type = 1;
-    RanchShineMutationData shine = 2;
+    int32 source = 2;
+    int64 became_at_ms = 3;
+    RanchShineMutationData shine = 10;
 }

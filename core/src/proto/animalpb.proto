@@ -55,6 +55,8 @@ message AnimalDetail {
     int64 expected_produce_exp = 23;
     repeated corepb.ItemEntry expected_produce_sells = 24;
     int64 mature_ready_at_ms = 25;
+    bool is_dynamic_rare = 26;
+    int64 source_cub_id = 27;
     AnimalMutationView mutation = 30;
 }
 
@@ -68,6 +70,7 @@ message AnimalMutationView {
     int64 became_at_ms = 7;
     bool strokable = 8;
     repeated int64 stroked_gids = 9;
+    repeated corepb.RanchMutationPayload extra_mutations = 10;
 }
 
 message ProductLotDetail {

@@ -1,0 +1,173 @@
+60002_blue.png
+size: 185,610
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+hungry_2
+  rotate: true
+  xy: 100, 52
+  size: 64, 60
+  orig: 64, 60
+  offset: 0, 0
+  index: -1
+hungryline
+  rotate: false
+  xy: 2, 17
+  size: 54, 18
+  orig: 54, 18
+  offset: 0, 0
+  index: -1
+sj_caixing01
+  rotate: false
+  xy: 147, 574
+  size: 29, 29
+  orig: 31, 31
+  offset: 1, 1
+  index: -1
+sj_caixing02
+  rotate: false
+  xy: 141, 423
+  size: 39, 40
+  orig: 42, 42
+  offset: 2, 1
+  index: -1
+sj_caixing03
+  rotate: true
+  xy: 130, 256
+  size: 47, 45
+  orig: 50, 47
+  offset: 2, 1
+  index: -1
+sj_dianxing01
+  rotate: false
+  xy: 162, 59
+  size: 14, 13
+  orig: 19, 18
+  offset: 3, 2
+  index: -1
+sj_guangyun02
+  rotate: false
+  xy: 2, 465
+  size: 143, 143
+  orig: 143, 143
+  offset: 0, 0
+  index: -1
+sj_sg
+  rotate: true
+  xy: 2, 276
+  size: 83, 126
+  orig: 88, 128
+  offset: 1, 1
+  index: -1
+sj_sjk
+  rotate: false
+  xy: 2, 456
+  size: 11, 7
+  orig: 11, 7
+  offset: 0, 0
+  index: -1
+sj_stsg
+  rotate: true
+  xy: 2, 182
+  size: 93, 103
+  orig: 93, 103
+  offset: 0, 0
+  index: -1
+sj_xing
+  rotate: false
+  xy: 2, 445
+  size: 8, 9
+  orig: 10, 10
+  offset: 1, 1
+  index: -1
+sj_xing02
+  rotate: false
+  xy: 15, 458
+  size: 7, 5
+  orig: 8, 5
+  offset: 0, 0
+  index: -1
+ya_CC_0
+  rotate: true
+  xy: 147, 516
+  size: 57, 20
+  orig: 57, 20
+  offset: 0, 0
+  index: -1
+ya_CC_10
+  rotate: false
+  xy: 2, 37
+  size: 96, 80
+  orig: 96, 80
+  offset: 0, 0
+  index: -1
+ya_CC_11
+  rotate: false
+  xy: 2, 361
+  size: 142, 103
+  orig: 142, 103
+  offset: 0, 0
+  index: -1
+ya_CC_12
+  rotate: true
+  xy: 140, 14
+  size: 43, 42
+  orig: 43, 42
+  offset: 0, 0
+  index: -1
+ya_CC_13
+  rotate: 180
+  xy: 57, 4
+  size: 45, 25
+  orig: 45, 25
+  offset: 0, 0
+  index: -1
+ya_CC_14
+  rotate: 180
+  xy: 145, 371
+  size: 37, 51
+  orig: 37, 51
+  offset: 0, 0
+  index: -1
+ya_CC_2
+  rotate: true
+  xy: 131, 118
+  size: 47, 40
+  orig: 47, 40
+  offset: 0, 0
+  index: -1
+ya_CC_5
+  rotate: true
+  xy: 107, 181
+  size: 73, 63
+  orig: 73, 63
+  offset: 0, 0
+  index: -1
+ya_CC_6
+  rotate: true
+  xy: 135, 305
+  size: 62, 31
+  orig: 62, 31
+  offset: 0, 0
+  index: -1
+ya_CC_8
+  rotate: true
+  xy: 147, 466
+  size: 47, 26
+  orig: 47, 26
+  offset: 0, 0
+  index: -1
+ya_CC_9
+  rotate: false
+  xy: 93, 13
+  size: 45, 38
+  orig: 45, 38
+  offset: 0, 0
+  index: -1
+yy
+  rotate: false
+  xy: 2, 119
+  size: 127, 61
+  orig: 127, 61
+  offset: 0, 0
+  index: -1

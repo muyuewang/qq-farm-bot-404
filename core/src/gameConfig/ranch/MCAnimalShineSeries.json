@@ -1,0 +1,52 @@
+[
+ {
+  "series_id": 1,
+  "series_name": "黄金",
+  "color_1": "#FFF2B2",
+  "color_2": "#FFE066",
+  "color_3": "#FFC929",
+  "color_4": "#F5A600",
+  "color_5": "#CC7A00",
+  "spine_suffix": "yellow"
+ },
+ {
+  "series_id": 2,
+  "series_name": "紫晶",
+  "color_1": "#EBD6FF",
+  "color_2": "#D2A3FF",
+  "color_3": "#B46BFF",
+  "color_4": "#8F33FF",
+  "color_5": "#6600CC",
+  "spine_suffix": "purple"
+ },
+ {
+  "series_id": 3,
+  "series_name": "蓝晶",
+  "color_1": "#CCEFFF",
+  "color_2": "#8CD9FF",
+  "color_3": "#47C2FF",
+  "color_4": "#0099F5",
+  "color_5": "#0066CC",
+  "spine_suffix": "blue"
+ },
+ {
+  "series_id": 4,
+  "series_name": "白晶",
+  "color_1": "#FFD6EC",
+  "color_2": "#FFA3D6",
+  "color_3": "#FF6BBE",
+  "color_4": "#F5339E",
+  "color_5": "#CC0070",
+  "spine_suffix": "white"
+ },
+ {
+  "series_id": 5,
+  "series_name": "黑晶",
+  "color_1": "#E6E6E6",
+  "color_2": "#BFBFBF",
+  "color_3": "#8C8C8C",
+  "color_4": "#4D4D4D",
+  "color_5": "#1A1A1A",
+  "spine_suffix": "black"
+ }
+]
