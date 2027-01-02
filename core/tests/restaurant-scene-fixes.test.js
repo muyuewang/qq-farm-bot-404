@@ -420,6 +420,10 @@ test('core/src/services/restaurant/state.ts getState 透传交互 deadline 给 i
 /** 同时替换餐厅服务与网络层，记录自动化发出的 rpc 与操作。 */
 function mockRestaurantAutomation(t, snapshot, rpcImpl, autoCfg, options = {}) {
     mockRestaurantNetwork(t, options.gid || '1', options.userLevel || 0);
+    const savedRpcPace = process.env.RESTAURANT_VISIT_RPC_INTERVAL_MS;
+    const savedHostPace = process.env.RESTAURANT_VISIT_HOST_GAP_MS;
+    process.env.RESTAURANT_VISIT_RPC_INTERVAL_MS = '0';
+    process.env.RESTAURANT_VISIT_HOST_GAP_MS = '0';
     const ids = ['../dist/services/automation-lock', '../dist/services/restaurant', '../dist/services/restaurant/transport', '../dist/services/restaurant/auto-social', '../dist/services/restaurant/auto-staff', '../dist/services/restaurant/auto-dishes', '../dist/services/restaurant/auto-recipes', '../dist/services/restaurant/auto-budget', '../dist/services/restaurant-automation']
         .map(name => require.resolve(name));
     const storeId = require.resolve('../dist/models/store');
@@ -437,6 +441,10 @@ function mockRestaurantAutomation(t, snapshot, rpcImpl, autoCfg, options = {}) {
         if (meta?.result === 'skipped') skips.push(msg);
     });
     t.after(() => {
+        if (savedRpcPace === undefined) delete process.env.RESTAURANT_VISIT_RPC_INTERVAL_MS;
+        else process.env.RESTAURANT_VISIT_RPC_INTERVAL_MS = savedRpcPace;
+        if (savedHostPace === undefined) delete process.env.RESTAURANT_VISIT_HOST_GAP_MS;
+        else process.env.RESTAURANT_VISIT_HOST_GAP_MS = savedHostPace;
         utils.setLogHook(null);
         if (savedStore) require.cache[storeId] = savedStore;
         else delete require.cache[storeId];

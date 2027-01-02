@@ -11,11 +11,54 @@ const { getCachedRestaurantFriends, getRestaurantFriendRoster } = require('./fri
 const { observeRestaurantBag } = require('../currency-ledger');
 const { observeRestaurantProfile } = require('../stats');
 
-async function optional(label: string, run: () => Promise<any>): Promise<{ ok: boolean, data?: any, error?: string }> {
+const RESTAURANT_FEATURE_LOCKED_CODES = [1054347, 1054428] as const;
+const RESTAURANT_FEATURE_LOCKED_CODE_SET = new Set<number>(RESTAURANT_FEATURE_LOCKED_CODES);
+const RESTAURANT_OPTIONAL_LOCK_TTL_MS = 30 * 60 * 1000;
+const optionalFeatureLocks = new Map<string, { code: number; lockedAt: number }>();
+
+function resetRestaurantOptionalLocks(): void {
+    optionalFeatureLocks.clear();
+}
+
+function extractFeatureLockedCode(cause: any): number {
+    const direct = Number(cause?.code);
+    if (Number.isSafeInteger(direct) && RESTAURANT_FEATURE_LOCKED_CODE_SET.has(direct)) return direct;
+    const match = String(cause?.message || cause || '').match(/code=(\d+)/);
+    const parsed = match ? Number(match[1]) : 0;
+    return Number.isSafeInteger(parsed) && RESTAURANT_FEATURE_LOCKED_CODE_SET.has(parsed) ? parsed : 0;
+}
+
+interface OptionalResult {
+    ok: boolean;
+    data?: any;
+    error?: string;
+    locked?: boolean;
+    lockedCode?: number;
+}
+
+async function optional(
+    label: string,
+    run: () => Promise<any>,
+    options?: { lockKey?: string },
+): Promise<OptionalResult> {
+    const lockKey = options?.lockKey;
+    if (lockKey) {
+        const cached = optionalFeatureLocks.get(lockKey);
+        if (cached && Date.now() - cached.lockedAt < RESTAURANT_OPTIONAL_LOCK_TTL_MS) {
+            return { ok: false, locked: true, lockedCode: cached.code, error: '' };
+        }
+    }
     try {
-        return { ok: true, data: await run() };
+        const data = await run();
+        if (lockKey) optionalFeatureLocks.delete(lockKey);
+        return { ok: true, data };
     } catch (cause: any) {
         if (currentRound() && stopOnGatewayYield(cause)) throw cause;
+        const lockedCode = extractFeatureLockedCode(cause);
+        if (lockedCode > 0) {
+            if (lockKey) optionalFeatureLocks.set(lockKey, { code: lockedCode, lockedAt: Date.now() });
+            return { ok: false, locked: true, lockedCode, error: '' };
+        }
         logWarn('餐厅', `${label}读取失败：${cause?.message || cause}`, { module: 'restaurant', event: 'restaurant_read_failed', result: 'error' });
         return { ok: false, error: String(cause?.message || cause || '读取失败') };
     }
@@ -71,9 +114,15 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const needActivities = view === 'activity' || view === 'opening' || view === 'battlePass';
 
     const recipeResult = needRecipes ? await optional('菜谱进度', () => rpc('recipeAll')) : { ok: true, data: null };
-    const employResult = needEmployOverview ? await optional('员工概览', () => rpc('employOverview')) : { ok: true, data: null };
-    const candidateResult = needCandidates ? await optional('人才市场', () => rpc('candidates')) : { ok: true, data: null };
-    const recordsResult = needRecords ? await optional('雇佣记录', () => rpc('records')) : { ok: true, data: null };
+    const employResult: OptionalResult = needEmployOverview
+        ? await optional('员工概览', () => rpc('employOverview', {}, false, { expectedErrorCodes: RESTAURANT_FEATURE_LOCKED_CODES }), { lockKey: 'employOverview' })
+        : { ok: true, data: null };
+    const candidateResult: OptionalResult = needCandidates
+        ? await optional('人才市场', () => rpc('candidates', {}, false, { expectedErrorCodes: RESTAURANT_FEATURE_LOCKED_CODES }), { lockKey: 'candidates' })
+        : { ok: true, data: null };
+    const recordsResult: OptionalResult = needRecords
+        ? await optional('雇佣记录', () => rpc('records', {}, false, { expectedErrorCodes: RESTAURANT_FEATURE_LOCKED_CODES }), { lockKey: 'records' })
+        : { ok: true, data: null };
     const taskResult = needTasks ? await optional('餐厅任务', () => rpc('tasks', { global_scene_id: 3 })) : { ok: true, data: null };
     const studyResult = needStudy ? await optional('偷师进度', () => rpc('studyDispatches')) : { ok: true, data: null };
     const bagResult = needBag ? await optional('餐厅仓库', () => rpc('bag', { global_scene_id: 3 })) : { ok: true, data: null };
@@ -86,9 +135,15 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
             if (itemId > 0) mallBalances.set(itemId, model.num(item?.count));
         }
     }
-    const buildResult = needBuild ? await optional('装修仓库', () => rpc('buildInventory')) : { ok: true, data: null };
-    const limitResult = needBuild ? await optional('装修上限', () => rpc('furnitureLimits')) : { ok: true, data: null };
-    const decorRewardsResult = needBuild ? await optional('装修等级门槛', () => rpc('decorRewards')) : { ok: true, data: null };
+    const buildResult: OptionalResult = needBuild
+        ? await optional('装修仓库', () => rpc('buildInventory', {}, false, { expectedErrorCodes: RESTAURANT_FEATURE_LOCKED_CODES }), { lockKey: 'buildInventory' })
+        : { ok: true, data: null };
+    const limitResult: OptionalResult = needBuild
+        ? await optional('装修上限', () => rpc('furnitureLimits', {}, false, { expectedErrorCodes: RESTAURANT_FEATURE_LOCKED_CODES }), { lockKey: 'furnitureLimits' })
+        : { ok: true, data: null };
+    const decorRewardsResult: OptionalResult = needBuild
+        ? await optional('装修等级门槛', () => rpc('decorRewards', {}, false, { expectedErrorCodes: RESTAURANT_FEATURE_LOCKED_CODES }), { lockKey: 'decorRewards' })
+        : { ok: true, data: null };
     const learnersResult = view === 'personal' ? await optional('偷师收益', () => rpc('hostLearners')) : { ok: true, data: null };
     const careerResult = view === 'personal'
         ? await optional('餐厅生涯', () => getRestaurantCareerInfo(getUserState().gid))
@@ -310,7 +365,8 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
             field1: model.num(selfEmployment?.status),
         },
         candidates,
-        candidateError: candidateResult.ok ? '' : candidateResult.error,
+        candidateError: candidateResult.ok || candidateResult.locked ? '' : candidateResult.error,
+        candidateLocked: Boolean(candidateResult.locked),
         tasks,
         taskError: taskResult.ok ? '' : taskResult.error,
         studyDispatches: dispatches,
@@ -324,7 +380,8 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
         battlePass: activities.battlePass || null,
         activityError: activityResult.ok ? '' : activityResult.error,
         build: buildResult.ok ? model.mapBuildInventory(buildResult.data, mapped.layout?.placements || []) : { owned: [], items: [], categories: ['全部', '基础设施', '摆件', '墙饰', '地毯'] },
-        buildError: buildResult.ok ? '' : buildResult.error,
+        buildError: buildResult.ok || buildResult.locked ? '' : buildResult.error,
+        buildLocked: Boolean(buildResult.locked),
         furnitureLimits: limits,
         decorLevels,
         hostLearners,
@@ -477,4 +534,16 @@ async function getRestaurantActivitySummary(): Promise<any> {
     return data;
 }
 
-module.exports = { getState, readSnapshot, getRestaurantFriendsLive, getRestaurantCareerLive, getRestaurantBagLive, getRestaurantTasksLive, getRestaurantActivitySummary, resetOfflineSettlementCache };
+module.exports = {
+    getState,
+    readSnapshot,
+    getRestaurantFriendsLive,
+    getRestaurantCareerLive,
+    getRestaurantBagLive,
+    getRestaurantTasksLive,
+    getRestaurantActivitySummary,
+    resetOfflineSettlementCache,
+    resetRestaurantOptionalLocks,
+    RESTAURANT_FEATURE_LOCKED_CODES,
+    RESTAURANT_OPTIONAL_LOCK_TTL_MS,
+};
