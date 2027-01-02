@@ -400,7 +400,7 @@ function setRestaurantEnabled(enabled: boolean) {
     </div>
     <template v-else>
       <!-- 顶部 6 场景轻量横向吸顶导航条 -->
-      <div class="sticky top-0 z-20 -mx-4 -mt-4 border-b border-[var(--surface-border)] bg-[var(--surface-1)]/95 px-4 pt-1 shadow-[0_1px_3px_rgba(15,23,42,0.05)] sm:-mx-5 sm:-mt-5 sm:px-5 dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)]">
+      <div class="sticky top-0 z-20 -mx-4 -mt-4 border-b border-[var(--surface-border)] rounded-t-[var(--r-lg)] bg-[var(--surface-1)]/95 px-4 pt-1 shadow-[0_1px_3px_rgba(15,23,42,0.05)] sm:-mx-5 sm:-mt-5 sm:px-5 dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)]">
         <div class="flex items-center justify-between gap-3">
           <nav
             aria-label="账号设置场景"
@@ -511,23 +511,23 @@ function setRestaurantEnabled(enabled: boolean) {
         </div>
       </div>
 
-      <!-- 主体：凹陷底色画布 + 单栏宽敞平铺卡片内容（已去掉冗余左侧目录） -->
-      <div class="-mx-4 -mb-4 rounded-b-[var(--r-lg)] bg-[var(--surface-inset)] px-4 pb-5 pt-4 sm:-mx-5 sm:-mb-5 sm:px-5 sm:pb-5 sm:pt-4">
-      <div class="min-w-0 space-y-4">
-        <div
-          v-if="isFiltering && !hasAnyVisibleSection"
-          class="border border-[var(--surface-border)] rounded-xl bg-[var(--surface-1)] px-5 py-10 text-center shadow-[var(--shadow-1)]"
-        >
-          <p class="text-sm text-gray-600 dark:text-gray-300">
-            当前场景没有匹配的设置项
-          </p>
-          <p v-if="crossSceneMatches.length" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            你可以点击上方「在『{{ crossSceneMatches[0]?.title }}』找到 →」跳转查看。
-          </p>
-          <BaseButton class="mt-3" variant="secondary" size="sm" @click="clearFilters">
-            清除筛选
-          </BaseButton>
-        </div>
+      <!-- 主体：沿用外层白色主表面（--surface-1）+ 单栏宽敞平铺卡片内容（已去掉冗余左侧目录） -->
+      <div class="pt-4">
+        <div class="min-w-0 space-y-4">
+          <div
+            v-if="isFiltering && !hasAnyVisibleSection"
+            class="border border-[var(--surface-border)] rounded-xl bg-[var(--surface-1)] px-5 py-10 text-center shadow-[var(--shadow-1)]"
+          >
+            <p class="text-sm text-gray-600 dark:text-gray-300">
+              当前场景没有匹配的设置项
+            </p>
+            <p v-if="crossSceneMatches.length" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              你可以点击上方「在『{{ crossSceneMatches[0]?.title }}』找到 →」跳转查看。
+            </p>
+            <BaseButton class="mt-3" variant="secondary" size="sm" @click="clearFilters">
+              清除筛选
+            </BaseButton>
+          </div>
 
           <FarmSettingsPanel
             v-if="activeScene === 'farm'"
