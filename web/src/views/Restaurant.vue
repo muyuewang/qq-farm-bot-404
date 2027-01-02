@@ -3720,24 +3720,6 @@ function markImageFailed(key: string) {
 
         <!-- 工作：后厨排班台 -->
         <template v-else-if="section === 'work'">
-          <!-- 自动招聘状态横幅 -->
-          <section
-            v-if="staffAutoBannerVisible && staffAutoStatus"
-            class="rest-card staff-auto-banner"
-            :class="`staff-auto-banner--${staffAutoStatusMeta.tone}`"
-          >
-            <div class="staff-auto-banner__main">
-              <span class="rest-tag staff-auto-banner__pill">{{ staffAutoStatusMeta.label }}</span>
-              <span class="staff-auto-banner__text">{{ staffAutoStatus.reasonText }}</span>
-            </div>
-            <div class="staff-auto-banner__meta">
-              <span v-if="staffAutoStatus.nextWatchTarget && staffAutoNextWatchText" class="staff-auto-banner__watch tabular-nums">
-                下次关注：{{ staffAutoStatus.nextWatchTarget.name }}（{{ staffAutoNextWatchText }}）
-              </span>
-              <BaseButton variant="secondary" size="sm" :loading="loading" @click="reload">立即刷新</BaseButton>
-            </div>
-          </section>
-
           <!-- 1. 排班总览台 -->
           <section class="rest-card work-workbench">
             <div class="work-workbench__head">
@@ -3775,6 +3757,27 @@ function markImageFailed(key: string) {
                 <span v-for="b in activeStaffBuffSummary" :key="`team-buff-${b.type}`" class="rest-tag" :class="buffGradeClass(b.grade)">{{ buffGradeLabel(b) }}</span>
               </template>
               <span v-else class="rest-muted-text">暂无生效特长</span>
+            </div>
+
+            <div
+              v-if="staffAutoBannerVisible && staffAutoStatus"
+              class="work-auto-strip"
+              :class="`work-auto-strip--${staffAutoStatusMeta.tone}`"
+            >
+              <div class="work-auto-strip__main">
+                <span class="work-auto-strip__pill">
+                  <span class="work-auto-strip__dot" aria-hidden="true" />
+                  <span>{{ staffAutoStatusMeta.label }}</span>
+                </span>
+                <span class="work-auto-strip__text">{{ staffAutoStatus.reasonText }}</span>
+              </div>
+              <div v-if="staffAutoStatus.nextWatchTarget && staffAutoNextWatchText" class="work-auto-strip__meta">
+                <span class="work-auto-strip__watch tabular-nums">
+                  <span class="i-carbon-time work-auto-strip__watch-icon" aria-hidden="true" />
+                  <span>下次关注 {{ staffAutoStatus.nextWatchTarget.name }}</span>
+                  <strong>{{ staffAutoNextWatchText }}</strong>
+                </span>
+              </div>
             </div>
           </section>
 
@@ -7089,6 +7092,9 @@ function markImageFailed(key: string) {
   .work-primary-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
+  .work-auto-strip { flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 10px; }
+  .work-auto-strip__main { flex: 0 0 auto; width: 100%; }
+  .work-auto-strip__meta { width: 100%; }
   .work-staff-row { flex-wrap: wrap; align-items: flex-start; }
   .work-staff-row__controls { width: 100%; justify-content: flex-end; padding-top: 6px; border-top: 1px dashed var(--rest-line); }
   .work-slip-grid { grid-template-columns: 1fr; }
@@ -7135,55 +7141,184 @@ function markImageFailed(key: string) {
 .dark .restaurant-page .dish-modal { background: rgba(0, 0, 0, 0.55); }
 .dark .restaurant-page .recipe-card__lock { background: rgba(0, 0, 0, 0.48); }
 
-.staff-auto-banner {
+.work-auto-strip {
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   flex-wrap: wrap;
-  padding: 10px 14px;
-  border-left: 3px solid var(--theme-primary);
+  padding: 8px 12px;
+  border-radius: var(--r-lg, 12px);
+  border: 1px solid var(--rest-line);
+  background: var(--rest-card-soft);
 }
-.staff-auto-banner--ok { border-left-color: #10b981; }
-.staff-auto-banner--info { border-left-color: #3b82f6; }
-.staff-auto-banner--warn { border-left-color: #f59e0b; }
-.staff-auto-banner--danger { border-left-color: #ef4444; }
-.staff-auto-banner__main {
+.work-auto-strip--ok {
+  background: color-mix(in srgb, #10b981 7%, var(--rest-card-soft));
+  border-color: color-mix(in srgb, #10b981 26%, var(--rest-line));
+}
+.work-auto-strip--info {
+  background: color-mix(in srgb, #3b82f6 7%, var(--rest-card-soft));
+  border-color: color-mix(in srgb, #3b82f6 25%, var(--rest-line));
+}
+.work-auto-strip--warn {
+  background: color-mix(in srgb, #f59e0b 9%, var(--rest-card-soft));
+  border-color: color-mix(in srgb, #f59e0b 30%, var(--rest-line));
+}
+.work-auto-strip--danger {
+  background: color-mix(in srgb, var(--rest-danger) 8%, var(--rest-card-soft));
+  border-color: color-mix(in srgb, var(--rest-danger) 30%, var(--rest-line));
+}
+.work-auto-strip__main {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
   min-width: 0;
-  flex: 1 1 280px;
+  flex: 1 1 240px;
 }
-.staff-auto-banner__pill { font-weight: 600; }
-.staff-auto-banner__text { font-size: 13px; color: var(--text-1); line-height: 1.45; }
-.staff-auto-banner__meta {
+.work-auto-strip__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  border: 1px solid transparent;
+  background: var(--rest-soft);
+  color: var(--rest-ink);
+}
+.work-auto-strip--ok .work-auto-strip__pill {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.28);
+  color: #047857;
+}
+.work-auto-strip--info .work-auto-strip__pill {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: rgba(59, 130, 246, 0.28);
+  color: #1d4ed8;
+}
+.work-auto-strip--warn .work-auto-strip__pill {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.34);
+  color: #b45309;
+}
+.work-auto-strip--danger .work-auto-strip__pill {
+  background: var(--rest-warn-bg);
+  border-color: color-mix(in srgb, var(--rest-danger) 34%, transparent);
+  color: var(--rest-danger-ink);
+}
+.work-auto-strip__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+.work-auto-strip__text {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--rest-ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-auto-strip__meta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+  flex: 0 0 auto;
   flex-wrap: wrap;
 }
-.staff-auto-banner__watch { font-size: 12px; color: var(--text-2); font-weight: 500; }
+.work-auto-strip__watch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: var(--rest-card);
+  border: 1px solid var(--rest-line);
+  font-size: 12px;
+  color: var(--rest-muted);
+}
+.work-auto-strip__watch strong {
+  color: var(--rest-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.work-auto-strip__watch-icon {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  opacity: 0.85;
+}
+.dark .restaurant-page .work-auto-strip--ok {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(52, 211, 153, 0.24);
+}
+.dark .restaurant-page .work-auto-strip--ok .work-auto-strip__pill {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(52, 211, 153, 0.34);
+  color: #6ee7b7;
+}
+.dark .restaurant-page .work-auto-strip--info {
+  background: rgba(59, 130, 246, 0.11);
+  border-color: rgba(96, 165, 250, 0.25);
+}
+.dark .restaurant-page .work-auto-strip--info .work-auto-strip__pill {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: rgba(96, 165, 250, 0.34);
+  color: #93c5fd;
+}
+.dark .restaurant-page .work-auto-strip--warn {
+  background: rgba(245, 158, 11, 0.11);
+  border-color: rgba(251, 191, 36, 0.26);
+}
+.dark .restaurant-page .work-auto-strip--warn .work-auto-strip__pill {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.34);
+  color: #fcd34d;
+}
+.dark .restaurant-page .work-auto-strip--danger {
+  background: rgba(239, 68, 68, 0.11);
+  border-color: rgba(248, 113, 113, 0.28);
+}
+.dark .restaurant-page .work-auto-strip--danger .work-auto-strip__pill {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+}
 .staff-placeholder-badge {
   background: rgba(245, 158, 11, 0.14);
   color: #b45309;
-  border-color: rgba(245, 158, 11, 0.35);
+  border: 1px solid rgba(245, 158, 11, 0.34);
 }
 .staff-watch-badge {
   background: rgba(59, 130, 246, 0.14);
   color: #1d4ed8;
-  border-color: rgba(59, 130, 246, 0.35);
+  border: 1px solid rgba(59, 130, 246, 0.34);
 }
 .staff-countdown--urgent,
 .friend-staff-pill--urgent {
   color: #d97706;
   font-weight: 700;
 }
-:global(.dark) .staff-placeholder-badge { color: #fcd34d; }
-:global(.dark) .staff-watch-badge { color: #93c5fd; }
-:global(.dark) .staff-countdown--urgent,
-:global(.dark) .friend-staff-pill--urgent { color: #fbbf24; }
+.dark .restaurant-page .staff-placeholder-badge {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.32);
+  color: #fcd34d;
+}
+.dark .restaurant-page .staff-watch-badge {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: rgba(96, 165, 250, 0.32);
+  color: #93c5fd;
+}
+.dark .restaurant-page .staff-countdown--urgent,
+.dark .restaurant-page .friend-staff-pill--urgent {
+  color: #fbbf24;
+}
 </style>
 
 <style>
